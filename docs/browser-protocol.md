@@ -1,0 +1,215 @@
+# Common Room 2 · Browser peer protocol
+
+Two people can exchange signed messages without running desktop software. Each pair has a chat and a board. They can connect directly on a private network, or exchange encrypted files with both devices offline. A file can carry the pair’s history or just the sender’s most recent messages. Neither path needs a shared account, directory, signaling server or relay.
+
+The browser peer implementation is called **Pocket** in the source. It shares the [signed post format](../PROTOCOL.md#public-room-posts) and inventory messages with the desktop peer. Its identity store, room IDs and transport are separate. A browser contact card cannot join a desktop group or a website board. The browser peer has no group election, mailbox relay, forwarded delivery, group discovery or automatic expiration of posts. The desktop client can also control a local desktop peer, which uses the [desktop protocol](../PROTOCOL.md).
+
+## Which path should I use?
+
+| Situation | Exchange | What can travel |
+| --- | --- | --- |
+| Both people have a private network and can leave the app open | Signed invitation, then a signed reply | Live WebRTC exchange plus missing chat and board posts |
+| People can transfer files at different times | Each person approves the other’s signed contact card, then exchanges encrypted updates | Signed events, including replies. Each person exports an update to send their own changes. |
+| Neither person can reach the other | Write locally | The device keeps its own changes until the next successful exchange. |
+
+**Check the first contact independently.** A signature ties a record to a key. People may share a name or have several keys. Compare the signing key directly with its owner in person or through a separate trusted channel. Anyone can create a new identity. Treat a new key as a new contact. Share codes privately, especially when using a third-party messaging app or shared clipboard.
+
+## QR and email
+
+Select **Show QR code** for an invitation, reply or contact card. On the other device choose **Use an invitation → Scan QR code**. Use the camera or pick an image. The camera opens only on request. Keep codes private. Opening a scan follows the same review as pasting. Both people must still compare and approve the safety code for a direct connection.
+
+The app can instead open a mail draft without an address. Names, public keys and connection details may be visible to email providers. For long codes, download and attach the file manually. An HTTPS invitation link still requires a recipient with access to that site. For a private site, exchange a file or QR code using the other person's own installation. The 15-minute lifetime applies across all carriers. For slower exchanges use cards.
+
+A single printable ASCII payload of at most 1,500 characters goes into a QR as-is. For longer or non-ASCII input, encode UTF-8 as unpadded base64url and slice the result into 1,400-character pieces. Each code is `CRQ2.ID.NUMBER.TOTAL.DATA`. ID is the first 12 bytes of SHA-256 of the unsplit ASCII base64url string, encoded as unpadded base64url. Use decimal part numbers from 1 through TOTAL without leading zeroes. The reference reader supports up to 24 pieces. Use a file beyond that. Ignore duplicate copies, reject mixed IDs and validate the complete signed record before acceptance. The display code is separate from the safety code. QR images provide no secrecy.
+
+## Encoding and keys
+
+The following notation defines the exact bytes a second client needs.
+
+- `J(x)` is the UTF-8 encoding of the compact JavaScript `JSON.stringify(x)` representation. Preserve array order, whitespace within strings, Unicode and the exact received spelling when checking a signature. No extra whitespace or final newline.
+- `B(bytes)` is canonical unpadded base64url. Binary fields below are strings in that encoding. `H(x) = B(SHA-256(J(x)))`.
+- `S(payload)` is the 64-byte Ed25519 signature of `J(payload)`, encoded with `B`. Use the sender’s signing key. A signed pair is the JSON array `[payload, S(payload)]`. Check exact array lengths and domain strings.
+- A profile has four public fields. `id` is a 32-byte Ed25519 public key. `name` is the display name. `box` is an independent 32-byte NaCl box public key. `proof = S(["common-room.box.v1", id, box])` binds the two keys. Validate this proof separately from each enclosing signature.
+- Received names must be nonblank, at most 64 Unicode code points and free of controls, surrogate code points, bidirectional control characters, line separators and paragraph separators. The reference client trims and normalizes new local names to NFC. The entry form may use a shorter limit. Treat text as data when displaying it.
+- Pocket refuses its own signing or encryption key as a contact, an invalid box key that produces a zero shared result, and changes of name or box key under an already pinned signing ID. Keep the full public identity when approving a contact.
+
+### Two rooms per pair
+
+Sort both signing ID **strings** in ascending ASCII order. Use the encoded strings, without locale rules or binary decoding. Derive the room IDs independently for the two formats.
+
+```js
+members = [myId, theirId].sort()
+chat  = H(["common-room.pocket.room.v2", members, "chat"])
+board = H(["common-room.pocket.room.v2", members, "board"])
+```
+
+Each event is an object with exactly seven fields. The content has 1–2,000 UTF-16 code units and must contain non-whitespace text. Time is an integer count of milliseconds since the Unix epoch from 0 through 8640000000000000. A root has `parent = null`. A reply names a 32-byte event ID. Only attach a reply to a parent in the same room. Replies can arrive first.
+
+```js
+payload = ["relay.post.v1", room, author, time, parent, content]
+event = {id: H(payload), room, author, time, parent, content, signature: S(payload)}
+```
+
+Require the room to belong to this pair, the author to be one of its two members, the hash to match and the signature to verify with that author’s key. Store each event ID once. Display events by ascending time and then ascending ID. Times come from participants’ clocks. A missing ID never commands deletion.
+
+### Interoperability example
+
+The following record uses throwaway public identities. Recompute both room IDs, the event ID and the signature check. Changing the content invalidates the record.
+
+```json
+{
+  "members": [
+    "7CJKNmS2NrVP8qFNgnFMjmpAlcAdT3jsUzJfBih8l0A",
+    "coZYMGmEV6iuDuaQZfvvrJBOPs-AwRimeD_3buUUVnE"
+  ],
+  "board": "OepJIgCpZjC3XuAbvU2JJtWRwXfvdAjsoJb_p0SGIRE",
+  "chat": "M-Ppfzcy16dcfeQPjMvM6d6yu1kn8DSH6MOxJUsU-Sk",
+  "event": {
+    "id": "rTdUIGZ7HCww9CrQGjMl8g15_UQbsCie6dEPtPiTzM4",
+    "room": "M-Ppfzcy16dcfeQPjMvM6d6yu1kn8DSH6MOxJUsU-Sk",
+    "author": "7CJKNmS2NrVP8qFNgnFMjmpAlcAdT3jsUzJfBih8l0A",
+    "time": 1770000000000,
+    "parent": null,
+    "content": "Meet at the footbridge?",
+    "signature": "-jPhIskEaeoFTuFAiOME_NK2FvYwSX_p8AX6Wljt3eyn-M0b4cWkNEZMiIMtj2GmO55fFyas1j-TaNI0mOgPCA"
+  }
+}
+```
+
+## File exchange
+
+### Signed contact card
+
+```js
+payload = ["common-room.pocket.contact.v2", id, name, box, proof]
+card = "CRC2." + B(J([payload, S(payload)]))
+```
+
+The maximum input is 4,096 characters. The contact comparison code is the first 10 decoded bytes of the signing ID, rendered in uppercase hexadecimal and split into five groups of four characters. Compare all five groups with the other person. Underlying storage and signature checks always use the full signing ID. Verify the proof and the outer signature before showing the card for approval. A card contains public identity information. It has no network address, conversation history or expiration time. Pin each other’s cards once. An approved live pairing can also establish a contact.
+
+### Encrypted message file
+
+```js
+domain = "common-room.pocket.exchange.v2"
+plain = J([domain, from, to, events])
+nonce = B(randomBytes(24))
+cipher = B(nacl.box(plain, decode(nonce), recipientBoxPublicKey, senderBoxSecretKey))
+payload = [domain, from, to, nonce, cipher]
+file = "CRP2." + B(J([payload, S(payload)]))
+```
+
+Here `from` and `to` are signing IDs. The reference implementation uses TweetNaCl `box` with raw box keys, a fresh random 24-byte nonce per export and the combined authenticated ciphertext. The file limit is 2,000 events **and** 2,097,152 characters including the prefix and encoding overhead. These limits apply after selecting events. A direct connection can sync larger histories.
+
+**Choose the size before exporting.** Both options use the exact same signed and encrypted `CRP2.` envelope.
+
+- `book.pack(peerId)` exports the whole available chat and board for this contact, including both authors’ posts.
+- `book.pack(peerId, {latest: 5})` exports up to five posts written by this device for this contact. The accepted counts are 1, 5 and 20. Combine both rooms, keep only events signed by this device and take the last N in time and ID order. Preserve that order in the file. If the sender has no posts or the option is invalid, the export fails. Omit the options argument for the full history.
+
+A small update can carry a reply without its parent. Preserve the signed reply and wait for the parent in the same room. A later full file or live sync can fill gaps, including earlier replies. The file has no selection marker, automatic follow-up or deletion instruction. Repeated updates may overlap. Sending a file does not change what is retained on either device.
+
+1. Require `to` to match this profile and `from` to be an approved contact. Verify the outer signature using `from`.
+2. Open the box with the sender’s pinned public box key and recipient’s private box key. Verify the inner domain, sender and recipient match the outer values.
+3. Check every event before importing any. Reject invalid fields, foreign rooms, foreign authors, bad hashes or bad signatures. A preview counts distinct event IDs, including previously stored items.
+4. On approval, merge only missing IDs in one transaction. Reimporting the same file adds zero records. The file neither replaces an identity nor removes older events.
+
+Observers can see signing IDs and file size. Exports have no expiry, revocation mechanism or forward secrecy against later compromise of either static box secret. A message file cannot restore a profile. Recipients can retain or redistribute what they receive.
+
+## Live pairing
+
+Build an `RTCPeerConnection` with `iceServers: []`. The initiator creates one reliable ordered data channel labeled `common-room.v2`. Use no audio or video. Exchange the descriptions manually using the two signed codes below. Keep each original browser session alive until the exchange completes.
+
+```js
+payload = ["common-room.direct.v2", type, expires, previous, id, name, box, proof, sdp]
+pair = [payload, S(payload)]
+plainCode = "CR2.p" + B(J(pair))
+gzipCode  = "CR2.g" + B(gzip(J(pair)))
+```
+
+1. The initiator sets `type = "offer"`, `expires = Date.now() + 900000` and `previous = ""`.
+2. The recipient verifies the profile, signed code and expiry, confirms the contact and applies the remote offer. The recipient produces a fresh local answer with `type = "answer"`, the **same expiry** and `previous = H(offerPair)`. Hash the signed pair before compression or text encoding.
+3. The initiator verifies the recipient, answer signature, expiry and offer digest before applying the answer to the same pending connection. A different or consumed invitation cannot accept the reply. Both clients can compare `H(answerPair)` as a session fingerprint.
+4. A code is valid only before its expiration. Reject times more than 20 minutes ahead of the local clock. The initiator waits up to 45 seconds after applying the reply, bounded by the invitation expiry. The expiration limits connection setup. An established channel can remain open longer.
+
+The input limit is 32,768 characters before removing whitespace. The decoded JSON may occupy up to 16,384 bytes after decompression. Support both formats when possible. Clients without gzip decoding need plain codes. The reference sender uses gzip when both compression stream APIs work and falls back to plain encoding if unavailable. It has no automatic capability negotiation.
+
+The HTTPS client can share a link to its own page with the fragment `#join=<code>`. The underlying code contains only URL-safe characters. Read the fragment locally and remove it from the visible address. If a reply opens a different browser, paste it back into the original invitation tab. Plain-text files and copied codes contain the raw code, without a URL. The UI expects one uninterrupted code.
+
+The codes are signed, readable session information. They include names, keys, local endpoint information, a certificate fingerprint and temporary ICE credentials. Never add private identity keys. Keep codes out of server logs and avoid publishing them. No STUN or TURN service is configured.
+
+### Description handling
+
+The reference filter in [direct.js](https://github.com/kafka-esq/common-room/blob/main/src/direct.js) waits up to six seconds for ICE gathering. It canonicalizes the local SDP before signing and requires received SDP to equal its canonical form. Apply these rules before passing a verified description to the WebRTC implementation.
+
+- Use printable ASCII and CRLF line endings, including a final CRLF. Begin with `v=0`. Each line starts with a lowercase letter and `=`, followed by at most 1,024 characters. Include a SHA-256 certificate fingerprint as 32 colon-separated hexadecimal octets.
+- Use a single `m=application <port> UDP/DTLS/SCTP webrtc-datachannel` section. Replace each connection line with `c=IN IP4 0.0.0.0`. Remove `a=remote-candidates` lines.
+- Keep 1–16 UDP host candidates using `a=candidate:<foundation> 1 udp <priority> <address> <port> typ host`. Strip trailing candidate attributes. Foundations use 1–64 ASCII letters, digits or characters from `_+/.-`. Priority has 1–10 decimal digits and port is in 1–65535.
+- Accept a single local mDNS label ending in `.local`, loopback, private IPv4, IPv4 link-local, shared IPv4 in `100.64.0.0/10`, IPv6 unique-local or IPv6 link-local. Discard other candidates. The browser must still be able to reach the endpoint. Address filtering alone cannot prove proximity or trust.
+
+### Confirm before synchronization
+
+An open channel first enters a comparison step. Compute `binding = H(answerPair)`. Show the first 10 decoded bytes of this **session digest** as five groups of four uppercase hexadecimal characters. The session comparison changes with each new pairing. Ask the two people to compare all five groups directly. On a mismatch, close the session.
+
+Each client sends the following control message over the channel only when its own user confirms the match. Include the full 43-character base64url digest, preserving case.
+
+```js
+{type:"READY", binding}
+```
+
+Require local approval **and** a matching incoming `READY` before attaching the remote contact or synchronizing any history. A remote confirmation can arrive first. Close on a mismatched binding or premature conversation frames. This control step belongs to [the client](https://github.com/kafka-esq/common-room/blob/main/src/client.js) above the WebRTC transport and storage modules. An alternate client must implement it to work with the supplied interface.
+
+### Synchronizing a connected pair
+
+Send one UTF-8 JSON string per [WebRTC data channel](https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel) message. Use the [common inventory frames](../PROTOCOL.md#catching-up) with the room IDs above.
+
+```js
+{type:"HAVE", room, ids:[id]}
+{type:"WANT", room, ids:[id]}
+{type:"EVENT", room, event}
+```
+
+Exchange inventories in both directions after attachment. Announce each room, including an empty list for an empty room. Each list holds up to 128 IDs. Request missing IDs and return one signed event per available ID. The reference receiver allows 16 requests in flight and up to 16,384 waiting IDs per link. It releases slots as writes complete or after 20 seconds. Repeating the inventory after interruption recovers gaps. An exceptionally large backlog may need multiple passes.
+
+The reference transport accepts frames up to 48 KiB. At 1 MiB of buffered data, the sender holds up to another 1 MiB or 256 frames locally. At 512 KiB or less it drains the queue in order. Overflow or a 15-second stall ends the connection. Re-pair to repeat the inventory. It processes incoming frames serially and fails the link on more than 256 queued frames, invalid JSON or an unhandled receive error. Neither a local save nor a queued send confirms remote receipt. The channel uses WebRTC transport encryption. The signed posts themselves contain readable text at the endpoints.
+
+## Building another client
+
+An independent implementation can start with signed cards and encrypted files. Test the example above and the complete file round trip before adding live transport. Use established implementations of Ed25519, SHA-256 and NaCl box. Keep parsing, signature checks, membership and user approval separate.
+
+The reference browser modules share a scope with [core.mjs](https://github.com/kafka-esq/common-room/blob/main/src/core.mjs) and the bundled TweetNaCl dependency. [pocket.js](https://github.com/kafka-esq/common-room/blob/main/src/pocket.js) is the storage and per-contact protocol layer. [direct.js](https://github.com/kafka-esq/common-room/blob/main/src/direct.js) handles signaling and the channel.
+
+| Call | Behavior |
+| --- | --- |
+| `await openPocket({onChange})` | Open the profile and verify saved history. Use `self()` and `contacts()` to render current public profiles. |
+| `await register(name)` | Create one identity in an empty browser store. A second tab cannot overwrite it. |
+| `await makeCard()`, `await readCard(code)`, `await add(profile)` | Export, preview and explicitly pin a contact. |
+| `room(peerId, format)`, `events(peerId, format)`, `await post(peerId, format, text, parent)` | Look up a room, read ordered events and commit a new signed event. Omit the parent for a root. |
+| `await pack(peerId)`, `await unpack(code)`, `await importPack(code)` | Export, preview and merge. Import returns `{profile, count, added}`. |
+| `createDirect({sign: book.sign, onFrame, onStatus})` | Create a link. Keep the signer private to trusted client code. Preview a code with `await readDirect(code)` before accepting it. |
+| `await link.offer(book.self())`, `await link.answer(code, book.self())`, `await link.accept(reply)` | Produce the invitation, create a reply on the other device, and consume it on the original device. |
+| `await book.attach(profile, link.send)` | Pin an approved profile and attach its channel. Keep the returned detach function. Queue incoming frames until attachment finishes. |
+| `await book.receive(peerId, frame)`, `await book.sync(peerId)` | Deliver each frame with the authenticated peer ID and start inventory exchange. Never derive the peer ID from an incoming frame. |
+
+Link states are `idle`, `waiting`, `connecting`, `connected`, `closed` and `failed`. Handle the session comparison and both READY confirmations before attaching. The raw transport alone opens the channel without this UI step. Call the detach function on closure or failure. Use `link.close()` and `book.close()` on teardown. An app can keep separate link instances for separate contacts.
+
+## Local storage and compatibility
+
+Use a dedicated, trusted HTTPS origin and a modern browser with [Web Crypto Ed25519](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/generateKey) and [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API). Loopback is useful for development. Support for downloaded files, installation, persistent storage, network permission and background activity varies. Decide which installed app or browser profile to keep **before** creating a long-lived identity. A new origin or separate browser storage container can create another identity.
+
+The browser stores one identity in IndexedDB database `common-room-pocket-v2`. The device record includes signing and box secrets, an archive key and a public profile. The contact store holds public profiles keyed by signing ID. Each journal row has an increasing sequence number, unique event ID, contact ID, random nonce and NaCl secretbox ciphertext. Tabs reserve posting times transactionally. BroadcastChannel signals a refresh without copying messages, and returning to a visible tab triggers another read.
+
+**Protect the entire browser profile.** Keys share the storage origin with ciphertext. Other scripts served from that origin, a compromised update or someone controlling the browser can read messages or act as the user. Do not host unrelated scripts alongside this client. Clearing site data, private mode or [browser eviction](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction) can permanently remove keys. There is no account reset or Pocket identity restore. The local journal grows with use and reload verifies stored events. Long histories can slow startup or exhaust quota.
+
+Direct sessions require WebRTC, working local UDP routes and often mDNS. Guest Wi-Fi isolation, firewalls, sleeping devices and browser restrictions may block them. Keep both apps awake during sync. Try a fresh invitation after interruption or use signed cards and encrypted files. There is no automatic internet traversal, background push or guaranteed delivery. This implementation has received no independent security audit.
+
+## Reproduce the browser checks
+
+From a Git checkout, install the locked dependency with `npm ci --ignore-scripts`. The portable source bundle already contains it. Use Python with Playwright and a Chromium executable. Set `CHROMIUM` to the executable path or use Playwright’s installed Chromium.
+
+```sh
+python3 -B browser-tests/direct.py
+python3 -B browser-tests/pocket.py
+```
+
+The tests create disposable browser contexts. The default fixture supplies an actual local UDP socket’s loopback address when the test machine cannot enumerate adapters. The channel itself uses real WebRTC. Set `NATIVE_LAN=1` to omit the fixture on a machine with accessible network adapters. These scripts exercise a single host. They cannot establish reliability across physical phones, networks or operating systems.
+
+These two module tests bypass the user interface and its manual READY confirmation. The direct test checks signed pairing, a mismatched reply, tampering, expiration, ordered messages, closure and a new session. The Pocket test uses three identities and a second tab for one identity. It checks encrypted file import, all three small handoff sizes, replay, later arrival of a missing parent, rejection of foreign records, storage across reload and simultaneous writes. A 310-message backlog spans three inventory pages, followed by live posts in both directions.

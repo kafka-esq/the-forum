@@ -22,11 +22,19 @@ async function network(t, count = 3) {
     nodes.set(id,{dir,identity,keys,id,connected:new Set()});
   }
   const roster = [...nodes.values()].map(n=>({id:n.id,box:n.keys.box,proof:n.keys.proof}));
+  let loss;
+  function dropNext(from,to,type) {
+    loss = {from:from.id,to:to.id,type};
+  }
   function flush() {
     let limit = 2000;
     while (queue.length) {
       assert(--limit > 0, 'excessive mailbox traffic');
       const {from,to,frame} = queue.shift();
+      if (loss && loss.from===from && loss.to===to && loss.type===frame.type) {
+        loss = null;
+        continue;
+      }
       nodes.get(to).box.receive(from,frame);
     }
   }
@@ -59,8 +67,66 @@ async function network(t, count = 3) {
     n.send = (to,content) => { n.box.post(to.id,content); flush(); };
     n.on();
   }
-  return {peers:[...nodes.values()],wire,advance:ms=>time+=ms,flush};
+  return {peers:[...nodes.values()],wire,advance:ms=>time+=ms,flush,dropNext};
 }
+
+test('a lost direct receipt is replayed on the live link without a second inbox row',async t=>{
+  const {peers:[sam,alice],wire,advance,flush,dropNext} = await network(t);
+  dropNext(alice,sam,'MAIL_ACK');
+  sam.send(alice,'Direct');
+  assert.equal(sam.view().messages[0].status,'queued');
+  assert.equal(alice.view().messages.length,1);
+  advance(5000); sam.box.retry(); flush();
+  const receipts = wire.filter(w=>w.frame.type==='MAIL_ACK');
+  assert.equal(receipts.length,2);
+  assert.deepEqual(receipts[0].frame,receipts[1].frame);
+  assert.equal(alice.view().messages.length,1);
+  assert.equal(sam.view().messages[0].status,'delivered');
+});
+
+test('a lost storage confirmation retries the same connected relay without another copy',async t=>{
+  const {peers:[sam,alice,bob],wire,advance,flush,dropNext} = await network(t);
+  bob.configure(); alice.configure([bob]); alice.off();
+  dropNext(bob,sam,'MAIL_STORED');
+  sam.send(alice,'Store once');
+  assert.equal(sam.view().messages[0].status,'queued');
+  assert.equal(bob.view().mailbox.count,1);
+  advance(5000); sam.box.retry(); flush();
+  assert.equal(sam.view().messages[0].status,'stored');
+  assert.equal(bob.view().mailbox.count,1);
+  advance(5000); sam.box.retry(); flush();
+  assert.equal(wire.filter(w=>w.frame.type==='MAIL').length,2);
+});
+
+test('a lost relay delivery receipt clears on retry while the sender stays offline',async t=>{
+  const {peers:[sam,alice,bob],advance,flush,dropNext} = await network(t);
+  bob.configure(); alice.configure([bob]); alice.off();
+  sam.send(alice,'Relayed'); sam.off();
+  dropNext(alice,bob,'MAIL_ACK');
+  alice.on();
+  assert.equal(bob.view().mailbox.count,1);
+  assert.equal(alice.view().messages.length,1);
+  advance(5000); bob.box.retry(); flush();
+  assert.equal(bob.view().mailbox.count,0);
+  assert.equal(alice.view().messages.length,1);
+  alice.off(); sam.on();
+  assert.equal(sam.view().messages[0].status,'delivered');
+});
+
+test('relay repeats a lost return receipt on the live link until the sender confirms',async t=>{
+  const {peers:[sam,alice,bob],wire,advance,flush,dropNext} = await network(t);
+  bob.configure(); alice.configure([bob]);
+  sam.connected.delete(alice.id); alice.connected.delete(sam.id);
+  dropNext(bob,sam,'MAIL_ACK');
+  sam.send(alice,'Only the relay can reach both endpoints');
+  assert.equal(bob.view().mailbox.count,0);
+  assert.equal(sam.view().messages[0].status,'stored');
+  advance(5000); bob.box.retry(); flush();
+  assert.equal(sam.view().messages[0].status,'delivered');
+  const end = wire.length;
+  advance(5000); bob.box.retry(); flush();
+  assert.equal(wire.length,end);
+});
 
 test('only the endpoints get text, expiration drops all pending copies, old envelopes stay expired',async t=>{
   const {peers:[sam,alice,bob],wire,advance} = await network(t);

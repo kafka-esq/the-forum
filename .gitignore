@@ -23,3 +23,5 @@ governance.jsonl*
 *.address.json
 .common-room-*.lock*
 *.crbackup
+
+.board-data/

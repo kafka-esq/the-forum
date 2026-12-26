@@ -1,0 +1,215 @@
+// Isolated loopback boards only. The test signer uses Web Crypto and the shared
+// event codec, without depending on the bundled board UI or a desktop profile.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openBoard } from '../board/server.mjs';
+import { newIdentity, relayDecode, relayEncode, signPost, verifyPost } from '../src/core.mjs';
+
+async function stop(board) {
+  if (board.server.listening)
+    await new Promise((done, fail) => board.server.close(err => err ? fail(err) : done()));
+}
+
+function fixture(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'common-room-board-'));
+  const servers = [];
+  t.after(async () => {
+    await Promise.all(servers.map(stop));
+    rmSync(directory, {recursive:true, force:true});
+  });
+  return {
+    directory,
+    async start(options={}) {
+      const board = await openBoard({port:0, directory, ...options});
+      servers.push(board);
+      return board;
+    }
+  };
+}
+
+function byline(event,name) {
+  return new TextEncoder().encode(JSON.stringify(['common-room.byline.v1', event.room, event.id, name]));
+}
+
+async function signer() {
+  const identity = await newIdentity();
+  const key = await crypto.subtle.importKey('pkcs8', relayDecode(identity.secret), 'Ed25519', false, ['sign']);
+  return {
+    id:identity.id,
+    async row(board, name, content, parent=null, time=Date.now()) {
+      const event = await signPost(identity, board.room, content, parent, time);
+      const proof = relayEncode(await crypto.subtle.sign('Ed25519', key, byline(event,name)));
+      return {event, name, proof};
+    }
+  };
+}
+
+async function readVerified(row,room) {
+  const event = await verifyPost(row.event);
+  assert.equal(event.room,room);
+  const author = await crypto.subtle.importKey('raw', relayDecode(event.author,32), 'Ed25519', false, ['verify']);
+  assert(await crypto.subtle.verify('Ed25519', author, relayDecode(row.proof,64), byline(event,row.name)));
+}
+
+async function api(board, {path='/posts', row, pass=board.pass, origin=board.address, type='application/json', status=200}={}) {
+  const headers = {};
+  if (pass) headers.authorization = 'Bearer '+pass;
+  if (origin) headers.origin = origin;
+  const send = row !== undefined;
+  if (send) headers['content-type'] = type;
+  const response = await fetch(board.address+path, {
+    method:send ? 'POST' : 'GET', headers, body:send ? JSON.stringify(row) : undefined,
+    signal:AbortSignal.timeout(5000)
+  });
+  assert.equal(response.status,status);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.match(response.headers.get('content-type'),/^application\/json/);
+  const data = await response.json();
+  if (status !== 200) assert.equal(typeof data.error,'string');
+  return data;
+}
+
+test('private board gates both reads and writes and only exposes its own assets', async t => {
+  const instance = fixture(t);
+  const board = await instance.start({site:'https://club.example'});
+  const {address} = board;
+  assert.equal(board.server.address().address,'127.0.0.1');
+  for (const path of ['/','/core.mjs']) {
+    const page = await fetch(address+path);
+    assert.equal(page.status,200);
+    const csp = page.headers.get('content-security-policy');
+    assert.match(csp, /frame-ancestors 'self' https:\/\/club\.example;/);
+    assert.match(csp, /script-src 'self'/);
+    assert.match(csp, /connect-src 'self'/);
+    assert.equal(page.headers.get('referrer-policy'),'no-referrer');
+    assert.equal(page.headers.get('x-content-type-options'),'nosniff');
+    assert.equal(page.headers.get('access-control-allow-origin'),null);
+    assert(!(await page.text()).includes(board.pass));
+  }
+  for (const path of ['/board.json','/topics.jsonl','/api/state','/api/dm'])
+    await api(board,{path,status:404});
+  const user = await signer(), row = await user.row(board,'Sam','First topic');
+  for (const pass of [null,'invalid']) {
+    await api(board,{pass,status:401});
+    await api(board,{pass,row,status:401});
+  }
+  // Embedding permission does not confer API access on the parent document.
+  await api(board,{origin:'https://club.example',status:403});
+  await api(board,{origin:'https://club.example',row,status:403});
+  await api(board,{origin:null,row,status:403});
+  await api(board,{row,type:'text/plain',status:403});
+  await api(board,{row:{padding:'x'.repeat(16385)},status:413});
+  const first = await api(board);
+  assert.equal(first.total,0);
+  assert.equal(first.publicAccess,false);
+  assert.equal(first.restricted,false);
+});
+
+test('independent authors sign a topic and reply, then a reopened board can read both', async t => {
+  const instance = fixture(t);
+  const board = await instance.start({title:'Walking club'});
+  const a = await signer(), b = await signer();
+  const root = await a.row(board,'Wren','Do we want to meet at the bridge?');
+  const reply = await b.row(board,'Леся','I’ll be there 🌿',root.event.id);
+  assert.notEqual(root.event.author,reply.event.author);
+  await api(board,{row:reply,status:400});
+  assert.equal((await api(board)).total,0);
+  // A repeated submit, including one concurrent with the first, is idempotent.
+  const writes = await Promise.all([api(board,{row:root}),api(board,{row:root})]);
+  assert.deepEqual(writes,[{id:root.event.id},{id:root.event.id}]);
+  assert.deepEqual(await api(board,{row:reply}),{id:reply.event.id});
+  const result = await api(board);
+  assert.equal(result.title,'Walking club');
+  assert.equal(result.next,2);
+  assert.equal(result.total,2);
+  assert.deepEqual(result.posts,[root,reply]);
+  for (const row of result.posts) await readVerified(row,board.room);
+  assert.deepEqual((await api(board,{path:'/posts?after=1'})).posts,[reply]);
+  assert.deepEqual((await api(board,{path:'/posts?after=2'})).posts,[]);
+  for (const cursor of ['-1','3','1.2','bogus'])
+    await api(board,{path:'/posts?after='+cursor,status:400});
+  await stop(board);
+  const journal = readFileSync(join(instance.directory,'topics.jsonl'),'utf8').trim().split('\n');
+  assert.deepEqual(journal.map(x=>JSON.parse(x)),[root,reply]);
+  const restored = await instance.start({title:'Walking club'});
+  assert.equal(restored.pass,board.pass);
+  assert.equal(restored.room,board.room);
+  assert.deepEqual(await api(restored),result);
+  assert.deepEqual(await api(restored,{row:reply}),{id:reply.event.id});
+  assert.equal((await api(restored)).total,2);
+});
+
+test('board verifies body and byline before deduplication and during recovery', async t => {
+  const instance = fixture(t), board = await instance.start();
+  const a = await signer(), b = await signer();
+  const first = await a.row(board,'River','A quiet place');
+  const second = await a.row(board,'River','A second topic');
+  const other = await b.row(board,'River','Another author can use this name');
+  const {event} = first;
+  await api(board,{row:first});
+  for (const row of [
+    {...first, event:{...event,content:'Edited'}},
+    {...first, event:{...event,signature:other.event.signature}},
+    {...first, event:{...event,extra:true}},
+    {...first, event:{...event,author:b.id}},
+    {...first, name:'Someone else'},
+    {...first, proof:other.proof},
+    {...first, proof:second.proof},
+    await a.row({room:'other-room'},'River','Wrong board'),
+    await a.row(board,'River','Wrong date',null,Date.now()+600000),
+    await a.row(board,'<River>','Invalid display name')
+  ]) await api(board,{row,status:400});
+  assert.deepEqual((await api(board)).posts,[first]);
+  await stop(board);
+  const file = join(instance.directory,'topics.jsonl');
+  writeFileSync(file, JSON.stringify({...first,name:'Someone else'})+'\n');
+  await assert.rejects(instance.start(),/verify the name/);
+  writeFileSync(file, JSON.stringify({...first,event:{...event,content:'Edited'}})+'\n');
+  await assert.rejects(instance.start(),/Event ID mismatch/);
+});
+
+test('open reading, approved writers and the storage limit remain separate decisions', async t => {
+  const instance = fixture(t);
+  const a = await signer(), b = await signer();
+  const board = await instance.start({publicAccess:true,keys:[a.id],limit:1});
+  const pass = null;
+  const start = await api(board,{pass});
+  assert.equal(start.publicAccess,true);
+  assert.equal(start.restricted,true);
+  const unapproved = await b.row(board,'Sage','A valid signature is insufficient');
+  await api(board,{pass,row:unapproved,status:403});
+  const accepted = await a.row(board,'Sage','From an approved writer');
+  await api(board,{pass,row:accepted});
+  await api(board,{pass,row:await a.row(board,'Sage','Over capacity'),status:507});
+  await api(board,{pass,row:accepted});
+  assert.deepEqual((await api(board,{pass})).posts,[accepted]);
+  await stop(board);
+  // Tightening admission does not discard signed historical posts.
+  const next = await instance.start({keys:[b.id]});
+  await api(next,{pass,status:401});
+  await api(next,{row:accepted,status:403});
+  await api(next,{row:unapproved});
+  assert.deepEqual((await api(next)).posts,[accepted,unapproved]);
+});
+
+test('the next cursor follows insertion order across the 100-post page boundary', async t => {
+  const instance = fixture(t), board = await instance.start();
+  const a = await signer(), time = Date.now();
+  const records = [];
+  for(let i=0;i<101;i++)
+    records.push(await a.row(board,'Ash','Note '+i,null,time-i));
+  await stop(board);
+  writeFileSync(join(instance.directory,'topics.jsonl'),records.map(r=>JSON.stringify(r)).join('\n')+'\n');
+  const restored = await instance.start();
+  const page = await api(restored);
+  assert.equal(page.total,101);
+  assert.equal(page.next,100);
+  assert.deepEqual(page.posts,records.slice(0,100));
+  const last = await api(restored,{path:'/posts?after='+page.next});
+  assert.equal(last.next,101);
+  assert.equal(last.total,101);
+  assert.deepEqual(last.posts,[records[100]]);
+});

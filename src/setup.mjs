@@ -1,3 +1,4 @@
+import { handoffSource } from './handoff.mjs';
 // One-shot, loopback-only setup. No CLI strings, file paths, or private key
 // material cross the API. The running peer gets its own port and capability.
 import { createServer } from 'node:http';
@@ -16,18 +17,18 @@ function privateAddresses() {
   return [...new Set([...addresses,'127.0.0.1'])];
 }
 
-export async function runSetup({setup,tcp,webPort,open}) {
+export async function runSetup({setup,tcp,webPort,open,onReady}) {
   const key=randomBytes(32).toString('base64url');
-  const page=readFileSync(new URL('./setup.html',import.meta.url));
+  const page=readFileSync(new URL('./setup.html',import.meta.url),'utf8').replace('<script type="module">',()=>'<script>'+handoffSource()+'</script><script type="module">');
   let origin, busy=false, opened=false, finish;
   const ready=new Promise(resolve=>{finish=resolve;});
   function snapshot() {
     const {self,contacts}=setup.current();
-    return {self,contacts:contacts.map(({name,id})=>({name,id})),addresses:privateAddresses(),tcp};
+    return {self,contacts:contacts.map(({name,id})=>({name,id})),addresses:privateAddresses(),tcp,canQuit:!!onReady};
   }
   const server=createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
     const headers=req.headers;
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Cross-Origin-Resource-Policy','same-origin');
@@ -58,6 +59,13 @@ export async function runSetup({setup,tcp,webPort,open}) {
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       switch(body?.action){
         case 'status': return reply(200,snapshot());
+        case 'quit': {
+          if (!onReady || body.confirm!==true) return fail(400,'Confirm before quitting the app.');
+          opened=true;
+          res.once('finish',()=>{server.close();finish();});
+          res.once('close',()=>{if(server.listening)server.close();finish();});
+          return reply(200,{ok:true});
+        }
         case 'init': {
           if(!privateAddresses().includes(body.host))throw Error('Choose a local address.');
           if(setup.current().self)throw Error('A profile already exists. Reload the page.');
@@ -118,9 +126,11 @@ export async function runSetup({setup,tcp,webPort,open}) {
   await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
   if(server.address().port===webPort||server.address().port===tcp){
     await new Promise(done=>server.close(done));
-    return runSetup({setup,tcp,webPort,open});
+    return runSetup({setup,tcp,webPort,open,onReady});
   }
   origin='http://127.0.0.1:'+server.address().port;
-  console.log('Set up this device in a browser. Keep this link private.\n'+origin+'/#setup='+key);
+  const link=origin+'/#setup='+key;
+  if(onReady)onReady(link);
+  else console.log('Set up this device in a browser. Keep this link private.\n'+link);
   await ready;
 }

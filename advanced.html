@@ -1,0 +1,1603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#145d4f">
+<meta name="apple-mobile-web-app-title" content="Common Room">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<title>Common Room · Peer-to-peer conversations</title>
+<style>:root{--bg:#f6f6f1;--paper:#fff;--ink:#1b302c;--green:#145d4f;--deep:#134e43;--soft:#e5f1ea;--dim:#62736e;--line:#e1e6e1;--key:#b9cbc3;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace;--round:13px;font-size:15px}
+*{box-sizing:border-box}
+body{background:var(--bg);margin:0;color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;height:100dvh;min-height:520px}
+[hidden]{display:none!important}button,textarea{font:inherit;color:inherit}button{cursor:pointer;background:transparent;border:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0;font-weight:500}button:hover{color:var(--green)}button:disabled{opacity:.52;cursor:default}button:focus-visible,textarea:focus-visible,#feed:focus-visible{outline:2px solid #118772;outline-offset:2px}
+svg{flex-shrink:0;display:block}
+h1,h2,h3,p{margin:0}h2{font-size:16px;letter-spacing:-.35px}h1{font-size:18px;letter-spacing:-.6px}
+.top{background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:18px;padding:0 clamp(17px,3.2vw,60px);min-height:73px}
+.brand{display:flex;gap:10px;align-items:center;font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:bold;color:var(--deep);letter-spacing:-1.25px;white-space:nowrap}
+.tag,.bar,.mono{font-family:var(--mono);font-size:11px}
+.tag{color:var(--dim);border-left:1px solid var(--line);padding:4px 0 4px 16px;letter-spacing:.3px}
+.spacer{flex:1}.text-btn{font-size:13px;color:var(--dim)}
+.action{color:white;background:var(--green);padding:11px 16px;border-radius:10px;font-size:14px;font-weight:600}
+.action:disabled{color:white}
+.action:hover:not(:disabled){color:white;background:#0b4238}
+.square,.soft{display:inline-flex;padding:7px;border-radius:7px;color:var(--dim);font-size:12px;font-weight:600}.soft:hover,.square:hover{background:var(--soft)}.soft{color:var(--green)}
+main{width:min(1530px,100%);margin:auto;padding:clamp(14px,2vw,31px) clamp(15px,3.2vw,60px);display:grid;grid-template-columns:clamp(227px,19.6vw,287px) minmax(0,1fr) clamp(250px,22.4vw,328px);gap:clamp(13px,1.6vw,24px);flex:1;min-height:0}
+.pane{min-height:0;border:1px solid var(--line);border-radius:var(--round);background:var(--paper);overflow:auto;scrollbar-width:thin;box-shadow:0 1px 2px #213e2805}
+.left{display:flex;flex-direction:column;padding:13px 13px 16px;background:#fdfdf9}
+.community{margin:0 0 5px}
+.community svg{width:100%;aspect-ratio:2.8;border-radius:9px}
+.community h1{margin:15px 9px 5px}
+.minor,.meta{font-size:12px;color:var(--dim);line-height:1.55}
+.community .minor{margin:0 9px}
+.bar{margin:24px 9px 10px;color:var(--dim);font-weight:600;letter-spacing:1.3px;text-transform:uppercase}
+.room{width:100%;padding:11px 12px;font-size:15px;border-radius:8px;justify-content:start;gap:9px;text-align:left}
+.room span:last-child{margin-left:auto;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.room.current{background:var(--soft);color:var(--deep);font-weight:650}
+.room:not(.current):hover,.member:not(.current):hover{background:#f1f3ef}
+.member{display:flex;gap:2px;align-items:center;border-radius:9px;padding-right:6px;margin:3px 0;min-width:0}
+.member.current{background:#f0f3ee}
+.member .choose{display:flex;flex:1;text-align:left;justify-content:flex-start;gap:10px;padding:9px;min-width:0;font-size:14px}
+.name{font-weight:600;overflow-wrap:anywhere}.me{color:var(--dim);font-size:12px;margin-left:4px;font-weight:400}.member .name{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.avatar{height:35px;width:35px;border-radius:50%;display:inline-grid;place-items:center;flex-shrink:0;font-size:14px;font-weight:650}
+.t0{--ac:#f6e3bd;--fg:#6f4b13}.t1{--ac:#ecdef3;--fg:#694484}.t2{--ac:#d4e8ee;--fg:#2b556e}.avatar,.ball{background:var(--ac);color:var(--fg)}
+.power{min-width:39px;min-height:38px}.power>span{width:32px;height:19px;border-radius:16px;background:#c6cecb;padding:3px;transition:background .16s}
+.power>span::after{display:block;background:white;width:13px;height:13px;border-radius:50%;content:"";transition:transform .16s;box-shadow:0 1px 2px #0002}
+.power[aria-checked=true]>span{background:var(--green)}.power[aria-checked=true]>span::after{transform:translateX(13px)}
+.bottom-meta{margin:auto 7px 0;padding-top:11px;font-size:12px;line-height:1.45;color:var(--dim)}
+.bottom-meta div{display:flex;gap:7px;align-items:center}
+.discussion{display:flex;flex-direction:column;overflow:hidden}
+.roomtop{min-height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:0 clamp(15px,2vw,29px)}
+#roomname{display:flex;align-items:center;font-size:21px;gap:7px}
+#feed{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;padding:5px clamp(15px,2vw,29px) 12px}
+#feed:focus-visible{outline-offset:-2px}
+.dateline{display:flex;gap:15px;align-items:center;margin:17px 0 8px;font-size:12px;color:var(--dim);font-weight:500}
+.dateline::before,.dateline::after{content:"";height:1px;background:var(--line);flex:1}
+.post{display:flex;align-items:flex-start;gap:13px;position:relative;padding:14px 0}
+.post-body{flex:1;min-width:0}
+.post-top{display:flex;gap:7px;align-items:center;flex-wrap:wrap;min-height:23px;margin-bottom:2px}
+.post time{font-size:12px;color:var(--dim)}
+.post p,.topic p,.eventtext{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.48;font-size:15px;color:#20342f}
+.reply-btn{font-size:12px;color:var(--dim);margin-left:auto;padding:3px;gap:4px}
+.verified{color:#23755d;gap:4px;font-size:12px;padding:2px 0}
+.verified:hover{color:#0d4133;text-decoration:underline}
+.context{display:flex;max-width:100%;align-items:center;gap:5px;white-space:nowrap;font-size:12px;color:var(--dim);padding-bottom:5px}
+.context span{overflow:hidden;text-overflow:ellipsis}
+.focuspost{background:#eff8ed;box-shadow:0 0 0 6px #eff8ed;border-radius:6px}
+.topic{border-bottom:1px solid var(--line);padding:18px 1px}.topic:last-child{border-bottom:none}
+.topic .post{padding:0 0 5px}
+.topic>.post .post-body>p{font-size:16px;letter-spacing:-.2px;font-weight:600}
+.branch{border-left:2px solid var(--line);padding-left:17px;margin:9px 0 0 17px}
+.branch .post{padding:7px 0}.branch .avatar{height:28px;width:28px;font-size:12px}
+.fold{font-size:12px;color:var(--green);margin:6px 0 0 48px;font-weight:600}
+.empty{display:grid;place-items:center;align-content:center;color:var(--dim);font-size:14px;gap:10px;min-height:165px;text-align:center;padding:20px}
+.empty h2{color:var(--ink)}
+.offline{padding:10px 18px;color:#684715;background:#fcf2db;font-size:13px;line-height:1.5}
+#composer,#dm-composer{padding:12px clamp(13px,1.7vw,26px) 15px}
+.editor{display:flex;align-items:flex-end;border-radius:12px;padding:10px 10px 10px 16px;border:1px solid var(--key);gap:8px}
+.editor:focus-within{border-color:var(--green);box-shadow:0 0 0 2px var(--soft)}
+.editor textarea{border:0;resize:none;display:block;outline:none;flex:1;min-width:0;line-height:22px;min-height:36px;max-height:135px;padding:7px 0}
+textarea::placeholder{color:#73817c}
+.send{padding:9px;align-self:flex-end;border-radius:8px}
+#replying{display:flex;gap:7px;margin-bottom:7px;align-items:center;color:var(--dim);font-size:13px}
+#replying span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+#as,#dm-as{margin:8px 2px 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.right{padding:22px 19px;display:flex;flex-direction:column}
+#graph{position:relative;min-height:182px;margin:18px auto 7px;width:min(100%,284px);flex-shrink:0}
+#graph>svg{position:absolute;width:100%;height:100%;inset:0}
+.vertex{position:absolute;display:grid;justify-items:center;gap:4px;transform:translate(-50%,-35%);width:34%;text-align:center;font-size:13px}
+.vertex b{overflow:hidden;max-width:100%;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
+.ball{border-radius:50%;height:42px;width:42px;display:grid;place-items:center;box-shadow:0 0 0 4px white;position:relative;font-weight:650;font-size:16px}
+.ball.self{outline:2px solid var(--green);outline-offset:2px}.ball.off{color:#67706b;background:#e5e9e7}
+.vertex .minor{font-size:11px;line-height:1.15}
+.netcaption{font-size:12px;line-height:1.6;color:var(--dim);display:flex;justify-content:center;gap:7px;align-items:center;margin:5px 0 18px;text-align:center}
+.dot{width:7px;height:7px;border-radius:50%;background:#2c936b;display:inline-block;flex-shrink:0}.dot.off{background:#98a19d}
+#activityhead{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:13px 0 6px}
+#activity{min-height:0;overflow:auto;scrollbar-width:thin;flex:1}
+.packet{display:flex;align-items:center;gap:9px;padding:11px 0;border-bottom:1px solid #edf0ec;font-size:13px}
+.packet:last-child{border:none}
+.pkt{font:600 11px var(--mono);background:#e6eef9;border-radius:5px;padding:5px 6px;min-width:49px;text-align:center;color:#355e85}
+.pkt.WANT{background:#f9ebd5;color:#835920}
+.pkt.EVENT{background:var(--soft);color:var(--green)}
+.path{overflow-wrap:anywhere;font-weight:500;flex:1}.path small{display:block;font-size:12px;color:var(--dim);margin-top:4px;font-weight:400}
+.packet time{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.walkthrough,#notice{background:#e1efe7;border-bottom:1px solid #c7e1d6;padding:12px 3.2vw;display:flex;align-items:center;gap:13px;font-size:14px;line-height:1.5}
+.walkthrough strong{font-weight:650;color:var(--deep)}
+.walkthrough .step{font:600 12px var(--mono);color:var(--deep);white-space:nowrap}
+#toast{position:fixed;z-index:3;bottom:25px;left:50%;transform:translateX(-50%);padding:12px 18px;background:#193b32;color:white;font-size:14px;max-width:90%;border-radius:10px;box-shadow:0 5px 16px #25342922}
+#notice{background:#fbe8ce;color:#643a1d}
+dialog{color:var(--ink);border:1px solid var(--line);box-shadow:0 15px 60px #203c3224;width:min(92%,550px);padding:0;border-radius:16px;max-height:87dvh}
+dialog::backdrop{background:#10282161}
+dialog header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:white;padding:14px 21px;border-bottom:1px solid var(--line);z-index:1}
+#modbody{padding:20px 23px;overflow-wrap:anywhere;line-height:1.58;font-size:14px}
+#modbody p{margin:0 0 13px}
+#modbody p:last-child{margin:0}
+#modbody .eventtext{padding:14px;background:#f4f6f2;border-radius:8px;margin-bottom:16px}
+#modbody h3{font-size:15px;margin-bottom:5px}
+#modbody summary{cursor:pointer;color:var(--green);font-weight:600;margin-bottom:6px}
+pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
+#loading{margin:auto;max-width:480px;text-align:center;padding:35px}
+@media(min-width:1051px) and (max-height:760px){.bar{margin-top:15px}.member .choose{padding:6px 9px}.community svg{max-height:87px}.right{padding-top:17px}.roomtop{min-height:62px}.post{padding:10px 0}.top{min-height:63px}}
+@media(max-width:1050px){
+ main{grid-template-columns:227px minmax(0,1fr);padding:15px;gap:14px;grid-template-rows:minmax(0,1fr) auto}
+ .left{grid-row:1 / 3}.right{grid-column:2;display:flex;flex-direction:row;align-items:center;padding:8px 16px;justify-content:space-between}
+ .netcaption{margin:0}#graph,#activity,.right h2{display:none}#activityhead{border:none;padding:0}
+}
+@media(max-width:735px){
+ body{min-height:580px}.top{gap:9px;min-height:56px;padding:0 13px}.brand{font-size:21px;gap:6px}.brand svg{width:26px}
+ .tag,#about span,.bottom-meta,.community svg,.community .minor,.bar{display:none}
+ #run{padding:9px;font-size:12px}.top .text-btn{min-width:24px}
+ main{padding:0;gap:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+ .pane{border:0;box-shadow:none;border-radius:0}.left{grid-row:auto;display:grid;align-items:center;grid-template-columns:1fr auto;background:var(--bg);padding:8px 11px 5px;gap:4px}
+ .community{margin:0;min-width:0}.community h1{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 3px}
+ #members,#rooms{display:flex;gap:3px}#members{grid-column:1/-1;justify-content:space-between}
+ .member.current{background:#dceae1}.member{margin:0;flex:1;min-width:0;justify-content:space-between;padding:0 3px}
+ .member .choose{padding:4px;gap:5px;font-size:12px}.member .me{display:none}
+ .member .avatar{width:23px;height:23px;font-size:11px}.power{min-width:34px;min-height:36px}
+ .room{font-size:13px;padding:7px;gap:4px}.room span:last-child{display:none}
+ .room.current{background:#dceae1}.room svg{width:14px}
+ .roomtop{min-height:53px}
+ .right{grid-column:1;padding:4px 13px;border-top:1px solid var(--line)}.netcaption{font-size:11px}
+ #roomname{font-size:17px}.reply-btn span{display:none}.post{padding:11px 0;gap:9px}.post .avatar{height:29px;width:29px;font-size:12px}
+ .post-top{gap:6px}.post p,.topic>.post .post-body>p{font-size:14px}
+ .branch{margin-left:11px;padding-left:9px}
+ #composer,#dm-composer{padding:7px 12px}#as,#dm-as{margin-top:4px;font-size:11px}.editor{padding:5px 6px 5px 12px}.editor textarea{font-size:16px}.walkthrough{padding:8px 12px;font-size:13px;gap:7px;flex-wrap:wrap}.walkthrough .step{font-size:11px}.walkthrough .body{flex:1;min-width:150px}
+}
+@media(max-width:420px){.member .avatar{display:none}#run{gap:5px}.brand{font-size:19px}.verified .wide{display:none}.top{gap:5px}#run svg{width:13px}.member .choose{padding:8px 3px}.member .name{font-size:12px}}
+
+/* Live private conversations */
+#mailbox{font-weight:600;color:var(--green);padding:8px;background:var(--soft);border-radius:9px}
+#mail-count,.badge{display:inline-grid;place-items:center;color:white;background:var(--green);font-size:11px;min-width:19px;height:19px;border-radius:10px;padding:0 4px}
+#mail-count{color:var(--green);background:white}
+#mail-hint{margin:8px 9px}
+.contact{width:100%;padding-right:11px;gap:10px}
+.contact svg{color:var(--dim)}
+.member.selected,.member.selected:hover{background:var(--soft);color:var(--deep)}
+.member.selected svg{color:var(--green)}
+.t3{--ac:#f8dfd6;--fg:#903f2f}.t4{--ac:#d3e9d8;--fg:#2b5c36}
+#dm-as{color:var(--deep);overflow-wrap:anywhere}
+#dm-composer .editor{border:1.5px solid #76a493;background:#fafefa}
+#dm-message{background:transparent}
+#dm-send{padding:9px}
+.dm-status{display:inline-block;color:var(--green);font-weight:500;margin-top:4px}
+.dm-status[data-status=expired],.dm-status[data-status=queued]{color:#825616}
+#private-label{font-size:12px;font-weight:600;color:var(--green);background:var(--soft);border-radius:6px;padding:5px 8px}
+#graph.large{min-height:262px}
+#graph.large .vertex{transform:translate(-50%,-30%)}
+#graph.large .minor,#graph.large b{background:var(--paper)}
+@media(min-width:1051px){
+ #graph.summary{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;grid-auto-flow:column;gap:5px 10px;align-items:center;text-align:center;min-height:0;font-size:12px;color:var(--dim);padding:14px 0}
+ .summary strong{font-weight:500;color:var(--deep);font-size:30px}
+}
+/* The creator chooses a fixed format for each space. */
+#space-nav{min-width:0}
+.room b{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:inherit}
+#create-space{padding:9px 12px;font-size:13px;white-space:nowrap}
+.roomtop{gap:12px}
+#roomname{min-width:0}
+#roomname span{text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#space-format{font-size:13px;white-space:nowrap}
+.board-meta{margin:14px 0 0}
+#send{font-size:13px}
+#feed .empty{overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr);line-height:1.5}
+.settings fieldset{border:0;margin:0 0 17px;padding:0;min-width:0}
+.settings fieldset+fieldset{padding-top:6px}
+.settings legend,.settings label[for]{display:block;font-weight:650;padding:0;margin-bottom:6px}
+.settings label{cursor:pointer}
+.settings input{font:inherit;color:inherit;accent-color:var(--green)}
+.settings input[type=text],.settings input[type=number]{border:1px solid var(--key);border-radius:7px;padding:8px 10px;background:white}
+.settings input[type=text]{display:block;width:100%;margin:0 0 20px}
+.settings input[type=number]{min-width:0;width:105px;padding:6px 8px}
+.settings input[type=radio],.settings input[type=checkbox]{margin:0;flex-shrink:0;width:16px;height:16px}
+.settings .format-choice{display:flex;gap:10px;align-items:center;padding:13px;border-radius:9px;border:1px solid var(--line);font-weight:600}
+.settings .format-choice:has(:checked){background:var(--soft);border-color:var(--key)}
+.format-choice+.format-choice{margin-top:8px}
+.format-choice small{display:block;font-size:12px;color:var(--dim);font-weight:400}
+.settings .contacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:4px;max-height:170px;overflow:auto}
+.contact,.settings .check-line,.settings .capacity{overflow-wrap:anywhere}
+.check-line,.capacity{display:flex;gap:9px;align-items:center;padding:6px 2px}
+.capacity{justify-content:space-between;margin:6px 0}
+.settings [role=alert]:not(:empty){margin:0 0 15px;color:#944728}
+@media(max-width:735px){
+ .left{grid-template-columns:minmax(0,1fr)}
+ .community{display:none}
+ #space-nav{display:flex;justify-content:space-between;gap:5px;align-items:center}
+ #rooms,#members{overflow-x:auto;scrollbar-width:thin;min-width:0}
+ #rooms{flex:1}
+ .room{width:auto;max-width:150px;flex-shrink:0}
+ #create-space{font-size:12px;padding:7px 3px}
+ .member.contact{gap:4px;padding-right:6px;width:auto}
+ .contact svg{width:13px}
+ #members.many .member{flex:1 0 98px;max-width:150px}
+ #members.many .name{min-width:0}
+ #members.many .avatar{display:none}
+ #mailbox{min-width:35px;gap:4px;padding:7px}
+ #mailbox>span{display:none}
+ #mail-hint{margin:0 3px;font-size:11px}
+ #space-format{font-size:12px}
+ #dm-composer .meta{font-size:11px}
+ #as,#dm-as{display:block;overflow-wrap:anywhere}
+ #as svg{display:inline;vertical-align:middle;margin-right:4px}
+ .settings .contacts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+.netcaption{overflow-wrap:anywhere;min-width:0}
+@media(max-width:1050px){.netcaption{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#activityhead{flex-shrink:0}}
+
+/* Personal actions are available on the authenticated peer only. */
+#lab{display:inline-flex;align-items:center;gap:7px;text-decoration:none;font-weight:500}
+#lab:hover{color:var(--green)}
+#my-feed{font-weight:600;margin-bottom:5px}
+.keep{color:var(--dim);padding:3px}
+[data-memory=unsave] svg{fill:var(--green);color:var(--green)}
+#feed-nav{display:flex;align-items:center;gap:clamp(7px,1.6vw,22px);padding:0 clamp(15px,2vw,29px);border-bottom:1px solid var(--line);flex-shrink:0;overflow-x:auto;scrollbar-width:thin}
+#feed-nav button{color:var(--dim);font-size:13px;padding:13px 0 11px;white-space:nowrap;border-bottom:2px solid transparent}
+#feed-nav button[aria-pressed=true]{color:var(--green);font-weight:600;border-color:currentColor}
+.memory-hint{padding:11px 0 6px}
+.memory-card,.trust-row{border-bottom:1px solid var(--line);padding:17px 0}
+.memory-card:last-child,.trust-row:last-child{border:0}
+.memory-head,.trust-row,.memory-byline,.memory-actions,.memory-meta,.memory-meta span{display:flex;align-items:center;gap:8px}
+.memory-head,.trust-row,.memory-meta{justify-content:space-between;flex-wrap:wrap}
+.memory-head,.memory-byline,.memory-meta{color:var(--dim);font-size:12px;line-height:1.45}
+.memory-byline{min-width:0;max-width:100%}
+.memory-byline .avatar{width:28px;height:28px;font-size:12px}
+.memory-byline b{color:var(--ink);font-size:14px}
+.memory-byline span:last-child{overflow-wrap:anywhere}
+.memory-meta{margin-top:10px;justify-content:flex-start;gap:4px 14px}
+.memory-meta span{gap:5px}
+.memory-meta span:first-child{color:var(--green);font-weight:600}
+.memory-card .preview{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:16px;font-weight:500;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.memory-card .preview,.memory-card>.minor{margin-top:10px}
+.memory-actions{margin-top:12px;flex-wrap:wrap;gap:3px}
+.memory-actions .soft{font-size:13px;padding:8px}
+.memory-actions .soft:first-child{color:var(--green);background:var(--soft);padding:8px 11px;margin-right:5px}
+.memory-actions .soft:first-child:hover{background:#d5e8dc}
+.memory-actions .soft:last-child[data-memory$=trust]{margin-left:auto}
+@media(max-width:735px){
+ #lab span{display:none}
+ #my-feed{margin:0}
+ #feed-nav{justify-content:space-between;gap:6px;padding:0 13px}
+ #feed-nav button{font-size:12px}
+ .memory-actions .soft{font-size:12px;padding:8px 6px}
+ .memory-actions .soft:first-child{padding:8px;margin:0}
+ .memory-card .preview{font-size:15px}
+ .memory-head{gap:5px}
+}
+@media(max-width:370px){
+ #my-feed svg{display:none}
+ .top{padding:0 8px}.brand{font-size:17px}#run{padding:7px 6px}#run svg{display:none}
+ .memory-actions .soft:last-child[data-memory$=trust]{margin-left:0}
+}
+
+.local-copy{border:1px solid var(--line);border-radius:10px;padding:10px 14px 12px;margin-bottom:18px;background:#fafcf9}
+.local-copy .check-line{font-weight:650;gap:8px;margin-bottom:4px}
+@media(display-mode:standalone){
+ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+}
+#demo-week{flex-shrink:0;background:var(--soft);padding:8px 11px;font-size:13px}
+#demo-week:hover{background:#d5e8dc}
+.roomtop:has(#demo-week:not([hidden])) #space-format{margin-left:auto}
+
+/* Governance stays visible outside the personal feed. */
+#governance{font-weight:600;margin-bottom:5px}
+#governance #ballot-count:not(:empty){display:inline-block;background:var(--green);color:white;border-radius:14px;padding:2px 6px;font-size:11px}
+#create-community{background:var(--soft);padding:8px 10px;white-space:nowrap}
+#community-notice{padding:10px clamp(15px,2vw,29px);background:#f1f6ef;color:var(--deep);text-align:left;justify-content:start;gap:9px;flex-shrink:0;font-size:13px}
+#community-notice span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#community-notice strong{flex-shrink:0;margin-left:auto;font-size:12px}
+.gov-panel{padding:14px 0;line-height:1.5;overflow-wrap:anywhere;font-size:14px}
+.gov-panel h3{font-size:16px;line-height:1.32;letter-spacing:-.3px}
+.gov-panel select,#governance-form select,#governance-form textarea{font:inherit;display:block;max-width:100%;min-width:0;width:100%;background:white;border:1px solid var(--key);border-radius:8px;color:var(--ink);padding:8px 10px}
+#governance-form select{margin-bottom:15px}
+#governance-form textarea{resize:vertical;margin-bottom:8px}
+#governance-form .contacts{margin-bottom:8px}
+#governance-form #model-note{margin-top:-6px}
+.gov-start{max-width:400px;margin:9% auto 0}
+.gov-start svg{color:var(--green)}
+.gov-start .action{margin-top:7px}
+.gov-switch,.gov-title,.gov-tools,.ballot-head,.ballot-tally,.vote-buttons{display:flex;align-items:center;gap:8px}
+.gov-switch .soft{flex-shrink:0}
+.gov-switch select{font-weight:600}
+.gov-summary{background:#f2f6ef;border-radius:11px;padding:16px;margin-top:15px}
+.gov-summary p,.gov-message p{margin-top:5px}
+.gov-title{justify-content:space-between;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}
+.gov-title h3{color:var(--deep);font-size:18px}
+.gov-title span,.ballot-head span{color:var(--green);background:#dcf0e3;font-size:12px;padding:3px 8px;border-radius:7px;font-weight:600}
+.gov-message{border-left:3px solid #ce953e;padding:2px 0 2px 12px;margin:17px 0}
+.gov-message p,.ballot p{white-space:pre-wrap}
+.gov-message b{color:#875a1f;font-size:12px}
+.gov-panel details{font-size:12px;color:var(--dim);margin-top:10px}
+.gov-panel summary{cursor:pointer;color:var(--green);font-weight:600}
+.gov-panel details[open] summary{margin-bottom:6px}
+.gov-tools{justify-content:space-between;margin:20px 0 7px;flex-wrap:wrap}
+.gov-tools .action{padding:8px 12px;font-size:13px}
+.gov-history{margin:22px 0 5px}
+.gov-none{color:var(--dim);font-size:13px;margin-top:15px}
+.ballot{padding:14px 0;border-bottom:1px solid var(--line)}
+.ballot:last-child{border-bottom:0}
+.ballot-head{color:var(--dim);font-size:12px;gap:5px;flex-wrap:wrap}
+.ballot-head span{margin-left:auto;text-transform:capitalize}
+.ballot[data-status=rejected] .ballot-head span,.ballot[data-status=superseded] .ballot-head span{background:#f0f1ee;color:#5b655d}
+.ballot[data-status=contested] .ballot-head span{background:#f9ebd5;color:#835920}
+.ballot p{margin:9px 0;font-size:15px;line-height:1.5}
+.ballot p.minor{font-size:12px}
+.vote-meter{display:flex;overflow:hidden;background:#ecede9;border-radius:7px;height:6px;margin:12px 0 7px}
+.vote-meter i{background:#2b876f}
+.vote-meter i+i{background:#c66a40}
+.ballot-tally{justify-content:space-between;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;flex-wrap:wrap}
+.vote-buttons .soft{background:var(--soft);padding:8px 12px}
+.vote-buttons .soft:last-child{background:#f8ece5;color:#85421d}
+.vote-buttons .soft:hover,#create-community:hover{box-shadow:inset 0 0 0 1px currentColor}
+@media(max-width:735px){
+ #space-nav:has(#governance:not([hidden])){display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:3px 6px}
+ #space-nav:has(#governance:not([hidden])) #rooms{grid-column:1/-1;grid-row:2}
+ #space-nav:has(#governance:not([hidden])) #create-space{grid-column:3;grid-row:1;justify-self:end}
+ #governance{margin:0}
+ #governance svg{width:14px}
+ #community-notice{padding:8px 15px}
+ .gov-panel{padding:8px 0}
+ .gov-summary{margin-top:10px;padding:12px}
+ .gov-tools .action{font-size:12px}
+ .gov-summary h3,.gov-tools h3{font-size:15px}
+ #governance-form select,#governance-form input[type=text],#governance-form textarea{font-size:16px}
+}
+@media(max-width:370px){
+ #governance svg,#roomname:has(+[hidden]+[hidden]+#create-community:not([hidden])) svg{display:none}
+ #create-community{font-size:11px;padding:8px}
+ #space-nav:has(#governance:not([hidden])){gap:2px}
+ .gov-tools{gap:6px}
+ .gov-tools .action{padding:8px}
+}
+
+.gov-lab {display:block;margin:14px 0 4px;color:#165e50;text-decoration:underline;text-underline-offset:3px;font-size:13px}
+</style>
+</head>
+<body>
+<header class="top">
+ <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room</div>
+ <a class="soft" id="simple" href="/" hidden>Simple view</a><span class="tag" id="edition">v2.0</span><div class="spacer"></div>
+ <a class="text-btn" id="lab" href="Memory-Lab.html" target="_blank" rel="noopener noreferrer" aria-label="Network lab" title="Explore the simulated network"></a>
+ <button class="soft" id="unlock-peer" hidden>Unlock</button>
+ <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
+ <button class="text-btn" id="about" aria-label="About Common Room" title="About Common Room"></button>
+ <button id="run" class="action" hidden></button>
+</header>
+<div class="walkthrough" id="tour" hidden aria-live="polite"></div>
+<div id="notice" hidden role="status"></div>
+<main id="app" hidden>
+ <nav class="pane left">
+  <section class="community">
+   <svg viewBox="0 0 310 113" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Footbridge over the river at sunrise">
+   <rect width="310" height="113" fill="#f0e9d7"/><circle cx="214" cy="53" r="35" fill="#e3ad58"/>
+   <path fill="#f9f6ea" d="M-10 32h62q10-9 19 0h85l-93 3H-10M124 49h44q8-7 15 0h97l-141 3"/>
+   <path fill="#bdc9b0" d="M0 66 10 55 20 61 26 45 40 59 53 39 63 63H94V52H109V61H121V46H131V57H145V31H152V45H162V53H185V62H226V50H237V47H247V65L260 53 267 55 272 40 282 54 295 43 310 50V85H0Z"/>
+   <path fill="#799886" d="M0 72Q42 51 75 65T150 69Q202 61 235 68T310 55V95H0Z"/>
+   <path fill="#a8c5b9" d="M0 76H310V113H0Z"/>
+   <path fill="#f7dfac" d="M169 81H237L218 84H183ZM204 86h45l-35 3H197l19-1M171 94h45l-16 2h-28M212 101h38l-20 2h-27"/>
+   <g fill="none" stroke="#2e594e" stroke-linejoin="round"><path stroke-width="3" d="M39 75Q123 71 278 76M133 85 107 14 117 74M131 76v8M176 75v6M66 74v6M235 75v10"/><path stroke-width="1" d="M51 74 107 14 78 74M93 74 107 14 164 74M181 74 107 14 205 74M229 75 107 14 260 74M147 74 107 14 60 74"/></g>
+   <g fill="#2d584f"><path d="M0 44 11 61 7 60 19 73 27 61 33 70 44 63 56 75 71 78 89 82 65 86 110 89 86 94 151 113H0Z"/><path d="M310 41 296 60 300 60 288 69 276 55 264 71 249 79 283 84 262 87 310 91Z"/></g>
+   <path d="m250 23 6 3 5-4m-22 8 4 2 3-3" stroke="#334d41" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+   </svg>
+   <h1 id="community-name"></h1><div class="minor" id="community-meta"></div>
+  </section>
+  <div class="bar">Spaces</div>
+  <div id="space-nav">
+   <button type="button" class="room" id="my-feed" hidden aria-pressed="false"></button>
+   <button type="button" class="room" id="governance" hidden aria-pressed="false" aria-label="Governance"></button>
+   <div id="rooms"></div>
+   <button type="button" class="soft" id="create-space" hidden title="Create space" aria-label="Create space">+ Create space</button>
+  </div>
+  <div class="bar" id="devices-title"></div>
+  <div id="members"></div>
+  <div class="minor" id="mail-hint" hidden></div>
+  <div class="bottom-meta" id="localnote"></div>
+ </nav>
+ <section class="pane discussion">
+  <header class="roomtop">
+   <h2 id="roomname"></h2>
+   <span id="space-format" class="meta"></span>
+   <button type="button" id="demo-week" class="soft" hidden aria-label="Advance demo by 7 days" title="Advance all three simulated devices by a week">+7 days</button>
+   <button type="button" id="create-community" class="soft" hidden>+ Create community</button>
+   <button class="soft" type="button" id="private-label" hidden>Pause mail</button>
+  </header>
+  <nav id="feed-nav" aria-label="My feed" hidden>
+   <button type="button" data-view="feed">For me</button>
+   <button type="button" data-view="saved">Saved</button>
+   <button type="button" data-view="hidden">Hidden</button>
+   <button type="button" data-view="expired">Expired</button>
+   <button type="button" data-view="trusted">Trust</button>
+   <button type="button" data-view="muted">Muted</button>
+  </nav>
+  <div class="offline" id="offline" hidden></div>
+  <button id="community-notice" type="button" hidden></button>
+  <section id="feed" aria-label="Messages" tabindex="0"></section>
+  <form id="composer">
+   <div id="replying" hidden></div>
+   <div class="editor">
+    <textarea rows="1" maxlength="2000" required id="message" aria-label="Message"></textarea>
+    <button class="action send" id="send" disabled title="Send" aria-label="Send message"></button>
+   </div>
+   <div class="meta" id="as"></div>
+  </form>
+  <form id="dm-composer" hidden autocomplete="off">
+   <div class="editor">
+    <textarea rows="1" maxlength="2000" required id="dm-message" aria-label="Private message" spellcheck="false" autocorrect="off" autocomplete="off"></textarea>
+    <button class="action send" id="dm-send" disabled title="Send privately" aria-label="Send private message"></button>
+   </div>
+   <div class="meta" id="dm-as"></div>
+  </form>
+ </section>
+ <aside class="pane right">
+  <h2>Peer network</h2>
+  <div id="graph"></div>
+  <div class="netcaption" id="netcaption"></div>
+  <div id="activityhead"><h2>Sync activity</h2><button id="history" class="soft" title="Open the full sync log">View log</button></div>
+  <div id="activity"></div>
+ </aside>
+</main>
+<div id="loading" role="status">Opening your local copy…</div>
+<dialog id="modal" aria-labelledby="modtitle">
+ <header><h2 id="modtitle"></h2><button id="close" class="square" aria-label="Close"></button></header>
+ <div id="modbody"></div>
+</dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module">const DEMO = false;
+const $=id=>document.getElementById(id);
+const esc=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const shapes={
+  ballot:'<path d="m9 6 2 2 4-4M6 2h12v10H6ZM6 9H4l-2 6v6h20v-6l-2-6h-2M2 15h20"/>',
+  feed:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 14h5"/>',
+  save:'<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>',
+  lab:'<path d="m6 16 5-9m2 0 5 9m-10 1h8"/><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/>',
+  lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+  mail:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 7 9-7"/>',
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1.4-1 2.2M12 17h.01"/>',
+  play:'<path d="M6 4l13 8-13 8z" fill="currentColor"/>',
+  close:'<path d="M6 6l12 12M6 18 18 6"/>',
+  tag:'<path d="M10 4 6 20M18 4l-4 16M4 9h17M3 15h17"/>',
+  chat:'<path d="M5 4h14q2 0 2 2v10q0 2-2 2H9l-6 3V6q0-2 2-2Z"/>',
+  forum:'<path d="M4 4h16M4 8h10M5 13v5h5m4 0h6"/>',
+  check:'<path d="M12 2 4 5v6q0 6 8 11 8-5 8-11V5Z"/><path d="m8 11 3 3 5-5"/>',
+  reply:'<path d="M9 5 3 11l6 6M3 11h10q7 0 7 8"/>',
+  up:'<path d="M12 20V4M4 12l8-8 8 8"/>',
+  disk:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  back:'<path d="M20 12H4m7-7-7 7 7 7"/>'
+};
+const icon=(k,size=17)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shapes[k]+'</svg>';
+const storageKey='commonroom-v1';
+let box=null, state, room='runs', savedMain, tourResult, activeTour=false, running=false, busy=false;
+let newestRequest=0, inMemory=false, lastSnapshot='',toastTimer,polling=false;
+const drafts=new Map(),unfolded=new Map();
+const dmDrafts=new Map(),marking=new Set();
+let dm=null, access='', feedView=null, governing='';
+const accessKey='common-room-private-v2';
+const offlineKey='common-room-public-v1';
+let peerDown=false,keepOffline=false;
+const publicCopyKey=me=>offlineKey+':'+me;
+const draftKey=()=>publicCopyKey(state.me)+':drafts';
+const cacheFailure='Browser storage unavailable or full. New changes may only be in this tab.';
+const canDraft=()=>!readOnly()||(peerDown&&keepOffline);
+
+// Keep a separate, opt-in browser copy. Explicit field lists prevent a future
+// change in the authenticated API response from silently persisting private data.
+function visiblePosts(events,memory){
+  if(!memory?.muted?.length)return events;
+  const skip=new Set(memory.muted.map(({room,author})=>room+'/'+author));
+  return events.filter(e=>!skip.has(e.room+'/'+e.author));
+}
+function publicCopy({me,members,rooms,events,memory}){
+  return {me,
+    members:members.map(({id,name})=>({id,name})),
+    rooms:rooms.map(({id,name,format,creator})=>({id,name,format,creator})),
+    events:visiblePosts(events,memory).slice(-200).map(({id,room,author,time,parent,content})=>({id,room,author,time,parent,content}))
+  };
+}
+function rememberPublic(){
+  if(!keepOffline||peerDown||DEMO)return;
+  try{
+    const key=publicCopyKey(state.me),before=localStorage.getItem(key);
+    if(before===null){keepOffline=false;return;}
+    const after=JSON.stringify(publicCopy(state));
+    if(before!==after)localStorage.setItem(key,after);
+    localStorage.setItem(offlineKey,state.me);
+  }catch{toast(cacheFailure);}
+}
+// A tab writing in one room must never replace another room's draft.
+const roomDraftKey=id=>draftKey()+':'+id;
+const validDraft=d=>typeof d?.content==='string'&&d.content.length<=2000&&
+  (d.parent===null||(typeof d.parent==='string'&&/^[\w-]{43}$/.test(d.parent)));
+function clearDrafts(){
+  const base=draftKey();
+  for(const key of Object.keys(localStorage)){
+    if(key===base||key.startsWith(base+':'))localStorage.removeItem(key);
+  }
+}
+function saveDrafts(all=false){
+  if(!keepOffline||DEMO||!canDraft())return;
+  try{
+    if(localStorage.getItem(publicCopyKey(state.me))===null){keepOffline=false;return;}
+    for(const {id} of all?state.rooms:[{id:room}]){
+      const d=drafts.get(state.me+':'+id);
+      if(d&&(d.content||d.parent))localStorage.setItem(roomDraftKey(id),JSON.stringify({content:d.content,parent:d.parent}));
+      else if(!all)localStorage.removeItem(roomDraftKey(id));
+    }
+  }catch{toast(cacheFailure);}
+}
+function loadRoomDraft(id){
+  const key=state.me+':'+id;
+  const d=JSON.parse(localStorage.getItem(roomDraftKey(id))||'null');
+  if(d===null)drafts.delete(key);
+  else if(validDraft(d))drafts.set(key,{content:d.content,parent:d.parent});
+}
+function selectCopy(){
+  keepOffline=false;
+  try{
+    // A different peer may later occupy this port. Never offer it another
+    // identity’s drafts or silently opt it in to local persistence.
+    keepOffline=localStorage.getItem(publicCopyKey(state.me))!==null;
+    if(!keepOffline){localStorage.removeItem(offlineKey);return;}
+    if(!canDraft())return;
+    // Move v0.6 draft arrays once. An interrupted migration must not replace
+    // a newer per-room draft or delete the old array before all writes finish.
+    const previous=localStorage.getItem(draftKey());
+    if(previous!==null){
+      for(const row of JSON.parse(previous)){
+        if(!validDraft(row)||!state.rooms.some(r=>r.id===row.id))continue;
+        const key=roomDraftKey(row.id);
+        if(localStorage.getItem(key)===null){
+          localStorage.setItem(key,JSON.stringify({content:row.content,parent:row.parent}));
+        }
+      }
+      localStorage.removeItem(draftKey());
+    }
+    for(const {id} of state.rooms)loadRoomDraft(id);
+  }catch{toast(cacheFailure);}
+}
+function readCopy(){
+  try{
+    const me=localStorage.getItem(offlineKey);
+    if(!me)return;
+    const copy=publicCopy(JSON.parse(localStorage.getItem(publicCopyKey(me))));
+    const valid=id=>typeof id==='string'&&/^[\w-]{43}$/.test(id);
+    if(copy.me!==me||!copy.members.some(m=>m.id===me)||!copy.rooms.length||
+       copy.members.some(m=>!valid(m.id)||typeof m.name!=='string')||
+       copy.rooms.some(r=>!['chat','board'].includes(r.format)||typeof r.name!=='string'||
+          !(valid(r.id)||['runs','gear'].includes(r.id)))||
+       copy.events.some(e=>!valid(e.id)||!valid(e.author)||typeof e.content!=='string'||
+          !(e.parent===null||valid(e.parent))||!Number.isSafeInteger(e.time)))return;
+    return copy;
+  }catch{return;}
+}
+function peerUnavailable(error){
+  if(peerDown)return;
+  peerDown=true;
+  lastSnapshot='';
+  dm=feedView=null;governing='';
+  if($('modal').open)$('modal').close();
+  $('modbody').replaceChildren();
+  $('toast').hidden=true;
+  const copy=state?publicCopy(state):readCopy();
+  if(!copy){
+    $('loading').textContent='Waiting for your local peer. No offline copy is available in this browser.';
+    return;
+  }
+  state={...copy,online:false,connected:[],neighbours:[],via:{},log:[]};
+  selectCopy();
+  if(!state.rooms.some(r=>r.id===room))room=state.rooms[0].id;
+  paint(true);
+  if(error.name!=='TypeError')warn(error.message);
+}
+const readOnly=()=>!DEMO&&!state?.private;
+const unlockHint='Read-only. Open your full link from the terminal to post or use private messages.';
+function readAccess(){
+  const supplied=location.hash.startsWith('#key=');
+  let key='';
+  if(supplied){
+    key=location.hash.slice(5);
+    history.replaceState(null,'',location.pathname+location.search);
+  }else{
+    try{key=sessionStorage.getItem(accessKey)||'';}catch{}
+  }
+  access=/^[A-Za-z0-9_-]+$/.test(key)?key:'';
+  try{if(access)sessionStorage.setItem(accessKey,access);else sessionStorage.removeItem(accessKey);}catch{}
+}
+function lockPrivate(){
+  access='';
+  try{sessionStorage.removeItem(accessKey);}catch{}
+  ++newestRequest;
+  dm=feedView=null;governing='';dmDrafts.clear();marking.clear();drafts.clear();
+  $('dm-message').value='';
+  if($('pause-form')||$('mail-form')||$('space-form')||$('governance-form')||$('modbody').querySelector('[data-memory]')){
+    $('modal').close();
+    $('modbody').replaceChildren();
+  }
+  if(state?.private){
+    delete state.private;
+    delete state.memory;
+    delete state.governance;
+    $('toast').replaceChildren();
+    $('toast').hidden=true;
+    lastSnapshot='';
+    paint(true);
+  }
+}
+// The same members appear in the sidebar, slates and vote records.
+let indexedMembers,memberPositions;
+function memberPosition(id){
+  if(indexedMembers!==state.members){
+    indexedMembers=state.members;
+    memberPositions=new Map(indexedMembers.map((m,i)=>[m.id,i]));
+  }
+  return memberPositions.get(id)??-1;
+}
+const getName=id=>state.members[memberPosition(id)]?.name??'Unknown';
+const label=id=>esc(getName(id));
+const tint=id=>'t'+memberPosition(id)%5;
+const avatar=id=>'<span aria-hidden="true" class="avatar '+tint(id)+'">'+esc([...getName(id)][0]?.toUpperCase())+'</span>';
+const time=(v,seconds=false)=>new Date(v).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{}),hour12:false});
+const keyFor=()=>state.me+':'+room;
+const space=()=>state.rooms.find(r=>r.id===room);
+const format=()=>space().format;
+const spaceLabel=r=>(r.format==='board'?'':'#')+r.name;
+const currentPosts=()=>visiblePosts(state.events.filter(e=>e.room===room),state.memory);
+
+function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
+function warn(msg=''){$('notice').textContent=msg;$('notice').hidden=!msg;}
+function persist(){
+  if(!DEMO||activeTour)return;
+  try{localStorage.setItem(storageKey,JSON.stringify(box.save()));inMemory=false;}
+  catch{inMemory=true;warn('Storage unavailable. Your changes are in memory only.');}
+}
+function show(title,html){
+  $('modtitle').textContent=title;$('modbody').innerHTML=html;
+  $('modal').showModal();$('modal').scrollTop=0;
+}
+function eventDetails(e){
+  if(peerDown)return show('Cached public post','<p>'+label(e.author)+'</p><div class="eventtext">'+esc(e.content)+'</div><p class="minor">Reconnect to your local peer to check the signature.</p>');
+  const via=state.via[e.id];
+  const route=via==null?'Created on this device':via===e.author?'Delivered directly by '+label(via):'Delivered by '+label(via)+' on behalf of '+label(e.author);
+  show('Signed message','<p class="verified">'+icon('check')+' Signature verified · '+label(e.author)+'</p><div class="eventtext">'+esc(e.content)+'</div><p>'+route+'</p><p class="minor">The signature matches the author’s public key. It cannot establish who was operating that key.</p><details><summary>Original signed event</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details>');
+  if(!activeTour&&state.memory&&e.author!==state.me){
+    const trusted=state.memory.trusted.some(t=>t.author===e.author&&t.room===e.room);
+    const button=document.createElement('button');
+    button.className='soft';
+    button.dataset.memory=trusted?'untrust':'trust';
+    button.dataset.id=e.id;
+    button.textContent=(trusted?'Revoke trust in ':'Trust ')+getName(e.author)+' in this space';
+    button.onclick=()=>{$('modal').close();memoryAction(button.dataset);};
+    $('modbody').append(button);
+    const mute=document.createElement('button');
+    mute.className='soft';
+    mute.dataset.memory='mute';
+    mute.dataset.id=e.id;mute.dataset.author=e.author;
+    mute.textContent='Mute '+getName(e.author)+' in this space';
+    mute.onclick=()=>{$('modal').close();memoryAction(mute.dataset);};
+    $('modbody').append(mute);
+  }
+}
+// An installed shortcut starts on the bare URL, possibly outside the tab
+// that launched the local peer. Never send a pasted link to another origin.
+$('unlock-peer').onclick=()=>{
+  if(DEMO||peerDown||!readOnly())return;
+  show('Unlock this peer','<p>Paste the full link printed by your local peer for this address. It stays in this session.</p><div class="settings"><label for="terminal-link">Private terminal link</label><input id="terminal-link" type="password" autocomplete="off" spellcheck="false" style="display:block;width:100%;padding:10px;margin:10px 0"><button class="action" id="unlock-now">Unlock</button></div>');
+  const field=$('terminal-link');
+  field.focus();
+  $('unlock-now').onclick=async()=>{
+    let url;
+    try{url=new URL(field.value.trim());}catch{}
+    field.value='';
+    if(!url||url.origin!==location.origin||url.username||url.password||url.pathname!=='/'||url.search||!/^#key=[\w-]{43}$/.test(url.hash)){
+      field.placeholder='Use the full link for this peer.';
+      return;
+    }
+    $('modal').close();
+    ++newestRequest;
+    access=url.hash.slice(5);
+    try{sessionStorage.setItem(accessKey,access);}catch{}
+    await refresh(true);
+    if(!state?.private)toast('Use the latest terminal link for this peer.');
+  };
+  field.onkeydown=e=>{if(e.key==='Enter')$('unlock-now').click();};
+  $('modal').addEventListener('close',()=>{field.value='';},{once:true});
+};
+function about(){
+  const install='<h3>Install Common Room</h3><p>Open this page from a secure web address or localhost. Use Install app in your browser menu or Add to Home Screen in the share menu. Wait for the first visit to finish loading before going offline.</p>';
+  if(!state)return show('Common Room · 2.0',install);
+  const controls=DEMO?'':'<div class="settings local-copy"><label class="check-line"><input type="checkbox" id="keep-offline" '+(keepOffline?'checked':readOnly()?'disabled':'')+'>Keep public rooms offline</label>'+
+    '<p class="minor">Store up to 200 recent public posts across rooms, member names, public IDs and unsent public drafts in this browser. Anyone with access to this browser profile can read them. Turning this off removes this peer’s browser copies. Private messages and feed choices stay with your peer.</p>'+
+    '<p class="minor">When your peer is unavailable, you can draft here. Reopen your full link and send manually once the peer returns.</p></div>';
+  show('Common Room · 2.0',controls+install+
+    (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
+    '<h3>My feed</h3><p>This device ranks public threads across spaces. Opening a thread from My feed tells the device you want to return. Scrolling past it has no effect. Trust gives someone’s posts more weight in one space. You can revoke it under Trust.</p><p>Your own posts and their context stay here. Other posts have a seven-day starting window. Opening a thread extends the window, and spaced visits can extend it again. Save keeps a thread until you unsave it. Hiding changes your feed only. Expired threads can be requested again if a peer still has a copy.</p>'+
+    '<h3>Governance</h3><p>Create a community and choose its first voting rules. Each proposal names the decision and the voters who can make it. Votes are signed and visible to this group. A trusted author gets the same vote as anyone else. <a href="./Governance-Lab.html" target="_blank" rel="noopener noreferrer">Explore voting thresholds</a>.</p>'+
+    '<h3>Protocol</h3><p>HAVE announces message IDs. WANT requests missing ones. EVENT carries the original signed message. Each recipient checks its room roster, the event ID and the author’s signature.</p>'+
+    '<h3>Spaces</h3><p>The creator chooses chat or a message board when creating a space. Everyone uses that format. Press Enter in a chat to send. On a board, Enter adds a line and Ctrl or ⌘ + Enter publishes. Public drafts stay in this tab.'+(DEMO?'':' You can keep them in this browser with offline copies.')+'</p>'+
+    '<h3>Private beta limits</h3><p>For test messages only. All members can read signed channel posts. Membership is fixed. '+(DEMO?'All three demo identities, histories and feed choices share this browser’s local storage. Advancing the demo clock affects all three devices. Use one tab at a time.':'Peer links use TLS. Only private messages are encrypted end to end. Use a private network and protect your device.')+'</p><details><summary>Public keys</summary>'+state.members.map(m=>'<p>'+esc(m.name)+'<br><span class="mono">'+esc(m.id)+'</span></p>').join('')+'</details>');
+  if(!DEMO)$('keep-offline').onchange=e=>{
+    const input=e.target;
+    try{
+      if(input.checked){
+        if(readOnly())throw Error(unlockHint);
+        localStorage.setItem(publicCopyKey(state.me),JSON.stringify(publicCopy(state)));
+        localStorage.setItem(offlineKey,state.me);
+        keepOffline=true;
+        saveDrafts(true);
+      }else{
+        clearDrafts();
+        localStorage.removeItem(publicCopyKey(state.me));
+        localStorage.removeItem(offlineKey);
+        keepOffline=false;
+      }
+      $('modal').close();
+      paint();
+      toast(keepOffline?'Public rooms and drafts saved in this browser.':'Browser copies removed. This tab can still show recent posts.');
+    }catch(err){input.checked=keepOffline;input.closest('.settings').querySelector('p').textContent=readOnly()?unlockHint:cacheFailure;}
+  };
+}
+function renderMembers(){
+  const totals=new Map(),received=new Map();
+  for(const e of visiblePosts(state.events,state.memory))totals.set(e.room,(totals.get(e.room)||0)+1);
+  for(const m of state.private?.messages||[])received.set(m.from,(received.get(m.from)||0)+1);
+  $('my-feed').hidden=!state.memory;
+  const governingNow=feedView==='governance';
+  $('my-feed').classList.toggle('current',!!feedView&&!governingNow);
+  $('my-feed').setAttribute('aria-pressed',!!feedView&&!governingNow);
+  $('governance').hidden=!state.governance||activeTour||readOnly();
+  $('governance').classList.toggle('current',governingNow);
+  $('governance').setAttribute('aria-pressed',governingNow);
+  const count=(state.governance||[]).reduce((sum,c)=>sum+c.proposals.filter(p=>p.status==='open').length,0);
+  $('ballot-count').textContent=count||'';
+  $('governance').title=count?count+' open '+(count===1?'proposal':'proposals'):'Governance';
+  const spaceScroll=$('rooms').scrollLeft,memberScroll=$('members').scrollLeft;
+  $('rooms').innerHTML=state.rooms.map(r=>{
+    const selected=!dm&&!feedView&&r.id===room;
+    const title=(r.format==='board'?'Message board':'Chat')+(r.creator?' · Created by '+label(r.creator):'');
+    return '<button class="room '+(selected?'current':'')+'" data-room="'+esc(r.id)+'" aria-pressed="'+selected+'" title="'+title+'">'+icon(r.format==='board'?'forum':'tag')+'<b>'+esc(r.name)+'</b><span>'+(totals.get(r.id)||0)+'</span></button>';
+  }).join('');
+  const personal=state.private;
+  $('create-space').hidden=!personal;
+  $('unlock-peer').hidden=DEMO||peerDown||!!personal;
+  $('mailbox').hidden=!personal;
+  $('mail-hint').hidden=DEMO||!!personal||peerDown;
+  $('mail-hint').textContent=DEMO||personal?'':unlockHint;
+  if(personal){
+    $('mailbox').innerHTML=icon('mail',18)+'<span>Mailbox</span><b id="mail-count">'+personal.mailbox.count+'</b>';
+  }else $('mailbox').textContent='';
+  $('devices-title').textContent=DEMO?'Switch device':personal?'Private messages':'Members';
+  $('members').classList.toggle('many',state.members.length>3);
+  $('members').innerHTML=state.members.map(({id})=>{
+    const mine=id===state.me;
+    const on=DEMO?state.switches[id]:mine?state.online:state.connected.includes(id);
+    const choice=avatar(id)+'<span class="name">'+label(id)+(mine?'<span class="me">You</span>':'')+'</span>';
+    if(personal&&!mine){
+      const count=received.get(id)||0;
+      const unseen=count-(personal.seen?.[id]??0);
+      const title='Private message '+label(id);
+      return '<button class="member contact '+(id===dm?'selected':'')+'" data-dm="'+id+'" aria-pressed="'+(dm===id)+'" title="'+title+'" aria-label="'+title+'"><span class="choose">'+choice+'</span>'+
+        (unseen>0?'<b class="badge">'+unseen+'</b>':icon('lock',15))+
+        '<span class="dot '+(on?'':'off')+'" title="'+(on?'Direct link':'No direct link')+'"></span></button>';
+    }
+    return '<div class="member '+(mine?'current':'')+'">'+(DEMO?
+      '<button class="choose" title="View as '+label(id)+'" aria-label="View as '+label(id)+'" aria-pressed="'+mine+'" data-peer="'+id+'">'+choice+'</button>':
+      '<div class="choose">'+choice+'</div>')+
+      (mine||DEMO?'<button role="switch" class="power" '+(readOnly()?'disabled ':'')+'aria-checked="'+on+'" data-switch="'+id+'" aria-label="'+label(id)+' online" title="'+(on?'Disconnect ':'Connect ')+label(id)+'"><span></span></button>':
+      '<span class="dot '+(on?'':'off')+'" aria-label="'+(on?'Direct link':'No direct link')+'" title="'+(on?'Direct link':'No direct link')+'"></span>')+'</div>';
+  }).join('');
+  $('rooms').scrollLeft=spaceScroll;$('members').scrollLeft=memberScroll;
+  $('localnote').innerHTML='<div>'+icon('disk',15)+(activeTour?'Temporary demo':inMemory?'In memory only':DEMO?'Saved in this browser':keepOffline?'Public rooms saved offline':peerDown?'In this tab only':'Saved on this device')+'</div>'+(DEMO?'Public channels · Switch peers to see their copies.':'Use a trusted network.');
+}
+function renderGraph(){
+  const ids=state.members.map(m=>m.id);
+  const count=state.connected.length;
+  $('netcaption').innerHTML='<span class="dot '+(!count?'off':'')+'"></span>'+(state.online?count+' of '+(ids.length-1)+' peers connected':'Offline · local history');
+  if(ids.length>5){
+    $('graph').className='summary';
+    const routes = state.neighbours.length;
+    $('graph').innerHTML='<strong>'+routes+'</strong><span>Neighbours</span><strong>'+(count-routes)+'</strong><span>On demand</span>';
+    $('netcaption').textContent=!state.online?'Offline · local history':routes?
+      'Via '+state.neighbours.map(getName).sort().join(', '):'Looking for neighbours…';
+    return;
+  }
+  $('graph').className='';
+  if(ids.length>3)ids.unshift(ids.splice(ids.indexOf(state.me),1)[0]);
+  $('graph').classList.toggle('large',ids.length>3);
+  const coords=ids.length===2?[[22,44],[78,44]]:ids.length===3?[[50,15],[20,66],[80,66]]:
+    ids.length===4?[[50,46],[18,10],[82,10],[50,82]]:[[50,46],[18,10],[82,10],[18,82],[82,82]];
+  const isUp=id=>DEMO?state.switches[id]:id===state.me?state.online:state.connected.includes(id);
+  let lines='';
+  ids.forEach((id,i)=>ids.slice(i+1).forEach((other,k)=>{
+    const j=i+k+1;
+    if(!DEMO&&id!==state.me&&other!==state.me)return;
+    const up=isUp(id)&&isUp(other);
+    const [a,b]=coords[i], [x,y]=coords[j];
+    lines+='<line x1="'+a+'" y1="'+b+'" x2="'+x+'" y2="'+y+'" stroke="'+(up?'#78a899':'#c5d0cc')+'" stroke-width="1.6" vector-effect="non-scaling-stroke" '+(up?'':'stroke-dasharray="4 5"')+'/>';
+  }));
+  $('graph').innerHTML='<svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 100 100">'+lines+'</svg>'+ids.map((id,i)=>{
+    const [x,y]=coords[i],n=state.counts?.[id],up=isUp(id);
+    return '<div class="vertex" style="left:'+x+'%;top:'+y+'%"><span class="ball '+tint(id)+(up?'':' off')+(id===state.me?' self':'')+'">'+esc([...getName(id)][0].toUpperCase())+'</span><b>'+label(id)+'</b><span class="minor">'+(!up?(DEMO||id===state.me?'Offline':'No link'):n!=null?(n+' post'+(n!==1?'s':'')):id===state.me?'You':'Connected')+'</span></div>';
+  }).join('');
+}
+function renderLog(full=false){
+  const names=new Map(state.rooms.map(r=>[r.id,spaceLabel(r)]));
+  const rows=state.log.slice(full?0:-12).reverse().map(p=>{
+    const n=p.ids.length;
+    return '<div class="packet"><span class="pkt '+esc(p.type)+'">'+esc(p.type)+'</span><span class="path">'+(p.dir==='in'?label(p.peer)+' → You':'You → '+label(p.peer))+'<small>'+esc(names.get(p.room)||'Space')+' · '+(p.type==='EVENT'?'Signed post':n+' ID'+(n!==1?'s':''))+'</small></span><time>'+time(p.time,true)+'</time></div>'+(full&&n?'<details><summary class="minor">Event IDs</summary><pre>'+p.ids.map(esc).join('<br>')+'</pre></details>':'');
+  }).join('');
+  return rows||'<div class="empty">No peer exchanges yet.</div>';
+}
+// The local peer ranks the threads. Drawing or scrolling the list is read-only.
+const memoryText={
+  feed:['Opening a thread keeps it longer on this device. Trust applies to one space.', 'New public threads will appear here.'],
+  saved:['You keep these threads on this device until you unsave them.', 'Save a thread to keep a local copy.'],
+  hidden:['Hidden threads stay out of your feed. You can still open available copies in their spaces.', 'No hidden threads.'],
+  expired:['Request a signed copy from the group. The author is often the best source. Recovery can fail if they are offline.', 'No expired threads.'],
+  muted:['Muted posts disappear from this space and your feed. Other members and votes are unaffected. Existing saves remain on this device.', 'You haven’t muted anyone. Select a post’s verification icon to mute its author in that space.'],
+  trusted:['Your feed gives these authors more weight in the spaces shown. Only you see this list.', 'You haven’t trusted an author in any space.']
+};
+function renderMemory(jump){
+  const list=$('feed'), offset=list.scrollTop;
+  const names=new Map(state.rooms.map(r=>[r.id,spaceLabel(r)]));
+  let [hint,empty]=memoryText[feedView];
+  if(DEMO&&feedView==='trusted')hint='These choices affect only '+getName(state.me)+'’s feed in this simulation.';
+  if(DEMO&&feedView==='feed')hint='Save a thread, advance all three devices by a week, then check Expired to request missing copies.';
+  $('roomname').innerHTML=icon('feed',20)+'<span>My feed</span>';
+  $('space-format').textContent=DEMO?'Day '+(state.elapsedDays+1):'On this device';
+  $('space-format').title='Only public space posts are ranked';
+  for(const tab of $('feed-nav').children)tab.setAttribute('aria-pressed',tab.dataset.view===feedView);
+  const rows=state.memory[feedView].map(card=>{
+    const {id,author,room:roomId,available,saved,hidden,trusted}=card;
+    const where=esc(names.get(roomId)||'Space');
+    const byline='<div class="memory-byline">'+avatar(author)+'<b class="name">'+label(author)+'</b><span>'+where+'</span></div>';
+    if(feedView==='muted'){
+      return '<article class="trust-row">'+byline+'<button class="soft" data-memory="unmute" data-room-id="'+esc(roomId)+'" data-author="'+esc(author)+'">Unmute</button></article>';
+    }
+    if(feedView==='trusted'){
+      return '<article class="trust-row">'+byline+'<button class="soft" data-memory="untrust" data-room-id="'+esc(roomId)+'" data-author="'+esc(author)+'">Revoke trust</button></article>';
+    }
+    function action(name,caption,symbol=''){
+      return '<button class="soft" data-memory="'+name+'" data-id="'+esc(id)+'">'+(symbol?icon(symbol,14):'')+caption+'</button>';
+    }
+    const date=new Date(card.last||card.time);
+    const age=date.toLocaleDateString([], {month:'short',day:'numeric'});
+    const info='<span>'+age+' · '+card.replies+' '+(card.replies===1?'reply':'replies')+'</span>';
+    return '<article class="memory-card" data-id="'+esc(id)+'">'+
+      '<div class="memory-head">'+byline+info+'</div>'+
+      (available?'<p class="preview" dir="auto">'+esc(card.content)+'</p>':
+        '<div class="minor">Text unavailable · '+esc(id.slice(0,10))+'…</div>')+
+      '<div class="memory-meta"><span>'+esc(card.reason)+'</span><span>'+icon('disk',13)+esc(card.retention)+'</span></div>'+
+      '<div class="memory-actions">'+
+        (available?action('open','Open thread'):action('recall','Request copy'))+
+        (saved?action('unsave','Unsave','save'):available?action('save','Save','save'):'')+
+        (hidden?action('restore','Restore'):action('hide','Hide'))+
+        (author===state.me?'':trusted?action('untrust','Revoke trust'):action('trust','Trust here'))+
+      '</div></article>';
+  });
+  list.innerHTML='<p class="memory-hint minor">'+esc(hint)+'</p>'+(rows.join('')||'<div class="empty">'+icon('feed',27)+esc(empty)+'</div>');
+  list.scrollTop=jump?0:offset;
+}
+function focusPost(id){
+  const el=$('msg-'+id);
+  if(!el)return;
+  el.scrollIntoView({block:'nearest'});
+  el.classList.add('focuspost');
+  setTimeout(()=>el.classList.remove('focuspost'),1100);
+}
+function memoryAction({memory:action,id,author,roomId}){
+  if(!state.memory||readOnly())return;
+  if(action==='recall'&&!state.online)return toast('Reconnect before requesting a copy.');
+  act(async()=>{
+    const key=access;
+    const choice=id?{action,id}:{action,room:roomId,author};
+    if(action==='mute'&&draft().parent&&state.events.some(e=>e.id===draft().parent&&e.author===author)){
+      draft().parent=null;saveDrafts();
+    }
+    const result=DEMO?await box.remember(state.me,choice):await remote('memory',choice);
+    await refresh();
+    if(!state.memory||key!==access)return;
+    if(action==='open'){
+      const post=state.events.find(e=>e.id===id);
+      if(!post)return toast('This copy is unavailable. Check Expired to request it again.');
+      dm=feedView=null;
+      room=post.room;
+      unfolded.set(state.me+id,true);
+      paint(true);
+      focusPost(id);
+    }else{
+      const notes={save:'Saved on this device.',unsave:'Removed from Saved.',hide:'Hidden from your feed.',
+        restore:'Removed from Hidden.',trust:'Trusted in this space only.',untrust:'Trust revoked in this space.',
+        mute:'Muted here. Undo in My feed → Muted.',unmute:'Posts visible again in this space.',
+        recall:result?.lookups?'Looking for a signed copy through nearby peers.':result?.neighbours?'Asked connected peers for a copy.':'No connected neighbours. Try again when a peer returns.'};
+      if(DEMO&&action==='recall')notes.recall=state.events.some(e=>e.id===id)?
+        'Copy restored from a peer.':'No online peer had this post. Reconnect another device and try again.';
+      toast(notes[action]);
+    }
+  });
+}
+function openFeed(view){
+  if(!state.memory||busy||running)return;
+  dm=null;
+  feedView=view;
+  paint(true);
+}
+$('my-feed').onclick=()=>openFeed('feed');
+$('demo-week').onclick=()=>{
+  if(!DEMO||activeTour||!feedView)return;
+  act(async()=>{
+    box.advanceWeek();
+    await refresh(true);
+    const count=state.memory.expired.length;
+    toast('One week later · '+count+' expired thread'+(count===1?'':'s')+' on this device.');
+  });
+};
+$('feed-nav').onclick=e=>{
+  const tab=e.target.closest('[data-view]');
+  if(tab)openFeed(tab.dataset.view);
+};
+function renderFeed(jump){
+  const posts=currentPosts(), map=new Map(posts.map(e=>[e.id,e])),isChat=format()==='chat',feed=$('feed');
+  const anchor=feed.scrollTop,atEnd=feed.scrollHeight-anchor-feed.clientHeight<75;
+  $('roomname').innerHTML=icon(isChat?'tag':'forum',20)+'<span>'+esc(space().name)+'</span>';
+  $('space-format').textContent=isChat?'Chat':'Message board';
+  $('space-format').title=space().creator?'Created by '+getName(space().creator):'Built-in space';
+  const saved=new Set(state.memory?.saved.map(c=>c.id));
+  function message(e,context){
+    const p=map.get(e.parent), via=state.via[e.id];
+    const indirect=via&&via!==e.author;
+    const seen=indirect?'Via '+label(via):'';
+    const quoted=context&&p?'<button class="context" data-ref="'+p.id+'">'+icon('reply',14)+'<span>'+label(p.author)+' · '+esc(p.content.slice(0,85))+'</span></button>':e.parent&&!p?'<div class="minor">Original post unavailable</div>':'';
+    const keep=!running&&state.memory&&!e.parent?'<button class="keep" data-memory="'+(saved.has(e.id)?'unsave':'save')+'" data-id="'+e.id+'" aria-label="'+(saved.has(e.id)?'Unsave':'Save')+' thread" title="'+(saved.has(e.id)?'Unsave':'Save')+' thread">'+icon('save',15)+'</button>':'';
+    const reply=!canDraft()?'':'<button class="reply-btn" aria-label="Reply to '+label(e.author)+'" data-reply="'+e.id+'">'+icon('reply',15)+'<span>Reply</span></button>';
+    return '<article class="post" id="msg-'+e.id+'">'+avatar(e.author)+'<div class="post-body"><div class="post-top"><span class="name">'+label(e.author)+'</span>'+(peerDown?'':'<button class="verified" data-details="'+e.id+'" title="Inspect signature'+(indirect?' · '+seen:'')+'" aria-label="Inspect signed message from '+label(e.author)+'">'+icon('check',15)+(seen?'<span>'+seen+'</span>':'')+'</button>')+'<time title="'+esc(new Date(e.time).toLocaleString())+'">'+time(e.time)+'</time>'+reply+keep+'</div>'+quoted+'<p dir="auto">'+esc(e.content)+'</p></div></article>';
+  }
+  if(!posts.length)feed.innerHTML='<div class="empty">'+icon(isChat?'chat':'forum',29)+(peerDown?'<h2>No cached posts here</h2>Reconnect to read more.':readOnly()?'<h2>No posts yet</h2>'+unlockHint:isChat?'<h2>Start the conversation</h2>Write the first message in '+esc(spaceLabel(space()))+'.':'<h2>Start the first topic</h2>Each new discussion gets its own thread. New replies bring a topic to the top.')+'</div>';
+  else if(isChat){
+    let day='';
+    feed.innerHTML=posts.map(e=>{
+      const dt=new Date(e.time),ds=dt.toDateString(),title=ds===day?'':'<div class="dateline">'+(ds===new Date().toDateString()?'Today':dt.toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'}))+'</div>';
+      day=ds;return title+message(e,true);
+    }).join('');
+  } else {
+    const threads=new Map();
+    for(const e of posts){
+      let t=e;
+      for(let i=0;i<posts.length&&map.has(t.parent);i++)t=map.get(t.parent);
+      if(!threads.has(t.id))threads.set(t.id,{t,list:[],last:t.time});
+      const group=threads.get(t.id);group.last=Math.max(group.last,e.time);if(e!==t)group.list.push(e);
+    }
+    feed.innerHTML='<div class="board-meta minor">'+threads.size+' topic'+(threads.size===1?'':'s')+' · Latest activity first</div>'+[...threads.values()].sort((a,b)=>b.last-a.last).map(({t,list})=>{
+      const open=unfolded.get(state.me+t.id)??true;
+      return '<section class="topic" data-root="'+t.id+'">'+message(t,false)+(list.length?'<button class="fold" aria-expanded="'+open+'" data-thread="'+t.id+'">'+(open?'Hide':'Show')+' '+list.length+' '+(list.length===1?'reply':'replies')+'</button>'+(open?'<div class="branch">'+list.map(e=>message(e,e.parent!==t.id)).join('')+'</div>':''):'')+'</section>';
+    }).join('');
+  }
+  if(jump)feed.scrollTop=isChat?feed.scrollHeight:0;
+  else feed.scrollTop=atEnd&&isChat?feed.scrollHeight:anchor;
+}
+function draft(){
+  if(!drafts.has(keyFor()))drafts.set(keyFor(),{content:'',parent:null});
+  return drafts.get(keyFor());
+}
+function resize(){
+  const m=$(dm?'dm-message':'message');m.style.height='auto';m.style.height=Math.min(135,m.scrollHeight)+'px';
+  $(dm?'dm-send':'send').disabled=m.disabled||peerDown||!m.value.trim()||busy||running;
+}
+function compose(){
+  const data=draft(),p=currentPosts().find(e=>e.id===data.parent);
+  const board=format()==='board';
+  const m=$('message');m.disabled=running||!canDraft();if(m.value!==data.content)m.value=data.content;
+  m.placeholder=p?'Reply to '+getName(p.author)+'…':board?'New topic…':'Message #'+space().name+'…';
+  const action=board?(p?'Post reply':'Post topic'):'Send message';
+  $('send').innerHTML=board?action:icon('up',18);
+  $('send').title=action;$('send').setAttribute('aria-label',action);
+  $('replying').hidden=!data.parent;
+  if(data.parent)$('replying').innerHTML=icon('reply',15)+'<span>'+(p?'Reply to '+label(p.author)+' · '+esc(p.content.slice(0,90)):'Reply target unavailable')+'</span><button class="square" type="button" id="cancel" aria-label="Cancel reply">'+icon('close',16)+'</button>';
+  $('as').innerHTML=peerDown?'Public draft · Send manually when reconnected':icon('check',14)+' Signing as '+label(state.me)+' · Public'+(board?' · Ctrl/⌘ + Enter to publish':'')+(DEMO?'':' · Group members can read');
+  resize();
+}
+function delivery(m){
+  if(m.status==='received')return m.via&&m.via!==m.from?'Via '+getName(m.via):'Received directly';
+  if(m.status==='delivered')return 'Delivered';
+  if(m.status==='stored')return 'Stored in '+m.copies+' encrypted mailbox'+(m.copies===1?'':'es');
+  if(m.status==='expired')return 'Expired · Delivery unconfirmed';
+  return 'Queued · Retries automatically';
+}
+function markDisplayed(){
+  if(!dm||!state?.private||document.visibilityState!=='visible')return;
+  const incoming=state.private.messages.filter(m=>m.from===dm);
+  if(incoming.length<=(state.private.seen?.[dm]??0))return;
+  const through=incoming.at(-1).id;
+  if(marking.has(through))return;
+  marking.add(through);
+  remote('seen',{sender:dm,through}).catch(()=>toast('Could not save the unread count.'))
+    .finally(()=>marking.delete(through));
+}
+document.addEventListener('visibilitychange',markDisplayed);
+function renderPrivate(jump){
+  const feed=$('feed'),m=$('dm-message'),name=getName(dm);
+  const anchor=feed.scrollTop,atEnd=feed.scrollHeight-anchor-feed.clientHeight<75;
+  const canSend=state.private&&state.members.find(peer=>peer.id===dm)?.box;
+  const paused=state.private?.paused?.includes(dm);
+  $('private-label').textContent=paused?'Resume mail':'Pause mail';
+  $('roomname').innerHTML=icon('lock',19)+'<span>'+label(dm)+'</span>';
+  $('roomname').title=name;
+  const history=(state.private?.messages||[]).filter(item=>item.from===dm||item.to===dm);
+  let day='';
+  feed.innerHTML=history.map(item=>{
+    const dt=new Date(item.time), ds=dt.toDateString();
+    const divider=day===ds?'':'<div class="dateline">'+(ds===new Date().toDateString()?'Today':dt.toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'}))+'</div>';
+    day=ds;
+    return divider+'<article class="post dm-post">'+avatar(item.from)+'<div class="post-body">'+
+      '<div class="post-top"><span class="name">'+label(item.from)+'</span><time title="'+esc(dt.toLocaleString())+'">'+time(item.time)+'</time></div>'+
+      '<p dir="auto">'+esc(item.content)+'</p><div class="dm-status minor" data-status="'+esc(item.status)+'">'+esc(delivery(item))+'</div></div></article>';
+  }).join('')||'<div class="empty">'+icon('lock',29)+'<h2>Private conversation</h2>'+
+    (state.private?'Messages are encrypted for '+label(dm)+'. Approved peers can hold a sealed copy for up to seven days.':unlockHint)+'</div>';
+  feed.scrollTop=jump||atEnd?feed.scrollHeight:anchor;
+  markDisplayed();
+  m.disabled=!canSend;
+  const value=dmDrafts.get(dm)||'';
+  if(m.value!==value)m.value=value;
+  m.placeholder=canSend?'Private message to '+name+'…':'Private messaging unavailable';
+  $('dm-as').textContent=paused?'Incoming mail paused · You can still send':canSend?'End-to-end encrypted · Only you and '+name:
+    state.private?'Waiting for '+name+'’s encryption key. Check that both peers have exchanged updated cards.':unlockHint;
+  resize();
+}
+function paint(jump=false){
+  if(!space())room=state.rooms[0].id;
+  const governingNow=feedView==='governance';
+  $('community-meta').textContent=state.members.length+' members · '+state.rooms.length+' spaces';
+  $('loading').hidden=true;$('app').hidden=false;
+  $('offline').hidden=state.online;
+  $('offline').textContent=peerDown?'Local peer unavailable. '+(keepOffline?'Offline copy · Drafts stay in this browser.':'Read-only · Waiting for reconnection.'):state.offlineReason||'You’re offline. New messages stay here until you reconnect.';
+  $('private-label').hidden=$('dm-composer').hidden=!dm;
+  $('space-format').hidden=!!dm||governingNow;
+  $('create-community').hidden=!governingNow;
+  const c=!dm&&!feedView&&communityById(room);
+  $('community-notice').hidden=!c;
+  $('community-notice').innerHTML=c?icon('ballot',16)+'<span>'+esc((c.proposals.some(p=>p.provisional)?'Provisional · ':'')+(c.notice||modelNames[c.model]))+'</span><strong>Governance</strong>':'';
+  $('composer').hidden=!!dm||!!feedView||!canDraft();
+  $('feed-nav').hidden=!feedView||governingNow;
+  $('demo-week').hidden=!DEMO||activeTour||!feedView||governingNow;
+  if(!dm){
+    $('dm-message').disabled=$('dm-send').disabled=true;
+    $('dm-message').value='';
+    $('dm-message').placeholder='';
+    $('dm-as').textContent='';
+  }
+  $('roomname').title=dm?getName(dm):governingNow?'Governance':feedView?'My feed':space().name;
+  $('feed').setAttribute('aria-label',dm?'Private messages':governingNow?'Governance':feedView?'My feed':'Messages');
+  renderMembers();renderGraph();
+  if(dm)renderPrivate(jump);
+  else if(governingNow)renderGovernance(jump);
+  else if(feedView)renderMemory(jump);
+  else{renderFeed(jump);compose();}
+  $('activity').innerHTML=renderLog();
+  document.title=getName(state.me)+' · '+(dm?'Private':governingNow?'Governance':feedView?'My feed':spaceLabel(space()))+' · Common Room';
+}
+async function remote(path,data){
+  const headers={};
+  const key=access;
+  if(key)headers.Authorization='Bearer '+key;
+  if(data)headers['Content-Type']='application/json';
+  const r=await fetch('/api/'+path,{headers,cache:'no-store',redirect:'error',...(data?{method:'POST',body:JSON.stringify(data)}:{signal:AbortSignal.timeout?.(5000)})});
+  if(key&&key===access&&(r.status===401||r.status===403)){
+    lockPrivate();
+    if(path==='state')return remote('state');
+    throw Error(unlockHint);
+  }
+  const json=await r.json();
+  if(!r.ok) throw Error(json.error||'Request failed.');
+  return json;
+}
+async function refresh(jump=false){
+  if(DEMO){state=box.view(state.me);persist();paint(jump);return;}
+  const request=++newestRequest;
+  let view;
+  try{view=await remote('state');}
+  catch(error){if(request===newestRequest)peerUnavailable(error);return;}
+  if(request<newestRequest)return;
+  if(view.locked){
+    if(access)lockPrivate();
+    if(state||peerDown||lastSnapshot!=='locked'){
+      if($('modal').open)$('modal').close();
+      $('modbody').replaceChildren();
+      for(const id of ['rooms','members','graph','activity','feed','community-notice','community-meta','roomname','replying'])$(id).replaceChildren();
+      $('message').value=$('dm-message').value='';
+      $('app').hidden=true;
+      $('loading').hidden=false;
+      $('loading').textContent='This peer is locked. Choose Unlock and paste the private link printed by your peer.';
+      $('unlock-peer').hidden=false;
+      $('mailbox').hidden=true;
+      document.title='Common Room · Locked';
+      state=undefined;peerDown=keepOffline=false;lastSnapshot='locked';warn();
+    }
+    return;
+  }
+  const snapshot=JSON.stringify(view);
+  const changed=state?.me!==view.me||peerDown||!!state?.private!==!!view.private;
+  peerDown=false;
+  if(access&&!view.private)lockPrivate();
+  if(state&&state.me!==view.me){dm=feedView=null;governing='';drafts.clear();dmDrafts.clear();marking.clear();}
+  if(!view.memory)feedView=null;
+  if(!view.rooms.some(r=>r.id===room))room=view.rooms[0].id;
+  if(snapshot!==lastSnapshot||jump){
+    state=view;lastSnapshot=snapshot;
+    if(changed)selectCopy();
+    rememberPublic();
+    paint(jump);
+  }
+  warn();
+}
+async function act(fn){
+  if(busy||running)return;
+  busy=true;
+  try{await fn();}catch(e){toast(e.message);}
+  finally{busy=false;resize();}
+}
+$('members').onclick=e=>{
+  const b=e.target.closest('button');
+  if(!b||running||busy||readOnly())return;
+  if(b.dataset.dm&&state.private){
+    feedView=null;dm=b.dataset.dm;paint(true);
+    $('dm-message').focus();
+  }else if(b.dataset.peer){
+    state=box.view(b.dataset.peer);paint(true);
+  }else if(b.dataset.switch)act(async()=>{
+    const id=b.dataset.switch;
+    if(DEMO)await box.connect(id,!state.switches[id]);else await remote('online',{online:!state.online});
+    await refresh();
+  });
+};
+$('rooms').onclick=e=>{
+  const b=e.target.closest('[data-room]');if(!b||running||busy)return;
+  dm=feedView=null;room=b.dataset.room;paint(true);
+};
+$('feed').onclick=e=>{
+  const b=e.target.closest('button');if(!b||busy)return;
+  const d=b.dataset;
+  if(d.gov)return governanceClick(d);
+  if(d.memory)return memoryAction(d);
+  if(d.details)eventDetails(state.events.find(ev=>ev.id===d.details));
+  if(running)return;
+  if(d.thread){unfolded.set(state.me+d.thread,b.getAttribute('aria-expanded')!=='true');renderFeed(false);}
+  if(d.reply){draft().parent=d.reply;saveDrafts();compose();$('message').focus();}
+  if(d.ref)focusPost(d.ref);
+};
+$('replying').onclick=()=>{draft().parent=null;saveDrafts();compose();$('message').focus();};
+$('message').oninput=()=>{if(!dm&&!feedView&&canDraft()){draft().content=$('message').value;saveDrafts();resize();}};
+$('message').onkeydown=e=>{
+  if(dm||feedView)return;
+  if(!peerDown&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&(format()==='chat'||e.ctrlKey||e.metaKey)){e.preventDefault();if(!$('send').disabled)$('composer').requestSubmit();}
+  if(e.key==='Escape'){draft().parent=null;saveDrafts();compose();}
+};
+$('composer').onsubmit=e=>{
+  e.preventDefault();if(dm||feedView||readOnly())return;const data=draft(),content=data.content.trim(),parent=data.parent;if(!content)return;
+  act(async()=>{
+    if(DEMO)await box.post(state.me,room,content,parent);
+    else await remote('post',{room,content,parent});
+    if(data.content.trim()===content){data.content='';data.parent=null;saveDrafts();}
+    if(parent){let root=state.events.find(it=>it.id===parent);while(root?.parent&&state.events.some(it=>it.room===room&&it.id===root.parent))root=state.events.find(it=>it.id===root.parent);if(root)unfolded.set(state.me+root.id,true);}
+    await refresh(true);$('message').focus();
+  });
+};
+$('dm-message').oninput=()=>{if(dm){dmDrafts.set(dm,$('dm-message').value);resize();}};
+$('dm-message').onkeydown=e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('dm-send').disabled)$('dm-composer').requestSubmit();}
+};
+$('dm-composer').onsubmit=e=>{
+  e.preventDefault();
+  const to=dm, field=$('dm-message'), content=field.value.trim();
+  if(!to||!state.private||field.disabled||!content)return;
+  act(async()=>{
+    await remote('dm',{to,content});
+    if(dmDrafts.get(to)?.trim()===content){
+      dmDrafts.delete(to);
+      if(dm===to)field.value='';
+    }
+    await refresh(true);field.focus();
+  });
+};
+// Community business lives outside the ranked feed. The peer validates all
+// decisions. The UI submits a choice, never a claimed tally or voter identity.
+const modelNames={
+  representative:'Representative democracy',direct:'Direct democracy',council:'Council',founder:'Founder-led'
+};
+const modelNotes={
+  representative:'An elected representative can post a provisional notice. Members can overrule it or elect a replacement.',
+  direct:'Members vote on every decision. There is no standing leader.',
+  council:'A majority of councillors can post a provisional notice. Members can overrule it or replace the council.',
+  founder:'The first leader handles notices. Members can replace that leader or change the rules.'
+};
+const proposalNames={notice:'Community notice',model:'Voting model',leadership:'Leadership',admit:'Voter admission'};
+const listNames=ids=>ids.map(label).join(', ');
+const threshold=n=>Math.floor(n/2)+1;
+const communityById=id=>state.governance?.find(c=>c.id===id);
+function proposalText(p){
+  switch(p.type){
+    case 'admit': return 'Give '+label(p.value)+' voting rights';
+    case 'leadership': return 'Elect '+listNames(p.value);
+    case 'model': return modelNames[p.value]+(p.leaders?.length?' · '+listNames(p.leaders):'');
+    case 'notice': return p.value?esc(p.value):'Clear the current notice';
+  }
+}
+function ballotCard(p,eligible){
+  const open=p.status==='open';
+  const total=p.electorateSize??p.voters?.length;
+  const voted=p.mine!=null;
+  const spoiled=p.spoiled.includes(state.me);
+  const voteButtons=open&&eligible&&!voted&&!spoiled?'<div class="vote-buttons">'+
+    ['yes','no'].map(v=>'<button class="soft" data-gov="vote" data-vote="'+v+'" data-id="'+esc(p.id)+'">Vote '+v+'</button>').join('')+'</div>':'';
+  return '<article class="ballot" data-status="'+esc(p.status)+'">'+
+    '<div class="ballot-head"><b>'+proposalNames[p.type]+'</b> · '+label(p.author)+'<span>'+(p.provisional?'Provisional':esc(p.status))+'</span></div>'+
+    '<p dir="auto">'+proposalText(p)+'</p>'+
+    '<div class="vote-meter" aria-hidden="true"><i style="width:'+100*p.yes/total+'%"></i><i style="width:'+100*p.no/total+'%"></i></div>'+
+    '<div class="ballot-tally"><span>'+p.yes+' yes · '+p.no+' no · '+p.needed+' of '+total+' needed</span>'+voteButtons+'</div>'+
+    '<details data-record="'+esc(p.id)+'"><summary>'+(spoiled?'Conflicting votes · ':voted?'You voted '+(p.mine?'yes':'no')+' · ':'')+'Voting record</summary>'+total+' eligible when proposed'+
+    (p.approvals?.length?'<p>Yes · '+listNames(p.approvals)+'</p>':'')+
+    (p.objections.length?'<p>No · '+listNames(p.objections)+'</p>':'')+
+    (p.spoiled.length?'<p>Conflicting votes · '+listNames(p.spoiled)+'</p>':'')+'</details>'+
+    (p.status==='contested'?'<p class="minor">Conflicting majorities. A fresh vote is needed.</p>':'')+
+    '</article>';
+}
+function renderGovernance(jump){
+  const list=$('feed'),offset=list.scrollTop;
+  const communities=state.governance||[];
+  const labLink='<a class="gov-lab" href="./Governance-Lab.html" target="_blank" rel="noopener noreferrer">Explore voting thresholds ↗</a>';
+  $('roomname').innerHTML=icon('ballot',20)+'<span>Governance</span>';
+  if(!communities.length){
+    list.innerHTML='<div class="empty gov-start">'+icon('ballot',37)+'<h2>Start a community</h2>'+
+      '<p>Choose a chat or board and its first government. Everyone in the group gets a vote. A majority can replace leaders and change the rules.</p>'+
+      '<button class="action" data-gov="create">Get started</button>'+labLink+'</div>';
+    return;
+  }
+  const c=communityById(governing)||communities[0];
+  governing=c.id;
+  const voters=c.voters.length, eligible=c.voters.includes(state.me);
+  const pending=c.proposals.filter(p=>p.status==='open');
+  const closed=c.proposals.filter(p=>p.status!=='open');
+  const applied=c.applicants.includes(state.me);
+  const expanded=jump?[]:Array.from(list.querySelectorAll('details[open]'),el=>el.dataset.record);
+  const status=c.leaders.includes(state.me)?c.model==='council'?'Councillor':'Leader':eligible?'Voter':'Observer';
+  const options=communities.map(item=>{
+    const open=item.proposals.filter(p=>p.status==='open').length;
+    return '<option value="'+esc(item.id)+'" '+(item.id===c.id?'selected':'')+'>'+esc(item.name)+' · '+label(item.founder)+(open?' · '+open+' open':'')+'</option>';
+  }).join('');
+  const change=eligible?'<button class="action" id="propose-change" data-gov="propose">Propose change</button>':
+    applied?'<span class="minor">Voting request pending</span>':'<button class="action" data-gov="apply">Request voting rights</button>';
+  list.innerHTML='<section class="gov-panel">'+
+    '<div class="gov-switch"><select id="community-select" aria-label="Community">'+options+'</select>'+
+    '<button id="community-room" data-gov="room" class="soft">Open '+(c.format==='chat'?'chat':'board')+'</button></div>'+
+    '<div class="gov-summary">'+
+    '<div class="gov-title"><h3>'+modelNames[c.model]+'</h3><span>'+status+'</span></div>'+
+    (c.leaders.length?'<p>'+(c.model==='council'?'Council':'Leader')+' · '+listNames(c.leaders)+'</p>':'')+
+    '<p class="minor">'+threshold(voters)+' of '+voters+' voters can change the rules. '+(voters===2?'Both must agree.':'Offline voters count toward the total.')+'</p>'+
+    (c.legacyRestricted?'<p class="minor">Legacy charter · Only '+voters+' of '+state.members.length+' members can vote. This room requires a saved copy of its founding record on each device.</p>':'')+
+    '<details data-record="roster"><summary>Voters and rules</summary>'+listNames(c.voters)+'<p>'+modelNotes[c.model]+'</p>'+
+    '<p>Each decision uses the voters eligible when it was proposed. Passing one change closes other proposals on the same revision. Decisions may change as other peers reconnect.</p>'+labLink+
+    '<p class="mono">Community ID · '+esc(c.id)+'</p></details></div>'+
+    (c.notice?'<div class="gov-message"><b>'+(pending.some(p=>p.provisional)?'Provisional notice':'Community notice')+'</b><p dir="auto">'+esc(c.notice)+'</p></div>':'')+
+    '<div class="gov-tools"><h3>Open votes · '+pending.length+'</h3>'+change+'</div>'+
+    (c.applicants.length?'<p class="minor">Requesting voting rights · '+listNames(c.applicants)+'</p>':'')+
+    '<p class="minor">'+(eligible?'Votes are signed and visible to this group. Results can change on reconnection.':'Observers can read and post. Current voters decide who gains voting rights.')+'</p>'+
+    (pending.length?pending.map(p=>ballotCard(p,eligible)).join(''):'<div class="gov-none">No open proposals.</div>')+
+    (closed.length?'<h3 class="gov-history">Past decisions</h3>'+closed.map(p=>ballotCard(p,eligible)).join(''):'')+'</section>';
+  for(const el of list.querySelectorAll('details'))el.open=expanded.includes(el.dataset.record);
+  list.scrollTop=jump?0:offset;
+}
+function enterGovernance(id){
+  if(!state.governance||readOnly()||activeTour||busy)return;
+  governing=id||governing;
+  dm=null;feedView='governance';paint(true);
+}
+$('governance').onclick=()=>enterGovernance();
+$('community-notice').onclick=()=>enterGovernance(room);
+$('feed').onchange=e=>{
+  if(e.target.id==='community-select')enterGovernance(e.target.value);
+};
+function modelField(id,exclude){
+  return '<label for="'+id+'">Governance model</label><select id="'+id+'" name="model">'+
+    Object.entries(modelNames).filter(([key])=>key!==exclude).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')+
+    '</select><p class="minor" id="model-note"></p>';
+}
+function personOptions(ids,selected=[]){
+  return ids.map(id=>'<option value="'+esc(id)+'" '+(selected.includes(id)?'selected':'')+'>'+label(id)+'</option>').join('');
+}
+function personChecks(ids,selected,name){
+  const chosen=new Set(selected);
+  return '<div class="contacts">'+ids.map(id=>'<label class="check-line"><input type="checkbox" name="'+name+'" value="'+esc(id)+'" '+
+    (chosen.has(id)?'checked ':'')+(name==='voters'&&id===state.me?'disabled ':'')+'>'+label(id)+(id===state.me?' (you)':'')+'</label>').join('')+'</div>';
+}
+function leaderField(model,voters,leaders){
+  if(model==='direct')return '';
+  const council=model==='council';
+  const eligible=new Set(voters);
+  const selected=leaders.filter(id=>eligible.has(id));
+  return council?'<fieldset><legend>Choose '+(voters.length>1?'at least two councillors':'the first councillor')+'</legend>'+
+    personChecks(voters,selected,'leaders')+'</fieldset>':
+    '<label for="leader-select">Choose a leader</label><select name="leaders" id="leader-select">'+personOptions(voters,selected.slice(0,1))+'</select>';
+}
+function governanceForm(title,html,submitId,caption,action,community=null){
+  if(!state.governance||readOnly()||activeTour||busy)return;
+  const actor=state.me;
+  show(title,'<form class="settings" id="governance-form">'+html+
+    '<div role="alert"></div><button class="action" id="'+submitId+'" type="submit">'+caption+'</button></form>');
+  bindSettings('governance-form',async fields=>{
+    if(!state.governance||actor!==state.me)throw Error('Open this action again on the current peer.');
+    if(community&&communityById(community.id)?.revision!==community.revision)
+      throw Error('The community changed. Close this window to review it before deciding.');
+    const body=action(fields);
+    const result=DEMO?await box.govern(actor,body):await remote('governance',body);
+    $('modal').close();
+    if(actor!==state.me||!state.governance)return;
+    if(body.action==='create')governing=result.id;
+    await refresh(true);
+  });
+}
+function createCommunity(){
+  const everyone=state.members.map(m=>m.id);
+  governanceForm('Create community',
+    '<label for="community-name-input">Community name</label><input id="community-name-input" type="text" name="name" required placeholder="e.g. River trail club" autocomplete="off">'+
+    '<label for="community-format">Home space</label><select id="community-format" name="format"><option value="board">Message board</option><option value="chat">Chat</option></select>'+
+    modelField('community-model')+
+    '<details><summary>All '+everyone.length+' members can vote</summary><p>'+listNames(everyone)+'</p></details>'+
+    '<p id="voter-summary" class="minor" role="status"></p>'+
+    '<div id="initial-leaders"></div>',
+    'community-submit','Create community',fields=>{
+      const name=fields.get('name').trim().normalize('NFC');
+      if(!name||[...name].length>40)throw Error('Use 1 to 40 characters for the name.');
+      const model=fields.get('model');
+      const body={action:'create',name,model,format:fields.get('format'),voters:everyone};
+      if(['council','representative'].includes(model))body.leaders=fields.getAll('leaders');
+      return body;
+    });
+  const update=()=>{
+    const model=$('community-model').value;
+    $('model-note').textContent=modelNotes[model];
+    const fields=new FormData($('governance-form'));
+    const voters=everyone;
+    const leaders=fields.getAll('leaders');
+    $('voter-summary').textContent=threshold(voters.length)+' of '+voters.length+' votes can change leadership. Everyone keeps their vote, even when offline.';
+    $('initial-leaders').innerHTML=['council','representative'].includes(model)?
+      leaderField(model,voters,leaders.length?leaders:voters.slice(0,2)):'';
+  };
+  $('governance-form').onchange=e=>{if(e.target.name==='model')update();};
+  update();
+  $('community-name-input').focus();
+}
+$('create-community').onclick=createCommunity;
+function proposeChange(c){
+  const types=Object.keys(proposalNames).filter(key=>(key!=='leadership'||c.model!=='direct')&&(key!=='admit'||c.applicants.length));
+  governanceForm('Propose a change','<label for="proposal-type">Decision</label><select id="proposal-type" name="type">'+
+    types.map(t=>'<option value="'+t+'">'+proposalNames[t]+'</option>').join('')+'</select><div id="proposal-fields"></div>'+
+    '<p class="minor">You cannot edit your signed yes vote. '+threshold(c.voters.length)+' of '+c.voters.length+' voters must support this decision. A competing majority triggers a new vote.</p>',
+    'proposal-submit','Propose and vote yes',fields=>{
+      const type=fields.get('type'),leaders=fields.getAll('leaders');
+      const value=type==='model'?fields.get('model'):type==='leadership'?leaders:fields.get('value').trim();
+      return {action:'propose',community:c.id,base:c.revision,type,value,...(type==='model'?{leaders}:{})};
+    },c);
+  const updateModel=()=>{
+    const model=$('proposal-value').value;
+    $('model-note').textContent=modelNotes[model];
+    $('proposal-leaders').innerHTML=leaderField(model,c.voters,c.leaders);
+  };
+  const update=()=>{
+    const type=$('proposal-type').value;
+    const fields=$('proposal-fields');
+    if(type==='notice'){
+      fields.innerHTML='<label for="proposal-value">Group notice</label><input type="text" id="proposal-value" name="value" maxlength="240" placeholder="Up to 240 characters" '+(c.notice?'':'required')+' value="'+esc(c.notice)+'">'+
+        '<p class="minor">'+(c.notice?'Submit an empty notice to clear the current one. ':'')+
+        (c.lockedNotice?'This notice requires a majority vote to change.':modelNotes[c.model])+'</p>';
+    }else if(type==='leadership')fields.innerHTML=leaderField(c.model,c.voters,c.leaders);
+    else if(type==='admit')fields.innerHTML='<label for="proposal-value">Applicant</label><select id="proposal-value" name="value">'+personOptions(c.applicants)+'</select>';
+    else{
+      fields.innerHTML=modelField('proposal-value',c.model)+'<div id="proposal-leaders"></div>';
+      $('proposal-value').onchange=updateModel;
+      updateModel();
+    }
+  };
+  $('proposal-type').onchange=update;
+  update();
+}
+function governanceClick(d){
+  if(feedView!=='governance'||!state.governance||activeTour||readOnly()||busy)return;
+  if(d.gov==='create')return createCommunity();
+  const c=communityById(governing);
+  if(!c)return;
+  if(d.gov==='room'){
+    feedView=null;room=c.id;paint(true);
+    document.querySelector('#rooms .room.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  if(d.gov==='propose')proposeChange(c);
+  if(d.gov==='apply')governanceForm('Request voting rights',
+    '<p>Ask the voters of <b>'+esc(c.name)+'</b> to admit you. This request will be visible to everyone in the group.</p>',
+    'apply-submit','Send request',()=>({action:'apply',community:c.id}),c);
+  if(d.gov==='vote'){
+    const p=c.proposals.find(p=>p.id===d.id&&p.status==='open');
+    if(!p||p.mine!=null||p.spoiled.includes(state.me)||!c.voters.includes(state.me))return;
+    governanceForm('Vote '+d.vote+'?', '<p>'+esc(c.name)+' · '+proposalNames[p.type]+'</p><div class="eventtext">'+proposalText(p)+'</div>'+
+      '<p>Everyone in this group can see your signed vote. You cannot edit this vote. Competing majorities trigger a new vote.</p>',
+      'confirm-vote','Confirm '+d.vote,()=>({action:'vote',proposal:p.id,yes:d.vote==='yes'}),c);
+  }
+}
+
+function bindSettings(id,action){
+  const form=$(id);
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(id==='governance-form' ? !state.governance||readOnly() : !state.private)return;
+    act(async()=>{
+      const submit=form.querySelector('button[type=submit]'), error=form.querySelector('[role=alert]');
+      submit.disabled=true;
+      error.textContent='';
+      try{await action(new FormData(form));}
+      catch(e){if($('modal').open)error.textContent=e.message;else throw e;}
+      finally{submit.disabled=false;}
+    });
+  };
+}
+$('create-space').onclick=()=>{
+  if(!state.private||busy)return;
+  show('Create space','<form id="space-form" class="settings">'+
+    '<label for="space-name">Space name</label><input id="space-name" required name="name" type="text" placeholder="e.g. Trail conditions" autocomplete="off">'+
+    '<fieldset><legend>How will people talk here?</legend>'+
+    '<label class="format-choice"><input id="space-chat" name="format" type="radio" value="chat" checked>'+icon('chat')+'<span>Chat<small>Quick messages in a timeline. Enter sends.</small></span></label>'+
+    '<label class="format-choice"><input id="space-board" name="format" type="radio" value="board">'+icon('forum')+'<span>Message board<small>Topics with threaded replies. Active topics rise to the top.</small></span></label></fieldset>'+
+    '<p class="minor">Everyone in this group can read and post here. The format is permanent.</p>'+
+    '<div role="alert"></div><button class="action" id="create-submit" type="submit">Create space</button></form>');
+  $('space-name').focus();
+  bindSettings('space-form',async fields=>{
+    const name=fields.get('name').trim().normalize('NFC');
+    if(!name||[...name].length>40)throw Error('Enter a name with 1 to 40 characters.');
+    const {id}=await remote('rooms',{name,format:fields.get('format')});
+    $('modal').close();
+    await refresh();
+    if(state.rooms.some(r=>r.id===id)){
+      dm=feedView=null;room=id;paint(true);
+      document.querySelector('.room.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      $('message').focus();
+    }
+  });
+};
+$('private-label').onclick=()=>{
+  if(!dm||!state.private||busy)return;
+  const sender=dm, target=!state.private.paused.includes(dm);
+  show(target?'Pause incoming mail?':'Resume incoming mail?',
+    '<form class="settings" id="pause-form"><p>'+(target?'Your device will stop accepting new private messages from '+label(sender)+'. You will keep your history. They may notice missing delivery receipts. Group posts, votes and mailbox hosting are unaffected.':'Your device will accept private messages from '+label(sender)+' again. Pending mail from the last seven days may still arrive.')+
+    '</p><div role="alert"></div><button class="action" type="submit" id="pause-submit">'+(target?'Pause incoming mail':'Resume incoming mail')+'</button></form>');
+  bindSettings('pause-form',async()=>{
+    await remote('pause',{sender,paused:target});
+    $('modal').close();
+    await refresh();
+  });
+};
+$('mailbox').onclick=()=>{
+  if(!state.private||busy)return;
+  const {count,used,limit,approved,enabled,copies=3,version,reconciled}=state.private.mailbox;
+  const choices=state.members.filter(p=>p.id!==state.me).map(p=>
+    '<label class="check-line"><input name="approved" type="checkbox" value="'+p.id+'" '+(approved.includes(p.id)?'checked':'')+'>'+label(p.id)+'</label>').join('');
+  show('Mailbox settings','<form id="mail-form" class="settings">'+
+    (reconciled?'<p role="status">This device recovered newer mailbox settings. Check the permissions below before saving.</p>':'')+
+    '<fieldset><legend>While I’m offline</legend>'+
+    '<p class="minor">Choose who may hold incoming encrypted messages for you. Pick several for better availability. Leave all unchecked for direct delivery only.</p>'+
+    '<div class="contacts">'+choices+'</div>'+
+    '<label class="capacity">Target copies<input id="mail-copies" type="number" name="copies" min="1" step="1" required value="'+copies+'"></label>'+
+    '<p class="minor">Each copy needs a different approved peer with available storage. The sender and recipient don’t count.</p></fieldset>'+
+    '<fieldset><legend>On my device</legend>'+
+    '<label class="check-line"><input type="checkbox" id="host-mail" name="enabled" '+(enabled?'checked':'')+'>Hold encrypted copies for others</label>'+
+    '<label class="capacity">Storage limit (KiB)<input id="mail-limit" type="number" name="limit" min="0" max="10240" step="1" required value="'+limit+'"></label>'+
+    '<p class="minor">'+count+' sealed '+(count===1?'message':'messages')+' · '+used.toLocaleString()+' bytes in use · 10 MiB maximum</p></fieldset>'+
+    '<p class="minor">Mailboxes hold copies for up to seven days. Hosts can see who’s exchanging messages. Keep your terminal link private.</p>'+
+    '<div role="alert"></div><button class="action" type="submit" id="mail-save">Save settings</button></form>');
+  bindSettings('mail-form',async fields=>{
+    await remote('mailbox',{version,enabled:fields.has('enabled'),limit:Number(fields.get('limit')),approved:fields.getAll('approved'),copies:Number(fields.get('copies'))});
+    $('modal').close();
+    await refresh();toast('Mailbox settings saved.');
+  });
+};
+$('history').onclick=()=>show('Sync log · '+getName(state.me),'<p class="minor">Recent public exchanges on this device, newest first. Open the IDs to match requests with deliveries.</p>'+renderLog(true));
+$('about').onclick=about;
+$('close').innerHTML=icon('close',19);$('close').onclick=()=>$('modal').close();
+$('modal').onclick=e=>{if(e.target===$('modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)e.target.close();}};
+$('dm-send').innerHTML=icon('up',18);
+$('about').innerHTML=icon('help',18)+'<span>How it works</span>';
+$('simple').hidden=DEMO;
+$('edition').textContent=DEMO?'Public simulation':'Advanced · 2.0';
+$('governance').innerHTML=icon('ballot')+'<b>Governance</b><span id="ballot-count"></span>';
+$('my-feed').innerHTML=icon('feed')+'<b>My feed</b>';
+$('lab').innerHTML=icon('lab',18)+'<span>Network lab</span>';
+if(!DEMO)$('lab').href='/Memory-Lab.html';
+$('community-name').textContent=DEMO?'Winnipeg Runners':'Common Room';
+
+$('devices-title').textContent=DEMO?'Switch device':'Members';
+function runLabel(){
+  $('run').hidden=!DEMO;$('run').disabled=running;
+  $('run').innerHTML=activeTour?(running?'Running…':icon('back',16)+'Back to demo'):icon('play',15)+'Run handoff';
+}
+const delay=n=>new Promise(resolve=>setTimeout(resolve,n));
+async function walkthrough(){
+  savedMain={box,id:state.me,room,feedView};feedView=null;activeTour=running=true;runLabel();
+  box=await sandbox();room='runs';
+  const {sam,alice,bob}=box;
+  $('tour').hidden=false;
+  async function step(index,who,title,desc){
+    state=box.view(who);
+    $('tour').innerHTML='<span class="step">'+index+' / 5</span><span class="body"><strong>'+title+'</strong> '+desc+'</span>';
+    paint(true);await delay(1500);
+  }
+  const first=await box.post(sam,room,'Saturday run at The Forks?');
+  await step(1,sam,'Sam starts a thread.','All three devices have a copy.');
+  await box.connect(sam,false);
+  const response=await box.post(alice,room,'Nine works. Meet by the bridge?',first.id);
+  await step(2,alice,'Sam is offline.','Alice signs a reply. Bob receives it.');
+  await box.post(bob,room,'See you there!',first.id);
+  await box.connect(alice,false);
+  await step(3,bob,'Alice disconnects.','Only Bob is online. He still has the signed reply.');
+  await box.connect(sam,true);
+  await step(4,sam,'Sam reconnects.','Bob sends both missing posts. Alice is still offline.');
+  const received=box.view(sam);
+  if(!received.events.some(e=>e.id===response.id&&e.signature===response.signature)||received.via[response.id]!==bob||received.connected.includes(alice))throw Error('Could not confirm delivery.');
+  tourResult=response.id;running=false;runLabel();
+  $('tour').innerHTML='<span class="step">5 / 5</span><span class="body"><strong>Handoff verified.</strong> Sam got Alice’s original chat reply through Bob while Alice was offline.</span><button class="action" id="proof">Inspect signature</button>';
+  $('proof').onclick=()=>{const original=box.view(sam);const before=state;state=original;eventDetails(original.events.find(e=>e.id===tourResult));state=before;};
+  paint(true);
+}
+function restore(){
+  for(const m of state.members)for(const r of state.rooms)drafts.delete(m.id+':'+r.id);
+  running=activeTour=false;box=savedMain.box;room=savedMain.room;feedView=savedMain.feedView;state=box.view(savedMain.id);savedMain=null;
+  $('tour').hidden=true;runLabel();paint(true);
+}
+$('run').onclick=async()=>{
+  if(busy||running)return;
+  if(activeTour){restore();return;}
+  try{await walkthrough();}catch(err){restore();toast(err.message);}
+};
+async function boot(){
+  if(location.protocol!=='file:'&&isSecureContext&&'serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(()=>toast('Could not install offline support in this browser.'));
+  }
+  if(DEMO){
+    let data;
+    try{data=localStorage.getItem(storageKey);}catch{inMemory=true;}
+    box=await sandbox(data?JSON.parse(data):null);
+    if(!data)await box.seed();
+    state=box.view(box.sam);persist();runLabel();paint(true);
+  }else{
+    if(location.protocol==='file:'){ $('loading').textContent='Open Common-Room.html for the offline demo, or run node peer.mjs demo and open the addresses it prints.';return; }
+    readAccess();
+    window.addEventListener('storage',e=>{
+      if(!state||!keepOffline||e.storageArea!==localStorage)return;
+      if(e.newValue===null&&(e.key===null||e.key===publicCopyKey(state.me))){
+        keepOffline=false;
+        const control=$('keep-offline');
+        if(control)control.checked=false;
+        paint();
+      }else if(e.key?.startsWith(draftKey()+':')&&canDraft()){
+        const id=e.key.slice(draftKey().length+1);
+        if(!state.rooms.some(r=>r.id===id))return;
+        try{
+          // Events can arrive late. Read the latest value, including removal.
+          loadRoomDraft(id);
+          if(id===room&&!dm&&!feedView)compose();
+        }catch{toast(cacheFailure);}
+      }
+    });
+    window.addEventListener('hashchange',()=>{
+      if(!location.hash.startsWith('#key='))return;
+      lockPrivate();readAccess();
+      refresh(true).catch(e=>warn(e.message));
+    });
+    await refresh(true);
+    setInterval(async()=>{
+      if(polling||busy)return;polling=true;
+      try{await refresh();}catch(err){warn('Cannot reach your local peer. '+err.message);}
+      finally{polling=false;}
+    },850);
+  }
+}
+boot().catch(e=>{$('loading').textContent='Could not open this peer. '+e.message+' '+(DEMO?'Open the downloaded file in a current browser with Web Crypto and Ed25519 support.':'Start your local node and open the address it prints.');});
+</script>
+</body>
+</html>

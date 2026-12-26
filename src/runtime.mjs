@@ -15,12 +15,12 @@ import { createMemory } from './memory.mjs';
 
 const html = 'text/html; charset=utf-8';
 const assets = new Map([
-  ['/',html], ['/index.html',html], ['/Memory-Lab.html',html], ['/Governance-Lab.html',html],
+  ['/',html], ['/index.html',html], ['/advanced.html',html], ['/Common-Room-Client.html',html], ['/Memory-Lab.html',html], ['/Governance-Lab.html',html],
   ['/app.webmanifest','application/manifest+json'], ['/sw.js','text/javascript; charset=utf-8'],
   ['/icon-192.png','image/png'], ['/icon-512.png','image/png'], ['/apple-touch-icon.png','image/png']
 ]);
 
-export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, independent = false, offline=false, now = Date.now, transport=createTransport }) {
+export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, independent = false, offline=false, quit, now = Date.now, transport=createTransport }) {
   const token = randomBytes(32).toString('base64url');
   const me = identity.id;
   const members = roster.map(({ id, name }) => ({ id, name, box:true }));
@@ -289,10 +289,10 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       if (storageFailure) return fail(507, storageFailure.message);
       if (method === 'GET' && url === '/api/state') {
         return json(200, { me, members, rooms, online, offlineReason, connected: [...connected], neighbours: [...neighbours], events: peer.events(), via, log,
-          ...(authorized ? {private:mail.view(),memory:memory.view(),governance:government.view().map(c=>({...c,
+          ...(authorized ? {canQuit:!!quit,private:mail.view(),memory:memory.view(),governance:government.view().map(c=>({...c,
             proposals:c.proposals.map(({voters,...p})=>p)}))} : {}) });
       }
-      if (method !== 'POST' || !['/api/governance','/api/memory','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
+      if (method !== 'POST' || !['/api/governance','/api/memory','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post','/api/quit'].includes(url))
         return fail(404, 'Unknown endpoint.');
       if (!authorized) return fail(403, 'Open the full private link from the terminal.');
       if (headers.origin !== origin) return fail(403, 'Expected a same-origin request.');
@@ -305,6 +305,12 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         chunks.push(chunk);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (url === '/api/quit') {
+        if (!quit) return fail(404,'Use the terminal to stop this peer.');
+        if (body?.confirm!==true) return fail(400,'Confirm before quitting.');
+        res.once('finish',quit);
+        return json(200,{ok:true});
+      }
       if (url === '/api/governance') {
         const record=await government.act(body);
         announce(record,null);

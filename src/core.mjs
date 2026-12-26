@@ -39,6 +39,54 @@ function relayRoster(ids) {
   return roster;
 }
 
+// Use a fixed array to make the signed bytes independent of object key order.
+function postBytes({ room, author, time, parent, content }) {
+  if (typeof room !== 'string' || !room.trim() || room.length>256)
+    throw Error('Invalid room ID.');
+  relayDecode(author,32);
+  if (!Number.isSafeInteger(time) || time < 0 || time > 8640000000000000)
+    throw new Error('Invalid event time.');
+  if (parent !== null) relayDecode(parent, 32);
+  if (typeof content !== 'string' || content.length > 2000 || !content.trim())
+    throw new Error('Provide 1 to 2000 characters of text.');
+  return new TextEncoder().encode(JSON.stringify(['relay.post.v1', room, author, time, parent, content]));
+}
+async function postDigest(bytes) {
+  return relayEncode(await relayCrypto().digest('SHA-256',bytes));
+}
+
+// Authentication and admission are separate. Callers apply their own room
+// membership policy. Never let incoming records select a cached verification key.
+export async function verifyPost(record) {
+  return verifyWithAuthor(record);
+}
+
+async function verifyWithAuthor(record, cached) {
+  const { id,room,author,time,parent,content,signature } = record;
+  const event = {id,room,author,time,parent,content,signature};
+  if (Object.keys(record).length !== 7 || !Object.keys(event).every(k=>Object.hasOwn(record,k)))
+    throw Error('Invalid event fields.');
+  const bytes = postBytes(event);
+  if (id !== await postDigest(bytes)) throw Error('Event ID mismatch.');
+  const api = relayCrypto();
+  const key = cached ?? await api.importKey('raw',relayDecode(author,32),'Ed25519',false,['verify']);
+  if (!await api.verify('Ed25519',key,relayDecode(signature,64),bytes))
+    throw Error('Invalid event signature.');
+  return Object.freeze(event);
+}
+
+export async function signPost(identity,room,content,parent=null,time=Date.now()) {
+  const key = await relayCrypto().importKey('pkcs8',relayDecode(identity.secret),'Ed25519',false,['sign']);
+  return verifyPost(await signedPost({room,author:identity.id,time,parent,content},key));
+}
+
+async function signedPost(fields,key) {
+  const bytes=postBytes(fields);
+  const id=await postDigest(bytes);
+  const signature=relayEncode(await relayCrypto().sign('Ed25519',key,bytes));
+  return Object.freeze({ id, ...fields, signature });
+}
+
 export async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, wants = () => true, onError = () => {}, initial = [], now = Date.now }) {
   const api = relayCrypto();
   const me = identity.id;
@@ -82,30 +130,10 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
     if (!members.get(room)?.has(id)) throw new Error('Not a member of this room.');
   }
 
-  // Use a fixed array to make the signed bytes independent of object key order.
-  function body({ room, author, time, parent, content }) {
-    requireMember(room, author);
-    if (!Number.isSafeInteger(time) || time < 0 || time > 8640000000000000)
-      throw new Error('Invalid event time.');
-    if (parent !== null) relayDecode(parent, 32);
-    if (typeof content !== 'string' || content.length > 2000 || !content.trim())
-      throw new Error('Provide 1 to 2000 characters of text.');
-    return utf8.encode(JSON.stringify(['relay.post.v1', room, author, time, parent, content]));
-  }
-  const digest = async bytes => relayEncode(await api.digest('SHA-256', bytes));
-
   async function verify(record) {
-    const { id, room, author, time, parent, content, signature } = record;
-    const event = Object.freeze({ id, room, author, time, parent, content, signature });
-    if (Object.keys(record).length !== 7 || !Object.keys(event).every(k => Object.hasOwn(record, k)))
-      throw new Error('Invalid event fields.');
-    const bytes = body(event);
-    const sig = relayDecode(signature, 64);
-    if (id !== await digest(bytes)) throw new Error('Event ID mismatch.');
-    await addKey(author);
-    if (!await api.verify('Ed25519', publicKeys.get(author), sig, bytes))
-      throw new Error('Invalid event signature.');
-    return event;
+    requireMember(record?.room, record?.author);
+    await addKey(record.author);
+    return verifyWithAuthor(record, publicKeys.get(record.author));
   }
 
   // Fail closed on a damaged history instead of silently rewriting it.
@@ -142,11 +170,10 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
     if (parent !== null && log.get(parent)?.room !== room)
       throw new Error('Choose a reply target in this room.');
     const fields = { room, author: me, time: Math.max(now(), lastTime + 1), parent, content };
-    const bytes = body(fields);
+    // Reserve a timestamp before yielding to other writers.
+    postBytes(fields);
     lastTime = fields.time;
-    const id = await digest(bytes);
-    const signature = relayEncode(await api.sign('Ed25519', key, bytes));
-    const event = Object.freeze({ id, ...fields, signature });
+    const event = await signedPost(fields,key);
     store(event, null);
     return event;
   }

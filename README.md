@@ -2,25 +2,58 @@
 
 # Common Room
 
-A peer-to-peer social protocol for conversations that can outlive their host.
+A social protocol for conversations that can outlive their host. Pick the version that fits the people you want to reach.
 
-A group can keep talking when its founder goes offline. Two people can exchange a private message even if they never come online at the same time. Members volunteer storage, and each recipient chooses who may hold their incoming mail.
+## Start with Common Room 2.0.0
 
-[One-page overview](docs/Common-Room-Overview.pdf) · [Constitution](CONSTITUTION.md) · [Protocol](PROTOCOL.md) · [Setup](CLI.md)
+| I want to… | Start here | Where it lives |
+| --- | --- | --- |
+| Talk with one person | Open `Common-Room-Client.html` or install the [browser client](CLI.md#install-the-web-client) from a trusted HTTPS site | Each browser keeps its own identity, chat and board |
+| Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
+| Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
+| Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
 
-## Private beta · 1.0
+[Try it with someone](BETA.md) · [Founding constitution](CONSTITUTION.md) · [Desktop protocol](PROTOCOL.md) · [Browser protocol](docs/browser-protocol.md) · [Website board protocol](docs/board-protocol.md)
 
-[Run the three-person field trial](BETA.md) on a private network. With the Linux bundle, launch `./common-room setup`. With the portable ZIP and Node.js installed, run `node peer.mjs setup`. Both builds include the application dependency. Use test conversations only.
+The clients share a signed post format. They have separate identities, storage and connection methods. A browser contact does not join a desktop group or gain access to its mailboxes. Use sample messages during this beta.
 
-## Connect your own devices
+### A commons in practice
 
-Use a small group on a private LAN or an existing private VPN. On **each computer**, run `./common-room setup` in the Linux build. From source use `npm ci --ignore-scripts` followed by `node peer.mjs setup`. Open the private link in your browser. The setup runs locally.
+Extra storage earns no extra votes. Members can replace their leader. **Take my posts** lets you keep a readable file of your own available signed posts. Protect it like a conversation. It cannot restore your identity.
 
-1. Create a nickname and save your signed address card.
-2. Have one organizer collect the cards and save a single group invitation.
-3. Check each member and key through a separate channel. Everyone reviews and accepts the invitation. Select **Open Common Room**.
+[Design decisions and reuse](docs/precedents.md) · [Slow links and offline handoff](docs/carriers.md) · [Independent Python reader](docs/reader.md)
 
-Start an existing group with `./common-room start` or `node peer.mjs start`. Keep the terminal links private. Each user controls one device with its own keys and history. No permanent host, external account or shared database is needed.
+The protocol is the agreement between implementations. A network exists when compatible peers exchange records. If everyone logs off, their stored copies can survive until they reconnect. A post lost from every device cannot be recovered from the rules alone.
+
+The original project code has no open-source licence grant yet. The [licence proposal](docs/precedents.md#licence-decision-pending) distinguishes the application from a future implementation kit. Included third-party software retains its own terms.
+
+### Start a conversation in a browser
+
+Choose a name. On the same private Wi-Fi, one person selects **Invite someone**, the other **Use an invitation**. Exchange the invitation and reply within 15 minutes. Compare the safety code in person or on a trusted call. Both approve only if it matches. You get a chat for quick messages and a board for topics and replies.
+
+**In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside Common Room. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
+
+**Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
+
+Reconnecting takes a fresh invitation. If a direct connection fails or you are apart, choose **Connect without Wi-Fi** and exchange contact cards, verify each other, then share encrypted updates manually. Keep using the same browser profile and origin. Clearing site data can erase your identity and history.
+
+In **Appearance**, match your device or choose Light or Dark. Pick Forest, Lake, Iris, Clay or Slate, adjust text size and spacing, and turn illustrations on or off. These choices stay with your browser.
+
+### Start a private desktop group
+
+Launch `common-room` on Linux x64, or extract the portable ZIP and open the **Start-Common-Room** launcher for your operating system with Node.js installed. The app opens a local browser on first use and returns to your group on subsequent launches.
+
+1. Choose your name. One person selects **Start a group**. Everyone else selects **Join a group** and shares a signed card privately.
+2. The organizer pastes or imports the cards and shares one invitation with the entire group.
+3. Compare every name and all five blocks of the group code together in person or on a trusted call. Stop if anything differs. Everyone, including the organizer, selects **Join this group**.
+
+Each participant runs one peer on a trusted LAN or private VPN. Two people can leave private mail with a willing member even when their schedules never overlap. A group can continue after the founder disconnects.
+
+<a id="advanced"></a>
+
+## Advanced view
+
+Select **Advanced view** in the desktop conversation list for the feed, votes, mailboxes, network and sync log. It opens `advanced.html` on your local peer. The following walkthroughs use this view. The command line remains available for setup, recovery, offline startup and automation.
 
 [First setup and upgrade notes](CLI.md#separate-computers-on-a-trusted-private-lan) · [Invitation format](docs/invites.md) · [Encrypted links](docs/transport.md)
 
@@ -31,7 +64,7 @@ Start an existing group with `./common-room start` or `node peer.mjs start`. Kee
 - **Need a break?** Open the check mark on a post to mute its author in that space. Undo via **My feed → Muted**. Open a private conversation to pause incoming private mail. Pausing preserves the history and pending messages may arrive after resuming.
 - **Changing computers?** Stop the independent peer first. [Make an encrypted backup](docs/backup.md) and restore into a fresh data directory. Only run one copy of your keys. The [profile lock](docs/device-lock.md) protects a single local data folder.
 
-## Explore v1.0
+## Explore the desktop network
 
 **Try a change of leadership.** Start the three-peer demo or open the downloaded `Common-Room.html`. In Sam’s view go to **Governance → Create community**, choose the initial rules. Switch Sam offline. Alice can propose a change of leadership and Bob can vote yes. When Sam reconnects, his device verifies the result. Each community gets a home chat or board.
 
@@ -43,26 +76,26 @@ The [live trial](bench/Live.md) runs 60 separately stored peers over real encryp
 
 **Follow a conversation across a network.** Open [Memory-Lab.html](Memory-Lab.html) from a downloaded copy of this repository. Press Play, follow the river trail map, then select a device. Save a thread, take its author offline, add a peer or reply to a fading conversation. This 42-day illustration uses the live memory engine. Its changing membership and simplified links are simulated.
 
-**Try the installable web client.** The live client is a progressive web app served by a local peer. Use your browser’s install command where available. Under **About**, turn on **Keep public rooms offline** to keep recent public posts and drafts in this browser. If the peer process stops, you can keep writing. When it returns, unlock the peer and send your draft yourself. [Installation and storage details](CLI.md#install-the-web-client).
+**Try the desktop offline copy.** The local peer serves an installable browser interface. Use your browser’s install command where available. Under **About**, turn on **Keep public rooms offline** to keep recent public posts and drafts in this browser. If the peer process stops, you can keep writing. When it returns, unlock the peer and send your draft yourself. [Installation and storage details](CLI.md#install-the-web-client).
 
 **Compare two feeds.** Post as Alice in gear. In Sam’s tab choose **My feed**, then **Trust here**. Check the same post as Bob. Each reader makes that decision independently for each space. Opening a thread can extend its life. Seeing it in a feed has no effect. Saving it keeps the available conversation on that device, and hiding it takes it out of that reader’s feed.
 
 [Three 3,000-user memory trials](bench/Memory.md) · [Governance and evidence](GOVERNANCE.md) · [Feed and retention rules](PROTOCOL.md#local-memory-and-feed)
 
-## Run v1.0.0
+## Run the desktop app
 
 **Linux x64 executable.** Extract the build, open a terminal in the extracted folder and run `./common-room`. The executable includes its runtime and dependencies.
 
-**Portable ZIP.** Use Node.js 24+ or 22.13+ on the 22.x line. Run `node peer.mjs demo` after extraction. Keep the extracted folder private once used.
+**Portable ZIP.** Use Node.js 24+ or 22.13+ on the 22.x line. Run `node peer.mjs app` after extraction or use the launcher. Keep the extracted folder private once used.
 
 **From source.** Use Node.js 22.13+ on the 22.x line, or Node.js 24+ and npm. Run these commands in the project directory.
 
 ```sh
 npm ci --ignore-scripts
-npm start
+node peer.mjs app
 ```
 
-Open the **three full links** from the terminal in separate browser tabs. Keep these links private. Each unlocks a different device for the life of the process. A bare address shows an unlock prompt. Stop with Ctrl+C. On restart, open the new links to resume your conversations.
+**Three local demo peers.** Run `node peer.mjs demo` or `./common-room demo`. Open the **three full links** from the terminal in separate browser tabs. Keep these links private. Each unlocks a different device for the life of the process. A bare address shows an unlock prompt. Stop with Ctrl+C. On restart, open the new links to resume your conversations.
 
 **Browser simulation.** To see the public handoff without installing anything, download the source ZIP, extract it, open `Common-Room.html` in a recent browser and select **Run handoff**. Try **My feed → +7 days** to see temporary copies expire. The simulation uses local Web Crypto and three in-page identities. Creating a governed community works in the simulation. Private messaging, mailbox settings and standalone space creation require live peers.
 
@@ -89,12 +122,12 @@ With both endpoints connected, delivery goes directly to the recipient. Otherwis
 
 Select **+ Create space**. Every member gets the format the creator signed into the space.
 
-- **Chat** works for quick updates. Press Enter to send or Shift+Enter for a new line.
+- **Chat** works for quick updates. In the desktop advanced view, press Enter to send or Shift+Enter for a new line.
 - **Message board** keeps replies under a topic and brings active topics to the top. Enter adds a line. Select **Post topic** or use Ctrl/⌘ + Enter to publish.
 
 Private groups start with **General** and **Bulletin board**. In the demos these are **runs** and **gear**. Each space shares the group's pinned roster. The creator can leave once another peer has a copy.
 
-## Boundaries
+## Desktop boundaries
 
 - Governance operates within an existing pinned group. All new communities include every pinned member as a voter. Check the invitation before joining. Existing restricted v0.5 charters need a saved copy on each device before upgrading. Votes are signed and public within the group. A key is not proof of a unique person.
 - Reconciliation can reverse a close result. Leadership controls routine notices. There is no automatic expulsion, identity removal, public admission service or irreversible enforcement. Upgrade the whole group together.
@@ -114,7 +147,7 @@ To build the standalone Linux x64 archive, extract the [official Node.js v26.15.
 NODE=/absolute/path/to/node-v26.15.1-linux-x64/bin/node sh packaging/build-linux.sh
 ```
 
-To produce the portable ZIP from a Git checkout after installing the dependency, run `npm run build` and `python3 packaging/build-portable.py`. This packages the tracked source and an explicit list of dependency files. The tests in `browser-tests` also include `simulation.py` for the browser-only demo and `upgrade.py OLD_EXECUTABLE NEW_EXECUTABLE` for data migration between two Linux builds.
+To produce the portable and website ZIPs from a Git checkout after installing the dependency, run `npm run build` and `python3 packaging/build-portable.py`. The portable build packages the tracked source and selected dependency files. The website kit separates the installable browser assets in `web/` from the embeddable service in `board/`. Never host the whole kit as static files. The tests in `browser-tests` also include `simulation.py` for the browser-only demo and `upgrade.py OLD_EXECUTABLE NEW_EXECUTABLE` for data migration between two Linux builds.
 
 The Linux build script runs the source tests, packages the application and tests the extracted executable with three demo peers and independent peer processes. It writes the archive and checksum to `dist/`.
 
@@ -131,4 +164,7 @@ The Linux build script runs the source tests, packages the application and tests
 | peer.mjs, src/invitations.mjs | Identity management, signed cards and startup |
 | src/setup.html, src/setup.mjs | One-time local setup and invitation review |
 | src/simulator.js | Public-only in-browser transport |
-| src/ui.js, src/shell.html, src/styles.css | Browser interface |
+| src/client.js, src/client.html, src/client.css | Conversation list, messages and appearance |
+| src/pocket.js, src/direct.js | Browser storage, two-person exchanges and nearby connections |
+| src/ui.js, src/shell.html, src/styles.css | Desktop advanced view and classic simulation |
+| board/ | Separate signed website discussion service and embeddable interface |

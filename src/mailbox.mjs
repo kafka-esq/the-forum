@@ -120,6 +120,11 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
   function allowed(m,id) {
     return id !== me && id !== m.to && policies[m.to]?.approved.includes(id) && policies[id]?.enabled;
   }
+  function deposit(m,id) {
+    // A new host may not yet have the recipient's signed grant.
+    send(id,{type:'MAIL_POLICY',policy:policies[m.to]});
+    return send(id,{type:'MAIL',envelope:m.envelope});
+  }
   function dispatch(m) {
     if (!m.envelope) return;
     const frame = {type:'MAIL',envelope:m.envelope};
@@ -138,10 +143,7 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     for (const id of target.approved) {
       if (m.offered.length >= target.copies) break;
       if (m.offered.includes(id) || tried.has(id) || !allowed(m,id) || !connected.has(id)) continue;
-      // Make the recipient's signed grant available before the deposit even
-      // when the sender and a new host have never shared a public link.
-      send(id,{type:'MAIL_POLICY',policy:target});
-      if (send(id,frame)) { m.offered.push(id); commit(); }
+      if (deposit(m,id)) { m.offered.push(id); commit(); }
     }
     if (!request || m.offered.length >= target.copies) return;
     const waiting = probing.get(m.id) ?? new Set();
@@ -176,17 +178,26 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     attempts.clear();
     probing.clear();
     sweep();
-    // A link can disappear after accepting the write but before MAIL_STORED.
-    // Recontact that same host instead of assuming the reserved copy arrived.
+    // A missing acknowledgement need not mean the link closed. Reuse the
+    // same envelope or receipt on live links, otherwise reconnect for sync.
     for (const m of history) if (m.envelope && !connected.has(m.to)) {
-      for (const id of m.offered) if (!m.holders.includes(id)) dial(id);
+      for (const id of m.offered) if (!m.holders.includes(id) && allowed(m,id)) {
+        if (connected.has(id)) deposit(m,id);
+        else dial(id);
+      }
     }
-    for (const e of held) dial(e.to);
+    for (const e of held) {
+      if (!connected.has(e.to)) dial(e.to);
+      else if (!refreshAt.has(e.to) && permits(e)) send(e.to,{type:'MAIL',envelope:e});
+    }
     for (const [id,due] of refreshAt) if (now()>=due) {
       refreshAt.delete(id);
       if (connected.has(id)) deliverHeld(id);
     }
-    for (const r of receipts) dial(r.from);
+    for (const r of receipts) {
+      if (connected.has(r.from)) sendAck(r.from,r);
+      else dial(r.from);
+    }
     route();
   }
   // Only share signed settings that differ from the untouched LAN default.
@@ -398,10 +409,7 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
       if (m.envelope) {
         attempts.get(m.id)?.delete(id);
         probing.get(m.id)?.delete(id);
-        if (m.offered.includes(id) && !connected.has(m.to) && allowed(m,id)) {
-          send(id,{type:'MAIL_POLICY',policy:policies[m.to]});
-          send(id,{type:'MAIL',envelope:m.envelope});
-        }
+        if (m.offered.includes(id) && !connected.has(m.to) && allowed(m,id)) deposit(m,id);
         dispatch(m);
       }
     }

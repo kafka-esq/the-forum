@@ -1,37 +1,152 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Set up your device · Common Room</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f6f8f5">
+<title>Set up Common Room</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f6f1;color:#1b302c;font:16px/1.48 system-ui,sans-serif}
-main{width:min(600px,94%);margin:clamp(14px,5vh,58px) auto}header,footer,.pair{display:flex;align-items:center;gap:12px;justify-content:space-between}
-header{margin:0 6px 16px;font:bold 25px/1 Georgia;color:#134e43;letter-spacing:-1px}
-header small,footer{font:12px/1.4 system-ui;color:#49655d;letter-spacing:0}
-section{border:1px solid #dbe2dd;background:white;box-shadow:0 14px 36px #183e3010;border-radius:18px;overflow:hidden}
-svg{width:100%;display:block;max-height:148px;background:#f0e9d7}
-article{padding:clamp(18px,5vw,33px)}
-h1,h2{margin:0;line-height:1.18}h1{font:normal clamp(26px,5vw,33px)/1.2 Georgia,serif;letter-spacing:-.8px}h2{font-size:16px;margin-top:22px}
-p{margin:8px 0 16px;color:#53675f;font-size:14px}small{font-size:13px}
-input,select,button{font:inherit;color:inherit;min-width:0;border:1px solid #b8c8bd;border-radius:8px;padding:11px 12px;max-width:100%;background:white}
-input:not([type=checkbox]),select{width:100%;margin:5px 0}
-input[type=file]{font-size:14px;background:#f6f8f6;color:#45554e}
-label{display:block;font-size:14px;font-weight:600;margin:15px 0 3px}
-label.check{font-weight:normal;display:flex;gap:9px;align-items:flex-start}
-input[type=checkbox]{accent-color:#145d4f;width:18px;height:18px;flex-shrink:0;margin:2px 0}
-button{cursor:pointer;color:#145d4f;font-size:14px;font-weight:650}
-button:hover{background:#e5f1ea}button.main{background:#145d4f;color:white;border:0;margin-top:14px;width:100%;padding:14px}button.main:hover{background:#0c4439}
-button:disabled{opacity:.5;cursor:wait}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #eab458;outline-offset:1px}
-code{display:block;font-size:13px;overflow-wrap:anywhere;user-select:all}
-details{border-top:1px solid #dbe2dd;padding:15px 0}summary{color:#145d4f;font-weight:650;cursor:pointer}
-.summary,li,#error{background:#edf5f1;border-radius:10px;padding:14px;font-size:14px;margin:12px 0}
-.summary p{margin:6px 0}.pair{flex-wrap:wrap}.muted{color:#547066;font-size:13px}ul{list-style:none;padding:0}li{background:#f4f6f3;margin:5px 0;padding:10px}
-#error{background:#fff0dd;color:#7b380d;margin:0 18px 18px}footer{padding:16px 4px}footer span:last-child{text-align:right}
-#back{margin-top:12px;border:none}#home{background:#dcebe2}a{color:inherit}
-</style></head>
-<body><main>
-<header>Common Room <small id="step">Local setup</small></header>
+*{box-sizing:border-box}
+:root{--ink:#192d2a;--quiet:#50625e;--forest:#146755;--line:#dbe4df;--wash:#edf6f1}
+body{margin:0;color:var(--ink);background:#f6f8f5;font:16px/1.45 ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+main{width:min(556px,calc(100% - 28px));margin:clamp(14px,4vh,48px) auto;padding-bottom:env(safe-area-inset-bottom)}
+header,.line,.person,.action-row,footer,.title,.blocks,.choice{display:flex;align-items:center;gap:10px}
+header,footer,.line{justify-content:space-between}
+header{padding:0 4px 15px;color:var(--forest)}
+.title{font-weight:720;letter-spacing:-.7px;font-size:21px;gap:7px}
+#step,footer{font-size:14px;color:var(--quiet);font-weight:500}
+footer{padding:16px 5px;justify-content:center}
+section{background:white;box-shadow:0 16px 50px #1a473d0b;border-radius:23px;border:1px solid var(--line);overflow:hidden}
+#bridge{width:100%;height:clamp(116px,21vh,188px);display:block;background:#f0e9d7}
+body:not([data-page=profile]):not([data-page=ready]) #bridge{display:none}
+article{padding:clamp(20px,5vw,34px)}
+h1,h2,p,ul,ol{margin:0}h1{font-size:clamp(27px,5.5vw,32px);letter-spacing:-1.15px;line-height:1.13;font-weight:680;outline:none;overflow-wrap:anywhere}
+h2{font-size:18px;letter-spacing:-.4px;line-height:1.3}
+h1+p,h2+p{margin-top:8px}p{color:var(--quiet)}.muted,.hint{font-size:14px;color:var(--quiet)}
+.block{margin-top:22px}
+.line,.action-row,.blocks{flex-wrap:wrap}
+.action-row{margin-top:12px;gap:8px}
+.action-row>*{flex:1 1 auto}
+.action-row.send{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.send #share{grid-column:1/-1}
+.send button{padding-inline:7px}
+@media(max-width:380px){
+ .send{font-size:15px}
+ .send svg.icon{display:none}
+ .wash .send button{padding-inline:4px}
+}
+input,select,button,textarea,.file{font:inherit;color:inherit;min-width:0;max-width:100%;border-radius:11px;border:1px solid #aebfb7;background:white;padding:11px 13px}
+input:not([type=checkbox]),select,textarea{width:100%;display:block;margin-top:6px}
+textarea{resize:vertical;height:76px;line-height:1.35;overflow-wrap:anywhere}textarea[readonly]{height:98px}
+input::placeholder,textarea::placeholder{color:#687a75}
+label{font-weight:620}
+label.check{display:flex;gap:11px;align-items:flex-start;font-weight:500;cursor:pointer;min-height:44px}
+input[type=checkbox]{margin:2px 0;flex-shrink:0;width:21px;height:21px;accent-color:var(--forest)}
+button,.file{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:620;letter-spacing:-.2px;color:var(--forest);border-color:var(--line);cursor:pointer;min-height:46px;line-height:1.3;text-align:center}
+button:hover,.file:hover{background:var(--wash)}
+button.main{background:var(--forest);border:0;color:white;padding:14px;min-height:50px;width:100%;margin-top:19px}
+button.main:hover{background:#0d5445}
+button:disabled{color:#536660!important;background:#e1eae6!important;cursor:default}
+button.soft{background:var(--wash);border-color:transparent}
+button.soft:hover{background:#dfefe7}
+button.plain{border-color:transparent;background:transparent;width:100%;margin-top:6px}
+button.plain:hover,summary:hover{text-decoration:underline}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,textarea:focus-visible,.file:focus-within{outline:3px solid #277497;outline-offset:3px}
+.file{position:relative}.file input[type=file]{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+svg{display:block;flex-shrink:0}
+svg.icon{height:20px;width:20px}
+details{margin-top:14px}
+summary{list-style:none;cursor:pointer;color:var(--forest);display:flex;align-items:center;justify-content:space-between;gap:9px;font-weight:590;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:7px;height:7px;flex:none;transform:rotate(45deg);border:solid currentColor;border-width:0 1.8px 1.8px 0;margin-right:5px}
+details[open]>summary::after{transform:rotate(225deg)}
+details[open]>summary{margin-bottom:9px}
+details p+form,details p+label{margin-top:13px;display:block}
+details p+p{margin-top:9px}
+details.secondary{border-top:1px solid var(--line);padding-top:9px;margin-top:20px}
+details.secondary>summary{font-size:15px}
+details.secondary:last-child{margin-bottom:-10px}
+details.secondary+details.secondary{margin-top:8px}
+.wash,.callout{padding:15px;border-radius:14px;margin-top:16px;background:var(--wash);overflow-wrap:anywhere}
+.callout{font-size:15px;color:#714710;background:#fff2d9}
+#error{margin:0 clamp(20px,5vw,34px) 22px;outline:none}
+.callout>button{margin-top:10px}
+.choice{align-items:center;font-weight:660;text-align:left;color:var(--ink);width:100%;padding:15px 16px;border-radius:15px;gap:14px}
+.choice+.choice{margin-top:11px}
+.choice span:first-child{border-radius:13px;color:var(--forest);background:var(--wash);padding:12px}
+.choice svg:last-child{color:var(--forest);margin-left:auto}
+.choice small{display:block;font-weight:430;font-size:15px;line-height:1.4;margin-top:4px;color:var(--quiet);letter-spacing:0}
+ol{color:var(--quiet);padding-left:24px}
+ol li+li{margin-top:8px}
+ul{list-style:none;padding:0}
+.person{padding:10px 0;gap:11px;min-width:0}
+.person+.person{border-top:1px solid var(--line)}
+.person>div{min-width:0;overflow-wrap:anywhere;flex:auto}
+.person .avatar{width:34px;height:34px;background:var(--wash);color:var(--forest);display:grid;place-items:center;border-radius:50%;font-weight:640;flex-shrink:0}
+.person .muted,.person b{display:block}
+.person .remove{padding:6px;min-width:44px;min-height:44px;border-color:transparent}
+code{font:14px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;display:block;user-select:all;overflow-wrap:anywhere}
+.blocks{gap:6px 12px;color:#0a5142;font-size:clamp(18px,4vw,24px);font-weight:620;letter-spacing:1px;line-height:1.15;margin:12px 0}
+.key-list li{padding:8px 0;overflow-wrap:anywhere}
+.key-list code{font-size:13px}
+#card-list:not(:empty){margin-top:14px}
+#alert{color:var(--forest);font-size:15px;font-weight:570}
+#alert:not(:empty),.small-gap{margin-top:9px}
+#hint{margin-top:8px}
+.chosen{display:block;color:var(--forest);overflow-wrap:anywhere;margin-top:6px;text-align:center;font-size:15px}
+.chosen:empty{display:none}
+.people{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.people .person{background:#f3f7f5;border:0;border-radius:12px;gap:8px;padding:8px 12px 8px 9px;max-width:100%}
+.people .person .avatar{background:#deeee6}
+.people .muted{font-size:13px}
+#verify summary{font-size:15px}
+body[data-page=review] .wash{margin-top:15px}
+body[data-page=review] .block{margin-top:15px}
+#verify{margin-top:7px}
+#group-code{font-variant-numeric:tabular-nums}
+@media(max-width:400px){
+ #group-code{font-size:clamp(16px,calc((100vw - 110px)/13),21px);gap:6px;letter-spacing:.2px}
+ .people .person{font-size:15px}
+ .people .person .avatar{width:28px;height:28px}
+}
+#example summary{justify-content:center}
+#example summary::after{display:none}
+#example{margin-top:7px}
+#example[open]{margin-top:15px}
+#example ol{font-size:15px}
+#example:not([open]){margin-bottom:-10px}
+[hidden]{display:none!important}
+@media(max-width:410px){
+ main{width:calc(100% - 20px)}
+ article{padding:19px}
+ .title{font-size:18px}.title svg{width:24px}
+ #step,footer{font-size:13px}
+ button,.file{padding-left:11px;padding-right:11px}
+ #bridge{height:clamp(105px,34vw,135px)}
+ .choice{gap:10px;padding:12px}
+ .choice span:first-child{padding:9px}
+ .choice svg:last-child{width:16px}
+ .wash{padding:13px}
+ .blocks{gap:8px 11px}
+}
+@media(max-height:660px) and (min-width:420px){#bridge{height:100px}}
+</style>
+</head>
+<body data-page="profile">
+<main>
+<header>
+ <div class="title">
+  <svg viewBox="0 0 36 30" width="29" height="26" fill="none" aria-hidden="true">
+   <path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2"/>
+   <g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g>
+  </svg>
+  Common Room
+ </div>
+ <span id="step">Getting ready</span>
+</header>
 <section>
-<svg viewBox="0 0 310 113" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Footbridge over the river at sunrise">
+<svg id="bridge" viewBox="0 0 310 113" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Footbridge over the river at sunrise">
    <rect width="310" height="113" fill="#f0e9d7"/><circle cx="214" cy="53" r="35" fill="#e3ad58"/>
    <path fill="#f9f6ea" d="M-10 32h62q10-9 19 0h85l-93 3H-10M124 49h44q8-7 15 0h97l-141 3"/>
    <path fill="#bdc9b0" d="M0 66 10 55 20 61 26 45 40 59 53 39 63 63H94V52H109V61H121V46H131V57H145V31H152V45H162V53H185V62H226V50H237V47H247V65L260 53 267 55 272 40 282 54 295 43 310 50V85H0Z"/>
@@ -42,17 +157,31 @@ details{border-top:1px solid #dbe2dd;padding:15px 0}summary{color:#145d4f;font-w
    <g fill="#2d584f"><path d="M0 44 11 61 7 60 19 73 27 61 33 70 44 63 56 75 71 78 89 82 65 86 110 89 86 94 151 113H0Z"/><path d="M310 41 296 60 300 60 288 69 276 55 264 71 249 79 283 84 262 87 310 91Z"/></g>
    <path d="m250 23 6 3 5-4m-22 8 4 2 3-3" stroke="#334d41" stroke-width="1.4" fill="none" stroke-linecap="round"/>
    </svg>
-<article id="view" aria-live="polite">Opening this device…</article>
-<div id="error" hidden role="alert"></div>
+<article id="view">Opening this device…</article>
+<div class="callout" id="error" hidden tabindex="-1" role="alert"></div>
 </section>
-<footer><span>Private group · No central account</span><span>Keep your terminal open</span></footer>
+<footer>Private group · No account needed <button id="quit" hidden>Quit</button></footer>
 </main>
 <script type="module">
 const $=id=>document.getElementById(id);
 const key=location.hash.slice(7);
 history.replaceState(null,'','/');
 let device,active=false;
+let collected=[];
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const icons={
+  person:'<circle cx="10" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v2M17 10l2 2 4-5"/>',
+  people:'<circle cx="8" cy="7" r="4"/><path d="M1 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2m1-18a4 4 0 0 1 0 8m2 3a6 6 0 0 1 5 6v1"/>',
+  arrow:'<path d="m9 5 7 7-7 7"/>',
+  remove:'<path d="m6 6 12 12M6 18 18 6"/>',
+  qr:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 0v4h3m4 0h-1m1-7v-1"/>',
+  email:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/>',
+  share:'<path d="M12 3v12M7 8l5-5 5 5M5 11H3v10h18V11h-2"/>',
+  save:'<path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/>',
+  copy:'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>',
+  file:'<path d="M3 6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'
+};
+const icon=id=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none">'+icons[id]+'</svg>';
 function save(file,json){
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([JSON.stringify(json,null,2)+'\n'],{type:'application/json'}));
@@ -66,115 +195,304 @@ async function api(action,fields={}){
   if(!response.ok)throw Error(result.error||'Try that step again.');
   return result;
 }
+function fail(message){
+  const box=$('error');
+  box.textContent=message;
+  box.hidden=false;
+  box.focus({preventScroll:true});
+  box.scrollIntoView({block:'nearest'});
+}
 async function run(action){
   if(active)return;
   active=true;$('error').hidden=true;
-  const buttons=document.querySelectorAll('button');
+  const buttons=document.querySelectorAll('button:enabled');
   for(const b of buttons)b.disabled=true;
   try{await action();}
-  catch(e){
-    $('error').textContent=e.message==='Failed to fetch'?'Open the newest setup link from your terminal.':e.message;
-    $('error').hidden=false;$('error').scrollIntoView({block:'nearest'});
-  }finally{active=false;for(const b of buttons)b.disabled=false;}
+  catch(e){fail(e.message==='Failed to fetch'?'Setup closed. Open Common Room on this computer again.':e.message);}
+  finally{active=false;for(const b of buttons)b.disabled=false;}
 }
-function page(step,title,content){
+function page(kind,step,title,content){
+  document.body.dataset.page=kind;
   $('step').textContent=step;$('error').hidden=true;
   $('view').innerHTML='<h1 tabindex="-1">'+esc(title)+'</h1>'+content;
   document.querySelector('h1').focus({preventScroll:true});window.scrollTo(0,0);
 }
-function submit(id,handler){
-  $(id).onsubmit=e=>{e.preventDefault();run(handler);};
+function submit(id,handler){$(id).onsubmit=e=>{e.preventDefault();run(handler);};}
+const back=(label='Back')=>'<button type="button" class="plain" id="back">'+label+'</button>';
+const bytes=text=>new TextEncoder().encode(text);
+const mark={card:'Common Room card',invitation:'Common Room invitation'};
+// Transfer is only a way to move the same signed data. Keep all checks
+// (including explicit agreement to join) in the ordinary setup flow.
+function scanButton(id){
+  return window.handoff?'<button type="button" id="'+id+'">'+icon('qr')+'Scan QR code</button>':'';
 }
-async function files(id,limit){
-  const selected=[...$(id).files];
-  if(!selected.length||selected.reduce((n,x)=>n+x.size,0)>limit)throw Error('Select the requested JSON files within the size limit.');
-  try{return await Promise.all(selected.map(async file=>JSON.parse(await file.text())));}
-  catch{throw Error('Choose a valid Common Room JSON file.');}
+function bindScan(id,accept){
+  if($(id))$(id).onclick=()=>window.handoff.scan(text=>run(()=>accept(text)));
 }
-function list(cards){
-  return '<ul>'+cards.map(c=>'<li><b>'+esc(c.name)+'</b>'+(device.self.id===c.id?' · You':'')+
-    (c.host?' <span class="muted">'+esc(c.host)+':'+esc(c.port)+'</span>':'')+'<code>'+esc(c.id)+'</code></li>').join('')+'</ul>';
+function shareRow(kind,id){
+  return '<div class="action-row send">'+
+    (typeof navigator.share==='function'?'<button type="button" id="share">'+icon('share')+'Share</button>':'')+
+    '<button type="button" id="copy" class="soft">'+icon('copy')+'Copy '+kind+'</button>'+
+    '<button type="button" id="'+id+'">'+icon('save')+'Save file</button>'+
+    (window.handoff?'<button type="button" id="show-code">'+icon('qr')+'Show QR code</button>'+
+      '<button type="button" id="email">'+icon('email')+'Email</button>':'')+'</div>'+
+    '<div role="status" id="alert"></div>'+
+    '<div hidden id="manual-copy" class="small-gap"><label for="code-text">Copy this '+kind+' by hand</label>'+
+    '<textarea id="code-text" readonly spellcheck="false"></textarea></div>';
+}
+function bindShare(kind,id,file,data){
+  const raw=JSON.stringify(data);
+  const text=mark[kind]+'\n'+raw;
+  if($('show-code'))$('show-code').onclick=()=>window.handoff.show(raw,kind);
+  if($('email'))$('email').onclick=()=>window.handoff.email(raw,kind);
+  $(id).onclick=()=>save(file,data);
+  function manual(){
+    $('manual-copy').hidden=false;
+    $('code-text').value=text;
+    $('code-text').focus();$('code-text').select();
+  }
+  $('copy').onclick=async()=>{
+    const message=$('alert');
+    try{
+      await navigator.clipboard.writeText(text);
+      message.textContent=kind==='card'?'Card copied. Paste it into a private message.':'Invitation copied. Send it privately to everyone listed.';
+    }catch{if(message.isConnected)manual();}
+  };
+  if($('share'))$('share').onclick=async()=>{
+    const message=$('alert');
+    try{await navigator.share({text});}
+    catch(error){if(error.name!=='AbortError'&&message.isConnected)manual();}
+  };
+}
+function picker(id,label,multi=false){
+  return '<label class="file">'+icon('file')+label+'<input type="file" id="'+id+'" accept=".json,application/json" '+(multi?'multiple':'')+'></label>';
+}
+function fileOrPaste(id,box){
+  const input=$(id),text=$(box),chosen=document.createElement('div');
+  chosen.className='chosen';chosen.setAttribute('role','status');
+  input.closest('.action-row').after(chosen);
+  input.onchange=()=>{
+    if(input.files.length){
+      text.value='';chosen.textContent='Selected '+input.files[0].name;
+    }else chosen.textContent='';
+  };
+  text.oninput=()=>{input.value='';chosen.textContent='';};
+}
+function parse(text,kind,limit){
+  if(bytes(text).length>limit)throw Error('This '+kind+' is too large. Please select a smaller file.');
+  const raw=text.trim().replace(/^Common Room (card|invitation)\s+/,'');
+  let data;
+  try{data=JSON.parse(raw);}
+  catch{throw Error('Copy the whole '+kind+' again or ask for the saved file.');}
+  if(kind==='card'&&(!data?.name||!data?.id||!data?.signature))
+    throw Error('Choose a signed card from the person you want to add. Invitations are for joining a group.');
+  if(kind==='invitation'&&!Array.isArray(data?.cards))
+    throw Error('Ask the organizer for the group invitation. A personal card only identifies one person.');
+  return data;
+}
+async function selected(id,kind,limit){
+  const list=[...$(id).files];
+  if(!list.length||list.reduce((n,x)=>n+x.size,0)>limit)throw Error('Choose a smaller '+kind+' file.');
+  return Promise.all(list.map(async file=>parse(await file.text(),kind,limit)));
+}
+function list(cards,organizer=''){
+  return '<ul class="people">'+cards.map(c=>{
+    const roles=[c.id===device.self.id?'You':'',c.id===organizer?'Organizer':''].filter(Boolean);
+    return '<li class="person"><span class="avatar" aria-hidden="true">'+esc([...c.name][0].toUpperCase())+'</span>'+
+      '<div><b>'+esc(c.name)+'</b>'+(roles.length?'<span class="muted">'+roles.join(' · ')+'</span>':'')+'</div></li>';
+  }).join('')+'</ul>';
+}
+function keys(cards){
+  return '<ul class="key-list">'+cards.map(c=>'<li><b>'+esc(c.name)+'</b>'+
+    (c.host?' <span class="muted">'+esc(c.host)+':'+esc(c.port)+'</span>':'')+
+    '<code'+(c.id===device.self.id?' id="fingerprint"':'')+'>'+esc(c.id)+'</code></li>').join('')+'</ul>';
 }
 function addressOptions(selected){
   return device.addresses.map(a=>'<option value="'+esc(a)+'"'+(a===selected?' selected':'')+'>'+esc(a)+(a==='127.0.0.1'?' · This computer only':'')+'</option>').join('');
 }
+const example='<details id="example"><summary>Show me how it works</summary><ol>'+
+  '<li>Sam starts a group. Alice and Bob each send Sam their card in a private message.</li>'+
+  '<li>Sam adds both cards and sends the same invitation back to Alice and Bob.</li>'+
+  '<li>All three compare the group code on a call, then each chooses <b>Join this group</b>. Sam can go offline and the others can keep talking.</li></ol></details>';
 function profile(){
-  page('1 of 3 · Profile','Choose a name for this group',
-    '<p>A nickname is fine. Your signing key stays on this device.</p>'+
-    '<form id="create"><label for="name">Display name</label><input id="name" required maxlength="32" autocomplete="off" placeholder="e.g. River">'+
-    '<label for="host">Address on your private network</label><select id="host">'+addressOptions()+'</select>'+
-    '<p id="hint"></p><button class="main">Create my card</button></form>');
-  $('host').onchange=()=>$('hint').textContent=$('host').value==='127.0.0.1'?'Loopback works only between peers on this computer. Use a private network to connect separate devices.':'Choose the address your group can reach. Other members will see this address and port '+device.tcp+'.';
+  const multi=device.addresses.length>2;
+  page('profile','1 of 3','What should we call you?',
+    '<p>Pick a name or nickname your group knows. You can’t change it after this step.</p>'+
+    '<form id="create" class="block"><label for="name">Your name</label>'+
+    '<input id="name" required maxlength="32" autocapitalize="words" autocomplete="off" placeholder="e.g. River">'+
+    '<div id="warning" class="callout" hidden>This computer only. To talk to people on other devices, connect to the same private network and reopen setup.</div>'+
+    '<details id="net-options"'+(multi?' open':'')+'><summary>Network options</summary>'+
+    '<label for="host">'+(multi?'Choose the connection you share with your group':'Private network address')+'</label>'+
+    '<select id="host">'+addressOptions()+'</select><p id="hint" class="hint"></p></details>'+
+    '<button class="main">Continue</button></form>'+example);
+  $('name').oninput=()=>{
+    const name=$('name').value.trim();
+    document.querySelector('#create button').textContent=name&&name.length<=14?'Continue as '+name:'Continue';
+  };
+  $('host').onchange=()=>{
+    const local=$('host').value==='127.0.0.1';
+    $('warning').hidden=!local;
+    $('hint').textContent=local?'Use this setting to try multiple profiles on one computer.':'Your group will see this address and port '+device.tcp+'. Use the same Wi-Fi or private VPN.';
+  };
   $('host').onchange();
-  submit('create',async()=>{device=await api('init',{name:$('name').value.trim(),host:$('host').value});render();});
+  submit('create',async()=>{
+    device=await api('init',{name:$('name').value.trim(),host:$('host').value});render();
+  });
 }
 function exchange(){
   const me=device.self;
   if(!me.signature){
-    page('2 of 3 · Invitation','Sign your original card','<p>Keep your keys and name. Confirm this address before sharing your updated card.</p>'+list([me])+'<button class="main" id="sign">Sign my card</button>');
+    page('exchange','2 of 3','Update your card','<p>Your name and keys will stay the same. Check your address before sharing your updated card.</p>'+keys([me])+'<button class="main" id="sign">Sign my card</button>');
     $('sign').onclick=()=>run(async()=>{device=await api('sign');render();});
     return;
   }
-  page('2 of 3 · Invitation','Meet your group',
-    '<div class="summary"><div class="pair"><b>'+esc(me.name)+'</b><button id="card">Save my card</button></div>'+
-    '<p>My public key</p><code id="fingerprint">'+esc(me.id)+'</code></div>'+
-    '<p>Share your card privately with the organizer. It includes your name, network address and public keys. Keep the terminal link to yourself.</p>'+
-    '<details id="member" open><summary>I received an invitation</summary><form id="read"><label for="invitation">Choose the .invite.json file</label>'+
-    '<input type="file" id="invitation" accept=".json" required><button class="main">Review invitation</button></form></details>'+
-    '<details id="organize"><summary>I’m organizing a group</summary><p>Collect one card per person. Confirm each public key with its owner through a separate channel. Your own card is already included.</p>'+
-    '<form id="make"><label for="cards">Select all other members’ .address.json files</label>'+
-    '<input type="file" id="cards" required multiple accept=".json"><button class="main">Prepare invitation</button></form></details>'+myAddress());
+  const choice=(id,symbol,title,details)=>'<button id="'+id+'" class="choice"><span>'+icon(symbol)+'</span><span>'+title+'<small>'+details+'</small></span>'+icon('arrow')+'</button>';
+  page('exchange','2 of 3','Welcome, '+me.name,
+    '<p>How are you getting together?</p><div class="block">'+
+    choice('member','person','Join a group','Send your card or open your invitation.')+
+    choice('organize','people','Start a group','Collect cards and invite everyone together.')+'</div>'+example+myAddress());
+  $('member').onclick=receive;$('organize').onclick=organize;
   bindAddress();
-  for(const id of ['member','organize'])$(id).ontoggle=()=>{if($(id).open)$(id==='member'?'organize':'member').open=false;};
-  submit('make',async()=>review(await api('invite',{cards:await files('cards',1800000)})));
-  submit('read',async()=>review(await api('inspect',{invitation:(await files('invitation',2097152))[0]})));
 }
-function review(invitation){
+function receive(){
+  page('receive','2 of 3','Join a group',
+    '<div class="wash"><h2>Send your card</h2>'+
+    '<p>Send it privately to the organizer. Your card includes your name, network address and public keys.</p>'+
+    shareRow('card','card')+'<details><summary>Card details</summary>'+keys([device.self])+'</details></div>'+
+    '<form id="read" class="block"><h2>Got your invitation?</h2>'+
+    '<p>Open the invitation the organizer sent everyone.</p>'+
+    '<label for="invite-text" style="display:block" class="muted small-gap">Paste invitation</label>'+
+    '<textarea id="invite-text" autocomplete="off" spellcheck="false" placeholder="Paste here"></textarea>'+
+    '<div class="action-row">'+scanButton('scan-invite')+picker('invitation','Choose file')+'</div>'+
+    '<button class="main">Review invitation</button></form>'+back());
+  bindShare('card','card',device.self.name+'.address.json',device.self);
+  $('back').onclick=exchange;
+  fileOrPaste('invitation','invite-text');
+  const inspect=async invitation=>review(await api('inspect',{invitation}));
+  bindScan('scan-invite',text=>inspect(parse(text,'invitation',2097152)));
+  submit('read',async()=>{
+    const input=$('invite-text').value.trim();
+    if(!input&&!$('invitation').files.length)throw Error('Paste the invitation or choose the file your organizer sent.');
+    const invitation=input?parse(input,'invitation',2097152):(await selected('invitation','invitation',2097152))[0];
+    await inspect(invitation);
+  });
+}
+function organize(){
+  page('organize','2 of 3','Who’s joining?',
+    '<p>Ask each person to choose <b>Join a group</b> and send you their card. Your own card is already included.</p>'+
+    '<form id="make" class="block"><label for="card-text">Paste a card</label>'+
+    '<textarea id="card-text" autocomplete="off" spellcheck="false" placeholder="One person at a time"></textarea>'+
+    '<div class="action-row"><button class="soft" type="button" id="add">Add card</button>'+
+    scanButton('scan-card')+picker('cards','Choose files',true)+'</div><ul id="card-list" aria-live="polite"></ul>'+
+    '<button class="main" id="prepare">Review group</button></form>'+back());
+  $('back').onclick=exchange;
+  function update(){
+    $('card-list').innerHTML=collected.map((c,i)=>'<li class="person"><span class="avatar" aria-hidden="true">'+esc([...c.name][0].toUpperCase())+'</span>'+
+      '<div><b>'+esc(c.name)+'</b></div><button type="button" class="remove" data-index="'+i+'" aria-label="Remove '+esc(c.name)+'">'+icon('remove')+'</button></li>').join('');
+    $('prepare').textContent=collected.length?'Review group of '+(collected.length+1):'Review group';
+  }
+  function add(cards){
+    const all=[device.self,...collected];
+    for(const card of cards){
+      if(typeof card.name!=='string'||[...card.name].length>32||typeof card.id!=='string')throw Error('Ask for a new copy of this card.');
+      if(card.id===device.self.id)throw Error('You’re already on this list. Add someone else’s card.');
+      if(all.some(c=>c.id===card.id))throw Error(card.name+' is already on the list. Remove the original before adding a new card.');
+      if(all.some(c=>c.name.toLowerCase()===card.name.toLowerCase()))throw Error('Two people have the same name. Ask them to use distinct names.');
+      all.push(card);
+    }
+    if(bytes(JSON.stringify(all)).length>1800000)throw Error('These cards are too large to share in a browser.');
+    collected=all.slice(1);update();
+  }
+  function paste(){
+    if(!$('card-text').value.trim())throw Error('Paste a card or choose a file first.');
+    add([parse($('card-text').value,'card',4096)]);
+    $('card-text').value='';
+  }
+  $('add').onclick=()=>run(paste);
+  bindScan('scan-card',text=>add([parse(text,'card',4096)]));
+  $('cards').onchange=()=>run(async()=>{
+    if(!$('cards').files.length)return;
+    try{add(await selected('cards','card',1800000));}
+    finally{$('cards').value='';}
+  });
+  $('card-list').onclick=e=>{
+    const remove=e.target.closest('button.remove');
+    if(remove&&!active){collected.splice(Number(remove.dataset.index),1);update();$('error').hidden=true;}
+  };
+  update();
+  submit('make',async()=>{
+    if($('card-text').value.trim())paste();
+    if(!collected.length)throw Error('Add at least one other person’s card.');
+    await review(await api('invite',{cards:collected}));
+  });
+}
+// Use a stable order for signed fields, so rearranging JSON keys in transit
+// cannot change the code. Every address, key, revision and signature is bound.
+async function comparisonCode(invite){
+  const records=invite.cards.map(c=>[c.id,c.name,c.host,c.port,c.box,c.proof,c.revision,c.signature]);
+  const material=JSON.stringify([invite.type,invite.organizer,records,invite.signature]);
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes(material)));
+  return [...digest.slice(0,10)].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g);
+}
+async function review(invitation){
   const mine=invitation.organizer===device.self.id;
   const cards=invitation.cards;
-  page('3 of 3 · Review',cards.length+' members, one vote each',
-    '<p>Each person can read group posts, create spaces and vote. Confirm that you recognize everyone. The group list is fixed once you join.</p>'+
-    list(cards)+
-    (mine?'<div class="summary"><button id="save">Save invitation</button><p>Share this file privately with everyone listed. Send your organizer key separately.</p><code>'+esc(device.self.id)+'</code></div>':'')+
-    '<form id="join">'+(mine?'':'<label for="organizer">Organizer’s public key</label><p>Get the full key directly from '+esc(cards[0].name)+' through a second trusted channel.</p><input id="organizer" required autocomplete="off" spellcheck="false" placeholder="Paste the 43-character key">')+
-    '<label class="check"><input type="checkbox" id="confirm" required>I have confirmed this list and each person’s key.'+(mine?' I saved the invitation.':'')+'</label>'+
-    '<button class="main">Join this group</button></form><button id="back">← Back</button>');
-  if(mine)$('save').onclick=()=>save('group.invite.json',invitation);
-  $('back').onclick=exchange;
+  const code=await comparisonCode(invitation);
+  page('review','3 of 3','Check your group',
+    '<p>'+cards.length+' people. Each can vote and read group posts. The list is fixed once you join.</p>'+
+    '<div class="small-gap">'+list(cards,invitation.organizer)+'</div>'+
+    (mine?'<div class="block"><h2>Send this invitation</h2><p>Share privately with everyone above. This includes their network addresses.</p>'+
+      shareRow('invitation','save')+'</div>':'')+
+    '<div class="wash"><h2>Compare your group code</h2>'+
+    '<code class="blocks" id="group-code">'+code.map(s=>'<span>'+s+'</span>').join(' ')+'</code>'+
+    '<p>On a call or in person, check all five blocks and every name. If anything differs, go back.</p></div>'+
+    '<form id="join"><details id="verify"><summary>Check full keys and addresses</summary>'+keys(cards)+
+    (mine?'':'<label for="organizer">Organizer’s public key (optional)</label>'+
+      '<input id="organizer" autocomplete="off" spellcheck="false" placeholder="Paste the full key for an extra check">')+
+    '</details><label class="check block"><input type="checkbox" id="confirm" required>Everyone confirmed the names and all five blocks match.</label>'+
+    '<button class="main" id="join-now" disabled>Join this group</button></form>'+back());
+  if(mine)bindShare('invitation','save','group.invite.json',invitation);
+  $('back').onclick=mine?organize:receive;
+  const update=()=>{$('join-now').disabled=!$('confirm').checked;};
+  $('confirm').onchange=update;
+  if(!mine)$('organizer').oninput=()=>{$('confirm').checked=false;update();};
   submit('join',async()=>{
-    device=await api('join',{invitation,organizer:mine?device.self.id:$('organizer').value.trim(),confirm:$('confirm').checked});
+    if(!$('confirm').checked)throw Error('Compare the full code with everyone before joining.');
+    const organizer=$('organizer')?.value.trim()||invitation.organizer;
+    device=await api('join',{invitation,organizer,confirm:true});
+    collected=[];
     render();
   });
 }
 function myAddress(){
   const me=device.self;
-  return '<details id="network"><summary>My network address</summary>'+
+  return '<details class="secondary" id="network"><summary>My network address</summary>'+
     '<p>Saved address <b>'+esc(me.host)+':'+esc(me.port)+'</b> · Revision '+esc(me.revision??0)+'</p>'+
-    (device.contacts.length&&me.signature?'<button id="card">Save my card</button>':'')+
-    '<p>Reissue your card if your address changes. Your keys and history stay on this computer. Share the new card privately with each member.</p>'+
+    (device.contacts.length&&me.signature?shareRow('card','card'):'')+
+    '<p class="small-gap">If you change networks, you can issue a new card and keep your keys and history. Share the new card privately with each member.</p>'+
     '<form id="move"><label for="new-host">Local address · Port '+esc(device.tcp)+'</label>'+
     '<select id="new-host">'+addressOptions(me.host)+'</select>'+
-    '<label class="check"><input id="move-ok" type="checkbox" required>I want to issue a new card for this address and port.</label>'+
-    '<button>Reissue my card</button></form></details>';
+    '<label class="check block"><input id="move-ok" type="checkbox" required>I want to issue a new card for this address and port.</label>'+
+    '<button class="small-gap">Reissue my card</button></form></details>';
 }
 function bindAddress(){
   const me=device.self;
-  if($('card'))$('card').onclick=()=>save(me.name+'.address.json',me);
+  if($('card'))bindShare('card','card',me.name+'.address.json',me);
   $('new-host').onchange=()=>{$('move-ok').checked=false;};
   submit('move',async()=>{
     device=await api('move',{host:$('new-host').value,revision:me.revision??0,confirm:$('move-ok').checked});
-    page('New address','Your new card is ready',list([device.self])+
-      '<p>Send this file privately to '+(device.contacts.length?'each member. Ask them to use “Update a member’s address” in setup.':'the organizer before they prepare the invitation.')+'</p>'+
-      '<button class="main" id="save-new">Save my new card</button><button id="back">Done</button>');
-    $('save-new').onclick=()=>save(device.self.name+'.address.json',device.self);
+    page('move','New address','Your new card is ready',
+      '<p>Send your card privately to '+(device.contacts.length?'each member. Ask them to use “Update a member’s address” in setup.':'the organizer before they prepare the invitation.')+'</p>'+
+      keys([device.self])+shareRow('card','save-new')+back('Done'));
+    bindShare('card','save-new',device.self.name+'.address.json',device.self);
     $('back').onclick=render;
   });
 }
 function reviewAddress({previous,card}){
-  page('Signed address','Review '+card.name+'’s address',
+  page('address','Signed address','Review '+card.name+'’s address',
     '<p>Previously '+esc(previous.host)+':'+esc(previous.port)+'. This newer card matches the member’s saved keys.</p>'+
-    list([card])+'<form id="accept-address"><label class="check"><input id="address-ok" type="checkbox" required>I confirmed this address and port directly with '+esc(card.name)+'.</label>'+
-    '<button class="main">Update address</button></form><button id="back">Cancel</button>');
+    keys([card])+'<form id="accept-address"><label class="check block"><input id="address-ok" type="checkbox" required>I confirmed this address and port directly with '+esc(card.name)+'.</label>'+
+    '<button class="main">Update address</button></form>'+back('Cancel'));
   $('back').onclick=render;
   submit('accept-address',async()=>{
     device=await api('address',{card,confirm:$('address-ok').checked});
@@ -182,22 +500,45 @@ function reviewAddress({previous,card}){
   });
 }
 function ready(notice=''){
-  page('Device ready','Welcome, '+device.self.name,
-    (notice?'<div class="summary">'+esc(notice)+'</div>':'')+
-    '<p>This group is saved on your device. You can open it while everyone else is offline. Leave the peer running to exchange messages.</p>'+
-    (device.addresses.includes(device.self.host)?'':'<div class="summary">Your saved address is unavailable. Open offline or update it under “My network address”.</div>')+
-    '<details><summary>'+device.contacts.length+' other members</summary>'+list(device.contacts)+'</details>'+
-    '<button class="main" id="open">Open Common Room</button><p>Next time, run <b>common-room start</b> and use the new private link.</p>'+
-    myAddress()+'<details id="update"><summary>Update a member’s address</summary><form id="read-address">'+
-    '<label for="new-card">Choose the member’s new .address.json file</label><input type="file" id="new-card" required accept=".json">'+
-    '<button>Review new address</button></form></details>');
+  const count=device.contacts.length;
+  page('ready','All set','You’re in, '+device.self.name,
+    (notice?'<div class="wash" role="status">'+esc(notice)+'</div>':'')+
+    '<p>Your group is saved on this device. You can start writing even while everyone else is offline.</p>'+
+    (device.addresses.includes(device.self.host)?'':'<div class="callout">Your saved address is unavailable. Open offline or update it under “My network address”.</div>')+
+    '<button class="main" id="open">Open Common Room</button>'+
+    (device.canQuit?'<p class="hint small-gap">Next time, launch Common Room to go straight to your group.</p>':'<p class="hint small-gap">Keep your terminal open. To return after quitting, use the start command and open the new private link.</p>')+
+    '<details class="secondary"><summary>'+count+' other member'+(count===1?'':'s')+'</summary>'+keys(device.contacts)+'</details>'+
+    myAddress()+'<details id="update" class="secondary"><summary>Update a member’s address</summary><form id="read-address">'+
+    '<label for="address-text">Paste their new card</label><textarea autocomplete="off" id="address-text" spellcheck="false"></textarea>'+
+    '<div class="action-row">'+scanButton('scan-update')+picker('new-card','Choose file')+'</div>'+
+    '<button class="main">Review new address</button></form></details>');
   bindAddress();
-  submit('read-address',async()=>reviewAddress(await api('inspectAddress',{card:(await files('new-card',4096))[0]})));
+  fileOrPaste('new-card','address-text');
+  const inspect=async card=>reviewAddress(await api('inspectAddress',{card}));
+  bindScan('scan-update',text=>inspect(parse(text,'card',4096)));
+  submit('read-address',async()=>{
+    const text=$('address-text').value.trim();
+    const card=text?parse(text,'card',4096):(await selected('new-card','card',4096))[0];
+    await inspect(card);
+  });
   $('open').onclick=()=>run(async()=>{
     const {url}=await api('open');
     location.replace(url);
   });
 }
-function render(){if(!device.self)profile();else if(device.contacts.length)ready();else exchange();}
+function render(){
+  $('quit').hidden=!device.canQuit;
+  if(!device.self)profile();
+  else if(device.contacts.length)ready();
+  else exchange();
+}
+$('quit').onclick=()=>run(async()=>{
+  if(!confirm('Quit Common Room on this computer? Your saved profile will stay here.'))return;
+  await api('quit',{confirm:true});
+  $('quit').hidden=true;
+  page('done','Closed','Common Room has stopped','<p>You can close this tab and open the app again whenever you’re ready.</p>');
+});
 run(async()=>{device=await api('status');render();});
-</script></body></html>
+</script>
+</body>
+</html>

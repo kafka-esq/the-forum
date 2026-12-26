@@ -1,5 +1,37 @@
 # Release record
 
+## 2.0.0 · Private beta · 2026-12-26
+
+Start with [one friend](BETA.md). The browser app offers a practice conversation, signed pairing over local Wi-Fi, separate chat and board views, encrypted offline transfers, theme and type options, and a readable export of your own posts. The desktop app opens in the conversation view with the previous controls under Advanced view. Its groups still work when a founder goes offline.
+
+Use **Show QR code** and **Scan QR code** in Common Room for invitations, replies and cards. You can also choose an image, copy text, use a file, share through the operating system where supported or create a mail draft. Long invitations use a manual attachment. Keep names and network details private. Always compare the code with the intended people.
+
+The [website kit](board/README.md) has an installable browser app and an optional, separately hosted forum. A [Python reader](docs/reader.md) independently verifies the website posts. Browser pairs, desktop groups and website boards share signed post conventions and keep separate membership and identities. The website operator can read that discussion.
+
+### Downloads and reproduction
+
+The standalone client is the repository's `Common-Room-Client.html` with the release number added to the filename. Serve only the website kit's `web/` directory on a dedicated HTTPS origin for installation. The Linux x64 executable includes its runtime. The portable desktop kit requires Node.js 24+ or 22.13+ in the 22.x line. See [build steps](README.md#develop-and-test) and [licences and development history](docs/precedents.md). This release record lives outside the archives.
+
+```text
+52d02c703c504d8b9c0acb84bb19db053894e75e13a865431c3adbbeeeda774c  Common-Room-2.0.0-linux-x64.tar.xz
+61f6d5a867eadea32dab106efe5647a2cfc48342360e8d3844b28810d82ff13b  Common-Room-2.0.0-portable.zip
+263217a1fda0e67cdd246eabdc07e11ebd9ae88067c9bc0bb68f4a77b90cda6a  Common-Room-2.0.0-website.zip
+7bd0961e41dea2bceb930f7c64ed2c816e3aa43626a858c20a2cfeab25c6a720  Common-Room-Client-2.0.0.html
+```
+
+### Checks on the release
+
+| Test | Result |
+| --- | --- |
+| Linux source on Node.js 26.15.1 and clean portable extraction on 24.24.0 | 109 of 109 tests passed on each, including dropped confirmations on a live connection. |
+| Extracted Linux x64 application | 19 integration checks passed plus restart, migration from 1.0, invitation, group, offline and private cache trials. |
+| Browser tests on Linux Chromium | Ten scripts passed, including signed QR exchange, camera simulation, mail draft inspection, 310-post backlog, startup after storage interruption and two failed service worker updates followed by recovery. |
+| Extracted website kit | Eight Node tests passed. Cross-origin embedding, two authors, restart and modified byline rejection passed. |
+| [Live trial](bench/Live.md) from the portable ZIP | 60 stores on one machine, 15 disconnected writers, 1,593 of 1,593 expected remote copies, no duplicate stores. All 60 accepted a 31-vote decision after an election with the founder offline. Direct mail and relayed mail both received receipts. |
+| [Slow-link handoff](docs/carriers.md) | One sealed message took ten numbered parts. Missing, duplicated, damaged and reordered parts were handled before importing a single copy. |
+
+Use sample conversations. The browser tests used disposable profiles, local WebRTC sockets with a loopback adapter fixture, generated images and a canvas video stream. The tests inspected draft links without sending mail. Mobile layouts were exercised on Linux. Physical cameras, phone operating systems, macOS, Windows, Bluetooth and modem links need separate trials. There is no independent security audit or automatic proof of unique humans. Keep a protected backup before upgrading desktop peers. Clearing browser storage can erase a browser identity.
+
 ## 1.0.0 · Private external beta · 2026-12-26
 
 Start with the [three-person field trial](BETA.md). Use a private LAN or VPN and test messages. Keep a pristine archive for distribution. An extracted portable folder may contain private data once used.

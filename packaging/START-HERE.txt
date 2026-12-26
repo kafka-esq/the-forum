@@ -1,87 +1,61 @@
-COMMON ROOM  /  1.0.0                                     Linux x64
+COMMON ROOM  /  2.0.0                                     Linux x64
 
-Read BETA.md to run the three-person field trial. Use sample messages.
+START HERE
+
+Extract the whole folder. Open common-room to start the desktop app.
+You can also open a terminal in this folder and run
+
+    ./common-room
+
+Your browser opens automatically. Leave the app running. On return,
+open common-room again to go straight to your group.
 
 JOIN A GROUP
 
-In a terminal in this extracted folder, run
+Use computers on the same private network, such as your home Wi-Fi.
+Choose a name that everyone recognizes. Your name stays with your card.
 
-   ./common-room setup
+1. One person chooses Start a group. Everyone else chooses Join a group
+   and sends their card privately to the organizer.
+2. The organizer adds each card and shares the same invitation with
+   everyone. The cards and invitation include network addresses.
+3. Compare every name and all five blocks of the group code on a call
+   or in person. If anything differs, go back. If everything matches,
+   everyone chooses Join this group, including the organizer.
 
-Open the private setup link on this computer. Collect signed cards,
-review the group invitation and confirm the full list over a separate
-channel. Use ./common-room start on later visits. See CLI.md for details.
+The member list is fixed at setup. Only members can read group posts.
+Use sample messages on a trusted network. Keep your keys, data folder,
+backups and private session links to yourself. This beta has not had
+an independent security audit.
 
-RECOVERY
+See BETA.md for a three-person trial and CLI.md for advanced options.
 
-Use ./common-room start --offline to work with a joined device away
-from its usual network. The switch beside your name connects it later.
-Stop the peer before saving a private backup. See docs/backup.md.
-Never run a restored profile and the original at the same time.
+TRY THE BROWSER CLIENT
 
-TRY THE LOCAL DEMO
+Open Common-Room-Client.html in a supported browser. Choose Show me
+around or start with one person on your private network. This client
+has its own identity and history. Continue using the same browser
+profile. Clearing browser storage can erase those conversations.
 
-Run
+OTHER WAYS TO START
 
-   ./common-room
+    ./common-room app --setup          Review setup or change an address
+    ./common-room app --offline        Work away from your network
+    ./common-room app --no-browser     Show the private link manually
+    ./common-room demo                 Try three local peers
+    ./common-room mesh                 Try a network of twelve peers
 
-Leave the terminal open. Copy all three full links into separate browser
-tabs. Each link includes an access token for that session. Keep the
-links private. After restarting, use the new links the terminal prints.
+Close the running app before switching modes. In a terminal, use Ctrl+C.
+Closing a browser tab leaves the local peer running. See docs/backup.md
+before moving to another computer. Never run a restored profile and the
+original at the same time.
 
-TRY GOVERNANCE
+EXPLORE
 
-Choose Governance, then Create community. Everyone gets a vote.
-Switch Sam offline. Let Alice propose a change of leadership and Bob
-vote yes. Reconnect Sam and inspect the result. Open Governance-Lab.html
-to explore the limits of a majority vote. Read Governance-Trial.md and
-System-Trial.md for the simulated trials.
-
-TRY THE WEB APP
-
-Install from the browser menu where supported. In About, enable Keep
-public rooms offline to store the last 200 public posts and drafts in
-this browser. The local process is required to sign and send messages.
-Open My feed. Trust an author in one space, or save a thread. Try the
-same post as someone else to see independent choices.
-
-Open Memory-Lab.html directly to follow a thread through 42 simulated
-days. Press Play or add a peer. See Memory.md for measured trials.
-
-TRY A PRIVATE HANDOFF
-
-1. Switch Alice offline.
-2. As Sam, select Alice under Private messages. Send a sample message.
-   Wait for “Stored in 1 encrypted mailbox”. Bob's mailbox count goes up.
-3. Switch Sam offline. Reconnect Alice. In her conversation with Sam,
-   look for “Via Bob”. Bob's mailbox count returns to zero.
-4. Reconnect Sam to see the delivery confirmation.
-
-The three demo peers have already agreed to hold each other's mail.
-Open Mailbox to change your preferences. On a LAN, hosting and approvals
-start off. The recipient chooses a target number of copies, initially three.
-
-TRY SELECTIVE ROUTING
-
-Stop the demo with Ctrl+C. Run ./common-room mesh for twelve local peers.
-Open Sam’s full link and look under Peer network. Open a second link for
-someone outside that neighbour list. Post in runs as Sam. Look for the
-intermediate sender on the receiving device. All twelve members use the
-same room while each keeps just a few direct links.
-
-TRY A SHARED SPACE
-
-Choose + Create space. A chat is a running conversation. A message board
-groups replies under topics. Everyone uses the creator's chosen format.
-
-Use Ctrl+C to stop. Closing a browser tab leaves the peers running.
-Open CLI.md for LAN setup, private data locations and upgrade notes.
-Common-Room.html is a separate public-only simulation.
-
-Use sample text on a trusted network. Only private message bodies are
-end-to-end encrypted. Group posts are visible to members. Peer links use TLS.
-This experimental build has no independent security audit. Keep your
-data directory and backups private.
+Common-Room.html is a separate simulation with three test identities.
+Memory-Lab.html shows how a thread travels and fades over 42 days.
+Governance-Lab.html lets you explore the thresholds for changing leaders.
+See Live.md and System-Trial.md for measured trials.
 
 Run sha256sum -c SHA256SUMS to check the extracted files.
 https://github.com/kafka-esq/common-room

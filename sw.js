@@ -1,12 +1,11 @@
-// Only the client shell and standalone simulation can run without a local peer.
-// Bump the version when replacing an asset in the offline bundle.
+// Keep only the chosen static client files here. Private data is never a shell asset.
+// build.mjs stamps the client type, final asset bytes and worker logic into the release.
 const scope = self.registration.scope;
 const prefix = 'common-room-shell:' + scope + ':';
-const version = prefix + '1.0.0';
-const assets = new Set([
-  './', './index.html', './Memory-Lab.html', './Governance-Lab.html', './app.webmanifest',
-  './icon-192.png', './icon-512.png', './apple-touch-icon.png'
-].map(path => new URL(path, scope).href));
+const release = 'desktop-455c52543a2a0d48647f5328ddb2edf4b7233b8edf319ea6f2af59a1662c1021';
+const files = ["./","./index.html","./Memory-Lab.html","./Governance-Lab.html","./app.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./advanced.html","./Common-Room-Client.html"];
+const version = prefix + release;
+const assets = new Set(files.map(path => new URL(path, scope).href));
 
 function assetRequest(url) {
   return new Request(url, {
@@ -18,6 +17,8 @@ function assetRequest(url) {
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(version);
+    // Install into the new release only. A failed batch leaves the active
+    // worker and its complete offline copy untouched.
     await cache.addAll([...assets].map(assetRequest));
     await self.skipWaiting();
   })());

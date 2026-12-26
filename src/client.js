@@ -1,0 +1,156 @@
+
+function narrowOptions(id,open=false){
+  return '<details id="narrow-options" '+(open?'open':'')+'><summary>Slow connection? Send less</summary><div class="stack"><label>Include<select id="howmany"><option value="1">My last message</option><option value="5">My last 5 messages</option><option value="20">My last 20 messages</option></select></label><label>Maximum characters per part<select id="line-size"><option>160</option><option>80</option><option>512</option></select></label>'+button('small-update','Prepare small update','secondary','share',id)+'</div></details>';
+}
+async function dispatch(action,key){
+  switch(action){
+    case 'close':return closeSheet();
+    case 'settings':return settings();
+    case 'info':return info();
+    case 'install-help':return installHelp();
+    case 'install':if(installEvent){await installEvent.prompt();installEvent=null;}return closeSheet();
+    case 'export':return reviewExport();
+    case 'export-now':return exportMine();
+    case 'appearance':return appearance();
+    case 'accent':setPref('accent',key);appearance();return;
+    case 'reset-appearance':prefs={...defaults};styleNow();storeSet('cr-appearance',null);return appearance();
+    case 'demo':if(pairing)dropPair(pairing);return previewRoom();
+    case 'end-demo':return endDemo();
+    case 'open':return showThread(key);
+    case 'jump':{const m=all.find(e=>e.id===key);if(m)showThread(m.room,m.id);return;}
+    case 'back':inside=false;paint();return;
+    case 'new':
+      if(mode==='web')return connections();
+      if(mode==='preview')return sheet('Practice room','<p>Try replying in the chat or on the board. Leave this practice room to connect with someone you know.</p>'+button('end-demo','Leave example','primary'));
+      if(!localOnly)return newSpace();
+      return toast('Open the desktop app to create a space.');
+    case 'post-actions':return messageMenu(key);
+    case 'copy-post':await navigator.clipboard.writeText(all.find(e=>e.id===key).content);closeSheet();toast('Message copied.');return;
+    case 'reply':case 'cancel-reply':
+      closeSheet();reply=action==='reply'?key:null;drafts.set(here,{text:$('write').value,parent:reply});
+      loadDraft();$('write').focus();return;
+    case 'saved':return sheet('Saved posts',(data?.memory?.saved||[]).map(e=>tab('jump',e.content.slice(0,65),person(e.author),'save',e.id)).join('')||'<p>Open the options beside a group post to save it here.</p>');
+    case 'save':case 'unsave':
+      await api('memory',{action,id:key});closeSheet();await refreshDesktop();return toast(action==='save'?'Saved on this device.':'Removed from saved.');
+    case 'online':await api('online',{online:!data.online});closeSheet();return refreshDesktop();
+    case 'offline-copy':{const cache=savedSnapshot();if(cache)displayDesktop(cache,true);return;}
+    case 'quit':return sheet('Quit Common Room?','<p>Other members can keep talking. Open the desktop app again to receive updates.</p>'+button('quit-confirm','Quit','primary')+button('close','Stay here'));
+    case 'quit-confirm':await api('quit',{confirm:true});hideDesktop();return welcome('<h1>See you soon.</h1><p>Common Room has stopped. You can close this window.</p>');
+    case 'paste-invite':case 'receive':return pasteSheet();
+    case 'choose-file':return $('pick-code').click();
+    case 'scan-qr':return window.handoff.scan(inspectScan);
+    case 'show-qr':case 'email':
+      if(!isPairCode(attachment,shareName))throw Error('Open an invitation, reply or contact card first.');
+      return action==='show-qr'?window.handoff.show(attachment,shareName):window.handoff.email(transfer,shareName);
+    case 'invite':return offer();
+    case 'resume':if(pairing)pairSheet(pairing);return;
+    case 'cancel-pair':dropPair(pairing);closeSheet();return;
+    case 'disconnect':dropPair(links.get(current()?.peer));closeSheet();return;
+    case 'reconnect':return offer(current()?.peer);
+    case 'accept-direct':{
+      const {code,type}=review;
+      if(type==='offer'){
+        const p=startPair();
+        sheet('Preparing your reply','<p>Finding your device on the network…</p>');
+        try{p.answer=true;p.code=await p.host.answer(code,profile);pairSheet(p);}
+        catch{if(!p.cancelled){dropPair(p);pairFailed();}}
+      }else{
+        const p=pairing;if(!p)throw Error('Prepare a fresh invitation first.');
+        await p.host.accept(code);pairSheet(p);
+      }return;
+    }
+    case 'approve':{
+      const p=pairing;
+      if(!p||!p.host.send({type:'READY',binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      p.local=true;pairSheet(p);await attachPair(p);return;
+    }
+    case 'exchange':return exchange();
+    case 'card':{
+      const code=await book.makeCard();
+      return sheet('My contact card','<p>Share your name and public keys privately. Ask the other person to compare the code below, then send you their card.</p><div class="pair-code">'+shortKey(profile.id)+'</div>'+shareBlock(code,'card')+button('receive','Open their card','link','arrive'));
+    }
+    case 'add-card':{
+      const c=await book.add(review.peer);showBook();showThread(book.room(c.id,'chat').id);
+      sheet('Connected with '+c.name,'<p>They’ll need your card too. After that, share an encrypted update whenever you want to send your messages.</p>'+button('card','Share my card','primary','share')+button('close','Done','link'));return;
+    }
+    case 'pack':{
+      let code;
+      try{code=await book.pack(key);}catch(e){
+        sheet('Smaller update','<p>'+esc(e.message)+'</p>'+narrowOptions(key,true));return;
+      }
+      return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. Only their matching profile can open it. Anyone with the file can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
+    }
+    case 'import':{
+      const result=await book.importPack(review.code);showBook();showThread(book.room(result.profile.id,'chat').id);toast(result.added+' new messages.');return;
+    }
+    case 'discard-parts':parts=[];closeSheet();return;
+    case 'small-update':{
+      const n=Number($('howmany').value);
+      const code=await book.pack(key,{latest:n});
+      const lines=await splitForCarrier(code,Number($('line-size').value));
+      sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. Send the file through your usual service or pass the parts to a compatible adapter.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
+    }
+    case 'download':{
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download='Common-Room-'+shareName+'.txt';document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(link.href),15000);return;
+    }
+    case 'copy':try{await navigator.clipboard.writeText(transfer);$('sheet-title').textContent='Copied to clipboard';}
+      catch{$('manual').open=true;$('outgoing').focus();$('outgoing').select();}return;
+    case 'share':{
+      const file=new File([attachment],'Common-Room-'+shareName+'.txt',{type:'text/plain'});
+      try{
+        if((shareName==='update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
+        else await navigator.share({text:transfer});
+      }catch(e){if(e.name!=='AbortError')throw Error('Try saving the file or copying the code.');}
+      return;
+    }
+  }
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');
+  if(!b||b.disabled)return;
+  handle(async()=>{b.disabled=true;try{await dispatch(b.dataset.act,b.dataset.key);}finally{b.disabled=false;}});
+});
+let repaintTimer,parts=[];
+async function boot(){
+  const fragment=location.hash;
+  if(fragment){try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
+  if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline installation unavailable. Keep this tab open.'));
+  if(DESKTOP){
+    if(/^#key=[\w-]{43}$/.test(fragment))lock=fragment.slice(5);
+    else try{lock=sessionStorage.getItem(authKey)||'';}catch{}
+    window.addEventListener('hashchange',()=>{
+      const fragment=location.hash;
+      if(!fragment.startsWith('#key='))return;
+      history.replaceState(null,'',location.pathname+location.search);
+      if(!/^#key=[\w-]{43}$/.test(fragment)){toast('Use the complete link from the app.');return;}
+      lock=fragment.slice(5);handle(refreshDesktop);
+    });
+    if(lock)await refreshDesktop();
+    else unlock();
+    setInterval(()=>{if(lock&&!refreshing&&!document.hidden)handle(refreshDesktop);},1250);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lock)handle(refreshDesktop);});
+    return;
+  }
+  if('BroadcastChannel'in window&&location.protocol!=='file:'){
+    channel=new BroadcastChannel('common-room-reply-v2');
+    channel.onmessage=e=>{if(pairing?.host.info().status==='waiting'&&typeof e.data?.response==='string')handle(()=>inspectCode(e.data.response));};
+  }
+  if(fragment.startsWith('#join='))incoming=fragment.slice(6);
+  home();
+  try{
+    book=await openPocket({onChange(){
+      if(mode!=='web'||repaintTimer)return;
+      repaintTimer=setTimeout(()=>{repaintTimer=null;if(mode==='web'&&profile&&book?.self())showBook();},120);
+    }});
+  }catch(e){fail(Error('This browser couldn’t open a local profile. Allow site storage and use a current browser on HTTPS or localhost. You can still try the example.'));return;}
+  if(mode==='preview')return;
+  profile=book.self();
+  if(profile)showBook();
+  if(incoming)await inspectCode(incoming);
+  window.addEventListener('hashchange',()=>{
+    if(location.hash.startsWith('#join=')){const code=location.hash.slice(6);history.replaceState(null,'',location.pathname);handle(()=>inspectCode(code));}
+  });
+}
+handle(boot);

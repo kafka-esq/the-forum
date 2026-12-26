@@ -10,9 +10,13 @@ Run `node peer.mjs setup` on each computer. With the Linux package, substitute `
 
 1. Pick a name and your device’s private address. Use `127.0.0.1` only when all peers run on the same machine with separate ports and data directories.
 2. Send your signed address card to the organizer. Confirm the public keys separately, for instance by comparing screens in person.
-3. The organizer collects the other cards and creates an invitation. Distribute the **same file** to the whole group.
-4. Before joining, check the full roster and confirm the organizer’s public key independently. Do this even when the software says the signatures are valid.
+3. The organizer collects the other cards and creates an invitation. Distribute the **same invitation** to the whole group by QR code, copied text, a file or an email draft.
+4. Before joining, check the full roster and compare the five blocks of the group code with every participant over a separate channel. You may also check the organizer’s full public key. Stop if any details differ.
 5. Open your local peer. To start again after shutdown, run `node peer.mjs start` and use the new private link.
+
+**In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside Common Room. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
+
+**Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
 
 The organizer gains no voting privilege from signing an invitation. After connecting, create a community from **Governance** and choose the rules and the form of its home space.
 
@@ -99,4 +103,4 @@ Sign the UTF-8 bytes of each array below using Ed25519. Arrays use compact JavaS
 ])]
 ```
 
-A card stores exactly the eight fields in the final inner array as named properties. An invitation stores exactly `type` (the string `common-room.invite.v1`), `organizer`, `cards` and `signature`. The recipient verifies every individual card, checks uniqueness of names, keys and endpoints, checks the organizer’s signature and independently supplied key, and compares its own entry and all existing pins before joining.
+A card stores exactly the eight fields in the final inner array as named properties. An invitation stores exactly `type` (the string `common-room.invite.v1`), `organizer`, `cards` and `signature`. The recipient verifies every individual card, checks uniqueness of names, keys and endpoints, checks the organizer’s signature and either an independently supplied key or a group code compared by all participants, and compares its own entry and all existing pins before joining.

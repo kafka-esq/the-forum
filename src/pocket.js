@@ -1,0 +1,392 @@
+// A Pocket profile belongs to this browser origin. Each contact gets an
+// independent two-member instance of the same signed-event engine as the
+// desktop peer. The caller explicitly approves a contact before attaching it.
+async function openPocket({onChange=()=>{}}={}) {
+  const api=relayCrypto();
+  if(!globalThis.indexedDB)throw Error('Allow this browser to save data before setting up Common Room.');
+  const database='common-room-pocket-v2';
+  function connect(initial){return new Promise((resolve,reject)=>{
+    const req=indexedDB.open(database,1);
+    req.onupgradeneeded=()=>{
+      // Never create an empty replacement for an interrupted session.
+      if(!initial){req.transaction.abort();return;}
+      const store=req.result;
+      store.createObjectStore('device');
+      store.createObjectStore('contacts',{keyPath:'id'});
+      const journal=store.createObjectStore('journal',{keyPath:'seq',autoIncrement:true});
+      journal.createIndex('id','id',{unique:true});
+    };
+    req.onerror=()=>reject(Error('Cannot open this profile. Allow browser storage and try again.'));
+    req.onsuccess=()=>resolve(req.result);
+  });}
+  let db=await connect(true);
+  // A suspended browser can discard the connection. Like Dexie #1398,
+  // recover only when starting the transaction failed synchronously.
+  // run() serializes callers. Never repeat a body that might have written.
+  async function reconnect(){
+    const candidate=await connect(false);
+    try{
+      if(closed)throw Error('Reopen this profile.');
+      candidate.onversionchange=close;
+      const device=await new Promise((resolve,reject)=>{
+        const tx=candidate.transaction('device','readonly');
+        const req=tx.objectStore('device').get('self');
+        tx.onabort=()=>reject(tx.error||Error('Could not check the saved profile.'));
+        tx.oncomplete=()=>resolve(req.result);
+      });
+      if(closed||device?.profile?.id!==own.id||device.archive!==relayEncode(archive))
+        throw Error('This browser profile changed. Reopen Common Room.');
+      db.close();
+      db=candidate;
+    }catch(e){candidate.close();throw e;}
+  }
+  // Keep all read/modify/write steps inside IndexedDB callbacks so neither
+  // backgrounding a tab nor awaiting cryptography can split a transaction.
+  async function transact(stores,write,body) {
+    if(closed)throw Error('Reopen this profile.');
+    const mode=write?'readwrite':'readonly';
+    let tx;
+    try{tx=db.transaction(stores,mode);}
+    catch(e){
+      if(closed||!own||e.name!=='InvalidStateError')throw e;
+      await reconnect();
+      tx=db.transaction(stores,mode);
+    }
+    return new Promise((resolve,reject)=>{
+      let result;
+      tx.onabort=()=>reject(tx.error||Error('The browser could not save the change.'));
+      tx.oncomplete=()=>resolve(result);
+      try {body(key=>tx.objectStore(key),v=>{result=v;});}
+      catch(e){tx.abort();reject(e);}
+    });
+  }
+  const utf8=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
+  const encode=x=>utf8.encode(JSON.stringify(x));
+  const decode=b=>JSON.parse(decoder.decode(b));
+  const maxCode=2*1024*1024,maxEvents=2000;
+  function toText(b){
+    if(b.length>maxCode)throw Error('This exchange is too large. Connect directly instead.');
+    let s='';
+    for(let i=0;i<b.length;i+=16384)s+=String.fromCharCode(...b.subarray(i,i+16384));
+    return btoa(s).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  }
+  function fromText(t) {
+    if(typeof t!=='string'||!t.length||t.length>maxCode||!/^[\w-]+$/.test(t))throw Error('Incomplete exchange.');
+    const b=Uint8Array.from(atob(t.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
+    if(toText(b)!==t)throw Error('Invalid exchange.');
+    return b;
+  }
+  function readText(code,prefix,limit){
+    if(typeof code!=='string'||code.length>limit||!code.trim().startsWith(prefix))
+      throw Error('Choose a complete Common Room '+(prefix==='CRC2.'?'contact card.':'message file.'));
+    try{return decode(fromText(code.replace(/\s/g,'').slice(prefix.length)));}
+    catch{throw Error('This file is damaged or incomplete. Ask for a new copy.');}
+  }
+  let identity,own=null,privateKey,boxSecret,archive,seq=0,closed=false,ready=false,tail=Promise.resolve();
+  const peers=new Map(),rooms=new Map(),links=new Map();
+  function run(fn){
+    const task=tail.then(()=>{if(closed)throw Error('Reopen this profile.');return fn();});
+    tail=task.catch(()=>{});
+    return task;
+  }
+  let channel;
+  try{channel=new BroadcastChannel(database);}catch{} // Refresh on visibility change when unavailable.
+  function notify(){try{onChange();}catch(e){console.error(e);}}
+  function broadcast(){try{channel?.postMessage('refresh');}catch{}}
+  function requireMe(){
+    if(!own)throw Error('Create your profile first.');
+    return own;
+  }
+  function peer(id){
+    const entry=peers.get(id);
+    if(!entry)throw Error('Add this contact first and compare their card with them.');
+    return entry;
+  }
+  const sign=async b=>{
+    requireMe();
+    return relayEncode(await api.sign('Ed25519',privateKey,b));
+  };
+  const verify=async (key,signature,payload)=>{
+    if(!await api.verify('Ed25519',key,relayDecode(signature,64),encode(payload)))
+      throw Error('The signature does not match. Ask for another copy.');
+  };
+  async function checkContact(value){
+    const {profile,key}=await directWire.checkProfile(value);
+    if(profile.id===requireMe().id||profile.box===own.box)throw Error('Ask the other person for their card.');
+    const shared=nacl.scalarMult(boxSecret,relayDecode(profile.box,32));
+    const valid=shared.some(x=>x!==0);
+    shared.fill(0);
+    if(!valid)throw Error('Invalid contact key.');
+    const prior=peers.get(profile.id)?.profile;
+    if(prior&&(prior.box!==profile.box||prior.name!==profile.name))
+      throw Error('This contact has changed. Check their original key and name before continuing.');
+    return {profile,key};
+  }
+  async function installDevice(d){
+    const {profile}=await directWire.checkProfile(d.profile);
+    if(d.identity.id!==profile.id)throw Error('The saved signing identity has changed.');
+    const privateSigner=await api.importKey('pkcs8',relayDecode(d.identity.secret),'Ed25519',false,['sign']);
+    const proof=await api.sign('Ed25519',privateSigner,encode(['common-room.box.v1',profile.id,profile.box]));
+    const secret=relayDecode(d.secret,32);
+    if(relayEncode(proof)!==profile.proof||relayEncode(nacl.box.keyPair.fromSecretKey(secret).publicKey)!==profile.box)
+      throw Error('The saved identity is damaged. Keep your original browser data.');
+    archive=relayDecode(d.archive,32);
+    boxSecret=secret;
+    privateKey=privateSigner;
+    identity=d.identity;
+    own=profile;
+  }
+  async function installContact(record){
+    const {profile,key}=await checkContact(record);
+    const id=profile.id, members=Object.freeze([own.id,id].sort());
+    const pair={};
+    for(const format of ['chat','board']){
+      const key=await postDigest(encode(['common-room.pocket.room.v2',members,format]));
+      pair[format]=Object.freeze({id:key,name:format==='chat'?'Chat':'Board',format,members});
+    }
+    const engine=await createPeer({identity,rooms:[pair.chat,pair.board],
+      send:(to,frame)=>links.get(to)?.emit(frame),neighbours:()=>links.has(id)?[id]:[]});
+    for(const room of Object.values(pair))rooms.set(room.id,room);
+    peers.set(id,{profile,key,pair,engine});
+  }
+  const hasRoom=(entry,r)=>r===entry.pair.chat.id||r===entry.pair.board.id;
+  function getRoom(id,format){
+    if(format!=='chat'&&format!=='board')throw Error('Choose chat or board.');
+    return peer(id).pair[format];
+  }
+  async function refresh(){
+    const rows=await transact(['device','contacts','journal'],false,(get,finish)=>{
+      const snapshot={};
+      get('device').get('self').onsuccess=e=>{snapshot.device=e.target.result;};
+      get('contacts').getAll().onsuccess=e=>{snapshot.contacts=e.target.result;};
+      get('journal').getAll(IDBKeyRange.lowerBound(seq,true)).onsuccess=e=>{snapshot.events=e.target.result;};
+      finish(snapshot);
+    });
+    if(!rows.device&&!own&&!rows.contacts.length&&!rows.events.length)return;
+    if(!rows.device||(own&&own.id!==rows.device.profile.id))throw Error('This browser profile changed. Reopen Common Room.');
+    let changed=!own;
+    if(!own)await installDevice(rows.device);
+    for(const profile of rows.contacts)if(!peers.has(profile.id)){
+      await installContact(profile);changed=true;
+    }
+    for(const row of rows.events){
+      const entry=peer(row.peer);
+      const plain=nacl.secretbox.open(row.cipher,row.nonce,archive);
+      if(!plain)throw Error('A saved conversation could not be opened.');
+      const event=decode(plain);
+      if(row.id!==event.id||!hasRoom(entry,event.room)||
+         !await entry.engine.receive(row.peer,{type:'EVENT',room:event.room,event}))
+        throw Error('A saved conversation did not pass verification.');
+      seq=row.seq;changed=true;
+      // Send only after a durable write, including messages composed by a
+      // different tab. The next inventory can repair a missed announcement.
+      if(event.author===own.id){
+        try{links.get(row.peer)?.emit({type:'HAVE',room:event.room,ids:[event.id]});}catch{}
+      }
+    }
+    if(changed&&ready)notify();
+  }
+  async function register(name){
+    if(own)throw Error('A profile is already saved here.');
+    if(typeof name!=='string'||!name.trim()||[...name.trim()].length>64||
+       /[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name))
+      throw Error('Choose a name with 1 to 64 characters on one line.');
+    const identity=await newIdentity();
+    const key=await api.importKey('pkcs8',relayDecode(identity.secret),'Ed25519',false,['sign']);
+    const keys=nacl.box.keyPair();
+    const box=relayEncode(keys.publicKey);
+    const proof=relayEncode(await api.sign('Ed25519',key,encode(['common-room.box.v1',identity.id,box])));
+    const profile={id:identity.id,name:name.trim().normalize('NFC'),box,proof};
+    const record={profile,identity,secret:relayEncode(keys.secretKey),archive:relayEncode(nacl.randomBytes(32))};
+    try{await transact(['device'],true,get=>get('device').add(record,'self'));}
+    catch(e){
+      if(e.name!=='ConstraintError')throw e;
+      await refresh();throw Error('Another tab has already created this profile.');
+    }
+    await refresh();broadcast();return own;
+  }
+  async function add(input){
+    const {profile}=await checkContact(input);
+    if(!peers.has(profile.id)){
+      try{await transact(['contacts'],true,get=>get('contacts').add(profile));}
+      catch(e){if(e.name!=='ConstraintError')throw e;}
+      await refresh();broadcast();
+      await checkContact(profile); // A concurrent tab may have pinned a different card.
+    }
+    return peer(profile.id).profile;
+  }
+  // Append-only storage. No whole-history snapshots and no last-writer wins.
+  async function store(id,events){
+    const rows=events.map(event=>{
+      const nonce=nacl.randomBytes(nacl.secretbox.nonceLength);
+      return {id:event.id,peer:id,nonce,cipher:nacl.secretbox(encode(event),nonce,archive)};
+    });
+    let added=0;
+    await transact(['journal'],true,get=>{
+      const log=get('journal');
+      for(const row of rows)log.index('id').getKey(row.id).onsuccess=e=>{
+        if(e.target.result===undefined){log.add(row);added++;}
+      };
+    });
+    await refresh();
+    if(added)broadcast();
+    return added;
+  }
+  async function post(id,format,text,parent=null){
+    const {engine}=peer(id),room=getRoom(id,format);
+    if(parent!==null&&engine.get(parent)?.room!==room.id)throw Error('Choose a topic from this conversation.');
+    // Reserve across tabs before signing to distinguish identical messages
+    // posted in the same millisecond. Gaps after a failed write are harmless.
+    const timestamp=await transact(['device'],true,(get,finish)=>{
+      const device=get('device');
+      device.get('time').onsuccess=e=>{
+        const time=Math.max(Date.now(),(e.target.result||0)+1);
+        device.put(time,'time');finish(time);
+      };
+    });
+    const event=await signPost(identity,room.id,text,parent,timestamp);
+    await store(id,[event]);
+    return event;
+  }
+  // An inventory can describe thousands of posts faster than a phone can
+  // verify and commit them. Keep the usual HAVE/WANT/EVENT wire format but
+  // request the next records only as the preceding writes complete.
+  function delivery(id,send){
+    const waiting=new Map(),outstanding=new Map();
+    let timer;
+    function pump(){
+      clearTimeout(timer);
+      if(!waiting.size&&!outstanding.size)return;
+      const now=Date.now(),batches=new Map();
+      // A peer may go away or lose a copy. One missing response must not
+      // stall the conversation. The next inventory can request it again.
+      for(const [key,deadline] of outstanding)if(now>=deadline)outstanding.delete(key);
+      for(const [key,room] of waiting){
+        if(outstanding.size>=16)break;
+        waiting.delete(key);
+        if(peer(id).engine.get(key))continue;
+        outstanding.set(key,now+20000);
+        if(!batches.has(room))batches.set(room,[]);
+        batches.get(room).push(key);
+      }
+      if(outstanding.size)timer=setTimeout(pump,Math.max(0,Math.min(...outstanding.values())-now));
+      for(const [room,ids] of batches)send({type:'WANT',room,ids});
+    }
+    return {
+      emit(frame){
+        if(frame.type!=='WANT')return send(frame);
+        for(const key of frame.ids){
+          if(waiting.size>=16384)break;
+          if(!outstanding.has(key))waiting.set(key,frame.room);
+        }
+        pump();
+      },
+      done(key){if(outstanding.delete(key))pump();},
+      stop(){clearTimeout(timer);waiting.clear();outstanding.clear();}
+    };
+  }
+  async function receive(id,frame){
+    const entry=peer(id);
+    if(!links.has(id)||!hasRoom(entry,frame?.room))return false;
+    if(frame.type!=='EVENT')return entry.engine.receive(id,frame);
+    if(frame.event?.room!==frame.room||!rooms.get(frame.room).members.includes(frame.event.author))return false;
+    let event;
+    try{event=await verifyPost(frame.event);}catch{return false;}
+    if(!entry.engine.get(event.id))await store(id,[event]);
+    links.get(id)?.done(event.id);
+    return true;
+  }
+  const card='common-room.pocket.contact.v2', packet='common-room.pocket.exchange.v2';
+  async function makeCard(){
+    const {id,name,box,proof}=requireMe(),data=[card,id,name,box,proof];
+    return 'CRC2.'+toText(encode([data,await sign(encode(data))]));
+  }
+  async function readCard(code){
+    const t=readText(code,'CRC2.',4096);
+    if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==card)
+      throw Error('Choose a Common Room contact card.');
+    const [,id,name,box,proof]=t[0];
+    const {profile,key}=await checkContact({id,name,box,proof});
+    await verify(key,t[1],t[0]);
+    return profile;
+  }
+  async function pack(id,options){
+    // Only an omitted options argument means full history. Invalid choices
+    // must never silently turn a small handoff into a whole conversation.
+    if(options!==undefined&&(!options||typeof options!=='object'||Array.isArray(options)||
+      Object.keys(options).length!==1||!Object.hasOwn(options,'latest')||![1,5,20].includes(options.latest)))
+      throw Error('Choose your last 1, 5 or 20 messages.');
+    const latest=options?.latest;
+    await refresh();
+    const {engine,profile}=peer(id);
+    let events=engine.events();
+    if(latest!==undefined){
+      events=events.filter(event=>event.author===own.id).slice(-latest);
+      if(!events.length)throw Error('Write a message in this chat or board before sending a small update.');
+    }
+    if(events.length>maxEvents)throw Error('There are too many messages for a file. Connect directly.');
+    const data=encode([packet,own.id,id,events]);
+    if(data.length>maxCode)throw Error('The conversation is too large for a file. Connect directly.');
+    const nonce=nacl.randomBytes(nacl.box.nonceLength);
+    const cipher=nacl.box(data,nonce,relayDecode(profile.box,32),boxSecret);
+    const body=[packet,own.id,id,relayEncode(nonce),toText(cipher)];
+    const code='CRP2.'+toText(encode([body,await sign(encode(body))]));
+    if(code.length>maxCode)throw Error('The conversation is too large for a file. Connect directly.');
+    return code;
+  }
+  async function unpack(code,save){
+    const t=readText(code,'CRP2.',maxCode);
+    if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==packet)
+      throw Error('Choose a Common Room message file.');
+    const [,from,to,nonce,cipher]=t[0];
+    if(to!==requireMe().id)throw Error('This exchange belongs to a different profile.');
+    const {profile,key,pair}=peer(from);
+    await verify(key,t[1],t[0]);
+    const clear=nacl.box.open(fromText(cipher),relayDecode(nonce,24),relayDecode(profile.box,32),boxSecret);
+    if(!clear)throw Error('This exchange cannot be opened.');
+    const payload=decode(clear);
+    if(!Array.isArray(payload)||payload.length!==4||payload[0]!==packet||payload[1]!==from||payload[2]!==to||
+       !Array.isArray(payload[3])||payload[3].length>maxEvents)throw Error('Invalid conversation file.');
+    const items=new Map();
+    for(const event of payload[3]){
+      if(!pair.chat.members.includes(event?.author)||!hasRoom(peer(from),event.room))
+        throw Error('This message belongs to another conversation.');
+      items.set(event.id,await verifyPost(event));
+    }
+    const result={profile,count:items.size};
+    if(save)result.added=await store(from,[...items.values()]);
+    return result;
+  }
+  const refreshFromDisk=()=>{if(!closed)run(refresh).catch(e=>console.error(e));};
+  const onVisible=()=>{if(!document.hidden)refreshFromDisk();};
+  function close(){
+    closed=true;db.close();channel?.close();
+    for(const link of links.values())link.stop();
+    links.clear();
+    document.removeEventListener('visibilitychange',onVisible);
+  }
+  db.onversionchange=close;
+  if(channel)channel.onmessage=refreshFromDisk;
+  document.addEventListener('visibilitychange',onVisible);
+  try{await run(refresh);ready=true;}catch(e){close();throw e;}
+  return {
+    self:()=>own,register:name=>run(()=>register(name)),sign,
+    contacts:()=>[...peers.values()].map(p=>p.profile),
+    room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
+    add:p=>run(()=>add(p)),
+    attach:(profile,send)=>run(async()=>{
+      if(typeof send!=='function')throw Error('A connection is required.');
+      const {id}=await add(profile);
+      links.get(id)?.stop();
+      const connection=delivery(id,send);
+      links.set(id,connection);
+      return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
+    }),
+    receive:(id,frame)=>run(()=>receive(id,frame)),
+    sync:id=>run(async()=>{await refresh();await peer(id).engine.sync(id);}),
+    post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),
+    events:(id,format)=>peer(id).engine.events(format===undefined?null:getRoom(id,format).id),
+    makeCard,readCard,pack:(id,options)=>run(()=>pack(id,options)),
+    unpack:code=>run(()=>unpack(code,false)),importPack:code=>run(()=>unpack(code,true)),close
+  };
+}

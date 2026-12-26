@@ -1,4 +1,18 @@
-# Common Room · Text protocol 1.0
+# Common Room · Text protocol 2.0.0
+
+## Choosing a client
+
+The signed [post format](#public-room-posts) is common to three independent applications. A matching post signature establishes authorship by a key. A receiver still needs to verify the room, author permissions and transport-specific context.
+
+| Application | Exchange and scope | Reference |
+| --- | --- | --- |
+| Desktop group | Signed membership cards, pinned peer links, group spaces, ballots and opt-in mailboxes | This document and [transport](docs/transport.md) |
+| Browser pair | Separate profile per browser origin, direct WebRTC or manual exchange of encrypted updates, one chat and one board per pair | [Browser protocol](docs/browser-protocol.md) |
+| Website discussion | Independent HTTP service, signed bylines, operator-readable posts and optional author allowlist | [Website protocol](docs/board-protocol.md) and [installation](board/README.md) |
+
+Each application has its own keys and admission rules. There is no automatic exchange of contacts or history between applications. A browser pairing code, a desktop invitation comparison code and a website admission code serve different purposes and are never interchangeable. The standalone `Common-Room.html` is a simulation.
+
+## Desktop group model
 
 A space belongs to a group of peers. Its creator chooses how the conversation works. Any member holding a post can help a neighbour recover it. The first client is an installable web app. Other clients can interoperate by implementing the documented wire formats. Ranking and storage are local choices.
 
@@ -10,7 +24,7 @@ Each device holds an Ed25519 signing key and a separate Curve25519 encryption ke
 
 ### Signed cards and invitations
 
-The [browser and CLI setup flows](docs/invites.md) share [one implementation](src/invitations.mjs). Discovery happens offline through a file exchange. There is no directory or broadcast. Treat cards and invitations as contact information. They contain public keys and addresses in plain text.
+The [browser and CLI setup flows](docs/invites.md) share [one implementation](src/invitations.mjs). Discovery can happen offline by copying text or exchanging files. There is no directory or broadcast. Treat cards and invitations as contact information. They contain public keys and addresses in plain text.
 
 A signed `.address.json` card has exactly eight fields, `id`, `name`, `host`, `port`, `box`, `proof`, `revision` and `signature`. The signing public key `id` and encryption public key `box` are each 32 bytes. First verify `proof` over the first array below using `id`. Then verify `signature` over the second array with the same key.
 
@@ -21,6 +35,8 @@ A signed `.address.json` card has exactly eight fields, `id`, `name`, `host`, `p
 
 The name begins with a Unicode letter or number and contains 1–32 letters, numbers, spaces, hyphens or underscores. The host is an IPv4 address on a private network, loopback, link-local or the shared 100.64.0.0/10 range. The TCP port is an integer from 1 through 65535. Each revision is a positive safe integer.
 
+The desktop app accepts pasted text or files. A participant selects **Start a group** or **Join a group** and shares cards privately. The following commands provide the equivalent terminal workflow.
+
 1. Each participant runs `init NAME LOCAL_IPV4` and sends their signed card to the organizer. Verify each signing key independently with its owner. The legacy `.peer.json` card has only the first six fields and proves the association of the keys alone. It still works with manual `start` but cannot establish a signed invitation or update an address.
 2. The organizer runs `invite FILE OTHER.address.json ...`. The resulting object has `type` equal to `common-room.invite.v1`, `organizer` equal to the organizer’s signing ID, `cards` in the supplied order with the organizer’s own card prepended, and `signature` over the array below. A roster needs at least two members with distinct signing keys, encryption keys, case-insensitive names and host/port pairs.
 3. Everyone, including the organizer, runs `inspect FILE`, verifies the roster and full organizer key through a separate trusted channel, then runs `join FILE ORGANIZER_PUBLIC_KEY`. The local identity and endpoint must match the invitation. Possessing a file alone cannot enroll a stranger. No organizer needs to remain online after the exchange.
@@ -30,6 +46,16 @@ The name begins with a Unicode letter or number and contains 1–32 letters, num
 ['common-room.invite.v1', organizer,
   cards.map(c => [c.id, c.name, c.host, c.port, c.box, c.proof, c.revision, c.signature])]
 ```
+
+### Desktop invitation comparison
+
+After verifying the invitation, the setup screen computes a comparison code over the full signed invitation. Construct `records` in the original order, using the nine card fields in the order shown above. Hash the UTF-8 bytes of the following JSON with SHA-256.
+
+```js
+JSON.stringify([invite.type, invite.organizer, records, invite.signature])
+```
+
+Take the first ten bytes, encode each with two uppercase hexadecimal digits and show five consecutive blocks of four digits. Every participant compares all five blocks and every name in person or over a separate trusted channel. Stop on any disagreement. The organizer’s full key is an optional additional check in the desktop wizard. The terminal command still requires the independently supplied full key. The comparison code is a shared fingerprint of one invitation. It is neither an admission credential nor evidence that each key belongs to a distinct person.
 
 The CLI reads card files up to 4 KiB and invitations up to 4 MiB. The browser setup API accepts requests up to 2 MiB. An organizer could select a biased roster or include several keys controlled by one person. Check the entire list before joining. A signature verifies that the holder of a key signed specific data. The card alone gives no evidence that its owner agreed to join this particular group.
 
@@ -50,6 +76,8 @@ Use TLS 1.3 over TCP with ALPN `common-room/1`. Both endpoints present Ed25519 c
 The setup assistant runs on a temporary loopback port and uses its own `#setup=` capability. It closes when it hands the browser a live peer URL. The live peer listens for browser requests only on `127.0.0.1`. Its private link includes a fresh random 32-byte token in the URL fragment `#key=`. The client removes the fragment, retains the token for the current browser session and sends it as `Authorization: Bearer <token>`. Restarting the peer invalidates previous tokens.
 
 Without a valid token, a local `GET /api/state` returns HTTP 200 with only `{"locked":true}`. Authenticated requests return the local view. Writes require a valid token, a matching origin and a JSON body. The service worker caches a fixed list of static assets. API responses never enter that cache.
+
+The desktop launcher opens setup or the saved group. The ordinary conversation list and `advanced.html` share the local peer and authorization session. The latter supplies voting, feed, mailbox and network controls. A desktop app can report `canQuit: true`. Only then can a client request shutdown through an authorized same-origin `POST /api/quit` with `{"confirm":true}`. During setup use the authenticated setup action `quit` with the same confirmation flag. Manual server processes remain under terminal control.
 
 The optional **Keep public rooms offline** setting writes a separate unencrypted browser copy of member names and IDs, room descriptions, up to 200 recent group posts and public drafts. Someone using the same browser profile can access that copy while the peer is unavailable. It contains no private messages, private keys, vote log or bearer token. Reopen the current private link to publish a draft after the peer restarts.
 
@@ -151,7 +179,7 @@ Offline peers merge the posts they choose to retain. Missing IDs never signal de
 
 ## Local memory and feed
 
-The following defaults are part of the reference client. Version 1.0 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
+The following defaults are part of the reference client. Version 2.0 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
 
 | Input | Effect on the receiving device |
 | --- | --- |
@@ -226,6 +254,6 @@ Delivery expires seven days after the author’s timestamp. Receivers ignore env
 
 Use sample text on a trusted network. This experimental implementation has no independent security audit. Network observers can see connection endpoints, timing and traffic volume. TLS keeps group records and routing frames confidential between directly connected peers. Each neighbour sees the records it carries. A negotiating endpoint can see the other device’s public certificate. Mailbox hosts see sender and recipient IDs, times and envelope sizes. The protocol provides no sender anonymity or forward secrecy against later compromise of the recipient’s long-term encryption key.
 
-Private history and relay state are stored in `mail.enc` using NaCl `secretbox`. The local key lives in the same device directory. Protect the entire directory and its backups. The full local browser link grants access to messages and controls until restart. The standalone browser simulation supports group spaces, local feeds and voting with simulated identities. Live links and private messaging require a peer process.
+Private history and relay state are stored in `mail.enc` using NaCl `secretbox`. The local key lives in the same device directory. Protect the entire directory and its backups. The full local browser link grants access to messages and controls until restart. The classic simulation supports group spaces, local feeds and voting with simulated identities. Desktop groups and their mailboxes require a peer process. The separate browser client can exchange messages with another browser independently.
 
 The roster has no fixed upper count in the application. Roster distribution, frame limits, growing local indexes and any protected histories and available resources constrain practical group size. The mailbox quota covers only held envelopes. Keep the TCP listener off the public internet.

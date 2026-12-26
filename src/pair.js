@@ -1,0 +1,180 @@
+let incoming='',pairing=null,transfer='',attachment='',shareName='',review=null,peerExpected='',channel=null;
+function extract(input){
+  let s=String(input).trim();
+  if(s.includes('#join='))s=s.split('#join=').at(-1);
+  if(s.length>2097152||!/^CR(?:P|C)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Common Room link, code or update.');
+  return s;
+}
+function keyCode(bytes){return [...bytes.subarray(0,10)].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join(' ');}
+const shortKey=id=>keyCode(relayDecode(id,32));
+symbols.qr='M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM14 14h3v3h-3zM21 14v3M14 21h3M21 21h.1';
+symbols.envelope='M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 7l9 6 9-6';
+function isPairCode(code,kind){
+  return kind==='card'?code.startsWith('CRC2.'):
+    (kind==='invitation'||kind==='reply')&&code.startsWith('CR2.');
+}
+function inspectScan(text){
+  // QR is just an input method. Use the same validation, identity review
+  // and manual confirmation as a pasted code. Updates stay on the file path.
+  handle(async()=>{
+    const code=extract(text);
+    if(!/^CR(?:C)?2\./.test(code))throw Error('Scan a Common Room invitation, reply or contact card.');
+    await inspectCode(code);
+  });
+}
+function shareBlock(code,title){
+  attachment=code;shareName=title;
+  const webLink=location.protocol==='https:'&&code.startsWith('CR2.')&&!DESKTOP;
+  transfer=webLink?location.origin+location.pathname+'#join='+code:code;
+  const useFile=title==='update',pairCode=isPairCode(code,title);
+  return '<div class="stack tight">'+(navigator.share?button('share','Share '+title,'primary','share'):'')+
+    button('copy',webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
+    (pairCode?button('show-qr','Show QR code','secondary','qr')+
+      button('email','Email '+title,'link','envelope'):'')+
+    button('download','Save as a file',useFile?'secondary':'link','folder')+
+    '<details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
+}
+function receiveBox(label='Paste an invitation, card or update'){
+  return (parts.length?'':button('scan-qr','Scan QR code','secondary','qr'))+
+    '<form id="paste" class="stack"><label>'+label+'<textarea id="input-code" class="code" rows="3" autocapitalize="off" spellcheck="false" autocomplete="off" required placeholder="Paste a link or code"></textarea></label><button class="primary">Review</button></form>'+
+    button('choose-file','Choose a file','secondary','folder')+
+    '<input type="file" id="pick-code" hidden accept=".txt,.commonroom,text/plain">';
+}
+function listenReceive(){
+  $('paste').onsubmit=e=>{e.preventDefault();handle(()=>inspectCode($('input-code').value));};
+  $('pick-code').onchange=e=>handle(async()=>{
+    const f=e.target.files[0];if(!f)return;
+    if(f.size>4194304)throw Error('This file is too large. Choose a Common Room file.');
+    await inspectCode(await f.text());
+  });
+}
+function pasteSheet(){
+  sheet('Open an invitation',receiveBox()+(parts.length?button('discard-parts','Discard partial update','link'):''));
+  listenReceive();
+}
+function exchange(){
+  sheet('Exchange without Wi-Fi','<p>Share your contact card once in each direction. After that you can send encrypted files, even when you’re never online at the same time.</p>'+
+   tab('card','Share my card','Name and public keys','share')+tab('receive','Open a card or update','From a person you know','folder')+
+   book.contacts().map(c=>tab('pack','Send to '+c.name,'Their chat and board','lock',c.id)).join(''));
+}
+function connections(){
+  sheet('Connect with someone',tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
+    tab('exchange','Exchange without Wi-Fi','Use contact cards and files','folder')+
+    (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
+}
+async function inspectCode(input){
+  if(String(input).trim().startsWith('R2.')||String(input).includes('\nR2.')){
+    const result=await collectFrames(input,parts);
+    if(!result.code){
+      parts=result.frames;
+      sheet('Waiting for more parts','<p>'+parts.length+' of '+result.total+' parts received. Keep this tab open.</p><p class="help">Missing '+result.missing.slice(0,36).join(', ')+(result.missing.length>36?'…':'')+'</p>'+receiveBox('Paste more parts')+button('discard-parts','Discard partial update','link'));
+      listenReceive();return;
+    }
+    parts=[];input=result.code;
+  }
+  const code=extract(input);
+  if(!profile){
+    if(code.startsWith('CRP2.'))throw Error('Open this update on your paired device.');
+    if(code.startsWith('CR2.')){
+      const remote=await readDirect(code);
+      if(remote.type==='answer'){
+        if(channel)channel.postMessage({response:code});
+        sheet('Return to your invitation','<p>If your invitation is still open in the same browser, return to that tab to check the connection.</p><p class="sub">Otherwise copy this reply into the app that sent the invitation.</p>'+shareBlock(code,'reply'));return;
+      }
+    }
+    incoming=code;closeSheet();home();return;
+  }
+  incoming='';
+  if(code.startsWith('CRP2.')){
+    const result=await book.unpack(code);review={code,...result};
+    sheet('Import messages?','<p>From '+esc(result.profile.name)+' · '+result.count+' signed message'+(result.count===1?'':'s')+' in this file.</p><p class="sub">Only messages you don’t have will be added.</p>'+button('import','Add messages','primary','check'));
+    return;
+  }
+  if(code.startsWith('CRC2.')){
+    const peer=await book.readCard(code);review={peer,code};
+    sheet('Add '+peer.name+'?', '<p>Ask '+esc(peer.name)+' to read the code on their contact card to you. If it matches, save this contact.</p><div class="pair-code">'+shortKey(peer.id)+'</div>'+button('add-card','The codes match','primary','check')+button('close','Cancel','link'));
+    return;
+  }
+  const {type,profile:other}=await readDirect(code);
+  if(type==='answer'&&!pairing){
+    channel?.postMessage({response:code});
+    sheet('Return to your invitation','<p>Switch to the tab that sent the invitation. If it’s open in another browser, copy this reply there.</p>'+shareBlock(code,'reply'));return;
+  }
+  if(other.id===profile.id)throw Error('This is your own invitation. Share it with someone else.');
+  if(type==='answer'&&pairing?.expected&&pairing.expected!==other.id)throw Error('This reply belongs to someone else. Check who received the invitation.');
+  review={code,peer:other,type};
+  sheet(type==='offer'?'Connect with '+other.name+'?':'Reply from '+other.name,
+    '<p>Confirm the invitation came from '+esc(other.name)+'. You’ll compare a shared code before any conversation is exchanged.</p><p class="sub">A direct connection reveals your local network address to the other device. Only continue with someone you know.</p>'+
+    '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(other.id)+'</div></details>'+
+    button('accept-direct',type==='offer'?'Prepare my reply':'Check connection','primary','check')+button('close','Cancel','link'));
+}
+function dropPair(p){
+  if(!p)return;
+  if(pairing===p)pairing=null;
+  const id=p.host.info().remote?.id;
+  if(links.get(id)===p)links.delete(id);
+  p.detach?.();p.cancelled=true;p.host.close();
+  if(mode==='web'&&$('layout'))paint();
+}
+function startPair(expected=''){
+  if(pairing)dropPair(pairing);
+  const p={expected,local:false,other:false};
+  const host=createDirect({sign:book.sign,onFrame:async frame=>{
+    if(p.cancelled)return;
+    if(frame?.type==='READY'){
+      if(frame.binding!==host.info().binding)throw Error('Connection does not match.');
+      p.other=true;await attachPair(p);return;
+    }
+    if(p.attaching)await p.attaching;
+    if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    await book.receive(host.info().remote.id,frame);
+  },onStatus:status=>{
+    if(p.cancelled)return;
+    if(status==='connected')pairSheet(p);
+    if(status==='closed'||status==='failed'){
+      const was=links.get(host.info().remote?.id)===p;
+      dropPair(p);
+      if(was)toast('Disconnected. Your messages stay on this device.');
+      else if(mode==='web')pairFailed();
+    }
+  }});
+  p.host=host;pairing=p;return p;
+}
+function pairFailed(){
+  sheet('Couldn’t connect','<p>Keep both apps open on the same Wi-Fi. Some networks prevent devices from talking to each other.</p>'+button('invite','Try a new invitation','primary','refresh')+button('exchange','Use contact cards instead','secondary','folder'));
+}
+async function offer(expected=''){
+  if(pairing){pairSheet(pairing);return;}
+  sheet('Preparing invitation','<p>Finding this device on your local network…</p>');
+  const p=startPair(expected);
+  try{p.code=await p.host.offer(profile);pairSheet(p);}
+  catch{if(!p.cancelled){dropPair(p);pairFailed();}}
+}
+function pairSheet(p){
+  if(pairing!==p||p.cancelled)return;
+  const {status,binding,remote}=p.host.info();
+  const stop=button('cancel-pair','Cancel invitation','link');
+  if(status==='connected'){
+    if(p.local){sheet('Waiting for '+remote.name,'<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);return;}
+    sheet('Compare with '+remote.name,'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+      '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
+  }else if(p.code&&status==='waiting'){
+    sheet('Invite someone','<p>Send this private invitation to one person on your Wi-Fi. Keep this screen open for their reply.</p>'+shareBlock(p.code,'invitation')+
+      '<p class="sub">Valid for 15 minutes. The link includes your name and local connection details.</p><hr>'+button('receive','I have their reply','secondary','arrive')+stop);
+  }else if(p.code&&p.answer){
+    sheet('Send your reply to '+remote.name,'<p>This lets your devices connect. Return here after sharing to compare a code.</p>'+shareBlock(p.code,'reply')+stop);
+  }else sheet('Connecting','<p>Keep both apps open. This may take a moment.</p>'+stop);
+}
+async function attachPair(p){
+  if(!p.local||!p.other||p.cancelled||p.attaching)return;
+  p.attaching=(async()=>{
+    const other=p.host.info().remote;
+    const old=links.get(other.id);if(old)dropPair(old);
+    p.detach=await book.attach(other,frame=>p.host.send(frame));
+    if(p.cancelled){p.detach();return;}
+    links.set(other.id,p);pairing=null;closeSheet();
+    showBook();showThread(book.room(other.id,'chat').id);
+    await book.sync(other.id);
+  })();
+  await p.attaching;
+}

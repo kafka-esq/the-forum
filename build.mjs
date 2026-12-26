@@ -1,4 +1,6 @@
+import { handoffSource } from './src/handoff.mjs';
 // Produces two standalone pages. Only the sandbox contains multiple local identities.
+import { createHash } from 'node:crypto';
 import { readFileSync as read, writeFileSync as write } from 'node:fs';
 const file = path => read(new URL(path, import.meta.url),'utf8');
 const governance = file('src/governance.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,'');
@@ -16,5 +18,41 @@ for(const demo of [false,true]) {
     file('src/ui.js')
   ].join('\n');
   if(/<\/script/i.test(js)) throw Error('Unexpected script delimiter');
-  write(new URL(demo ? 'Common-Room.html':'index.html',import.meta.url),shell.replace('/*logic*/',()=>js));
+  write(new URL(demo ? 'Common-Room.html':'advanced.html',import.meta.url),shell.replace('/*logic*/',()=>js));
 }
+
+// The browser peer is also distributed as a single download. The local
+// desktop client never needs access to the browser peer's key store.
+const client=file('src/client.html').replace('/*css*/',()=>file('src/client.css'))
+ .replace('<!--valley-->',()=>file('src/valley.svg'));
+for(const desktop of [true,false]){
+  const nacl=desktop?'':handoffSource()+'\n;\n/* TweetNaCl.js 1.0.3 · '+file('node_modules/tweetnacl/LICENSE')+'*/\n'+file('node_modules/tweetnacl/nacl-fast.js');
+  const logic=['const DESKTOP = '+desktop+';',
+    ...(desktop?[]:[file('src/core.mjs').replace(/^export\s+/gm,''),file('src/direct.js'),file('src/pocket.js'),file('src/courier.mjs').replace(/^export\s+/gm,'')]),
+    ...['screen','conversation','desktop','pair','client'].map(name=>file('src/'+name+'.js'))].join('\n');
+  if(/<\/script/i.test(logic+nacl))throw Error('Unexpected script delimiter');
+  const page=client.replace('/*nacl*/',()=>nacl).replace('/*logic*/',()=>logic);
+  write(new URL(desktop?'index.html':'Common-Room-Client.html',import.meta.url),page);
+}
+
+// The two clients use different shells. Keep their cache membership and the
+// list of static files copied into the web distribution in one place.
+const shared = ['index.html','Memory-Lab.html','Governance-Lab.html','app.webmanifest',
+  'icon-192.png','icon-512.png','apple-touch-icon.png'];
+export const browserFiles = [...shared,'Common-Room.html'];
+const desktopFiles = [...shared,'advanced.html','Common-Room-Client.html'];
+const marker = /^const release = '[^']+';\nconst files = \[.*\];$/m;
+const worker = file('sw.js');
+if (!marker.test(worker)) throw Error('Missing offline shell release marker.');
+const template = worker.replace(marker,'/* generated shell */');
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+export function writeShell(root, variant, files) {
+  const manifest = files.map(name=>[name,digest(read(new URL(name,root)))]);
+  const release = variant+'-'+digest(JSON.stringify([template,manifest]));
+  const paths = ['./',...files.map(name=>'./'+name)];
+  const stamp = "const release = '"+release+"';\nconst files = "+JSON.stringify(paths)+";";
+  const output = worker.replace(marker,()=>stamp);
+  if(output!==worker || variant!=='desktop')write(new URL('sw.js',root),output);
+}
+writeShell(new URL('./',import.meta.url),'desktop',desktopFiles);

@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
   t=b.new_context(viewport={'width':1280,'height':800}).new_page()
   t.set_default_timeout(5000)
   t.on('pageerror',lambda x:errors.append(str(x)))
-  t.goto(url);t.locator('#unlock-peer').wait_for()
+  t.goto(url.replace('/#','/advanced.html#') if '#' in url else url+'advanced.html');t.locator('#unlock-peer').wait_for()
   return t
  try:
   s=tab(urls[0].split('#')[0])
@@ -32,8 +32,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
   s.evaluate('navigator.serviceWorker.ready.then(x=>true)')
   s.wait_for_function("navigator.serviceWorker.controller!==null")
   paths=s.evaluate("async()=>{const [c]=await caches.keys();return (await (await caches.open(c)).keys()).map(r=>new URL(r.url).pathname)}")
-  assert len(paths)==8 and all('api' not in x for x in paths),paths
-  print('PASS exactly eight shell assets',paths)
+  assert len(paths)==10 and all('api' not in x for x in paths),paths
+  print('PASS exactly ten shell assets',paths)
   cdp=s.context.new_cdp_session(s)
   cdp.send('Page.enable')
   man=cdp.send('Page.getAppManifest')
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
   assert s.evaluate('!Object.keys(localStorage).some(k=>k.endsWith(":drafts"))')
   s.click('#cancel')
   other=s.context.new_page();other.on('pageerror',lambda x:errors.append(str(x)))
-  other.goto(urls[0])
+  other.goto(urls[0].replace('/#','/advanced.html#'))
   other.click('[data-room=gear]')
   expect(other.locator('#message')).to_have_value('Newer board text')
   print('PASS previous draft and reply target recovered without replacing newer room draft')
@@ -102,11 +102,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
   server,urls=launch()
   expect(s.locator('#offline')).to_be_hidden()
   expect(s.locator('#message')).to_be_hidden()
-  s.goto(urls[0])
+  s.goto(urls[0].replace('/#','/advanced.html#'))
   expect(s.locator('#message')).to_have_value('Offline draft')
   expect(s.locator('#send')).to_be_enabled()
   expect(s.locator('.post')).to_have_count(1)
-  second=s.context.new_page();second.goto(urls[0]);second.locator('#message').wait_for()
+  second=s.context.new_page();second.goto(urls[0].replace('/#','/advanced.html#'));second.locator('#message').wait_for()
   second.on('pageerror',lambda x:errors.append(str(x)))
   expect(second.locator('#message')).to_have_value('Offline draft')
   s.click('#send')

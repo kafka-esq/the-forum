@@ -55,7 +55,7 @@ function peer(index) {
       ...(body ? { method: 'POST', body: JSON.stringify(body) } : {})
     });
     assert.equal(res.status, 200, path+' returned '+res.status);
-    return path === '/' ? res.text() : res.json();
+    return path.startsWith('/api/') ? res.json() : res.text();
   }
   async function until(check = () => true) {
     const deadline = Date.now() + 15000;
@@ -69,7 +69,7 @@ function peer(index) {
     }
     throw Error('Timed out waiting for peer '+index+' '+check);
   }
-  return { until, html: () => request('/'), online: online => request('/api/online', { online }),
+  return { until, html: (path='/') => request(path), online: online => request('/api/online', { online }),
     post: (content, parent = null) => request('/api/post', { room:'runs', content, parent }) };
 }
 
@@ -81,11 +81,14 @@ try {
   assert.equal(new Set(first.map(s => s.me)).size, 3);
   for (const p of peers) {
     const html = await p.html();
-    assert.match(html, /Common Room/);
-    assert.match(html, /id="composer"/);
-    assert.match(html, /const DEMO\s*=\s*false/);
+    assert(html.includes('Common Room') && html.includes('id="composer"'), 'Missing desktop client.');
+    assert(/const DESKTOP\s*=\s*true/.test(html), 'Desktop did not start in local peer mode.');
   }
-  console.log('PASS  Three live peers, connected on loopback, serving the embedded UI.');
+  const advanced = await sam.html('/advanced.html');
+  const browser = await sam.html('/Common-Room-Client.html');
+  assert(advanced.includes('id="composer"') && advanced.includes('id="governance"'), 'Missing advanced view.');
+  assert(/const DESKTOP\s*=\s*false/.test(browser), 'Missing independent browser client.');
+  console.log('PASS  Three live peers on loopback, desktop, advanced view and browser client.');
   await sam.post('Saturday run?');
   const [root] = (await alice.until(s => s.events.length === 1)).events;
   await bob.until(s => s.events.length === 1);

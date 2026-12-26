@@ -1,17 +1,34 @@
-# Common Room 1.0 · Private beta
+# Common Room 2.0.0 · Private beta
 
-**Start with three people who know each other, on three computers.** Try a group conversation that carries on when its founder leaves. Use made-up messages throughout. No shared host or online account is needed.
+**Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
+
+**In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside Common Room. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
+
+**Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
+
+## Two people, two browsers
+
+1. **Find your way around.** Choose **Show me around** to rehearse, then leave the practice room. Create a name in each browser. Open **Appearance** and check the conversation with larger text, compact spacing and your preferred light or dark mode. Try a different accent or turn off landscapes.
+2. **Meet nearby.** Use the same private Wi-Fi. One person chooses **Invite someone** and privately sends the invitation. The other chooses **Use an invitation** and returns the reply. Keep both pages open. Complete the exchange within 15 minutes. Compare the full safety code together in person or by a trusted call. Stop on a mismatch. Both need to approve.
+3. **Try two rhythms.** Send a chat message in each direction. Start a topic on the shared board and reply from the other browser. Check who can read each conversation. Reload one page and confirm that your identity and history are still there. Reconnect manually with a fresh invitation.
+4. **Try a handoff.** With a second pair of fresh browser profiles, choose **Connect without Wi-Fi** and exchange contact cards. Verify one another’s cards before accepting. Work offline, then pass an encrypted update privately to the other person. Have them import it and send an update back. Check that each message appears only once.
+
+Each browser profile and origin has a separate identity. Do not clear site data if you want to keep it. If the browser blocks local file access or storage, try the [installed web client](CLI.md#install-the-web-client). Direct connections depend on local network access. Guest Wi-Fi may keep devices apart. The browser client has no access to desktop groups or mailboxes.
+
+## Three people, three computers
+
+For a group that carries on when its founder leaves, run the **desktop app** on three computers. Use a shared private LAN or existing private VPN. No shared host or online account is needed.
 
 ## Before you start
 
 Use the same version on each computer and a trusted private IPv4 network, such as a home LAN or an existing private VPN. Each machine needs a reachable peer port, by default TCP 4201. Keep the browser interface on the same computer. Do not forward ports over the internet.
 
-Choose a build, extract the whole archive and open a terminal in the extracted folder. The portable ZIP includes the application dependency. Keep a clean copy to give to others. **Never share your used folder, terminal link or data directory.** The portable version stores keys in a hidden `.relay` directory there by default.
+Extract the whole archive. Open `common-room` on Linux x64 or the **Start-Common-Room** launcher for your platform in the portable ZIP. The app opens setup in the browser. If you prefer a terminal, use the table below. The portable ZIP includes the application dependency. Keep a clean copy to give to others. **Never share your used folder, terminal link or data directory.** The portable version stores keys in a hidden `.relay` directory there by default.
 
 | Action | Linux x64 bundle | Portable ZIP with Node.js 24+ or 22.13+ on 22.x |
 | --- | --- | --- |
-| Create a device or update an address | `./common-room setup` | `node peer.mjs setup` |
-| Return to your group | `./common-room start` | `node peer.mjs start` |
+| First launch or return | `./common-room` | `node peer.mjs app` |
+| Review setup or update an address | `./common-room app --setup` | `node peer.mjs app --setup` |
 | Start away from your network | `./common-room start --offline` | `node peer.mjs start --offline` |
 | Rehearse with three local identities | `./common-room demo` | `node peer.mjs demo` |
 
@@ -19,15 +36,15 @@ If you have a source checkout, first install the locked dependency with `npm ci 
 
 ## Join once
 
-1. Each person runs setup, opens their own private terminal link and chooses a name and reachable private address. A loopback address such as `127.0.0.1` stays on its own computer.
-2. Give one organizer the signed address cards privately. Compare the full public keys through another channel, such as a call or in person. The organizer selects **I’m organizing a group**, adds all the other cards and distributes the same saved invitation to everyone.
-3. Each recipient loads the invitation and checks the organizer’s public key separately. Verify one key per person. Reject an unfamiliar member or a duplicate person. The list is fixed. **Everyone**, including the organizer, joins and selects **Open Common Room**. Keep each terminal open.
+1. Choose a name and check **Network options** if more than one address is available. An address such as `127.0.0.1` stays on its own computer.
+2. One person chooses **Start a group**. Everyone else chooses **Join a group** and sends their signed contact card privately. The organizer pastes the cards or opens the files, then sends the same invitation to everyone.
+3. Paste or import the invitation. On a trusted call or in person, each participant checks every name and all five blocks of the group code. Stop if a block differs or someone is missing or duplicated. You can also compare full keys and addresses. Everyone, including the organizer, confirms and selects **Join this group**, then **Open Common Room**. Keep each app running.
 
 Cards and invitations contain addresses and public keys. Every member can read group posts and signed votes. Each member gets one vote in new communities. A signature cannot tell whether two accounts belong to the same person.
 
 ## A first field trial
 
-Choose one person to be the founder, one the sender and one the mailbox host.
+Choose one person to be the founder, one the sender and one the mailbox host. First send a group message and a private message from the conversation list. Check whether you can tell the audience before sending. Open [Advanced view](CLI.md#advanced) for the network, voting, offline copy and mailbox controls below.
 
 1. **Establish a shared history.** Post a greeting in **General** and a topic on **Bulletin board**. Reply from a second computer. From **Governance**, have the founder create a community. Wait for all three to see it.
 2. **Test consent.** The host opens **Mailbox**, enables holding encrypted copies and saves. In the founder’s mailbox settings approve the host for incoming mail. Keep all three online while these settings travel. Send a private test message from the sender to the founder and look for **Delivered**.
@@ -44,8 +61,12 @@ If the local peer is running, it can sign group posts and queue private messages
 - **Moving devices.** Make an [encrypted backup](docs/backup.md) of a stopped peer. Restore only into a fresh directory. Keep the original offline. Reconnect and [check mailbox permissions](docs/backup-policy.md). A backup predating a withdrawal can temporarily restore an old permission.
 - **Trust has limits.** A majority can control decisions. Reconnection can change a result. There is no automatic member expulsion or replacement for a lost key. Mailbox hosts see message metadata. Private messages lack forward secrecy if the recipient’s long-term key is compromised. There has been no independent security audit.
 
+## Optional website trial
+
+Start the [website board](board/README.md) on a separate test profile. Open the example in two browsers, enter the board code through the form, post a topic, and reply. Restart the service and check that the thread survives. The website operator can read the discussion. This service has its own keys and storage. [Website API](docs/board-protocol.md)
+
 ## Report what happened
 
-For each failure, note the version, operating system, browser, group size, which peers were offline, the steps, expected result and observed result. Send the organizer a description privately. Leave out real messages, screenshots of terminal links, addresses, invitation files, keys, logs, profile folders and backups.
+Note the first time you had to ask for help, what you expected a control to do and whether you knew who would see your message. For each failure, note the client, version, operating system, browser, group size, which peers were offline, the steps, expected result and observed result. Send the organizer a description privately. Leave out real messages, screenshots of terminal links, addresses, invitation files, codes, encrypted updates, keys, logs, profile folders and backups.
 
 The [live trial](bench/Live.md) used separate stores and encrypted connections on one Linux computer. This beta is intended to find problems that emerge across real computers, operating systems and networks. See [CLI.md](CLI.md) for storage locations, upgrades and recovery.

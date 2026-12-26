@@ -1,0 +1,123 @@
+// Common Room's everyday client. The local API and browser peers expose a
+// common room list here. No account or event is shared across the two stores.
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const symbols={
+  add:'M12 5v14M5 12h14',send:'M12 20V4M5 11l7-7 7 7',close:'M6 6l12 12M6 18L18 6',
+  back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',check:'M4 12l5 5L20 6',down:'M5 9l7 7 7-7',
+  chat:'M4 18Q2 16 2 11a10 8 0 1 1 8 8l-6 2 1-4M8 11h.2M12 11h.2M16 11h.2',
+  board:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M7 9h10M7 13h6',
+  lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2M7 10V8a5 5 0 1 1 10 0v2M12 14v3',
+  share:'M5 10H3v11h18V10h-2M12 15V3M7 8l5-5 5 5',save:'M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z',
+  settings:'M3 7h5m4 0h9M3 17h10m4 0h4M8 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  search:'M18 10A7.5 7.5 0 1 1 3 10a7.5 7.5 0 1 1 15 0M16 16l5 5',
+  more:'M5 12h.3M12 12h.3M19 12h.3',info:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M12 11v6M12 7v.3',
+  people:'M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20a7 6 0 0 1 14 0M16 4a4 4 0 0 1 0 8M17 14q5 1 5 6',
+  leaf:'M3 21L15 9M6 17C-1 6 16 5 20 3Q22 21 6 17Z',paint:'M12 2a10 10 0 0 0 0 20c6 0-2-8 5-8c8 0 5-12-5-12ZM6 13h.4M8 8h.4M13 6h.4M17 9h.4',
+  copy:'M8 8h13v13H8ZM16 4V3H3v13h1',folder:'M3 5h7l2 3h9v11H3Z',
+  arrive:'M4 4h16v16H4zM9 12h7M12 8l4 4-4 4',refresh:'M3 10a9 9 0 0 1 15-5l2 3M21 3v6h-6M21 14a9 9 0 0 1-15 5l-2-3M3 21v-6h6',
+  help:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2q-2 1-2 3M12 17h.1',
+  pencil:'M5 15L17 3l4 4L9 19l-6 2ZM15 5l4 4',
+};
+function ic(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:1.8)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+symbols[k]+'"/></svg>';}
+const logo='<svg class="logo" viewBox="0 0 44 44" fill="currentColor" aria-hidden="true"><path d="M21 21C8 21 3 15 3 4c13 0 18 6 18 17Zm2 0C23 9 30 3 41 3c0 12-6 18-18 18ZM3 41c0-12 6-18 18-18 0 12-6 18-18 18Zm20-18c12 0 18 6 18 18-12 0-18-6-18-18Z"/></svg>';
+const brand='<span class="brand">'+logo+'Common Room</span>';
+const landscape=() => '<div class="scenery" aria-hidden="true">'+$('art').innerHTML+'</div>';
+function button(action,caption,style='',icon='',key=''){
+  return '<button type="button" data-act="'+action+'"'+(key?' data-key="'+esc(key)+'"':'')+' class="'+style+'">'+(icon?ic(icon):'')+esc(caption)+'</button>';
+}
+function iconBtn(action,caption,icon,key='',style=''){
+  return '<button type="button" aria-label="'+esc(caption)+'" title="'+esc(caption)+'" data-act="'+action+'" data-key="'+esc(key)+'" class="icon '+style+'">'+ic(icon)+'</button>';
+}
+function tab(action,title,hint,symbol,key='',custom=''){
+  return '<button type="button" class="tab" data-act="'+action+'" data-key="'+esc(key)+'">'+(custom||'<span class="pic">'+ic(symbol)+'</span>')+'<span class="fill"><span class="cut">'+esc(title)+'</span>'+(hint?'<span class="sub cut">'+esc(hint)+'</span>':'')+'</span>'+ic('next')+'</button>';
+}
+function storeGet(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}}
+function storeSet(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));return true;}catch{return false;}}
+const scheme=matchMedia('(prefers-color-scheme: dark)'),narrow=matchMedia('(max-width:790px)');
+const defaults={scheme:'system',accent:'forest',scale:'1',density:'relaxed',appearance:'scenic'};
+let prefs={...defaults,...storeGet('cr-appearance')};
+function styleNow(){
+  const el=document.documentElement;
+  Object.assign(el.dataset,{scheme:prefs.scheme==='system'?scheme.matches?'dark':'light':prefs.scheme,
+    accent:prefs.accent,density:prefs.density,appearance:prefs.appearance});
+  el.style.setProperty('--scale',['1','1.12','1.24'].includes(prefs.scale)?prefs.scale:'1');
+  document.querySelector('meta[name=theme-color]').content=el.dataset.scheme==='dark'?'#172320':'#f7f9f6';
+}
+styleNow();scheme.addEventListener('change',styleNow);
+let toastTimer;
+function toast(message){
+  $('toast').textContent=message;$('toast').hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800);
+}
+const dialog=$('sheet');
+$('dismiss').innerHTML=ic('close');
+function sheet(title,html){
+  $('sheet-title').textContent=title;$('sheet-body').innerHTML='<div class="stack">'+html+'</div>';
+  $('problem').hidden=true;
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;
+}
+const closeSheet=()=>dialog.close();
+$('dismiss').onclick=closeSheet;
+dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)closeSheet();}};
+function fail(e){
+  const msg=e?.message||'That didn’t work. Please try again.';
+  if(dialog.open){$('problem').textContent=msg;$('problem').hidden=false;dialog.scrollTop=dialog.scrollHeight;}
+  else if($('error')){$('error').textContent=msg;$('error').hidden=false;}
+  else toast(msg);
+}
+function handle(task){Promise.resolve().then(task).catch(fail);}
+function option(title,name,entries){
+  return '<label>'+title+'<select data-pref="'+name+'">'+entries.map(([value,label])=>'<option value="'+value+'" '+(prefs[name]===value?'selected':'')+'>'+label+'</option>').join('')+'</select></label>';
+}
+function appearance(){
+  const choices=[['forest','Forest','#12644f'],['lake','Lake','#2e609f'],['iris','Iris','#6a5094'],['brick','Clay','#993f2c'],['ink','Slate','#2d424b']];
+  sheet('Appearance','<div class="stack tight"><div class="post mine"><div class="bubble">See you by the bridge.</div></div><div class="post"><div class="bubble">I’ll bring coffee!</div></div></div><label>Colour</label><div class="swatches">'+choices.map(([key,title,color])=>'<button class="swatch" type="button" data-act="accent" data-key="'+key+'" aria-pressed="'+(prefs.accent===key)+'" aria-label="'+title+'"><span style="background:'+color+'">'+(prefs.accent===key?ic('check'):'')+'</span></button>').join('')+'</div>'+
+    option('Mode','scheme',[['system','Match device'],['light','Light'],['dark','Dark']])+
+    option('Text size','scale',[['1','Standard'],['1.12','Large'],['1.24','Extra large']])+
+    option('Spacing','density',[['relaxed','Comfortable'],['compact','Compact']])+
+    option('Illustrations','appearance',[['scenic','Show landscapes'],['plain','Keep it plain']])+
+    '<div class="row spread">'+button('reset-appearance','Reset','link')+button('close','Done','primary')+'</div>');
+}
+function setPref(k,v){
+  prefs[k]=v;styleNow();
+  if(!storeSet('cr-appearance',prefs))toast('Appearance applies to this tab only.');
+}
+document.addEventListener('change',e=>{if(e.target.dataset.pref)setPref(e.target.dataset.pref,e.target.value);});
+let installEvent;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
+function installHelp(){
+  sheet('Keep Common Room handy',
+    (installEvent?button('install','Install on this device','primary','add'):'')+
+    '<p><b>iPhone or iPad</b><br>Open this site in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if offered.</p>'+
+    '<p><b>Android</b><br>Open the browser menu and choose Install app or Add to Home screen.</p>'+
+    '<p><b>Computer</b><br>Look for the install icon near the address bar. You can also bookmark this page.</p>'+
+    '<p class="sub">'+(location.protocol==='file:'?'This downloaded file works in supported browsers. Installation needs an HTTPS copy of the client.':'Use one browser profile for your conversations. A separate installed app may have separate storage.')+'</p>');
+}
+let mode=DESKTOP?'desktop':'web',profile,book,here='',inside=false,reply=null,lock='',selection='',lastList='',lastLog='',search='',localOnly=false;
+let spaces=[],members=[],all=[],data,preview=null,issue='',saving=false,loaded=false;
+const drafts=new Map(),links=new Map();
+const current=()=>spaces.find(s=>s.id===here);
+const rows=(id=here)=>all.filter(e=>e.room===id);
+const person=id=>members.find(m=>m.id===id)?.name||'Unknown';
+const avatar=(id,name=person(id))=>'<span class="pic person p'+((id||'').charCodeAt(0)%4||0)+'" aria-hidden="true">'+esc(Array.from(name)[0]?.toLocaleUpperCase())+'</span>';
+const img=r=>r.dm||r.peer?avatar(r.peer||r.dm):'<span class="pic">'+ic(r.format==='board'?'board':'chat')+'</span>';
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
+const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':new Date(t).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
+function welcome(content){
+  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+'</div></div></div></div>';
+}
+function home(){
+  const invited=!!incoming;
+  welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Start a chat and a shared board with one person. No account needed.')+'</p></div>'+
+    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="nickname" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
+    (invited?'':button('paste-invite','I have an invitation','secondary','arrive'))+
+    button('demo','Show me around','link','help'));
+  $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
+    if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
+    const name=$('nickname').value.trim();if(!name)throw Error('Please enter a name.');
+    await book.register(name);profile=book.self();showBook();if(incoming)await inspectCode(incoming);
+  });};
+}

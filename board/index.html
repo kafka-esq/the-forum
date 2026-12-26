@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Discussion · Common Room</title>
+<link rel="stylesheet" href="/board.css">
+<script type="module" src="/board.js"></script>
+</head>
+<body>
+<main class="board">
+  <div id="loading" role="status">Opening the discussion…</div>
+  <section id="welcome" class="gate" hidden>
+    <svg class="mark" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M7 12q0-4 4-4h20q4 0 4 4v11q0 4-4 4H20l-9 7v-7q-4 0-4-4Z"/>
+      <path d="M22 33h6l9 7v-7q5 0 5-5V17M15 16h13m-13 5h7"/>
+    </svg>
+    <h1>Join the discussion</h1>
+    <p>Enter the code from the person who invited you. It stays in this tab until you leave or reload.</p>
+    <form id="access" autocomplete="off">
+      <label for="code">Invitation code</label>
+      <input id="code" type="password" required maxlength="128" spellcheck="false" autocomplete="off">
+      <button class="primary">Open discussion</button>
+    </form>
+  </section>
+  <div id="error" role="alert" hidden></div>
+  <button type="button" id="retry" hidden>Try again</button>
+  <section id="room" hidden>
+    <header class="heading">
+      <div><h1 id="title"></h1><p id="summary"></p></div>
+      <div class="tools">
+        <button type="button" class="icon" id="refresh" title="Check for new posts" aria-label="Check for new posts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg>
+        </button>
+        <button type="button" id="profile">Your name</button>
+      </div>
+    </header>
+    <p class="notice" id="restricted" hidden>Only approved members can post. Open your profile to share your public key with the organizer.</p>
+    <div id="top">
+      <form id="composer" autocomplete="off">
+        <div id="replying" hidden><span id="target"></span><button type="button" id="cancel">Cancel</button></div>
+        <label for="message" class="sr">Message</label>
+        <textarea id="message" rows="2" required maxlength="2000" placeholder="Start a conversation…" autocomplete="off" spellcheck="false"></textarea>
+        <div class="send">
+          <div class="byline" id="first">
+            <label class="sr" for="name">Display name</label>
+            <input id="name" maxlength="32" placeholder="Your name" required autocomplete="off">
+          </div>
+          <span id="writer" hidden></span>
+          <span id="remaining" hidden></span>
+          <button class="primary" id="send" disabled>Post</button>
+        </div>
+        <div role="alert" class="problem" id="failed" hidden></div>
+      </form>
+    </div>
+    <div id="updates" role="status" aria-live="polite"></div>
+    <div class="empty" id="empty" hidden>
+      <h2>Be the first to write</h2>
+      <p>Ask a question or share something useful with the group.</p>
+    </div>
+    <div id="threads"></div>
+    <button type="button" id="more" hidden>Show older conversations</button>
+    <footer>
+      <button type="button" id="info">About this Common Room board</button>
+      <button type="button" id="leave" hidden>Leave board</button>
+    </footer>
+  </section>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <div class="modal-head"><h2 id="dialog-title"></h2><button type="button" id="close" aria-label="Close" class="icon">×</button></div>
+  <div id="details"></div>
+</dialog>
+</body>
+</html>

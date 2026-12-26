@@ -11,7 +11,9 @@ import { setTimeout as pause } from 'node:timers/promises';
 
 async function ports() {
   for (let n=0;n<30;n++) {
-    const base=randomInt(16000,43000), reserved=[];
+    // The child binds all 24 listeners after this probe. Stay clear of the
+    // runtime suite and the usual Linux ephemeral range during that gap.
+    const base=randomInt(21100,32000), reserved=[];
     try {
       for (let i=0;i<24;i++) {
         const server=createServer();

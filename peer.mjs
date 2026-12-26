@@ -6,12 +6,16 @@ import { runPeer } from './src/runtime.mjs';
 import { runBackup } from './src/backup.mjs';
 import { lockDevice } from './src/device-lock.mjs';
 import { runSetup } from './src/setup.mjs';
+import { desktop, requestWindow } from './src/launch.mjs';
 
 const home = resolve(process.env.RELAY_HOME || join(import.meta.dirname, '.relay'));
 const ui = Number(process.env.RELAY_WEB_PORT ?? 4101);
 const tcp = Number(process.env.RELAY_PEER_PORT ?? 4201);
 const [action, ...args] = process.argv.slice(2);
 const setup = createSetup(home);
+const app = action==='app';
+const manual = args.includes('--no-browser');
+const window = app ? desktop(home,{manual}) : null;
 
 function read(file, limit = 4096) {
   const info = statSync(file);
@@ -27,10 +31,14 @@ function show({organizer,cards}) {
 
 const running = [];
 async function serve(device, roster, webPort) {
-  const instance = await runPeer({ ...device, roster, webPort, demo: action === 'demo', independent: action === 'start' || action === 'setup', offline:action==='start' && args[0]==='--offline' });
+  const instance = await runPeer({ ...device, roster, webPort, demo: action === 'demo',
+    independent: app || action === 'start' || action === 'setup',
+    offline: app ? args.includes('--offline') : action==='start' && args[0]==='--offline',
+    quit: app ? stop : undefined });
   running.push(instance);
   const self = roster.find(p => p.id === device.identity.id);
-  console.log(self.name + '  ' + instance.url + '  (peer ' + self.host + ':' + self.port + ')');
+  if (app) window.present(instance.url);
+  else console.log(self.name + '  ' + instance.url + '  (peer ' + self.host + ':' + self.port + ')');
   return instance;
 }
 
@@ -38,11 +46,34 @@ async function main() {
   if (['backup','restore'].includes(action) && args.length===1)
     return runBackup({action,home,file:args[0]});
   if (!Number.isInteger(ui) || ui < 1 || ui + (action === 'mesh' ? 11 : action === 'demo' ? 2 : 0) > 65535) throw Error('Invalid RELAY_WEB_PORT.');
-  if (action==='setup' && !args.length) {
-    return runSetup({setup,tcp,webPort:ui,open:async()=>{
+  if (app) {
+    if (args.some(a=>!['--setup','--no-browser','--offline'].includes(a)))
+      throw Error('Try app, app --setup, app --offline or app --no-browser.');
+    if (!args.includes('--setup') && setup.current().contacts.length) {
       const {device,roster}=await setup.start();
-      return serve(device,roster,ui);
-    }});
+      await serve(device,roster,ui);
+      return;
+    }
+  }
+  if (app || action==='setup' && !args.length) {
+    // A desktop window can be closed before the wizard has handed off
+    // to the live peer. Discard any remaining launch files on that path.
+    function cancelSetup(){window.close();process.exit(0);}
+    if(app){
+      process.once('SIGTERM',cancelSetup);
+      process.once('SIGINT',cancelSetup);
+    }
+    try{
+      return await runSetup({setup,tcp,webPort:ui,onReady:window?.present,open:async()=>{
+        const {device,roster}=await setup.start();
+        return serve(device,roster,ui);
+      }});
+    }finally{
+      if(app){
+        process.off('SIGTERM',cancelSetup);
+        process.off('SIGINT',cancelSetup);
+      }
+    }
   }
   if (['mesh','demo'].includes(action) && !args.length) {
     console.log('Keep the full links private. Each link opens one peer’s inbox.');
@@ -101,6 +132,7 @@ async function main() {
     return;
   }
   console.log(`Usage
+  node peer.mjs app [--setup] [--offline] [--no-browser]
   node peer.mjs demo
   node peer.mjs mesh
   node peer.mjs setup
@@ -115,22 +147,38 @@ async function main() {
   if (action && !['--help', '-h', 'help'].includes(action)) process.exitCode = 1;
 }
 
-let release;
+let release,stopping=false;
 async function stop() {
+  if (stopping) return;
+  stopping=true;
+  window?.close();
   await Promise.allSettled(running.map(peer => peer.close()));
   await release?.();
 }
-try {
-  if (['init','start','setup','invite','inspect','join','address','backup','restore','mesh','demo'].includes(action))
-    release=await lockDevice(home,['mesh','demo'].includes(action)?action:'device');
+async function launch() {
+  if (app || ['init','start','setup','invite','inspect','join','address','backup','restore','mesh','demo'].includes(action)) {
+    try {
+      release=await lockDevice(home,['mesh','demo'].includes(action)?action:'device');
+    } catch (e) {
+      if (!app || e.code!=='ERR_DEVICE_BUSY') throw e;
+      if (args.length || !await requestWindow(home)) throw Error('Common Room is already running. Stop it before changing how it starts.');
+      console.log('Opening the running copy of Common Room.');
+      return;
+    }
+  }
   await main();
   if (running.length) {
-    console.log('Press Ctrl+C to stop. History and keys stay in ' + home);
+    console.log(app ? 'Use Quit in Common Room or press Ctrl+C here to stop.' : 'Press Ctrl+C to stop. History and keys stay in ' + home);
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
-  } else await release?.();
+  } else await stop();
+}
+
+try {
+  await launch();
 } catch (e) {
-  console.error(e.message);
+  console.error(app && e.code==='EADDRINUSE' ?
+    'The connection is already in use. Close any other copy of Common Room and try again.' : e.message);
   await stop();
   process.exitCode = 1;
 }

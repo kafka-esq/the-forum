@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Common Room",
   "short_name": "Common Room",
-  "description": "Join your group's chats and message boards through your local Common Room peer.",
+  "description": "Chat, post on a shared board, and catch up when you reconnect.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "./",
