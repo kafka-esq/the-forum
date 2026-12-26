@@ -100,6 +100,7 @@ function displayDesktop(next,cached=false){
   data=next;
   clearHiddenPreviews();
   syncPostFinder();
+  syncLocalResult();
   if(!current())here=spaces[0]?.id||'';
   try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);

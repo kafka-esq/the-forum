@@ -12,6 +12,7 @@ import { createMailbox } from './mailbox.mjs';
 import { archive, groupId } from './private.mjs';
 import { createGovernance } from './governance.mjs';
 import { createRecall } from './recall.mjs';
+import { postRequestText, lastPostRequest } from './post-request.mjs';
 import { createMemory } from './memory.mjs';
 
 const html = 'text/html; charset=utf-8';
@@ -311,7 +312,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
           private:mail.view(),memory:memory.view(),governance:government.view().map(c=>({...c,
             proposals:c.proposals.map(({voters,...p})=>p)}))});
       }
-      if (method !== 'POST' || !['/api/link','/api/unlink','/api/devices','/api/governance','/api/memory','/api/recover-post','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post','/api/quit'].includes(url))
+      if (method !== 'POST' || !['/api/link','/api/unlink','/api/devices','/api/governance','/api/memory','/api/recover-post','/api/request-post','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post','/api/quit'].includes(url))
         return fail(404, 'Unknown endpoint.');
       const linking=remote && url==='/api/link';
       if (remote && (url==='/api/devices' || url==='/api/quit') ||
@@ -347,6 +348,23 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         const record=await government.act(body);
         announce(record,null);
         return json(200,{id:record.id});
+      }
+      if (url === '/api/request-post') {
+        if (body?.confirm!==true || Object.keys(body).length!==5 || typeof body.id!=='string')
+          return fail(400,'Choose one member and review your request.');
+        const {id,to,content,previous}=body;
+        const row=memory.visibleEntry(id);
+        const room=rooms.find(r=>r.id===row.room);
+        if (to===me || !room?.members.includes(to) || peer.get(id))
+          return fail(400,'Choose a different member or check whether the post is back.');
+        const text=postRequestText(row,room.name,members.find(m=>m.id===row.author).name);
+        if (text!==content) return fail(400,'Review the current request before sending.');
+        const {messages,paused}=mail.view();
+        if (paused.includes(to)) return fail(409,'Incoming mail from this person is paused.');
+        const last=lastPostRequest(messages,me,to,id);
+        if ((last?.id??null)!==previous || last?.status==='queued' || last?.status==='stored')
+          return fail(409,'Check your private conversation. A request was already sent.');
+        return json(200,{id:mail.post(to,text)});
       }
       if (url === '/api/recover-post') {
         if (body?.confirm!==true || Object.keys(body).length!==3 ||

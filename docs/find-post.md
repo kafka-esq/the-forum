@@ -1,6 +1,6 @@
 # Bring back a missing post
 
-**The Forum 2.5 · Desktop groups and approved linked screens**
+**The Forum 2.6 · Desktop groups and approved linked screens**
 
 A member shared Thursday’s bike repair plans. The text has expired on your computer. The author is away. Another member may still have a copy.
 
@@ -12,7 +12,11 @@ Go to **Saved posts → Missing posts**. Choose the post or reply by person, spa
 
 ## Choose how to recover it
 
-**Ask the group.** Select **Ask for a copy**. Check the space, author and post ID, then select **Ask for this thread**. Connected members may see which posts you need. A request can travel through other peers. It can bring back the topic and missing replies. The app shows **Post available** only when it has the selected post. An unanswered request does not prove somebody deleted it or refused to help.
+**Ask one person privately.** Choose someone who might remember the post. Check the name and key, read the exact message and choose **Send private request**. It includes the space, author, time and post ID. It can wait offline. Check the private conversation for delivery. Neither a reply nor a copy is automatic. An unanswered request tells you nothing about what the other person keeps.
+
+**If someone asks you**, select **Find requested post** in the message. The search checks only your visible group history. Open the original and check its context. On a 2.5 client, find the post by space, name and time, then compare the full ID under **Message options → Signed message**. You can ignore the question. To help, choose **Message options → Keep a signed copy**. Download it or use **Share signed file** where available. Choose the recipient carefully. The file is readable and the chosen app can retain it. The Forum does not attach it to the private message.
+
+**Ask the group.** Check the space, author and post ID, then select **Ask for this thread**. Connected members may see which posts you need. A request can travel through other peers. It can bring back the topic and missing replies. The app shows **Post available** only when it has the selected post. An unanswered request does not prove somebody deleted it or refused to help.
 
 **Use a signed file.** Another member who still has the post can choose **Message options → Keep a signed copy → Download signed post**. Pass that readable JSON file privately. You can use an existing download even if every other member is away.
 

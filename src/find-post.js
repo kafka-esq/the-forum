@@ -72,7 +72,7 @@ function recoverySheet(title,post,body,action='',event=null){
   postFinders.set($('post-finder'),{post,action,event,me:profile.id,access:lock});
 }
 function askOption(id){
-  return data.online&&data.neighbours.length?button('ask-copy','Ask for a copy','primary','people',id):
+  return data.online&&data.neighbours.length?button('ask-copy','Ask the group','primary','people',id):
     '<p class="help">'+(data.online?'No other members are connected yet.':'Connect to the group in Settings to ask for a copy.')+'</p>';
 }
 function findPost(id,status=''){
@@ -82,6 +82,7 @@ function findPost(id,status=''){
     '<details><summary>Post ID</summary><code class="code">'+esc(id)+'</code></details>'+
     '<p id="recovery-status" role="status" class="help" '+(status?'':'hidden')+'>'+esc(status)+'</p>'+
     '<div class="stack" id="ask-option">'+askOption(id)+'</div>'+
+    button('ask-member','Ask one person privately','secondary','lock',id)+
     '<hr><label>Use a signed post file<input id="recover-file" type="file" accept=".json,application/json"></label>'+
     '<p class="sub">Choose a JSON file up to 16 KiB. This browser checks it before you decide whether to restore the post.</p>'+
     button('missing-posts','Missing posts','link','back'));
@@ -177,6 +178,7 @@ function syncPostFinder(){
       return;
     }
     if(state.action!=='restored'&&missingPosts().some(e=>samePost(e,post))){
+      if(!requestCurrent(state))return findPost(post.id,'Your private conversation changed. Check it before asking again.');
       const option=$('ask-option'),html=askOption(post.id);
       if(option&&option.innerHTML!==html)option.innerHTML=html;
       return;

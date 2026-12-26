@@ -1,6 +1,8 @@
-# The Forum 2.5.0 · Private beta
+# The Forum 2.6.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
+
+[Make a plan together](docs/first-conversation.md) · [Try the unaided first-use and return exercise](docs/adoption.md)
 
 **In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside The Forum. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
 
@@ -67,6 +69,8 @@ Pause incoming mail from the same person. Have them send a new private message. 
 ## Recover a missing post
 
 In a desktop group, have one person keep a signed copy of a sample post and a reply. Another member lets their copies expire. Under **Saved posts → Missing posts** check that a wrong file and a cancelled review leave the history unchanged. Restore the post offline, then reconnect and ask the group for the thread with the author away. Verify the original authors, the reply and any unsent draft. Repeat on a linked screen and revoke the link while the file review is open. See [the illustrated instructions](docs/find-post.md).
+
+Repeat with **Ask one person privately** while disconnected. Check the recipient and the exact text before confirming. Reopen the request while it is queued. You should see the pending request without a second send button. On the other screen check that a pause holds the message back. After resuming, look up the post without replying. Exchange only the chosen signed file through a private channel. The full post should enter the group history only after the reader approves.
 
 ## Move a group account
 

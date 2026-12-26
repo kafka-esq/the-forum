@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {postRequestText} from '../src/post-request.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
@@ -314,4 +315,55 @@ test('a signed file restores a previously seen post once, with consent and the s
   const again=await sam.until(s=>s.events.length===2);
   assert.deepEqual(again.events.filter(e=>e.id===id),[event]);
   assert.equal(again.via[id],'file');
+});
+
+test('an expired post can prompt one confirmed private question, including with two screens and delayed delivery', {timeout:30000}, async t=>{
+  const [sam,alice,bob]=await setup(t);
+  const demo=await sam.launch('demo');
+  await sam.until(s=>s.connected.length===2);
+  assert.equal(await alice.post({room:'runs',content:'A group post without instructions'}),200);
+  const [event]=(await sam.until(s=>s.events.length===1)).events;
+  const {id}=event,to=(await bob.state()).me;
+  const content=postRequestText(event,'runs','Alice');
+  const path='/api/request-post', request={id,to,content,previous:null,confirm:true};
+  assert.equal(await sam.post(request,path),400);
+  await demo.stop();
+  const file=join(sam.options.env.RELAY_HOME,'demo','Sam','events.jsonl');
+  writeFileSync(file,JSON.stringify({...JSON.parse(readFileSync(file,'utf8')),received:1})+'\n');
+  await sam.launch('demo');
+  assert.equal(await sam.post({online:false},'/api/online'),200);
+  const s=await sam.state();
+  assert.equal(s.memory.expired[0].id,id);
+  assert.equal(await sam.post(request,path,{authorization:''}),403);
+  assert.equal(await sam.post(request,path,{origin:'http://example.invalid'}),403);
+  for(const other of [{to:s.me},{to:'stranger'},{id:'unknown'},{content:'Unreviewed text'},
+      {confirm:false},{previous:undefined},{extra:true}])
+    assert.equal(await sam.post({...request,...other},path),400);
+  for(const [start,end] of [['hide','restore'],['mute','unmute']]){
+    assert.equal(await sam.post({action:start,id},'/api/memory'),200);
+    assert.equal(await sam.post(request,path),400);
+    assert.equal(await sam.post({id,action:end,room:event.room,author:event.author},'/api/memory'),200);
+  }
+  assert.equal(await sam.post({sender:to,paused:true},'/api/pause'),200);
+  assert.equal(await sam.post(request,path),409);
+  assert.equal(await sam.post({sender:to,paused:false},'/api/pause'),200);
+  assert.deepEqual((await sam.state()).private.messages,[]);
+  const both=await Promise.all([sam.post(request,path),sam.post(request,path)]);
+  assert.deepEqual(both.sort(),[200,409]);
+  const queued=(await sam.state()).private.messages;
+  assert.equal(queued.length,1);
+  assert.equal(queued[0].content,content);
+  assert.equal(queued[0].status,'queued');
+  assert.equal(await sam.post({...request,previous:queued[0].id},path),409);
+  assert.equal(await sam.post({online:true},'/api/online'),200);
+  const delivery=await bob.until(s=>s.private.messages.length===1);
+  assert.equal(delivery.private.messages[0].id,queued[0].id);
+  await sam.until(s=>s.private.messages[0].status==='delivered');
+  assert.equal(await sam.post(request,path),409);
+  assert.equal(await sam.post({...request,previous:queued[0].id},path),200);
+  await bob.until(s=>s.private.messages.length===2);
+  assert.deepEqual((await sam.state()).events,[]);
+  assert.deepEqual((await alice.state()).private.messages,[]);
+  assert.equal(await sam.post({event,id,confirm:true},'/api/recover-post'),200);
+  assert.equal(await sam.post(request,path),400);
 });

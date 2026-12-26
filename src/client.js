@@ -24,11 +24,13 @@ async function dispatch(action,key){
     case 'check-record':return checkRecord();
     case 'record':return recordReview(key);
     case 'record-download':return downloadRecord(key);
+    case 'record-share':return downloadRecord(key,true);
     case 'export':return reviewExport();
     case 'export-now':return exportMine();
     case 'appearance':return appearance();
     case 'accent':setPref('accent',key);appearance();return;
     case 'reset-appearance':prefs={...defaults};styleNow();storeSet('cr-appearance',null);return appearance();
+    case 'decline-invite':incoming=null;home();$('nickname').focus();return;
     case 'demo':if(pairing)dropPair(pairing);return previewRoom();
     case 'end-demo':return endDemo();
     case 'open':return showThread(key);
@@ -58,6 +60,10 @@ async function dispatch(action,key){
     case 'missing-posts':return openMissingPosts();
     case 'find-post':return findPost(key);
     case 'ask-copy':return reviewCopy(key);
+    case 'ask-member':return askMember(key);
+    case 'choose-member':return reviewMember(key);
+    case 'send-request':return sendPostRequest();
+    case 'locate-post':return locatePost(key);
     case 'confirm-copy':case 'confirm-recover':return confirmRecovery(action);
     case 'save':case 'unsave':
       await api('memory',{action,id:key});closeSheet();await refreshDesktop();return toast(action==='save'?'Saved on this device.':'Removed from saved.');
@@ -181,20 +187,26 @@ async function boot(){
     channel=new BroadcastChannel('common-room-reply-v2');
     channel.onmessage=e=>{if(pairing?.host.info().status==='waiting'&&typeof e.data?.response==='string')handle(()=>inspectCode(e.data.response));};
   }
-  if(fragment.startsWith('#join='))incoming=fragment.slice(6);
-  home();
   try{
     book=await openPocket({onChange(){
       if(mode!=='web'||repaintTimer)return;
       repaintTimer=setTimeout(()=>{repaintTimer=null;if(mode==='web'&&profile&&book?.self())showBook();},120);
     }});
-  }catch(e){fail(Error('This browser couldn’t open a local profile. Allow site storage and use a current browser on HTTPS or localhost. You can still try the example.'));return;}
+  }catch(e){home();fail(Error('This browser couldn’t open a local profile. Allow site storage and use a current browser on HTTPS or localhost. You can still try the example.'));return;}
   if(mode==='preview')return;
   profile=book.self();
-  if(profile)showBook();
-  if(incoming)await inspectCode(incoming);
+  if(profile)showBook();else home();
+  async function followInvitation(code){
+    if(mode!=='web'||$('register')?.dataset.busy)return;
+    try{await inspectCode(code);}
+    catch(e){
+      if(!profile&&mode==='web'){incoming=null;home();}
+      throw e;
+    }
+  }
   window.addEventListener('hashchange',()=>{
-    if(location.hash.startsWith('#join=')){const code=location.hash.slice(6);history.replaceState(null,'',location.pathname);handle(()=>inspectCode(code));}
+    if(location.hash.startsWith('#join=')){const code=location.hash.slice(6);history.replaceState(null,'',location.pathname);handle(()=>followInvitation(code));}
   });
+  if(fragment.startsWith('#join='))await followInvitation(fragment.slice(6));
 }
 handle(boot);

@@ -10,20 +10,41 @@ function selectedRecord(id){
     throw Error('Open this group post again.');
   return e;
 }
+function canShareRecord(){
+  try{
+    const example=new File(['{}'],'The-Forum-Post.json',{type:'application/json'});
+    return !!navigator.share&&navigator.canShare?.({files:[example]});
+  }catch{return false;}
+}
 function recordReview(id){
   const e=selectedRecord(id);
-  sheet('Keep a signed copy?', '<p id="record-preview" tabindex="-1" data-message-preview="'+esc(e.id)+'" class="break">Save just this post by <b>'+esc(person(e.author))+'</b> in a readable file. Nothing will be sent or reported.</p>'+
+  sheet('Keep a signed copy?', '<p id="record-preview" tabindex="-1" data-message-preview="'+esc(e.id)+'" class="break">Save just this post by <b>'+esc(person(e.author))+'</b> in a readable file. No report is filed.</p>'+
     '<p class="notice">Anyone with the file can read the text and see the author’s public key, time, space ID and any reply ID. Keep it private.</p>'+
     '<p class="sub">The file leaves out names, other messages and private keys. Check a copy later in Settings.</p>'+
-    button('record-download','Download signed post','primary','folder',e.id)+button('close','Cancel','link'));
+    button('record-download','Download signed post','primary','folder',e.id)+
+    (canShareRecord()?'<p class="sub">Or choose an app and recipient on this device. Anyone you share with can keep and forward the file.</p>'+
+      button('record-share','Share signed file…','secondary','share',e.id):'')+
+    button('close','Cancel','link'));
   $('record-preview').focus({preventScroll:true});
 }
-async function downloadRecord(id){
-  const e=selectedRecord(id), panel=$('record-preview'), owner=profile.id;
+async function downloadRecord(id,share=false){
+  const e=selectedRecord(id), panel=$('record-preview'), owner=profile.id, access=lock;
   if(!dialog.open||!panel)return;
   const file=await writeRecord(e);
-  if(!dialog.open||panel!==$('record-preview')||owner!==profile?.id)return;
+  if(!dialog.open||panel!==$('record-preview')||panel.dataset.messagePreview!==id||owner!==profile?.id||access!==lock)return;
   if(selectedRecord(id).signature!==e.signature)throw Error('Reopen this post before saving it.');
+  if(share){
+    try{
+      const files=[new File([file],'The-Forum-Post.json',{type:'application/json'})];
+      if(!navigator.canShare?.({files}))throw Error();
+      await navigator.share({files});
+      if(dialog.open&&panel===$('record-preview'))closeSheet();
+    }catch(e){
+      if(e.name!=='AbortError'&&panel===$('record-preview')&&dialog.open)
+        throw Error('Couldn’t open sharing on this device. You can download the file instead.');
+    }
+    return;
+  }
   const url=URL.createObjectURL(new Blob([file],{type:'application/json'}));
   const a=document.createElement('a');
   a.href=url;a.download='The-Forum-Post.json';

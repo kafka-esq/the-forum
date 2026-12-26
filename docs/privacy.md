@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.5.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.6.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -21,6 +21,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.6
+
+[Ask one person privately](find-post.md) sends an ordinary private message to the member you choose. It identifies the author, space, time and exact post. Both private histories can retain it after delivery. Your approved mailbox sees the usual envelope metadata when used. The recipient can search their own visible history without disclosing a match. Passing back a signed file is a separate act. Other apps and recipients can keep readable copies.
+
+[Opening a pair invitation](first-conversation.md) can display a self-chosen name before creating a local browser identity. Declining at that point adds no contact or identity. Entering a name and choosing Review creates the local profile. Cancelling a later connection leaves that profile in place. Always compare codes independently.
 
 ## What changed in 2.5
 

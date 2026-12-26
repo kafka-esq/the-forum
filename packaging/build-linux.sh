@@ -20,7 +20,7 @@ for (const [name, version] of Object.entries(pins)) {
 }
 NODE
 
-name=The-Forum-2.5.0-linux-x64
+name=The-Forum-2.6.0-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -34,7 +34,7 @@ unset COMMON_ROOM_TEST_EXECUTABLE
 chmod 755 dist/common-room
 cp dist/common-room Common-Room-Client.html Common-Room.html Memory-Lab.html Governance-Lab.html packaging/START-HERE.txt CLI.md CONSTITUTION.md docs/Common-Room-Overview.pdf docs/Founding-Constitution.pdf "$out/"
 sed 's|(bench/Governance.md)|(Governance-Trial.md)|g; s|(bench/Deputies.md)|(https://github.com/kafka-esq/the-forum/blob/main/bench/Deputies.md)|g' GOVERNANCE.md > "$out/GOVERNANCE.md"
-sed 's|(src/invitations.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/invitations.mjs)|g; s|(src/governance.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
+sed 's|(src/post-request.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/post-request.mjs)|g; s|(src/invitations.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/invitations.mjs)|g; s|(src/governance.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
 mkdir "$out/docs"
 cp docs/*.md "$out/docs/"
 mkdir "$out/docs/images"

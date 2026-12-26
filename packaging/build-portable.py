@@ -134,6 +134,7 @@ https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(files, f"The-Forum-{version}-portable")
     kit_files = BOARD | {
+        "docs/first-conversation.md", "docs/images/first-invite.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
         "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "browser-tests/board.py", "docs/carriers.md",
@@ -174,7 +175,8 @@ contains private settings and history. Never publish the kit directory.
 Serve only the contents of web/ at the root of a separate dedicated
 HTTPS origin. Open that address in a supported browser, then install
 or add it to the home screen where available. After the first load,
-try an offline reload before relying on the device. See docs/browser-protocol.md
+try an offline reload before relying on the device. See docs/first-conversation.md
+for a two-person walkthrough with a picture. See docs/browser-protocol.md
 for storage limits. Browser data loss can destroy keys and conversations.
 
 The browser client connects two people and has no automatic connection

@@ -6,6 +6,8 @@
 
 Jules, Ravi and Maya share tools and a courtyard. They need a place to plan Thursday’s bike workshop that will keep working when the person who set it up closes their laptop.
 
+Start with [two people making a plan](first-conversation.md) to see the first invitation on a phone-sized screen. The rest of this guide follows a separate desktop group.
+
 ## Before Thursday
 
 Jules posts the plan on the **Bulletin board**. Ravi asks if his daughter can come. Maya replies and saves the topic. The time, place and replies stay together, even while the group talks about other things.

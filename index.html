@@ -3022,6 +3022,39 @@ async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {
   return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover };
 }
 
+// A human-readable request in ordinary private mail. A recognized reference
+// is a shortcut to look in local history, never permission to reply or fetch.
+
+
+const askIntro='Do you still have this group post?';
+const askHelp='If you want to help, use Message options → Keep a signed copy and pass me the file privately. Check the ID under Signed message.';
+
+function requestLabel(name) {
+  return Array.from(name.replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu,' '))
+    .slice(0,80).join('').trim()||'Unknown';
+}
+function postRequestText(row,space,author) {
+  relayDecode(row.id,32);
+  return [askIntro,requestLabel(space)+' · '+requestLabel(author),
+    new Date(row.time).toISOString(),askHelp,'Post ID '+row.id].join('\n');
+}
+function requestedPostId(text) {
+  if(typeof text!=='string'||text.length>2000||!text.startsWith(askIntro+'\n'))return;
+  const lines=text.split('\n');
+  if(lines.length!==5||lines[3]!==askHelp||!lines[4].startsWith('Post ID ')||
+     !lines[1].includes(' · ')||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(lines[1]))return;
+  const id=lines[4].slice(8);
+  try{
+    relayDecode(id,32);
+    if(new Date(lines[2]).toISOString()===lines[2])return id;
+  }catch{}
+}
+// Both screens must have seen the last outgoing request before either
+// repeats it. A pending one already has retries through the normal mailbox.
+function lastPostRequest(messages,me,to,id) {
+  return messages.findLast(m=>m.from===me&&m.to===to&&requestedPostId(m.content)===id);
+}
+
 // A signed post is a statement by one key. It carries no byline, roster,
 // admission proof or claim about delivery. Reading a file never imports it.
 
@@ -3172,15 +3205,43 @@ function welcome(content){
   $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+'</div></div></div></div>';
 }
 function home(){
-  const invited=!!incoming;
-  welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Choose a name for one-to-one conversations, or link to your computer to open an existing group.')+'</p></div>'+
-    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
-    (invited?'':button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr'))+
-    button('demo','Show me around','link','help')+(invited?'':button('check-record','Check a signed post','link','check')));
+  const invitation=incoming;
+  const heading=invitation?
+    (invitation.card?'Contact card from ':'Invitation from ')+'<bdi>'+esc(invitation.name)+'</bdi>':'Start a conversation';
+  const description=invitation?
+    (invitation.card?'Compare contact codes before adding each other.':
+      'You’ll need the same Wi-Fi. Send a reply, then compare codes together.')+
+    ' You can review before connecting.':
+    'Chat and share a board with one person. Choose a nickname to get started, or open an invitation.';
+  welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
+    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
+    '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+
+    '<button class="primary">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
+    (invitation?button('decline-invite','Decline','secondary'):
+      button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr')+
+      button('demo','Show me around','link','help')+button('check-record','Check a signed post','link','check')));
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
+    const form=e.target;
+    if(!form.isConnected||form.dataset.busy||incoming!==invitation)return;
     const name=$('nickname').value.trim();if(!name)throw Error('Please enter a name.');
-    await book.register(name);profile=book.self();showBook();if(incoming)await inspectCode(incoming);
+    if(invitation?.expires<=Date.now()){
+      incoming=null;home();
+      throw Error('This invitation has expired. Ask for a fresh one.');
+    }
+    form.dataset.busy='1';
+    const controls=[...$('client').querySelectorAll('button,input')];
+    controls.forEach(el=>el.disabled=true);
+    try{
+      await book.register(name);
+      if(!form.isConnected||incoming!==invitation||mode!=='web')return;
+      profile=book.self();
+      incoming=null;showBook();
+      if(invitation)await inspectCode(invitation.code);
+    }finally{
+      delete form.dataset.busy;
+      controls.forEach(el=>el.disabled=false);
+    }
   });};
 }
 
@@ -3309,7 +3370,7 @@ function renderPost(e,board=false){
   }
   return '<article'+attr+' class="post '+(own?'mine':'')+'">'+(own?'':avatar(e.author))+'<div style="min-width:0">'+
     (!own&&!current().dm&&!current().peer?'<div class="byline">'+esc(author)+'</div>':'')+
-    '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div><div class="post-info">'+esc(clock(e.time))+(via?' · '+esc(via):'')+'</div></div>'+more+'</article>';
+    '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+esc(clock(e.time))+(via?' · '+esc(via):'')+'</div></div>'+more+'</article>';
 }
 function renderPosts(r,focus){
   const posts=rows();
@@ -3422,20 +3483,41 @@ function selectedRecord(id){
     throw Error('Open this group post again.');
   return e;
 }
+function canShareRecord(){
+  try{
+    const example=new File(['{}'],'The-Forum-Post.json',{type:'application/json'});
+    return !!navigator.share&&navigator.canShare?.({files:[example]});
+  }catch{return false;}
+}
 function recordReview(id){
   const e=selectedRecord(id);
-  sheet('Keep a signed copy?', '<p id="record-preview" tabindex="-1" data-message-preview="'+esc(e.id)+'" class="break">Save just this post by <b>'+esc(person(e.author))+'</b> in a readable file. Nothing will be sent or reported.</p>'+
+  sheet('Keep a signed copy?', '<p id="record-preview" tabindex="-1" data-message-preview="'+esc(e.id)+'" class="break">Save just this post by <b>'+esc(person(e.author))+'</b> in a readable file. No report is filed.</p>'+
     '<p class="notice">Anyone with the file can read the text and see the author’s public key, time, space ID and any reply ID. Keep it private.</p>'+
     '<p class="sub">The file leaves out names, other messages and private keys. Check a copy later in Settings.</p>'+
-    button('record-download','Download signed post','primary','folder',e.id)+button('close','Cancel','link'));
+    button('record-download','Download signed post','primary','folder',e.id)+
+    (canShareRecord()?'<p class="sub">Or choose an app and recipient on this device. Anyone you share with can keep and forward the file.</p>'+
+      button('record-share','Share signed file…','secondary','share',e.id):'')+
+    button('close','Cancel','link'));
   $('record-preview').focus({preventScroll:true});
 }
-async function downloadRecord(id){
-  const e=selectedRecord(id), panel=$('record-preview'), owner=profile.id;
+async function downloadRecord(id,share=false){
+  const e=selectedRecord(id), panel=$('record-preview'), owner=profile.id, access=lock;
   if(!dialog.open||!panel)return;
   const file=await writeRecord(e);
-  if(!dialog.open||panel!==$('record-preview')||owner!==profile?.id)return;
+  if(!dialog.open||panel!==$('record-preview')||panel.dataset.messagePreview!==id||owner!==profile?.id||access!==lock)return;
   if(selectedRecord(id).signature!==e.signature)throw Error('Reopen this post before saving it.');
+  if(share){
+    try{
+      const files=[new File([file],'The-Forum-Post.json',{type:'application/json'})];
+      if(!navigator.canShare?.({files}))throw Error();
+      await navigator.share({files});
+      if(dialog.open&&panel===$('record-preview'))closeSheet();
+    }catch(e){
+      if(e.name!=='AbortError'&&panel===$('record-preview')&&dialog.open)
+        throw Error('Couldn’t open sharing on this device. You can download the file instead.');
+    }
+    return;
+  }
   const url=URL.createObjectURL(new Blob([file],{type:'application/json'}));
   const a=document.createElement('a');
   a.href=url;a.download='The-Forum-Post.json';
@@ -3570,7 +3652,7 @@ function recoverySheet(title,post,body,action='',event=null){
   postFinders.set($('post-finder'),{post,action,event,me:profile.id,access:lock});
 }
 function askOption(id){
-  return data.online&&data.neighbours.length?button('ask-copy','Ask for a copy','primary','people',id):
+  return data.online&&data.neighbours.length?button('ask-copy','Ask the group','primary','people',id):
     '<p class="help">'+(data.online?'No other members are connected yet.':'Connect to the group in Settings to ask for a copy.')+'</p>';
 }
 function findPost(id,status=''){
@@ -3580,6 +3662,7 @@ function findPost(id,status=''){
     '<details><summary>Post ID</summary><code class="code">'+esc(id)+'</code></details>'+
     '<p id="recovery-status" role="status" class="help" '+(status?'':'hidden')+'>'+esc(status)+'</p>'+
     '<div class="stack" id="ask-option">'+askOption(id)+'</div>'+
+    button('ask-member','Ask one person privately','secondary','lock',id)+
     '<hr><label>Use a signed post file<input id="recover-file" type="file" accept=".json,application/json"></label>'+
     '<p class="sub">Choose a JSON file up to 16 KiB. This browser checks it before you decide whether to restore the post.</p>'+
     button('missing-posts','Missing posts','link','back'));
@@ -3675,6 +3758,7 @@ function syncPostFinder(){
       return;
     }
     if(state.action!=='restored'&&missingPosts().some(e=>samePost(e,post))){
+      if(!requestCurrent(state))return findPost(post.id,'Your private conversation changed. Check it before asking again.');
       const option=$('ask-option'),html=askOption(post.id);
       if(option&&option.innerHTML!==html)option.innerHTML=html;
       return;
@@ -3685,6 +3769,142 @@ function syncPostFinder(){
 dialog.addEventListener('close',()=>{
   if(!dialog.open&&($('post-finder')||$('missing-posts')))$('sheet-body').replaceChildren();
 });
+
+// No inferred holders. This is a deliberate private message to one person.
+// The server recomputes the text, last request and visibility at commit.
+function askMember(id){
+  const post=missingPosts().find(e=>e.id===id);
+  if(!post)return listMissingPosts();
+  recoverySheet('Ask one person',post,
+    '<p>Who might remember this? Choose someone to review a private request. Nobody has been contacted.</p>'+
+    '<label>Find a member<input type="search" id="member-search" autocomplete="off"></label>'+
+    '<div id="member-list" class="stack tight"></div>'+
+    button('find-post','Cancel','link','',id),'ask-member');
+  const search=$('member-search'),list=$('member-list');
+  function draw(){
+    const query=search.value.trim();
+    const matches=members.filter(m=>m.id!==profile.id&&m.box&&
+      (m.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())||m.id.includes(query)));
+    list.innerHTML=matches.length?'':'<p role="status">No matching members.</p>';
+    let start=0;
+    function more(){
+      const paused=new Set(data.private.paused);
+      list.insertAdjacentHTML('beforeend',matches.slice(start,start+24).map(m=>
+        tab('choose-member',m.name,(paused.has(m.id)?'Incoming mail paused · ':'')+'Key ending '+m.id.slice(-8),'lock',m.id)).join(''));
+      if(start)list.children[start].focus();
+      start+=24;
+      if(start<matches.length){
+        list.insertAdjacentHTML('beforeend','<button type="button" class="secondary">Show more</button>');
+        list.lastElementChild.onclick=e=>{e.currentTarget.remove();more();};
+      }
+    }
+    more();
+  }
+  search.oninput=draw;
+  draw();
+}
+function privateRequest(post,to){
+  const room=data.rooms.find(r=>r.id===post.room);
+  if(to===profile.id||!room?.members.includes(to)||!spaces.some(r=>r.dm===to))return;
+  const content=postRequestText(post,room.name,person(post.author));
+  const last=lastPostRequest(data.private.messages,profile.id,to,post.id);
+  return {to,content,previous:last?.id??null,pending:['queued','stored'].includes(last?.status),
+    paused:data.private.paused.includes(to)};
+}
+function reviewMember(to){
+  const panel=$('post-finder'),current=postFinders.get(panel);
+  if(!dialog.open||current?.action!=='ask-member'||!validRecovery(current))return;
+  const {post}=current,request=privateRequest(post,to);
+  if(!request)return;
+  const {content,previous,paused,pending}=request;
+  const notice=paused?'Incoming mail from this person is paused. Choose someone else or review your settings.':
+    pending?'You already have a request waiting for delivery.':previous?'You asked before. Check your private conversation before asking again.':'';
+  recoverySheet('Private request',post,
+    '<div class="stack tight"><b>To <bdi>'+esc(person(to))+'</bdi> only</b>'+
+    '<details><summary>Key ending '+esc(to.slice(-8))+'</summary><code class="code" dir="ltr">'+esc(to)+'</code></details></div>'+
+    (notice?'<p role="status" class="notice">'+notice+'</p>':'')+
+    (paused||pending?'':'<div class="bubble" id="request-text">'+esc(content)+'</div>'+
+      '<p class="sub">This stays in both private histories after delivery. Mailboxes can see who exchanged messages and when. If offline, your computer will try when it reconnects.</p>'+
+      button('send-request',previous?'Ask again privately':'Send private request','primary','lock'))+
+    (previous?button('open','View private conversation','secondary','chat','dm:'+to):'')+
+    button('ask-member','Choose someone else','link','back',post.id)+
+    button('find-post','Cancel','link','',post.id),'send-request');
+  postFinders.get($('post-finder')).request=request;
+}
+function requestCurrent(state){
+  const r=state.request;
+  if(!r)return true;
+  const current=privateRequest(state.post,r.to);
+  return !!current&&['content','previous','paused','pending'].every(k=>current[k]===r[k]);
+}
+async function sendPostRequest(){
+  const panel=$('post-finder'),state=postFinders.get(panel);
+  if(state?.action!=='send-request'||!dialog.open||state.busy)return;
+  const {post,request:{to,content,previous,paused,pending}}=state;
+  const active=()=>dialog.open&&panel.isConnected&&validRecovery(state);
+  if(pending||paused||!active())return;
+  state.busy=true;
+  try{
+    await refreshDesktop();
+    if(!active()||!requestCurrent(state)||!missingPosts().some(e=>samePost(e,post)))return;
+    await api('request-post',{id:post.id,to,content,previous,confirm:true});
+    if(!active())return;
+    protectionSheet('Private request saved',
+      '<p role="status">Check your conversation with <bdi>'+esc(person(to))+'</bdi> for delivery. They can choose whether to help.</p>'+
+      '<p class="sub">If you get a signed file, return to Saved posts → Missing posts to check it.</p>'+
+      button('open','View private conversation','primary','chat','dm:'+to)+button('close','Done','link'));
+    await refreshDesktop();
+  }catch{
+    if(active()){
+      await refreshDesktop();
+      if(active())throw Error('Check your private conversation before trying again.');
+    }
+  }finally{state.busy=false;}
+}
+
+// The sender can write any text they like. Only the ID can be used as a
+// search term. No remote lookup, acknowledgement of custody or auto-reply.
+function referenceButton(e){
+  return e.private&&e.author!==profile.id&&requestedPostId(e.content)?
+    button('locate-post','Find requested post','link break','search',e.id):'';
+}
+function visibleRequestedPost(message){
+  if(!canProtect()||!current()?.dm)return;
+  const item=data.private.messages.find(m=>m.id===message&&m.to===profile.id&&m.from===current().dm);
+  const id=requestedPostId(item?.content);
+  if(!id)return;
+  const byId=new Map(all.filter(e=>!e.private&&e.signature).map(e=>[e.id,e]));
+  const event=byId.get(id);
+  if(!event)return;
+  let root=event;
+  const seen=new Set([event.id]);
+  while(root.parent){
+    root=byId.get(root.parent);
+    if(!root||root.room!==event.room||seen.has(root.id))return;
+    seen.add(root.id);
+  }
+  if(data.memory.feed.some(e=>e.id===root.id))return event;
+}
+async function locatePost(message){
+  const access=lock,dm=here;
+  await refreshDesktop();
+  if(access!==lock||here!==dm||!canProtect()||dialog.open)return;
+  const e=visibleRequestedPost(message);
+  if(!e)return protectionSheet('No visible copy',
+    '<p>This post wasn’t found in your visible group history. No request or reply was sent.</p>'+button('close','Done','primary'));
+  protectionSheet('Found in your history',
+    '<div id="local-result" class="stack break" data-key="'+esc(message)+'">'+
+    '<p>'+esc(postDetails({...e,reply:!!e.parent}))+'</p>'+
+    '<p class="sub">Nothing has been sent. Check the original conversation first. If you choose to help, use Message options → Keep a signed copy.</p>'+
+    button('jump','Open post','primary','next',e.id)+button('close','Cancel','link')+'</div>');
+}
+function syncLocalResult(){
+  const result=$('local-result');
+  if(result&&(!dialog.open||!visibleRequestedPost(result.dataset.key))){
+    closeSheet();$('sheet-body').replaceChildren();
+  }
+}
+dialog.addEventListener('close',()=>{if(!dialog.open&&$('local-result'))$('sheet-body').replaceChildren();});
 
 // Keep desktop capabilities in this tab. Offline caches are restricted to
 // the same explicit public fields used by the advanced client.
@@ -3788,6 +4008,7 @@ function displayDesktop(next,cached=false){
   data=next;
   clearHiddenPreviews();
   syncPostFinder();
+  syncLocalResult();
   if(!current())here=spaces[0]?.id||'';
   try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);
@@ -4023,7 +4244,7 @@ function exportMine(){
   closeSheet();
 }
 
-let incoming='',pairing=null,transfer='',attachment='',shareName='',review=null,peerExpected='',channel=null;
+let incoming=null,pairing=null,transfer='',attachment='',shareName='',review=null,peerExpected='',channel=null;
 function extract(input){
   let s=String(input).trim();
   if(s.includes('#join='))s=s.split('#join=').at(-1);
@@ -4093,7 +4314,8 @@ function listenReceive(){
   });
 }
 function pasteSheet(){
-  sheet('Open an invitation',receiveBox()+(parts.length?button('discard-parts','Discard partial update','link'):''));
+  const waiting=pairing?.host.info().status==='waiting';
+  sheet(waiting?'Open their reply':'Open an invitation',receiveBox(waiting?'Paste the reply they sent you':undefined)+(parts.length?button('discard-parts','Discard partial update','link'):''));
   listenReceive();
 }
 function exchange(){
@@ -4142,16 +4364,26 @@ async function inspectCode(input){
   const code=extract(input);
   if(!profile){
     if(code.startsWith('CRP2.'))throw Error('Open this update on your paired device.');
+    let invitation;
     if(code.startsWith('CR2.')){
       const remote=await readDirect(code);
+      invitation={code,name:remote.profile.name,expires:remote.expires};
       if(remote.type==='answer'){
         if(channel)channel.postMessage({response:code});
         sheet('Return to your invitation','<p>If your invitation is still open in the same browser, return to that tab to check the connection.</p><p class="sub">Otherwise copy this reply into the app that sent the invitation.</p>'+shareBlock(code,'reply'));return;
       }
     }
-    incoming=code;closeSheet();home();return;
+    if(code.startsWith('CRC2.')){
+      const card=await book.readCard(code);
+      invitation={code,name:card.name,card:true};
+    }
+    if(!invitation||profile||mode!=='web'||$('register')?.dataset.busy)return;
+    incoming=invitation;closeSheet();home();
+    const heading=$('client').querySelector('h1');
+    heading.tabIndex=-1;heading.focus({preventScroll:true});
+    return;
   }
-  incoming='';
+  incoming=null;
   if(code.startsWith('CRP2.')){
     const result=await book.unpack(code);review={code,...result};
     sheet('Import messages?','<p>From '+esc(person(result.profile.id))+' · '+result.count+' signed message'+(result.count===1?'':'s')+' in this file.</p><p class="sub">Only messages you don’t have will be added.</p>'+button('import','Add messages','primary','check'));
@@ -4185,7 +4417,7 @@ function dropPair(p){
 }
 function startPair(expected=''){
   if(pairing)dropPair(pairing);
-  const p={expected,local:false,other:false};
+  const p={expected,local:false,other:false,returnTo:current()?.peer?here:''};
   const host=createDirect({sign:book.sign,onFrame:async frame=>{
     if(p.cancelled)return;
     if(frame?.type==='READY'){
@@ -4226,8 +4458,12 @@ function pairSheet(p){
     sheet('Compare with '+remote.name,describeCard(remote)+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
   }else if(p.code&&status==='waiting'){
-    sheet('Invite someone','<p>Send this private invitation to one person on your Wi-Fi. Keep this screen open for their reply.</p>'+shareBlock(p.code,'invitation')+
-      '<p class="sub">Valid for 15 minutes. The link includes your name and local connection details.</p><hr>'+button('receive','I have their reply','secondary','arrive')+stop);
+    const target=p.expected?person(p.expected):'one person';
+    sheet(p.expected?'Reconnect with '+target:'Invite someone',
+      '<p>Send this invitation privately to <bdi>'+esc(target)+'</bdi> on your Wi-Fi. Keep this screen open.</p>'+
+      '<p class="sub">It includes your name and local connection details. They have 15 minutes to reply.</p>'+
+      shareBlock(p.code,'invitation')+'<hr><p>When they send a reply, open it here to compare codes.</p>'+
+      button('receive','I have their reply','secondary','arrive')+stop);
   }else if(p.code&&p.answer){
     sheet('Send your reply to '+remote.name,'<p>This lets your devices connect. Return here after sharing to compare a code.</p>'+shareBlock(p.code,'reply')+stop);
   }else sheet('Connecting','<p>Keep both apps open. This may take a moment.</p>'+stop);
@@ -4240,7 +4476,8 @@ async function attachPair(p){
     p.detach=await book.attach(other,frame=>p.host.send(frame));
     if(p.cancelled){p.detach();return;}
     links.set(other.id,p);pairing=null;closeSheet();
-    showBook();showThread(book.room(other.id,'chat').id);
+    const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
+    showBook();showThread(resume||book.room(other.id,'chat').id);
     await book.sync(other.id);
   })();
   await p.attaching;
@@ -4383,11 +4620,13 @@ async function dispatch(action,key){
     case 'check-record':return checkRecord();
     case 'record':return recordReview(key);
     case 'record-download':return downloadRecord(key);
+    case 'record-share':return downloadRecord(key,true);
     case 'export':return reviewExport();
     case 'export-now':return exportMine();
     case 'appearance':return appearance();
     case 'accent':setPref('accent',key);appearance();return;
     case 'reset-appearance':prefs={...defaults};styleNow();storeSet('cr-appearance',null);return appearance();
+    case 'decline-invite':incoming=null;home();$('nickname').focus();return;
     case 'demo':if(pairing)dropPair(pairing);return previewRoom();
     case 'end-demo':return endDemo();
     case 'open':return showThread(key);
@@ -4417,6 +4656,10 @@ async function dispatch(action,key){
     case 'missing-posts':return openMissingPosts();
     case 'find-post':return findPost(key);
     case 'ask-copy':return reviewCopy(key);
+    case 'ask-member':return askMember(key);
+    case 'choose-member':return reviewMember(key);
+    case 'send-request':return sendPostRequest();
+    case 'locate-post':return locatePost(key);
     case 'confirm-copy':case 'confirm-recover':return confirmRecovery(action);
     case 'save':case 'unsave':
       await api('memory',{action,id:key});closeSheet();await refreshDesktop();return toast(action==='save'?'Saved on this device.':'Removed from saved.');
@@ -4540,21 +4783,27 @@ async function boot(){
     channel=new BroadcastChannel('common-room-reply-v2');
     channel.onmessage=e=>{if(pairing?.host.info().status==='waiting'&&typeof e.data?.response==='string')handle(()=>inspectCode(e.data.response));};
   }
-  if(fragment.startsWith('#join='))incoming=fragment.slice(6);
-  home();
   try{
     book=await openPocket({onChange(){
       if(mode!=='web'||repaintTimer)return;
       repaintTimer=setTimeout(()=>{repaintTimer=null;if(mode==='web'&&profile&&book?.self())showBook();},120);
     }});
-  }catch(e){fail(Error('This browser couldn’t open a local profile. Allow site storage and use a current browser on HTTPS or localhost. You can still try the example.'));return;}
+  }catch(e){home();fail(Error('This browser couldn’t open a local profile. Allow site storage and use a current browser on HTTPS or localhost. You can still try the example.'));return;}
   if(mode==='preview')return;
   profile=book.self();
-  if(profile)showBook();
-  if(incoming)await inspectCode(incoming);
+  if(profile)showBook();else home();
+  async function followInvitation(code){
+    if(mode!=='web'||$('register')?.dataset.busy)return;
+    try{await inspectCode(code);}
+    catch(e){
+      if(!profile&&mode==='web'){incoming=null;home();}
+      throw e;
+    }
+  }
   window.addEventListener('hashchange',()=>{
-    if(location.hash.startsWith('#join=')){const code=location.hash.slice(6);history.replaceState(null,'',location.pathname);handle(()=>inspectCode(code));}
+    if(location.hash.startsWith('#join=')){const code=location.hash.slice(6);history.replaceState(null,'',location.pathname);handle(()=>followInvitation(code));}
   });
+  if(fragment.startsWith('#join='))await followInvitation(fragment.slice(6));
 }
 handle(boot);
 </script></body></html>

@@ -1,5 +1,47 @@
 # Release record
 
+## The Forum 2.6.0 · Private beta · 2026-12-26
+
+[Make a plan with a friend](docs/first-conversation.md) · [Ask one person for a post](docs/find-post.md) · [Adoption trial plan](docs/adoption.md) · [Remaining work](docs/beta-checklist.md)
+
+The first invitation shows the name the sender chose. You can decline before creating a browser profile. To reconnect, send a fresh invitation, open the reply and compare codes again. Returning to the same contact from a board keeps that board open on each side. Messages written apart can sync once both people approve. Keep the same site and browser profile.
+
+Desktop group members and approved linked screens can select **Saved posts → Missing posts → Ask one person privately**. Pick one person and review the exact message before sending. This sends an ordinary private question about one post. Other clients can read it, including 2.5. The recipient can look in their own visible history without sending a reply or disclosing whether a copy exists. A private request can wait offline. Repeated confirmations cannot queue the same pending request twice through this control.
+
+The person with a copy still has to choose to pass it back. Use **Message options → Keep a signed copy**. Download it or use the device’s sharing menu where supported. A signed file is readable. Check the recipient. Private mail can retain the question after delivery. **Restore and share with group** puts the original back into group history.
+
+**Upgrade from 2.5.** Back up the stopped peer, reuse its data directory and refresh linked and installed screens. No change to the charter, peer frames, keys, stored posts, mailboxes or backup formats. The [local API](PROTOCOL.md) adds a confirmed private request. Use sample data.
+
+### Verification on one Linux x64 host
+
+| Exercise | Observed |
+| --- | --- |
+| Source on Node 24.24.0 and 26.15.1, extracted portable kit on Node 24.24.0 | 155 checks passed per run. The Linux executable passed 34 checks and the extracted website kit passed 15. None skipped. |
+| 22 Chromium scripts, with an extra 2.5 holder run | Passed using independent browser profiles, phone-sized views and local test peers. Native file sharing was simulated. The Node and Python mail clients also exchanged six signed envelopes and receipts. |
+| [First visit and return](browser-tests/return.py) | Decline and broken link left no identity. Both users approved, chatted, posted a topic, reloaded offline, made separate changes and returned to the same board with one copy of each change. Repeated on the extracted site. |
+| Two standalone downloads | Tested 2.5 inviting 2.6 and 2.6 inviting 2.5. Each browser reopened with the two messages and one contact. The browser trials used real WebRTC data channels with loopback address fixtures. A separate offline contact card check covered a 32-character name, large text and a 320-pixel viewport. |
+| [Asking a member](browser-tests/ask-member.py) | Cancel, mute during review, paused delivery, a hidden original, separate unsent drafts and a full-length post. A 2.5 holder could return the same signed file. The handoff between devices used a test file. |
+| [24 mixed peers](bench/PrivateRequests.md) | A request reached a non-neighbour directly. A second reached the holder through a restarted mailbox while the reader was away. Only two client views contained the text. Both restored posts survived restart without duplicates. |
+| Extracted executables | Checked linked access and revocation, backup recovery, personal controls, file review, post and reply recovery, private requests including a 2.5 holder and [upgrade from 2.5](browser-tests/upgrade.py). |
+| Rebuild | A clean checkout with the same dependencies reproduced all four downloads byte for byte. Verified archive checksums and local documentation links in each kit. |
+
+### What still makes a return difficult
+
+Both people must exchange a fresh invitation to reconnect their browsers live. The pair cannot add a third person to form a desktop group. A private request needs someone the reader thinks might help and an independent way to return a file. These are candidates for [unaided trials](docs/adoption.md). No outside participants were recruited. A scripted second visit supplies no evidence of voluntary adoption.
+
+The [direct volunteer experiment](research/volunteer-contact.md) ran 3,000 simulated peers. With compatible reachable volunteers it recovered 1,487 of 1,500 records. Blocking every direct path for a quarter of readers reduced that to 1,115. The model assumes known assignments and direct exchanges. It measures a proposed strategy separately from the private message feature. No volunteer discovery or routing changes shipped.
+
+Physical devices, human accessibility trials and independent security and privacy review remain open. No public deployment.
+
+### SHA-256 of release downloads
+
+```text
+2c4f57f8a85ca0e60a8458a3b2eea32bf9959c226a5e586f73a622b8023947bf  The-Forum-2.6.0-linux-x64.tar.xz
+54ca13d04b6a5225d1e7d9a5edc0bcd82836f8d862e2462bd9527b1c7cf3a52d  The-Forum-2.6.0-portable.zip
+9a85ac08406c94fe2343edd338167d4ec92f3cb6e2a194c07b7baf18532743ae  The-Forum-2.6.0-website.zip
+f336363ed0dc47d9d40bc1f6d185a0ef2365f921cc8db32ae11407aa4e6a19bf  The-Forum-Client-2.6.0.html
+```
+
 ## The Forum 2.5.0 · Private beta · 2026-12-26
 
 [Find a missing post](docs/find-post.md) · [Volunteer lookup trial](research/volunteer-routes.md) · [Remaining work](docs/beta-checklist.md)

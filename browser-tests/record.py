@@ -54,6 +54,37 @@ def run(browser, root):
         signing_key.verify(base64.urlsafe_b64decode(event['signature'] + '=='),
                            json.dumps(body, ensure_ascii=False, separators=(',', ':')).encode())
         assert event['content'] == MESSAGE
+        # Native sharing is simulated. The stub receives one file only on
+        # explicit confirmation, and never invokes an external application.
+        second.evaluate("""()=>{
+            window.shared = [];
+            window.tryShare = 'cancel';
+            Object.defineProperty(navigator,'canShare',{value:({files})=>
+              files.length===1&&files[0].type==='application/json'&&files[0].name==='The-Forum-Post.json'});
+            Object.defineProperty(navigator,'share',{value:async data=>{
+              if (Object.keys(data).length!==1||!navigator.canShare(data))throw Error();
+              if (window.tryShare==='cancel')throw new DOMException('Cancelled','AbortError');
+              if (window.tryShare==='fail')throw Error();
+              window.shared.push(await data.files[0].text());
+            }});
+        }""")
+        second.click('#messages [data-act=post-actions]')
+        second.click('[data-act=record]')
+        share = second.locator('[data-act=record-share]')
+        expect(share).to_be_visible()
+        assert second.evaluate('shared') == []
+        share.press('Enter')
+        expect(second.locator('#problem')).to_be_hidden()
+        expect(second.locator('[data-act=record-download]')).to_be_visible()
+        second.evaluate('window.tryShare="fail"')
+        share.click()
+        expect(second.locator('#problem')).to_be_visible()
+        assert second.evaluate('shared') == []
+        second.evaluate('window.tryShare="accept"')
+        share.click()
+        expect(second.locator('#sheet')).to_be_hidden()
+        assert second.evaluate('shared') == [raw.decode()]
+        print('PASS simulated file sharing, cancellation, failure and explicit single-file success')
         second.click('#me [aria-label=Settings]')
         second.click('[data-act=check-record]')
         check(second, raw, True)

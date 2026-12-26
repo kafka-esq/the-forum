@@ -1,4 +1,4 @@
-let incoming='',pairing=null,transfer='',attachment='',shareName='',review=null,peerExpected='',channel=null;
+let incoming=null,pairing=null,transfer='',attachment='',shareName='',review=null,peerExpected='',channel=null;
 function extract(input){
   let s=String(input).trim();
   if(s.includes('#join='))s=s.split('#join=').at(-1);
@@ -68,7 +68,8 @@ function listenReceive(){
   });
 }
 function pasteSheet(){
-  sheet('Open an invitation',receiveBox()+(parts.length?button('discard-parts','Discard partial update','link'):''));
+  const waiting=pairing?.host.info().status==='waiting';
+  sheet(waiting?'Open their reply':'Open an invitation',receiveBox(waiting?'Paste the reply they sent you':undefined)+(parts.length?button('discard-parts','Discard partial update','link'):''));
   listenReceive();
 }
 function exchange(){
@@ -117,16 +118,26 @@ async function inspectCode(input){
   const code=extract(input);
   if(!profile){
     if(code.startsWith('CRP2.'))throw Error('Open this update on your paired device.');
+    let invitation;
     if(code.startsWith('CR2.')){
       const remote=await readDirect(code);
+      invitation={code,name:remote.profile.name,expires:remote.expires};
       if(remote.type==='answer'){
         if(channel)channel.postMessage({response:code});
         sheet('Return to your invitation','<p>If your invitation is still open in the same browser, return to that tab to check the connection.</p><p class="sub">Otherwise copy this reply into the app that sent the invitation.</p>'+shareBlock(code,'reply'));return;
       }
     }
-    incoming=code;closeSheet();home();return;
+    if(code.startsWith('CRC2.')){
+      const card=await book.readCard(code);
+      invitation={code,name:card.name,card:true};
+    }
+    if(!invitation||profile||mode!=='web'||$('register')?.dataset.busy)return;
+    incoming=invitation;closeSheet();home();
+    const heading=$('client').querySelector('h1');
+    heading.tabIndex=-1;heading.focus({preventScroll:true});
+    return;
   }
-  incoming='';
+  incoming=null;
   if(code.startsWith('CRP2.')){
     const result=await book.unpack(code);review={code,...result};
     sheet('Import messages?','<p>From '+esc(person(result.profile.id))+' · '+result.count+' signed message'+(result.count===1?'':'s')+' in this file.</p><p class="sub">Only messages you don’t have will be added.</p>'+button('import','Add messages','primary','check'));
@@ -160,7 +171,7 @@ function dropPair(p){
 }
 function startPair(expected=''){
   if(pairing)dropPair(pairing);
-  const p={expected,local:false,other:false};
+  const p={expected,local:false,other:false,returnTo:current()?.peer?here:''};
   const host=createDirect({sign:book.sign,onFrame:async frame=>{
     if(p.cancelled)return;
     if(frame?.type==='READY'){
@@ -201,8 +212,12 @@ function pairSheet(p){
     sheet('Compare with '+remote.name,describeCard(remote)+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
   }else if(p.code&&status==='waiting'){
-    sheet('Invite someone','<p>Send this private invitation to one person on your Wi-Fi. Keep this screen open for their reply.</p>'+shareBlock(p.code,'invitation')+
-      '<p class="sub">Valid for 15 minutes. The link includes your name and local connection details.</p><hr>'+button('receive','I have their reply','secondary','arrive')+stop);
+    const target=p.expected?person(p.expected):'one person';
+    sheet(p.expected?'Reconnect with '+target:'Invite someone',
+      '<p>Send this invitation privately to <bdi>'+esc(target)+'</bdi> on your Wi-Fi. Keep this screen open.</p>'+
+      '<p class="sub">It includes your name and local connection details. They have 15 minutes to reply.</p>'+
+      shareBlock(p.code,'invitation')+'<hr><p>When they send a reply, open it here to compare codes.</p>'+
+      button('receive','I have their reply','secondary','arrive')+stop);
   }else if(p.code&&p.answer){
     sheet('Send your reply to '+remote.name,'<p>This lets your devices connect. Return here after sharing to compare a code.</p>'+shareBlock(p.code,'reply')+stop);
   }else sheet('Connecting','<p>Keep both apps open. This may take a moment.</p>'+stop);
@@ -215,7 +230,8 @@ async function attachPair(p){
     p.detach=await book.attach(other,frame=>p.host.send(frame));
     if(p.cancelled){p.detach();return;}
     links.set(other.id,p);pairing=null;closeSheet();
-    showBook();showThread(book.room(other.id,'chat').id);
+    const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
+    showBook();showThread(resume||book.room(other.id,'chat').id);
     await book.sync(other.id);
   })();
   await p.attaching;

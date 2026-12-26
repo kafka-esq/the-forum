@@ -110,14 +110,42 @@ function welcome(content){
   $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+'</div></div></div></div>';
 }
 function home(){
-  const invited=!!incoming;
-  welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Choose a name for one-to-one conversations, or link to your computer to open an existing group.')+'</p></div>'+
-    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
-    (invited?'':button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr'))+
-    button('demo','Show me around','link','help')+(invited?'':button('check-record','Check a signed post','link','check')));
+  const invitation=incoming;
+  const heading=invitation?
+    (invitation.card?'Contact card from ':'Invitation from ')+'<bdi>'+esc(invitation.name)+'</bdi>':'Start a conversation';
+  const description=invitation?
+    (invitation.card?'Compare contact codes before adding each other.':
+      'You’ll need the same Wi-Fi. Send a reply, then compare codes together.')+
+    ' You can review before connecting.':
+    'Chat and share a board with one person. Choose a nickname to get started, or open an invitation.';
+  welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
+    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
+    '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+
+    '<button class="primary">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
+    (invitation?button('decline-invite','Decline','secondary'):
+      button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr')+
+      button('demo','Show me around','link','help')+button('check-record','Check a signed post','link','check')));
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
+    const form=e.target;
+    if(!form.isConnected||form.dataset.busy||incoming!==invitation)return;
     const name=$('nickname').value.trim();if(!name)throw Error('Please enter a name.');
-    await book.register(name);profile=book.self();showBook();if(incoming)await inspectCode(incoming);
+    if(invitation?.expires<=Date.now()){
+      incoming=null;home();
+      throw Error('This invitation has expired. Ask for a fresh one.');
+    }
+    form.dataset.busy='1';
+    const controls=[...$('client').querySelectorAll('button,input')];
+    controls.forEach(el=>el.disabled=true);
+    try{
+      await book.register(name);
+      if(!form.isConnected||incoming!==invitation||mode!=='web')return;
+      profile=book.self();
+      incoming=null;showBook();
+      if(invitation)await inspectCode(invitation.code);
+    }finally{
+      delete form.dataset.busy;
+      controls.forEach(el=>el.disabled=false);
+    }
   });};
 }

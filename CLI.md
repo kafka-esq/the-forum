@@ -1,4 +1,4 @@
-# Run The Forum 2.5.0
+# Run The Forum 2.6.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -119,6 +119,8 @@ Use this for people you already know. Each person runs their own local peer. The
 The recipient can choose any positive target copy count, initially three. Each eligible peer can hold one copy per message. The sender and recipient do not count. Set a host budget up to 10,240 KiB of pending envelopes. Disabling hosting or reducing the limit may remove pending copies. Policy updates reach disconnected peers on reconnection.
 
 ## Data, privacy and upgrades
+
+From 2.5, stop and back up the desktop peer. Reopen 2.6 with the same data directory and refresh your linked screens. [Private requests](docs/find-post.md) are ordinary mail. A 2.5 recipient can read the instructions and return a signed file. Browser contacts stay with the original browser profile and origin. [Reconnect](docs/first-conversation.md) with a fresh invitation.
 
 From 2.4, stop the older app and keep the same data root. Refresh installed and linked clients. The [post finder](docs/find-post.md) accepts previously downloaded single-post files and preserves the signed event. The network protocol, archive formats and peer identity stay the same.
 

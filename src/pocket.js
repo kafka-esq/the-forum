@@ -338,7 +338,10 @@ async function openPocket({onChange=()=>{}}={}) {
     if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==card)
       throw Error('Choose a Forum contact card.');
     const [,id,name,box,proof]=t[0];
-    const {profile,key}=await checkContact({id,name,box,proof});
+    // The first screen may inspect the signed card before creating a local
+    // identity. Adding a contact still goes through the full contact check.
+    const fields={id,name,box,proof};
+    const {profile,key}=own?await checkContact(fields):await directWire.checkProfile(fields);
     await verify(key,t[1],t[0]);
     return profile;
   }

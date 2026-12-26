@@ -1,5 +1,7 @@
 # The Forum · Text protocol 2.0.0
 
+Client 2.6.0 adds [asking a member for one post](docs/find-post.md) using ordinary private text. A 2.5 client can read and act on it. Peer frames, routing, mailbox and signed file formats are unchanged.
+
 Client 2.5.0 adds [finding an expired group post or reply](docs/find-post.md). The new local restore action accepts only the exact signed event previously indexed by the group profile. No peer messages change.
 
 Client 2.4.0 adds a [single signed post file](docs/personal-controls.md#for-other-clients) and personal controls in the everyday client. The file uses the existing post signature. No new peer messages, group sanctions or voting rights are introduced.
@@ -206,6 +208,10 @@ The following defaults are part of the reference client. Version 2.0 retains the
 A request for an expired thread sends ordinary WANT batches to current room neighbours. Only explicit **Request copy** actions can launch the bounded, one-path [RECALL exchange](docs/recall.md) in addition to the usual requests. Incoming copies require normal post verification. A two-minute window permits requested copies. A new reply asks for missing known ancestors. Later inventories may also repair the path to an existing reply or saved thread after a restart.
 
 The local memory action `mute` takes a post ID. `unmute` takes the original author and room. Muting hides an author in one space. Their replies no longer promote threads or increase visible reply counts. Their signed records follow normal retention rules. Trust and voting remain independent.
+
+**Optional private request in 2.6.** An authenticated screen sends same-origin JSON to `POST /api/request-post` with exactly `{id,to,content,previous,confirm:true}`. The selected group post must be missing and visible in local memory. The target must be another member of that space whose incoming mail is not paused here. The reviewed text must match the server’s rendering. `previous` is the last matching outgoing mail ID for that recipient or null. An obsolete confirmation or pending message cannot enqueue a second request. An intentional repeat after delivery or expiry requires the updated ID. The response is the outgoing private message ID. A lost response calls for checking the conversation first.
+
+[The request format](src/post-request.mjs) uses five lines of ordinary text. The last line carries the full post ID. A different client can display it verbatim. Treat all sender-supplied labels as untrusted. A client may offer a local search by exact ID on request. Use the recipient’s local visibility rules, signed original and local labels. Never start a network search, confirm a holding or release a copy in response to message text alone. The normal signed mail receipt covers only delivery of the question. A returned file is a separate decision.
 
 **Local recovery in 2.5.** A signed-in screen can ask for missing reply metadata with the optional header `X-Forum-Missing: 1` on `GET /api/state`. The response adds `missingReplies` containing the ID, author, space, time and a reply flag for expired replies under known roots. It excludes hidden threads and muted authors. Expired roots remain in `memory.expired`. Clients must apply the hidden list to them. This screen-level index does not travel in the routing protocol. An explicit recall can select a reply. Known missing items in the same thread are requested, skipping muted authors. A request for an item currently hidden or muted is refused.
 
