@@ -138,7 +138,7 @@ The codes are signed, readable session information. They include names, keys, lo
 
 ### Description handling
 
-The reference filter in [direct.js](https://github.com/kafka-esq/common-room/blob/main/src/direct.js) waits up to six seconds for ICE gathering. It canonicalizes the local SDP before signing and requires received SDP to equal its canonical form. Apply these rules before passing a verified description to the WebRTC implementation.
+The reference filter in [direct.js](https://github.com/kafka-esq/the-forum/blob/main/src/direct.js) waits up to six seconds for ICE gathering. It canonicalizes the local SDP before signing and requires received SDP to equal its canonical form. Apply these rules before passing a verified description to the WebRTC implementation.
 
 - Use printable ASCII and CRLF line endings, including a final CRLF. Begin with `v=0`. Each line starts with a lowercase letter and `=`, followed by at most 1,024 characters. Include a SHA-256 certificate fingerprint as 32 colon-separated hexadecimal octets.
 - Use a single `m=application <port> UDP/DTLS/SCTP webrtc-datachannel` section. Replace each connection line with `c=IN IP4 0.0.0.0`. Remove `a=remote-candidates` lines.
@@ -155,7 +155,7 @@ Each client sends the following control message over the channel only when its o
 {type:"READY", binding}
 ```
 
-Require local approval **and** a matching incoming `READY` before attaching the remote contact or synchronizing any history. A remote confirmation can arrive first. Close on a mismatched binding or premature conversation frames. This control step belongs to [the client](https://github.com/kafka-esq/common-room/blob/main/src/client.js) above the WebRTC transport and storage modules. An alternate client must implement it to work with the supplied interface.
+Require local approval **and** a matching incoming `READY` before attaching the remote contact or synchronizing any history. A remote confirmation can arrive first. Close on a mismatched binding or premature conversation frames. This control step belongs to [the client](https://github.com/kafka-esq/the-forum/blob/main/src/client.js) above the WebRTC transport and storage modules. An alternate client must implement it to work with the supplied interface.
 
 ### Synchronizing a connected pair
 
@@ -175,7 +175,7 @@ The reference transport accepts frames up to 48 KiB. At 1 MiB of buffered data, 
 
 An independent implementation can start with signed cards and encrypted files. Test the example above and the complete file round trip before adding live transport. Use established implementations of Ed25519, SHA-256 and NaCl box. Keep parsing, signature checks, membership and user approval separate.
 
-The reference browser modules share a scope with [core.mjs](https://github.com/kafka-esq/common-room/blob/main/src/core.mjs) and the bundled TweetNaCl dependency. [pocket.js](https://github.com/kafka-esq/common-room/blob/main/src/pocket.js) is the storage and per-contact protocol layer. [direct.js](https://github.com/kafka-esq/common-room/blob/main/src/direct.js) handles signaling and the channel.
+The reference browser modules share a scope with [core.mjs](https://github.com/kafka-esq/the-forum/blob/main/src/core.mjs) and the bundled TweetNaCl dependency. [pocket.js](https://github.com/kafka-esq/the-forum/blob/main/src/pocket.js) is the storage and per-contact protocol layer. [direct.js](https://github.com/kafka-esq/the-forum/blob/main/src/direct.js) handles signaling and the channel.
 
 | Call | Behavior |
 | --- | --- |

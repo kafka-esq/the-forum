@@ -58,4 +58,4 @@ Governance-Lab.html lets you explore the thresholds for changing leaders.
 See Live.md and System-Trial.md for measured trials.
 
 Run sha256sum -c SHA256SUMS to check the extracted files.
-https://github.com/kafka-esq/common-room
+https://github.com/kafka-esq/the-forum

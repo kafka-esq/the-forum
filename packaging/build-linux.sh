@@ -33,16 +33,16 @@ unset COMMON_ROOM_TEST_EXECUTABLE
 "$node_bin" --build-sea packaging/sea.json
 chmod 755 dist/common-room
 cp dist/common-room Common-Room-Client.html Common-Room.html Memory-Lab.html Governance-Lab.html packaging/START-HERE.txt CLI.md CONSTITUTION.md docs/Common-Room-Overview.pdf docs/Founding-Constitution.pdf "$out/"
-sed 's|(bench/Governance.md)|(Governance-Trial.md)|g' GOVERNANCE.md > "$out/GOVERNANCE.md"
-sed 's|(src/invitations.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/invitations.mjs)|g; s|(src/governance.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
+sed 's|(bench/Governance.md)|(Governance-Trial.md)|g; s|(bench/Deputies.md)|(https://github.com/kafka-esq/the-forum/blob/main/bench/Deputies.md)|g' GOVERNANCE.md > "$out/GOVERNANCE.md"
+sed 's|(src/invitations.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/invitations.mjs)|g; s|(src/governance.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
 mkdir "$out/docs"
 cp docs/*.md "$out/docs/"
 # These two guides reference the full checkout, including non-shipped tests.
-sed -i 's|(../|(https://github.com/kafka-esq/common-room/blob/main/|g' "$out/docs/components.md" "$out/docs/privacy.md"
+sed -i 's|(../|(https://github.com/kafka-esq/the-forum/blob/main/|g' "$out/docs/components.md" "$out/docs/privacy.md"
 # Compiled Linux distribution omits the source tree and optional web service.
-sed -i 's|(../board/|(https://github.com/kafka-esq/common-room/blob/main/board/|g; s|(../src/|(https://github.com/kafka-esq/common-room/blob/main/src/|g' "$out"/docs/*.md
+sed -i 's|(../board/|(https://github.com/kafka-esq/the-forum/blob/main/board/|g; s|(../src/|(https://github.com/kafka-esq/the-forum/blob/main/src/|g' "$out"/docs/*.md
 sed 's|(bench/Live.md)|(Live.md)|g' BETA.md > "$out/BETA.md"
-sed -i 's|(board/|(https://github.com/kafka-esq/common-room/blob/main/board/|g' "$out/CLI.md" "$out/BETA.md" "$out/PROTOCOL.md"
+sed -i 's|(board/|(https://github.com/kafka-esq/the-forum/blob/main/board/|g' "$out/CLI.md" "$out/BETA.md" "$out/PROTOCOL.md"
 cp bench/Live.md "$out/Live.md"
 sed -i 's|../bench/results/|../results/|g' "$out/docs/recall.md"
 cp bench/README.md "$out/Propagation.md"

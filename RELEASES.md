@@ -92,5 +92,5 @@ The [live workload](bench/Live.md) runs independent stores and TLS sockets insid
 
 1.0 adds browser review of signed address updates and a portable archive. The built-in chat and board in independent groups appear as General and Bulletin board. Their wire IDs and old posts carry over. Review the [upgrade notes](CLI.md#data-privacy-and-upgrades) before changing versions. Stop all peers, protect their profiles and upgrade together.
 
-- [0.7.0](https://github.com/kafka-esq/common-room/commit/86b8ee67bcf73a498089105ff2ff415169680a3c) added offline startup, encrypted backups, profile locking, local mute and inbox pause, conservative mailbox reconciliation and bounded post recall.
-- [0.6.0](https://github.com/kafka-esq/common-room/commit/f0dc935598c113aa20b64b54b4b4fac10ca8d977) added signed group invitations, pinned encrypted peer links and a vote for every pinned member in new charters.
+- [0.7.0](https://github.com/kafka-esq/the-forum/commit/86b8ee67bcf73a498089105ff2ff415169680a3c) added offline startup, encrypted backups, profile locking, local mute and inbox pause, conservative mailbox reconciliation and bounded post recall.
+- [0.6.0](https://github.com/kafka-esq/the-forum/commit/f0dc935598c113aa20b64b54b4b4fac10ca8d977) added signed group invitations, pinned encrypted peer links and a vote for every pinned member in new charters.

@@ -73,6 +73,6 @@ done
 node bench/report.mjs
 ```
 
-[Raw readings and per-post timings](https://github.com/kafka-esq/common-room/tree/main/bench/results) · [Simulation code](https://github.com/kafka-esq/common-room/blob/main/bench/propagation.mjs)
+[Raw readings and per-post timings](https://github.com/kafka-esq/the-forum/tree/main/bench/results) · [Simulation code](https://github.com/kafka-esq/the-forum/blob/main/bench/propagation.mjs)
 
 In the JSON, `posts[].by5s` uses the continuously online cohort and `by5sAll` includes everyone except the author. Per-second `readings[].received` counts all stored copies including the local original. The top-level delivery counts exclude originals. All fields ending in `Ms` or `ms` are milliseconds.

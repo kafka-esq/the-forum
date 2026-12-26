@@ -120,7 +120,7 @@ This software has not had an independent security audit.
 
 Open Common-Room.html for a separate browser simulation.
 SHA256SUMS lists the SHA-256 digest of each extracted file.
-https://github.com/kafka-esq/common-room
+https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(files, f"The-Forum-{version}-portable")
     kit_files = BOARD | {
@@ -132,7 +132,7 @@ https://github.com/kafka-esq/common-room
     for name in list(site):
         if name.startswith("docs/"):
             site[name] = site[name].replace(
-                b"(../PROTOCOL.md", b"(https://github.com/kafka-esq/common-room/blob/main/PROTOCOL.md")
+                b"(../PROTOCOL.md", b"(https://github.com/kafka-esq/the-forum/blob/main/PROTOCOL.md")
     # Generate the PWA into the build directory, then copy only its public assets.
     subprocess.run(["node", "packaging/build-web.mjs"], cwd=ROOT, check=True)
     for name in ("Common-Room.html", "Memory-Lab.html", "Governance-Lab.html",
@@ -173,7 +173,7 @@ See docs/carriers.md for transfers over a text link.
 TweetNaCl.js is bundled in the browser client. See TWEETNACL-LICENSE.txt.
 See docs/qr-notices.md for QR library credits and licences.
 The original code has no project-wide open-source licence grant yet.
-Development notes and full tests are at https://github.com/kafka-esq/common-room
+Development notes and full tests are at https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(site, f"The-Forum-{version}-website")
 
