@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
+import { Server as HttpsServer } from 'node:https';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -119,7 +121,8 @@ test('an unavailable LAN on startup leaves the independent device usable without
     async start(){if(!attempts++)throw Object.assign(Error('no saved address'),{code:'EADDRNOTAVAIL'});},
     async stop(){}, request(){}, send(){throw Error('No connection expected');}
   });
-  const peer=await runPeer({dir,identity,keys,roster,webPort,transport});
+  let clock=1_800_000_000_000;
+  const peer=await runPeer({dir,identity,keys,roster,webPort,transport,now:()=>clock});
   t.after(()=>peer.close());
   const api=async(route='state',body)=>{
     const r=await fetch(peer.origin+'/api/'+route,{
@@ -136,6 +139,9 @@ test('an unavailable LAN on startup leaves the independent device usable without
   const offline=await api();
   assert(offline.events[0].signature);
   assert.equal(offline.private.messages[0].status,'queued');
+  assert.equal(offline.private.messages[0].time,clock);
+  clock+=7*DAY;
+  assert.equal((await api()).private.messages[0].status,'expired');
   assert.equal(attempts,1);
   await api('online',{online:true});
   const back=await api();
@@ -143,4 +149,50 @@ test('an unavailable LAN on startup leaves the independent device usable without
   assert.equal(back.offlineReason,'');
   assert.deepEqual(back.events,offline.events);
   assert.equal(attempts,2);
+});
+
+test('an unavailable optional link address leaves the owner and group usable without a fallback listener',async t=>{
+  if(spawnSync('openssl',['version'],{stdio:'ignore'}).error?.code==='ENOENT')
+    return t.skip('OpenSSL is required for the disposable TLS certificate');
+  const root=mkdtempSync(join(tmpdir(),'room-link-roaming-'));
+  let peer;
+  t.after(async()=>{await peer?.close();rmSync(root,{recursive:true,force:true});});
+  const certFile=join(root,'public.pem'),keyFile=join(root,'secret.pem');
+  execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1',
+    '-nodes','-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1',
+    '-keyout',keyFile,'-out',certFile],{stdio:'pipe'});
+  const roster=[];
+  for(const name of ['Rowan','Skye']){
+    const dir=join(root,name);
+    mkdirSync(dir);
+    const identity=await newIdentity(),keys=loadKeys(dir,identity);
+    roster.push({name,dir,identity,keys,id:identity.id,box:keys.box,proof:keys.proof});
+  }
+  const {dir,identity,keys}=roster[0];
+  const reservation=createServer();
+  await new Promise(ok=>reservation.listen(0,'127.0.0.1',ok));
+  const webPort=reservation.address().port;
+  await new Promise(ok=>reservation.close(ok));
+  const transport=()=>({async start(){},async stop(){},request(){},send(){return false;}});
+  const linkConfig={address:'127.0.0.1:8443',certFile,keyFile};
+  const launch=()=>runPeer({dir,identity,keys,roster,webPort,transport,linkConfig});
+  // Model a laptop changing networks. Never bind a test listener off loopback.
+  let code='EADDRINUSE',attempts=0;
+  t.mock.method(HttpsServer.prototype,'listen',function(port,address){
+    attempts++;
+    assert.equal(address,'127.0.0.1'); assert.equal(port,8443);
+    process.nextTick(()=>this.emit('error',Object.assign(Error(code),{code})));
+    return this;
+  });
+  await assert.rejects(launch(),{code:'EADDRINUSE'});
+  code='EADDRNOTAVAIL';
+  peer=await launch();
+  const headers={origin:peer.origin,authorization:'Bearer '+peer.url.split('#key=')[1],'content-type':'application/json'};
+  const state=await (await fetch(peer.origin+'/api/state',{headers})).json();
+  assert.equal(state.online,true);
+  assert(!state.linking);
+  assert.match(state.linkUnavailable,/restart/i);
+  const denied=await fetch(peer.origin+'/api/devices',{headers,method:'POST',body:'{"action":"invite"}'});
+  assert.equal(denied.status,403);
+  assert.equal(attempts,2,'never try another address');
 });

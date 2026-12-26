@@ -20,6 +20,8 @@
     "src/handoff.js": "src/handoff.js",
     "docs/qr-notices.md": "docs/qr-notices.md",
     "src/routing.mjs": "src/routing.mjs",
+    "src/link-server.mjs": "src/link-server.mjs",
+    "src/linked.mjs": "src/linked.mjs",
     "src/runtime.mjs": "src/runtime.mjs",
     "src/transport.mjs": "src/transport.mjs",
     "src/governance.mjs": "src/governance.mjs",

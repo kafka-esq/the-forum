@@ -12968,8 +12968,8 @@ window.handoff=(()=>{
       view.cleanup=()=>URL.revokeObjectURL(file.href);
     }
   }
-  function scan(accept){
-    const view=open('Scan QR code','<p>Read a Forum invitation, reply or contact card. Images stay on this device.</p>'+
+  function scan(accept,device=false){
+    const view=open('Scan QR code','<p>'+(device?'Scan the link on your own computer.':'Read a Forum invitation, reply or contact card.')+' Images stay on this device.</p>'+
       '<video muted playsinline hidden></video>'+
       '<div class="qh-row"><button type="button" id="handoff-camera">Use camera</button>'+
       '<button type="button" id="handoff-photo">Choose image</button></div>'+
@@ -13006,7 +13006,7 @@ window.handoff=(()=>{
         }else if(group)return view.say('Finish the current invitation or close to start again.');
         if(active!==view)return;
         // Never navigate to a scanned URL. Only hand text to the normal review.
-        if(!/^(?:CRC?2\.|https:\/\/[^\s#]+#join=CR2\.|\{)/.test(code))throw Error();
+        if(device?!/^https:\/\/[^\s#]+\/#link=[\w-]{43}$/.test(code):!/^(?:CRC?2\.|https:\/\/[^\s#]+#join=CR2\.|\{)/.test(code))throw Error();
         view.end();
         await accept(code);
       }catch{view.say('This code could not be read. Try a Forum code or use the file.');}
@@ -16630,9 +16630,9 @@ function welcome(content){
 }
 function home(){
   const invited=!!incoming;
-  welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Start a chat and a shared board with one person. No account needed.')+'</p></div>'+
-    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="nickname" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
-    (invited?'':button('paste-invite','I have an invitation','secondary','arrive'))+
+  welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Choose a name for one-to-one conversations, or link to your computer to open an existing group.')+'</p></div>'+
+    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
+    (invited?'':button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr'))+
     button('demo','Show me around','link','help'));
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
@@ -16803,7 +16803,7 @@ function paint(focus=false){
   let ribbon='';
   if(mode==='preview')ribbon='Try a message. Only you can see this example.'+button('end-demo','Leave example');
   else if(mode==='desktop'&&localOnly)ribbon='Saved copy. Draft here and reopen the desktop app to send.';
-  else if(mode==='desktop'&&!data.online)ribbon='Working offline. Posts will sync when you reconnect.'+button('online','Connect');
+  else if(mode==='desktop'&&!data.online)ribbon=(data.linked||data.linking?'Group disconnected. Linked screens can still connect.':'Working offline. Posts will sync when you reconnect.')+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
   else if(r?.peer&&!links.has(r.peer))ribbon='To send, reconnect or share an encrypted file with your contact.'+button('reconnect','Connect');
   $('ribbon').hidden=!ribbon;
@@ -16832,15 +16832,20 @@ function loadDraft(){
 async function sendMessage(){
   if(saving||localOnly||!current())return;
   const text=$('write').value.trim();if(!text)return;
-  const r=current(),parent=reply;
+  const r=current(),parent=reply,author=profile.id,startedIn=mode;
   saving=true;sizeComposer();
   try{
     if(mode==='preview')preview.push({id:'p'+preview.length,room:here,content:text,time:Date.now(),parent,author:profile.id});
     else if(mode==='web')await book.post(r.peer,r.format,text,parent);
     else if(r.dm)await api('dm',{to:r.dm,content:text});
     else await api('post',{room:r.id,content:text,parent});
-    if(drafts.get(r.id)?.text.trim()===text||!drafts.has(r.id))drafts.delete(r.id);
-    if(mode==='desktop'&&!r.dm&&cacheEnabled&&!drafts.has(r.id))storeSet(draftId(r.id),null);
+    if(profile?.id!==author||startedIn!==mode)return;
+    const latest=drafts.get(r.id);
+    if(latest?.text.trim()===text&&latest.parent===parent)drafts.delete(r.id);
+    if(mode==='desktop'&&!r.dm&&cacheEnabled&&!drafts.has(r.id)){
+      const row=storeGet(draftId(r.id));
+      if(row?.content?.trim()===text&&row.parent===parent)storeSet(draftId(r.id),null);
+    }
     if(here===r.id)loadDraft();
     if(mode==='web')showBook();
     if(mode==='desktop')await refreshDesktop();
@@ -16853,13 +16858,33 @@ async function sendMessage(){
 const authKey='common-room-private-v2',snapshotKey='common-room-public-v1';
 const publicKey=()=>snapshotKey+':'+profile.id;
 const draftId=(id=here)=>publicKey()+':drafts:'+id;
-let cacheEnabled=false,refreshing=null,marking='',desktopStamp='';
+let cacheEnabled=false,refreshing=null,marking='',desktopStamp='',retryIdentity='';
+// The advanced view and every other tab share the same opt-in room drafts.
+// Read the latest row, as older events can arrive after another edit.
+if(DESKTOP)window.addEventListener('storage',e=>{
+  if(!profile||e.storageArea!==localStorage)return;
+  const base=publicKey();
+  if(e.key===null||e.key===base){
+    cacheEnabled=localStorage.getItem(base)!==null;
+    if($('cache'))$('cache').checked=cacheEnabled;
+    return;
+  }
+  if(!cacheEnabled||!e.key.startsWith(base+':drafts:'))return;
+  const id=e.key.slice((base+':drafts:').length);
+  if(!data?.rooms.some(r=>r.id===id))return;
+  const entry=storeGet(e.key);
+  if(!entry)drafts.delete(id);
+  else if(typeof entry.content==='string'&&entry.content.length<=2000)
+    drafts.set(id,{text:entry.content,parent:entry.parent||null});
+  else return;
+  if(here===id)loadDraft();
+});
 function cacheDraft(){
   if(!cacheEnabled||current()?.dm)return;
   try{
     if(localStorage.getItem(publicKey())===null)return;
     const d=drafts.get(here);
-    if(!storeSet(draftId(),d?.text?{content:d.text,parent:d.parent}:null))toast('Couldn’t save this draft in your browser.');
+    if(!storeSet(draftId(),d&&(d.text||d.parent)?{content:d.text,parent:d.parent}:null))toast('Couldn’t save this draft in your browser.');
   }catch{toast('Browser storage is unavailable.');}
 }
 function cacheDesktop(save){
@@ -16884,7 +16909,7 @@ function savedSnapshot(){
   }catch{}
 }
 async function api(path,body){
-  const headers={authorization:'Bearer '+lock};
+  const headers=lock?{authorization:'Bearer '+lock}:{};
   const request={headers,cache:'no-store',redirect:'error'};
   if(body){request.method='POST';headers['content-type']='application/json';request.body=JSON.stringify(body);}
   if(path==='state'&&AbortSignal.timeout)request.signal=AbortSignal.timeout(4500);
@@ -16894,6 +16919,7 @@ async function api(path,body){
   return result;
 }
 function unlock(){
+  if(companion)return lockedLinked();
   welcome('<div class="stack tight"><h1>Open your group</h1><p class="sub">Open The Forum on this computer to return. It will open a fresh window for you.</p></div>'+
     '<form class="stack" id="unlock-form"><label>Or paste this device’s private link<input id="terminal" type="password" placeholder="Link from the desktop app" required autocomplete="off"></label><button class="primary" id="unlock-peer">Unlock</button></form>'+
     (savedSnapshot()?button('offline-copy','Read saved rooms','secondary'):''));
@@ -16904,7 +16930,7 @@ function unlock(){
   });};
 }
 function displayDesktop(next,cached=false){
-  const old=profile?.id;
+  const old=profile?.id||retryIdentity;retryIdentity='';
   if(old&&old!==next.me){drafts.clear();search=here='';inside=false;loaded=false;closeSheet();}
   profile=next.members.find(m=>m.id===next.me);members=next.members;localOnly=cached;
   spaces=next.rooms.map(r=>({...r}));
@@ -16915,12 +16941,15 @@ function displayDesktop(next,cached=false){
   }
   data=next;
   if(!current())here=spaces[0]?.id||'';
-  try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{}
+  try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);
   if(!$('layout')||!loaded)openShell();else paint();
 }
-function hideDesktop(){
-  closeSheet();profile=data=null;search=here=desktopStamp='';members=[];all=[];spaces=[];loaded=false;drafts.clear();lock='';inside=false;
+function hideDesktop(temporary=false){
+  closeSheet();$('sheet-body').replaceChildren();$('sheet-title').textContent='';$('problem').textContent='';$('toast').hidden=true;profile=data=null;search=desktopStamp='';members=[];all=[];spaces=[];loaded=false;reply=null;localOnly=false;
+  lastList=lastLog=marking='';
+  if(temporary)return;
+  retryIdentity=here='';drafts.clear();lock='';inside=false;
   try{sessionStorage.removeItem(authKey);}catch{}
 }
 async function fetchDesktop(){
@@ -16929,17 +16958,31 @@ async function fetchDesktop(){
   catch{
     if(localOnly||lock!==keyAtStart)return;
     const snapshot=savedSnapshot();
-    const same=!profile||snapshot?.me===profile.id;
-    const key=lock;hideDesktop();lock=key;
-    if(snapshot&&same)displayDesktop(snapshot,true);else unlock();
+    retryIdentity=profile?.id||retryIdentity;
+    const same=retryIdentity?snapshot?.me===retryIdentity:!companion;
+    // Never quietly replace a private conversation with a group composer.
+    const privateChat=here.startsWith('dm:');
+    // An interrupted poll (including a reload) is not a sign-out.
+    // Keep tab credentials until the peer actually rejects them.
+    hideDesktop(true);
+    if(snapshot&&same&&!privateChat)displayDesktop(snapshot,true);
+    else if(privateChat&&!companion){
+      if(!$('dm-retry'))welcome('<h1 id="dm-retry" role="status">Private conversation paused</h1><p>Reopen The Forum on this computer to reconnect. Your private draft stays in this tab.</p>'+
+        (snapshot&&same?button('offline-copy','Read saved group rooms','secondary','folder'):''));
+    }else if(companion){
+      if(!$('link-retry'))welcome('<h1 id="link-retry" role="status">Reconnecting…</h1><p>Keep the computer running and both devices on your private network. This tab will try again.</p>'+
+        (!retryIdentity&&snapshot?button('offline-copy','Read saved rooms','secondary','folder'):''));
+    }else unlock();
     return;
   }
   if(next.locked){
+    if(companion){lockedLinked();return;}
     if(!localOnly){hideDesktop();unlock();if($('error'))fail(Error('Use the latest private link to open this group.'));}
+    else{lock='';try{sessionStorage.removeItem(authKey);}catch{}}
     return;
   }
   try{sessionStorage.setItem(authKey,lock);}catch{}
-  const stamp=JSON.stringify([next.me,next.online,next.neighbours,next.connected,next.events,next.rooms,next.private,next.memory]);
+  const stamp=JSON.stringify([next.me,next.linked,next.linking,next.linkUnavailable,next.deviceLimit,next.online,next.neighbours,next.connected,next.events,next.rooms,next.private,next.memory]);
   if(stamp===desktopStamp&&!localOnly)return;
   desktopStamp=stamp;displayDesktop(next);
 }
@@ -16966,16 +17009,20 @@ function newSpace(){
 function liveSettings(){
   return (localOnly?'<p class="help">This saved copy has no access to the live peer. Open the desktop app to send your drafts.</p>':
     '<label class="row"><input type="checkbox" id="cache" '+(cacheEnabled?'checked':'')+'>Keep shared rooms offline</label><p class="sub">This browser can remember up to 200 group posts and your shared drafts. Anyone using this profile can read them. Private mail stays with the desktop app.</p>'+
-    button('online',data.online?'Work offline':'Connect to group','secondary','refresh'))+
+    button('online',data.online?'Disconnect from group':'Connect to group','secondary','refresh')+
+    (data.linking||data.linked?'<p class="sub">Disconnecting from the group leaves linked screens connected to this computer.</p>':''))+
     '<a href="./advanced.html" class="button secondary">'+ic('settings')+'Advanced view</a><p class="sub">Find your feed, votes, mailbox and connection details.</p>'+
-    '<a href="./Common-Room-Client.html" class="button link">Open a separate browser profile</a>'+
+    (data?.linking?tab('devices','Linked devices','Use this account on another screen','people'):
+      !companion&&!localOnly?tab('device-help','Linked devices',data.linkUnavailable?'Saved network unavailable':'Set up private access','people'):'')+
+    (data?.linked?'<p class="sub">You’re linked to your computer. Both screens use the same membership. Ending this link leaves any saved offline copies on this device.</p>'+button('unlink','End this link','danger'):'')+
+    (!companion?'<a href="./Common-Room-Client.html" class="button link">Open standalone pair mode</a>':'')+
     (data?.canQuit?button('quit','Quit desktop app','danger'):'');
 }
 function settings(){
   sheet('Settings','<div class="row">'+avatar(profile.id)+'<div class="fill break"><b>'+esc(profile.name)+'</b><p class="sub">'+(mode==='desktop'?'Private group':mode==='preview'?'Practice room':'This browser')+'</p></div></div>'+
     tab('appearance','Appearance','Colour, type and spacing','paint')+tab('install-help','Install','Add to this device','add')+
     (mode!=='preview'&&!localOnly?tab('export','Take my posts','Save only what you wrote','folder'):'')+
-    (mode==='desktop'?liveSettings():mode==='web'?tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
+    (mode==='desktop'?liveSettings():mode==='web'?tab('link-peer','Link to my computer','Open my existing group','qr')+tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
     '<p class="sub">Your profile and messages live in this browser. Clearing site data removes them. Anyone with this browser profile can use the account.</p>'+button('demo','Show me around','link','help'):button('end-demo','Leave example','primary')));
   if($('cache'))$('cache').onchange=e=>{cacheDesktop(e.target.checked);e.target.checked=cacheEnabled;if(cacheEnabled)cacheDraft();};
 }
@@ -17100,9 +17147,32 @@ function exchange(){
    tab('card','Share my card','Name and public keys','share')+tab('receive','Open a card or update','From a person you know','folder')+
    withContactLabels(book.contacts()).map(c=>tab('pack','Send to '+c.name,'Their chat and board','lock',c.id)).join(''));
 }
+// A scanned URL cannot navigate without a separate decision. Accept only
+// the canonical, private IPv4 origins printed by the peer.
+function reviewDeviceLink(raw){
+  const text=String(raw).trim();
+  let u;
+  try{u=new URL(text);}catch{}
+  if(!u || text!==u.origin+'/'+u.hash || u.protocol!=='https:' ||
+     !/^#link=[\w-]{43}$/.test(u.hash) ||
+     !/^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(u.hostname) ||
+     !/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname))
+    throw Error('Choose a private device link from your own computer.');
+  sheet('Open your group?','<p>Check this address against the link on your own computer.</p><p class="pair-code break">'+esc(u.origin)+'</p>'+
+    '<p class="sub">Your group opens in a new tab. Your chats here stay separate. Stop if the browser shows a certificate warning.</p>'+
+    '<a id="open-device" class="button primary" href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">Open my group</a>'+button('close','Cancel','link'));
+}
+function linkToPeer(){
+  sheet('Link to my computer','<p>On your computer, open Settings → Linked devices → Link a device. Scan the code here or use your phone’s camera.</p>'+
+    button('scan-link','Scan device code','primary','qr')+
+    '<form id="paste-link" class="stack"><label>Or paste your private device link<input id="private-url" type="password" autocomplete="off" spellcheck="false" required></label><button class="secondary">Check link</button></form>'+
+    '<p class="sub">Your peer needs private HTTPS enabled. The link expires in two minutes.</p>');
+  $('paste-link').onsubmit=e=>{e.preventDefault();handle(()=>reviewDeviceLink($('private-url').value));};
+}
 function connections(){
   sheet('Connect with someone',tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
     tab('exchange','Exchange without Wi-Fi','Use contact cards and files','folder')+
+    tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
 async function inspectCode(input){
@@ -17230,6 +17300,18 @@ async function dispatch(action,key){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
+    case 'link-peer':return linkToPeer();
+    case 'scan-link':return window.handoff.scan(text=>handle(()=>reviewDeviceLink(text)),true);
+    case 'device-help':return sheet('Linked devices','<p>'+esc(data.linkUnavailable||'To use this account on your phone, enable private HTTPS on this computer first. The setup guide is in docs/linked-devices.md in the application folder.')+'</p><p class="sub">Once enabled, open this screen to show a one-time QR code. Keep your computer running and use your private network.</p>'+button('close','Done','primary'));
+    case 'devices':return manageDevices();
+    case 'link-new':return newDevice();
+    case 'link-cancel':return decideLink('cancel');
+    case 'link-approve':return decideLink('approve',key);
+    case 'link-deny':return decideLink('deny',key);
+    case 'link-revoke':return decideLink('revoke',key);
+    case 'link-request':return requestLink();
+    case 'link-stop':stopLinkView();ticket='';return lockedLinked();
+    case 'unlink':return leaveLink();
     case 'info':return info();
     case 'install-help':return installHelp();
     case 'install':if(installEvent){await installEvent.prompt();installEvent=null;}return closeSheet();
@@ -17252,6 +17334,7 @@ async function dispatch(action,key){
     case 'copy-post':await navigator.clipboard.writeText(all.find(e=>e.id===key).content);closeSheet();toast('Message copied.');return;
     case 'reply':case 'cancel-reply':
       closeSheet();reply=action==='reply'?key:null;drafts.set(here,{text:$('write').value,parent:reply});
+      if(mode==='desktop')cacheDraft();
       loadDraft();$('write').focus();return;
     case 'saved':return sheet('Saved posts',(data?.memory?.saved||[]).map(e=>tab('jump',e.content.slice(0,65),person(e.author),'save',e.id)).join('')||'<p>Open the options beside a group post to save it here.</p>');
     case 'save':case 'unsave':
@@ -17291,7 +17374,7 @@ async function dispatch(action,key){
     case 'exchange':return exchange();
     case 'card':{
       const code=await book.makeCard();
-      return sheet('My contact card','<p>Share your name and public keys privately. Ask the other person to compare the code below, then send you their card.</p><div class="pair-code">'+shortKey(profile.id)+'</div>'+shareBlock(code,'card')+button('receive','Open their card','link','arrive'));
+      return sheet('My contact card','<p>Sharing as <b>'+esc(profile.name)+'</b>. Send this name and public keys privately. Ask the other person to compare the code below, then send you their card.</p><div class="pair-code">'+shortKey(profile.id)+'</div>'+shareBlock(code,'card')+button('receive','Open their card','link','arrive'));
     }
     case 'add-card':{
       const c=await book.add(review.peer);showBook();showThread(book.room(c.id,'chat').id);
@@ -17342,16 +17425,22 @@ async function boot(){
   if(fragment){try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
   if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline installation unavailable. Keep this tab open.'));
   if(DESKTOP){
-    if(/^#key=[\w-]{43}$/.test(fragment))lock=fragment.slice(5);
+    if(!companion&&/^#key=[\w-]{43}$/.test(fragment))lock=fragment.slice(5);
     else try{lock=sessionStorage.getItem(authKey)||'';}catch{}
     window.addEventListener('hashchange',()=>{
       const fragment=location.hash;
+      if(companion){
+        history.replaceState(null,'',location.pathname+location.search);
+        if(fragment.startsWith('#link=')){stopLinkView();beginLink(fragment);}
+        return;
+      }
       if(!fragment.startsWith('#key='))return;
       history.replaceState(null,'',location.pathname+location.search);
       if(!/^#key=[\w-]{43}$/.test(fragment)){toast('Use the complete link from the app.');return;}
       lock=fragment.slice(5);handle(refreshDesktop);
     });
     if(lock)await refreshDesktop();
+    else if(companion&&fragment.startsWith('#link='))beginLink(fragment);
     else unlock();
     setInterval(()=>{if(lock&&!refreshing&&!document.hidden)handle(refreshDesktop);},1250);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lock)handle(refreshDesktop);});

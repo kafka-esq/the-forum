@@ -1,4 +1,4 @@
-# The Forum 2.1.0 · Private beta
+# The Forum 2.2.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -13,7 +13,11 @@
 3. **Try two rhythms.** Send a chat message in each direction. Start a topic on the shared board and reply from the other browser. Check who can read each conversation. Reload one page and confirm that your identity and history are still there. Reconnect manually with a fresh invitation.
 4. **Try a handoff.** With a second pair of fresh browser profiles, choose **Connect without Wi-Fi** and exchange contact cards. Verify one another’s cards before accepting. Work offline, then pass an encrypted update privately to the other person. Have them import it and send an update back. Check that each message appears only once.
 
-Each browser profile and origin has a separate identity. Do not clear site data if you want to keep it. If the browser blocks local file access or storage, try the [installed web client](CLI.md#install-the-web-client). Direct connections depend on local network access. Guest Wi-Fi may keep devices apart. The browser client has no access to desktop groups or mailboxes.
+Each browser profile and origin has a separate identity. Do not clear site data if you want to keep it. If the browser blocks local file access or storage, try the [installed web client](CLI.md#install-the-web-client). Direct connections depend on local network access. Guest Wi-Fi may keep devices apart. A standalone pair has its own history.
+
+## One person, two screens
+
+With [private HTTPS configured](docs/linked-devices.md), open **Settings → Linked devices** on the original computer. Scan a fresh code on a second device and compare both displays. Decline once. Start again and approve. Check a message, a private reply and the voting screen. Turn Wi-Fi off and back on. End the link on the computer and verify that new messages stop appearing. Record failures without sharing a QR image, link, message content or member key.
 
 ## Three people, three computers
 

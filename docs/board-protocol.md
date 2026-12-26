@@ -32,6 +32,8 @@ Use the returned `next` as the next `after`. Advance after verifying and process
 
 Send `POST /posts` with the exact media type `Content-Type: application/json` and the board’s exact `Origin`. Browsers set Origin automatically for same-origin POST requests. Native clients supply it explicitly. A request carries a single JSON row of at most 16,384 bytes.
 
+Set `X-Forum-Audience` to `invited` or `public` based on the last audience the writer saw. The server checks this before appending. For earlier clients it treats a supplied board credential as an expectation of invitation-only access. Open-board clients should omit the code. If access widens while a draft is open, keep the text local and request explicit confirmation before submitting it publicly. This check prevents accidental publication on a cooperating server. The operator receives the request and can still read a rejected submission. Changing a board to public exposes its existing history.
+
 Each row has three fields.
 
 - `event` has exactly the seven fields `id`, `room`, `author`, `time`, `parent`, `content` and `signature`. Use the board’s room ID and the author’s Ed25519 public key. For a topic, `parent` is `null`. For a reply, use a previously accepted event ID in this board. The bundled client groups replies under their root topic.
@@ -98,8 +100,10 @@ The server returns a JSON object containing `error` for unsuccessful requests.
 | 401 | Request the current private board code. |
 | 403 | Check the board origin, JSON media type and writer permissions. |
 | 404 | Check the route and method. |
+| 409 | The audience changed. Refresh and ask the author before publishing to a wider audience. |
 | 413 | Reduce the request size. |
 | 429 | Pause retries. The service counts write attempts and failed board-code checks per socket address in one-minute windows. A reverse proxy can share that budget across visitors. |
+| 503 | Wait for the operator to check the journal. Keep the draft and reuse the same signed row if retrying. |
 | 507 | The board reached its storage limit. Ask the operator about archiving. |
 
 Run `node --test test/board.test.mjs` from the repository root to exercise the HTTP API with isolated local storage and separate authors.

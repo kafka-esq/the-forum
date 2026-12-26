@@ -92,6 +92,12 @@ def run():
             phone.locator('.reply').first.click()
             expect(phone.locator('#composer #audience')).to_be_visible()
             expect(phone.locator('#composer #audience')).to_contain_text('site operator')
+            phone.locator('#message').fill('Draft reply during refresh')
+            post(example, 'Another topic while you type')
+            phone.locator('#refresh').click()
+            expect(phone.locator('.copy').filter(has_text='Another topic while you type')).to_have_count(1)
+            expect(phone.locator('.slot #message')).to_have_value('Draft reply during refresh')
+            expect(phone.locator('.slot #audience')).to_contain_text('site operator')
             post(phone, 'The west picnic tables.', 'Willow')
             expect(phone.locator('#message')).to_have_value('Secret unfinished draft')
             example.locator('#refresh').click()
@@ -115,7 +121,7 @@ def run():
             assert launch(server.rsplit(':', 1)[1]) == server
             desktop.reload()
             unlock(example)
-            expect(example.locator('.copy')).to_have_count(3)
+            expect(example.locator('.copy')).to_have_count(4)
             expect(example.locator('.badge').first).to_have_text('You')
             desktop.locator('.embed summary').click()
             desktop.select_option('#theme', 'dark')
@@ -150,13 +156,24 @@ def run():
             process.terminate()
             process.wait(timeout=5)
             assert launch(server.rsplit(':', 1)[1], public=True) == server
-            viewer.click('#refresh')
+            viewer.fill('#name','Holly')
+            viewer.click('#send')
             expect(viewer.locator('#summary')).to_contain_text('Public')
+            expect(viewer.locator('#failed')).to_contain_text('audience changed')
+            expect(viewer.locator('.copy').filter(has_text='Draft across a change')).to_have_count(0)
             expect(viewer.locator('#audience')).to_contain_text('Anyone can read your post')
             expect(viewer.locator('#audience')).to_contain_text('site operator')
             expect(viewer.locator('#message')).to_have_value('Draft across a change in audience')
             assert not errors
-            print('PASS audience follows the reply and updates when a board becomes public')
+            viewer.click('#send')
+            expect(viewer.locator('#dialog')).to_be_visible()
+            viewer.click('#close')
+            expect(viewer.locator('#message')).to_have_value('Draft across a change in audience')
+            viewer.click('#send')
+            viewer.get_by_role('button',name='Post publicly').click()
+            expect(viewer.locator('.copy').filter(has_text='Draft across a change')).to_have_count(1)
+            assert not errors
+            print('PASS reply survives refresh, wider audience requires review and explicit public confirmation')
         finally:
             browser.close()
             if process and process.poll() is None:

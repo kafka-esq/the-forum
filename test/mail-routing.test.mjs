@@ -177,3 +177,52 @@ test('an unconfirmed deposit is retried with the same host after a dropped link'
   assert.equal(sam.inbox()[0].status,'stored');
   assert.equal(requests.filter(([from,to])=>from==='Sam' && to==='Bob').length,2);
 });
+
+test('a quota change learned over a bridge rechecks the old deposit and finds a willing replacement',async t=>{
+  const {peers:[sam,alice,bob,bridge,other],requests,link,cut,flush,advance} = await setup(t);
+  link(sam,bridge); link(alice,bridge); link(bob,bridge); link(other,bridge);
+  bob.set([],true); other.set([],true);
+  alice.box.configure({approved:[bob.id,other.id],limit:64,enabled:false,copies:1});
+  flush(); cut(alice);
+  sam.box.post(alice.id,'Stay available after the mailbox shrinks');
+  flush(); advance(1000);
+  assert.equal(bob.held(),1); assert.equal(other.held(),0);
+  assert.equal(sam.inbox()[0].status,'stored');
+  // Bob evicts the message while Sam is away. Sam reconnects to a different
+  // peer, never receiving Bob's live refusal on the original connection.
+  cut(sam);
+  bob.box.configure({approved:[],limit:0,enabled:true});
+  flush();
+  assert.equal(bob.held(),0);
+  sam.online=true; link(sam,bridge); flush();
+  advance(5000,'retry');
+  assert.equal(other.held(),1);
+  assert.equal(bob.held(),0);
+  assert.equal(sam.inbox()[0].copies,1);
+  assert.equal(requests.filter(([from,to])=>from==='Sam' && to==='Bob').length,2);
+  cut(sam); alice.online=true; alice.box.resume(); flush();
+  assert.equal(alice.inbox()[0].via,other.id);
+  assert.equal(other.held(),0);
+});
+
+test('a returning author checks existing holders while their receipt retries are backing off',async t=>{
+  const {peers:[sam,alice,bob,bridge],requests,link,cut,flush,advance}=await setup(t);
+  link(sam,bridge); link(alice,bridge); link(bob,bridge);
+  bob.set([],true); alice.set([bob]); flush();
+  cut(alice);
+  sam.box.post(alice.id,'Keep me posted'); flush(); advance(1000);
+  assert.equal(sam.inbox()[0].status,'stored');
+  cut(sam);
+  alice.online=true; alice.box.resume(); flush();
+  assert.equal(alice.inbox().length,1);
+  assert.equal(bob.held(),0);
+  cut(alice);
+  // The relay already tried twice and will wait ten seconds for its next attempt.
+  advance(6000,'retry');
+  requests.length=0;
+  sam.online=true; sam.box.resume(); flush();
+  assert.equal(sam.inbox()[0].status,'delivered');
+  assert.equal(requests.filter(([a,b])=>a==='Sam'&&b==='Bob').length,1);
+  assert.equal(bob.held(),0);
+  assert.equal(alice.inbox().length,1);
+});

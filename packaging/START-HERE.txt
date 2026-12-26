@@ -1,4 +1,4 @@
-THE FORUM  /  2.1.0                                     Linux x64
+THE FORUM  /  2.2.0                                     Linux x64
 
 START HERE
 
@@ -58,4 +58,7 @@ Governance-Lab.html lets you explore the thresholds for changing leaders.
 See Live.md and System-Trial.md for measured trials.
 
 Run sha256sum -c SHA256SUMS to check the extracted files.
+Optional phone or other browser access requires a private HTTPS address.
+See docs/linked-devices.md before enabling it.
+
 https://github.com/kafka-esq/the-forum

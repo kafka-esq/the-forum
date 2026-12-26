@@ -35,6 +35,7 @@ if($('demo')){
 function start(){
   let pass='',room='',identity,displayName='',profileStored=false;
   let count=0,visible=20,restricted=false,open=false,replyTo=null,busy=false,processing=false,refreshNeeded=false;
+  const invitedDrafts=new Set();
   const byId=new Map(),threads=new Map(),expanded=new Set(),drafts=new Map(),names=new Map();
   const utf8=new TextEncoder();
   const validName=/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _.-]{0,31}$/u;
@@ -129,10 +130,13 @@ function start(){
     field.focus();
   }
   $('profile').onclick=editProfile;
-  async function request(path,body){
+  async function request(path,body,audience){
     const headers={};
     if(pass)headers.authorization='Bearer '+pass;
-    if(body)headers['content-type']='application/json';
+    if(body){
+      headers['content-type']='application/json';
+      headers['X-Forum-Audience']=audience;
+    }
     const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),12000);
     try{
       const r=await fetch(path,{headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
@@ -160,6 +164,7 @@ function start(){
       $('title').textContent=document.title=String(data.title||'Discussion');
     }
     open=data.publicAccess===true;
+    if(open)pass='';
     restricted=data.restricted===true;
     $('leave').hidden=open;$('restricted').hidden=!restricted;
     // Commit a page only after verifying all signatures and parent links.
@@ -271,7 +276,9 @@ function start(){
       if(!list.some(([id])=>id===root))list.push([root,threads.get(root)]);
     }
     const target=$('threads');
-    const focus=document.activeElement;
+    // An inline reply is part of the subtree replaced below. Keep the real
+    // form, including its draft, selection and handlers, across a refresh.
+    const focus=document.activeElement,composer=$('composer');
     const fragment=document.createDocumentFragment();
     for(const [id,thread] of list){
       const block=node('section',undefined,'thread');
@@ -290,8 +297,8 @@ function start(){
     }
     target.replaceChildren(fragment);
     if(replyTo){
-      $('reply-'+replyTo).append($('composer'));
-      if($('composer').contains(focus))focus.focus({preventScroll:true});
+      $('reply-'+replyTo).append(composer);
+      if(composer.contains(focus))focus.focus({preventScroll:true});
     }
     $('empty').hidden=!!count;
     $('more').hidden=all.length<=visible;
@@ -315,14 +322,31 @@ function start(){
     $('send').disabled=processing||!$('message').value.trim();
   }
   $('cancel').onclick=()=>respond(null);
-  $('message').oninput=changed;
+  $('message').oninput=()=>{
+    if(!$('message').value.trim())invitedDrafts.delete(replyTo);
+    else if(!open)invitedDrafts.add(replyTo);
+    changed();
+  };
   $('message').onkeydown=e=>{
     if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.isComposing){e.preventDefault();$('composer').requestSubmit();}
   };
-  let retry;
+  let retry,confirmed=false;
   $('composer').onsubmit=async e=>{
     e.preventDefault();
     if(processing||!$('message').value.trim())return;
+    const audience=open?'public':'invited';
+    if(open&&invitedDrafts.has(replyTo)&&!confirmed){
+      const target=replyTo, text=$('message').value;
+      const publish=button('Post publicly',()=>{
+        $('dialog').close();
+        if(!open||target!==replyTo||text!==$('message').value)return;
+        confirmed=true;
+        try{$('composer').requestSubmit();}finally{confirmed=false;}
+      },'primary');
+      dialog('This board is now public',node('p','You started this draft when a code was required. Anyone can read it if you post now.'),
+        button('Keep editing',()=>$('dialog').close()),publish);
+      return;
+    }
     processing=true;changed();problem();
     $('message').readOnly=true;
     $('profile').disabled=$('cancel').disabled=true;
@@ -337,13 +361,18 @@ function start(){
         const proof=relayEncode(await crypto.subtle.sign('Ed25519',key,proofBytes(event,displayName)));
         retry={event,name:displayName,proof};
       }
-      const result=await request('/posts',retry);
+      if(audience==='invited')invitedDrafts.add(replyTo);
+      const result=await request('/posts',retry,audience);
       if(result.id!==retry.event.id)throw Error();
-      sent=true;retry=null;
+      sent=true;retry=null;invitedDrafts.delete(replyTo);
       if(replyTo)expanded.add(byId.get(replyTo).root);
       $('message').value='';
       $('updates').textContent=replyTo?'Reply posted.':'Posted.';
     }catch(e){
+      if(e.status===409||e.status===401){
+        if(busy)refreshNeeded=true;
+        else await refresh();
+      }
       problem(e.status||e.message.startsWith('Start with')||e.message.startsWith('This browser')?
         e.message:'Could not confirm delivery. Check your connection and retry. Your draft is still here.');
     }finally{

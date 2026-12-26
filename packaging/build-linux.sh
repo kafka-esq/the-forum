@@ -20,7 +20,7 @@ for (const [name, version] of Object.entries(pins)) {
 }
 NODE
 
-name=The-Forum-2.1.0-linux-x64
+name=The-Forum-2.2.0-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -37,6 +37,9 @@ sed 's|(bench/Governance.md)|(Governance-Trial.md)|g; s|(bench/Deputies.md)|(htt
 sed 's|(src/invitations.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/invitations.mjs)|g; s|(src/governance.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
 mkdir "$out/docs"
 cp docs/*.md "$out/docs/"
+mkdir "$out/docs/images"
+cp docs/images/*.png docs/images/*.svg docs/images/*.jpg "$out/docs/images/"
+sed -i 's|(../bench/|(https://github.com/kafka-esq/the-forum/blob/main/bench/|g; s|(../interop/|(https://github.com/kafka-esq/the-forum/blob/main/interop/|g' "$out/docs/beta-checklist.md"
 # These two guides reference the full checkout, including non-shipped tests.
 sed -i 's|(../|(https://github.com/kafka-esq/the-forum/blob/main/|g' "$out/docs/components.md" "$out/docs/privacy.md"
 # Compiled Linux distribution omits the source tree and optional web service.
@@ -55,14 +58,14 @@ sed 's|(System.md)|(System-Trial.md)|g; s|(../GOVERNANCE.md)|(GOVERNANCE.md)|g; 
 cp bench/propagation.svg "$out/"
 cp node_modules/tweetnacl/LICENSE "$out/TWEETNACL-LICENSE.txt"
 cp "$license" "$out/NODE-LICENSE.txt"
-(cd "$out" && sha256sum common-room docs/*.md BETA.md Live.md Common-Room-Client.html Common-Room.html Memory-Lab.html Governance-Lab.html Memory.md memory.svg System-Trial.md Governance-Trial.md results/*.json START-HERE.txt CLI.md PROTOCOL.md GOVERNANCE.md CONSTITUTION.md Common-Room-Overview.pdf Founding-Constitution.pdf Propagation.md propagation.svg NODE-LICENSE.txt TWEETNACL-LICENSE.txt > SHA256SUMS)
+(cd "$out" && sha256sum common-room docs/*.md docs/images/* BETA.md Live.md Common-Room-Client.html Common-Room.html Memory-Lab.html Governance-Lab.html Memory.md memory.svg System-Trial.md Governance-Trial.md results/*.json START-HERE.txt CLI.md PROTOCOL.md GOVERNANCE.md CONSTITUTION.md Common-Room-Overview.pdf Founding-Constitution.pdf Propagation.md propagation.svg NODE-LICENSE.txt TWEETNACL-LICENSE.txt > SHA256SUMS)
 XZ_OPT="-T2 -3" tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cJf "$tmp/$name.tar.xz" -C "$tmp" "$name"
 
 tar -xJf "$tmp/$name.tar.xz" -C "$tmp/check"
 check="$tmp/check/$name"
 (cd "$check" && sha256sum -c SHA256SUMS && ./common-room --version)
 "$node_bin" packaging/check-executable.mjs "$check/common-room"
-COMMON_ROOM_TEST_EXECUTABLE="$check/common-room" "$node_bin" --test test/runtime.test.mjs test/private-runtime.test.mjs test/mesh-runtime.test.mjs test/setup.test.mjs test/invitations.test.mjs test/backup.test.mjs test/launch.test.mjs
+COMMON_ROOM_TEST_EXECUTABLE="$check/common-room" "$node_bin" --test test/runtime.test.mjs test/private-runtime.test.mjs test/mesh-runtime.test.mjs test/setup.test.mjs test/invitations.test.mjs test/backup.test.mjs test/launch.test.mjs test/link-runtime.test.mjs
 
 mv "$tmp/$name.tar.xz" dist/
 (cd dist && sha256sum "$name.tar.xz" > "$name.tar.xz.sha256" && cat "$name.tar.xz.sha256")

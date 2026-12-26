@@ -168,3 +168,21 @@ test('legacy profiles preserve their identities and cannot replace accepted cont
   assert.deepEqual((await a.api.start([friend])).roster,[upgraded,friend]);
   assert.deepEqual((await createSetup(a.home).start()).roster,[upgraded,friend]);
 });
+
+test('new rosters reject names that collapse to the same browser label, without stranding existing groups',async t=>{
+  const {members:[a,b,c]}=fixture(t);
+  const ca=await a.api.init('Ann Lee',local,4201);
+  const cb=await b.api.init('Ann   Lee ',local,4202);
+  const cc=await c.api.init('Ａｎｎ Ｌｅｅ',local,4203);
+  for(const card of [cb,cc]){
+    await assert.rejects(a.api.invite([card]),/distinct/);
+    await assert.rejects(a.api.start([card]),/distinct/);
+    assert(!existsSync(a.contacts));
+  }
+  // Previously pinned pairs can still reopen their own journals and update addresses.
+  writeFileSync(a.contacts,JSON.stringify([cb]));
+  assert.deepEqual((await a.api.start()).roster,[ca,cb]);
+  const moved=await b.api.init(cb.name,local,4204);
+  await a.api.address(moved);
+  assert.deepEqual((await a.api.start()).roster,[ca,moved]);
+});

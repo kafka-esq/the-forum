@@ -109,7 +109,8 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     for (const list of [held,receipts]) for (let i=list.length-1; i>=0; i--) {
       if (!live(list[i])) { list.splice(i,1); changed = true; }
     }
-    for (const m of history) if (m.envelope && !live(m)) {
+    for (const m of history) if ((m.envelope || m.formerOffers || m.offered?.length) && !live(m)) {
+      delete m.formerOffers;
       delete m.envelope;
       m.holders = []; m.offered = [];
       forget(m.id);
@@ -170,6 +171,11 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     if (!request) return;
     nextDial.clear(); queued.clear(); polls.clear(); grace.clear();
     for (const id of mine().approved) polls.add(id);
+    // On return, a relay may have a receipt but be backing off after
+    // several failed calls to us. Ask only the confirmed, still permitted
+    // holders once through the usual paced queue. sync() exchanges receipts.
+    for (const m of history) if (m.envelope && live(m))
+      for (const id of m.holders) if (allowed(m,id)) dial(id);
     retry();
   }
   function retry() {
@@ -241,9 +247,18 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
       if (!permits(e) || n + size(e) > limit * 1024) evicted.push(...held.splice(i,1));
       else { n += size(e); i++; }
     }
-    for (const m of history) if (m.envelope) {
+    for (const m of history) if (m.envelope || m.offered?.length) {
+      // A relay may have delivered just before losing consent, while the
+      // author was offline. Keep its identity for matching signed receipts
+      // until expiry, never for new deposits or unsolicited receipt sync.
+      for (const id of m.offered) if (!allowed(m,id)) {
+        m.formerOffers ??= [];
+        if (!m.formerOffers.includes(id)) m.formerOffers.push(id);
+      }
       m.offered = m.offered.filter(id=>allowed(m,id));
-      m.holders = m.holders.filter(id=>allowed(m,id));
+      // A volunteer may have reduced its local quota while we were away.
+      // Reconfirm on the next retry without spending another copy slot.
+      m.holders = m.holders.filter(id=>id!==p.owner && allowed(m,id));
       attempts.get(m.id)?.delete(p.owner);
       probing.get(m.id)?.delete(p.owner);
     }
@@ -306,7 +321,7 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     const matches = e => e.id===r.id && e.to===r.to && e.from===r.from && e.time===r.time;
     if (r.from === me) {
       const m = history.find(matches);
-      if (!m || (source !== r.to && !m.offered.includes(source))) return;
+      if (!m || (source !== r.to && !m.offered.includes(source) && !m.formerOffers?.includes(source))) return;
       if (m.receipt) {
         if (source !== r.to) sendAck(source,r);
         return;
@@ -316,6 +331,7 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
       m.holders = [];
       forget(m.id);
       commit();
+      if (source !== r.to && !m.offered.includes(source)) sendAck(source,r);
       for (const id of m.offered) if (!sendAck(id,r)) dial(id);
     } else if (source === r.to || source === r.from) {
       const i = held.findIndex(matches);

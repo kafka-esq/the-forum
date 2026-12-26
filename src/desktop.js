@@ -3,13 +3,33 @@
 const authKey='common-room-private-v2',snapshotKey='common-room-public-v1';
 const publicKey=()=>snapshotKey+':'+profile.id;
 const draftId=(id=here)=>publicKey()+':drafts:'+id;
-let cacheEnabled=false,refreshing=null,marking='',desktopStamp='';
+let cacheEnabled=false,refreshing=null,marking='',desktopStamp='',retryIdentity='';
+// The advanced view and every other tab share the same opt-in room drafts.
+// Read the latest row, as older events can arrive after another edit.
+if(DESKTOP)window.addEventListener('storage',e=>{
+  if(!profile||e.storageArea!==localStorage)return;
+  const base=publicKey();
+  if(e.key===null||e.key===base){
+    cacheEnabled=localStorage.getItem(base)!==null;
+    if($('cache'))$('cache').checked=cacheEnabled;
+    return;
+  }
+  if(!cacheEnabled||!e.key.startsWith(base+':drafts:'))return;
+  const id=e.key.slice((base+':drafts:').length);
+  if(!data?.rooms.some(r=>r.id===id))return;
+  const entry=storeGet(e.key);
+  if(!entry)drafts.delete(id);
+  else if(typeof entry.content==='string'&&entry.content.length<=2000)
+    drafts.set(id,{text:entry.content,parent:entry.parent||null});
+  else return;
+  if(here===id)loadDraft();
+});
 function cacheDraft(){
   if(!cacheEnabled||current()?.dm)return;
   try{
     if(localStorage.getItem(publicKey())===null)return;
     const d=drafts.get(here);
-    if(!storeSet(draftId(),d?.text?{content:d.text,parent:d.parent}:null))toast('Couldn’t save this draft in your browser.');
+    if(!storeSet(draftId(),d&&(d.text||d.parent)?{content:d.text,parent:d.parent}:null))toast('Couldn’t save this draft in your browser.');
   }catch{toast('Browser storage is unavailable.');}
 }
 function cacheDesktop(save){
@@ -34,7 +54,7 @@ function savedSnapshot(){
   }catch{}
 }
 async function api(path,body){
-  const headers={authorization:'Bearer '+lock};
+  const headers=lock?{authorization:'Bearer '+lock}:{};
   const request={headers,cache:'no-store',redirect:'error'};
   if(body){request.method='POST';headers['content-type']='application/json';request.body=JSON.stringify(body);}
   if(path==='state'&&AbortSignal.timeout)request.signal=AbortSignal.timeout(4500);
@@ -44,6 +64,7 @@ async function api(path,body){
   return result;
 }
 function unlock(){
+  if(companion)return lockedLinked();
   welcome('<div class="stack tight"><h1>Open your group</h1><p class="sub">Open The Forum on this computer to return. It will open a fresh window for you.</p></div>'+
     '<form class="stack" id="unlock-form"><label>Or paste this device’s private link<input id="terminal" type="password" placeholder="Link from the desktop app" required autocomplete="off"></label><button class="primary" id="unlock-peer">Unlock</button></form>'+
     (savedSnapshot()?button('offline-copy','Read saved rooms','secondary'):''));
@@ -54,7 +75,7 @@ function unlock(){
   });};
 }
 function displayDesktop(next,cached=false){
-  const old=profile?.id;
+  const old=profile?.id||retryIdentity;retryIdentity='';
   if(old&&old!==next.me){drafts.clear();search=here='';inside=false;loaded=false;closeSheet();}
   profile=next.members.find(m=>m.id===next.me);members=next.members;localOnly=cached;
   spaces=next.rooms.map(r=>({...r}));
@@ -65,12 +86,15 @@ function displayDesktop(next,cached=false){
   }
   data=next;
   if(!current())here=spaces[0]?.id||'';
-  try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{}
+  try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);
   if(!$('layout')||!loaded)openShell();else paint();
 }
-function hideDesktop(){
-  closeSheet();profile=data=null;search=here=desktopStamp='';members=[];all=[];spaces=[];loaded=false;drafts.clear();lock='';inside=false;
+function hideDesktop(temporary=false){
+  closeSheet();$('sheet-body').replaceChildren();$('sheet-title').textContent='';$('problem').textContent='';$('toast').hidden=true;profile=data=null;search=desktopStamp='';members=[];all=[];spaces=[];loaded=false;reply=null;localOnly=false;
+  lastList=lastLog=marking='';
+  if(temporary)return;
+  retryIdentity=here='';drafts.clear();lock='';inside=false;
   try{sessionStorage.removeItem(authKey);}catch{}
 }
 async function fetchDesktop(){
@@ -79,17 +103,31 @@ async function fetchDesktop(){
   catch{
     if(localOnly||lock!==keyAtStart)return;
     const snapshot=savedSnapshot();
-    const same=!profile||snapshot?.me===profile.id;
-    const key=lock;hideDesktop();lock=key;
-    if(snapshot&&same)displayDesktop(snapshot,true);else unlock();
+    retryIdentity=profile?.id||retryIdentity;
+    const same=retryIdentity?snapshot?.me===retryIdentity:!companion;
+    // Never quietly replace a private conversation with a group composer.
+    const privateChat=here.startsWith('dm:');
+    // An interrupted poll (including a reload) is not a sign-out.
+    // Keep tab credentials until the peer actually rejects them.
+    hideDesktop(true);
+    if(snapshot&&same&&!privateChat)displayDesktop(snapshot,true);
+    else if(privateChat&&!companion){
+      if(!$('dm-retry'))welcome('<h1 id="dm-retry" role="status">Private conversation paused</h1><p>Reopen The Forum on this computer to reconnect. Your private draft stays in this tab.</p>'+
+        (snapshot&&same?button('offline-copy','Read saved group rooms','secondary','folder'):''));
+    }else if(companion){
+      if(!$('link-retry'))welcome('<h1 id="link-retry" role="status">Reconnecting…</h1><p>Keep the computer running and both devices on your private network. This tab will try again.</p>'+
+        (!retryIdentity&&snapshot?button('offline-copy','Read saved rooms','secondary','folder'):''));
+    }else unlock();
     return;
   }
   if(next.locked){
+    if(companion){lockedLinked();return;}
     if(!localOnly){hideDesktop();unlock();if($('error'))fail(Error('Use the latest private link to open this group.'));}
+    else{lock='';try{sessionStorage.removeItem(authKey);}catch{}}
     return;
   }
   try{sessionStorage.setItem(authKey,lock);}catch{}
-  const stamp=JSON.stringify([next.me,next.online,next.neighbours,next.connected,next.events,next.rooms,next.private,next.memory]);
+  const stamp=JSON.stringify([next.me,next.linked,next.linking,next.linkUnavailable,next.deviceLimit,next.online,next.neighbours,next.connected,next.events,next.rooms,next.private,next.memory]);
   if(stamp===desktopStamp&&!localOnly)return;
   desktopStamp=stamp;displayDesktop(next);
 }
@@ -116,16 +154,20 @@ function newSpace(){
 function liveSettings(){
   return (localOnly?'<p class="help">This saved copy has no access to the live peer. Open the desktop app to send your drafts.</p>':
     '<label class="row"><input type="checkbox" id="cache" '+(cacheEnabled?'checked':'')+'>Keep shared rooms offline</label><p class="sub">This browser can remember up to 200 group posts and your shared drafts. Anyone using this profile can read them. Private mail stays with the desktop app.</p>'+
-    button('online',data.online?'Work offline':'Connect to group','secondary','refresh'))+
+    button('online',data.online?'Disconnect from group':'Connect to group','secondary','refresh')+
+    (data.linking||data.linked?'<p class="sub">Disconnecting from the group leaves linked screens connected to this computer.</p>':''))+
     '<a href="./advanced.html" class="button secondary">'+ic('settings')+'Advanced view</a><p class="sub">Find your feed, votes, mailbox and connection details.</p>'+
-    '<a href="./Common-Room-Client.html" class="button link">Open a separate browser profile</a>'+
+    (data?.linking?tab('devices','Linked devices','Use this account on another screen','people'):
+      !companion&&!localOnly?tab('device-help','Linked devices',data.linkUnavailable?'Saved network unavailable':'Set up private access','people'):'')+
+    (data?.linked?'<p class="sub">You’re linked to your computer. Both screens use the same membership. Ending this link leaves any saved offline copies on this device.</p>'+button('unlink','End this link','danger'):'')+
+    (!companion?'<a href="./Common-Room-Client.html" class="button link">Open standalone pair mode</a>':'')+
     (data?.canQuit?button('quit','Quit desktop app','danger'):'');
 }
 function settings(){
   sheet('Settings','<div class="row">'+avatar(profile.id)+'<div class="fill break"><b>'+esc(profile.name)+'</b><p class="sub">'+(mode==='desktop'?'Private group':mode==='preview'?'Practice room':'This browser')+'</p></div></div>'+
     tab('appearance','Appearance','Colour, type and spacing','paint')+tab('install-help','Install','Add to this device','add')+
     (mode!=='preview'&&!localOnly?tab('export','Take my posts','Save only what you wrote','folder'):'')+
-    (mode==='desktop'?liveSettings():mode==='web'?tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
+    (mode==='desktop'?liveSettings():mode==='web'?tab('link-peer','Link to my computer','Open my existing group','qr')+tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
     '<p class="sub">Your profile and messages live in this browser. Clearing site data removes them. Anyone with this browser profile can use the account.</p>'+button('demo','Show me around','link','help'):button('end-demo','Leave example','primary')));
   if($('cache'))$('cache').onchange=e=>{cacheDesktop(e.target.checked);e.target.checked=cacheEnabled;if(cacheEnabled)cacheDraft();};
 }

@@ -84,6 +84,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
   assert 'Public text' in data and 'Draft A' in data and 'Draft B' in data
   print('PASS cache excludes DM, DM draft, access token, private settings')
   server.terminate();server.wait(timeout=5)
+  expect(s.locator('#loading')).to_contain_text('Private conversation paused')
+  expect(s.locator('#message')).to_be_hidden()
+  assert 'DM only' not in s.content()
+  s.get_by_role('button',name='Read saved group rooms').click()
   expect(s.locator('#offline')).to_contain_text('Offline copy')
   expect(s.locator('#my-feed')).to_be_hidden()
   assert 'DM only' not in s.content()

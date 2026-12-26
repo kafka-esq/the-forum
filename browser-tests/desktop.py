@@ -177,6 +177,10 @@ def run(browser, home):
         alice.context.close()
         bob.context.close()
 
+    expect(sam.locator('#dm-retry')).to_be_visible(timeout=10000)
+    expect(sam.locator('#write')).to_have_count(0)
+    assert dm not in sam.content() and draft not in sam.content()
+    sam.get_by_role('button', name='Read saved group rooms').click()
     expect(sam.locator('#me')).to_contain_text('Offline copy', timeout=10000)
     expect(sam.locator('#audience')).to_contain_text('Saved group copy')
     expect(sam.locator('#messages')).to_contain_text('Windbreak')

@@ -131,3 +131,33 @@ test('muting follows the reader and space across restarts without erasing saves 
   assert.equal(restart.view().saved[0].content,'original');
   assert(restart.view().feed[0].trusted);
 });
+
+test('muted replies cannot bump a thread or inflate activity, but stay available when unmuted',()=>{
+  const {m,push,at,now}=make();
+  const first=push('older');
+  at(1);
+  const next=push('newer','Cara');
+  at(2);
+  const reply=push('reply','Bob',first.id);
+  assert.equal(m.view().feed[0].id,first.id);
+  m.act({action:'mute',id:reply.id});
+  const check=memory=>{
+    const feed=memory.view().feed;
+    assert.deepEqual(feed.map(c=>c.id),[next.id,first.id]);
+    assert.equal(feed[1].last,first.time);
+    assert.equal(feed[1].replies,0);
+    assert.equal(feed[1].reason,'Recent activity');
+    assert(memory.has(reply.id));
+  };
+  check(m);
+  const again=push('again','Bob',first.id);
+  check(m);
+  const restart=createMemory({me:'me',now,initial:structuredClone(m.checkpoint())});
+  for(const event of [reply,again,next,first]) restart.track(event,event.time);
+  check(restart);
+  restart.act({action:'unmute',room:'gear',author:'Bob'});
+  const restored=restart.view().feed[0];
+  assert.equal(restored.id,first.id);
+  assert.equal(restored.replies,2);
+  assert.equal(restored.reason,'Recent replies');
+});

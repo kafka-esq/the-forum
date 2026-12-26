@@ -1,23 +1,38 @@
 # The Forum
 
-A peer-to-peer social protocol and client for conversations that can outlive their host. Formerly Common Room. Pick the version that fits the people you want to reach.
+**No influencers, no masters.**
+
+The Forum is a peer-to-peer social protocol and client for conversations that can outlive their host. Members share the work of keeping a group available. Each person chooses whom to trust. Formerly Common Room.
+
+![Concept art of neighbours at a community bike repair night](docs/images/repair-night.jpg)
+
+*Repair night · Concept art.* Three neighbours arrange a workshop, find a missing wrench and keep their group going when one of them logs off. **[Take the illustrated tour →](docs/visual-guide.md)**
 
 **Private beta.** Use sample conversations. [Who can read what](docs/privacy.md) · [Technology choices and checks](docs/components.md) · [Independent mail exchange](interop/README.md)
 
-## Start with The Forum 2.1.0
+![The Forum desktop client showing a group bulletin board, threaded replies and a private inbox](docs/images/desktop-board.png)
+
+*The desktop client running with three test members.* [See the phone screens](docs/visual-guide.md#at-the-workshop) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
+
+## Start with The Forum 2.2.0
 
 Keep the same browser origin and profile or desktop data directory to keep your identity. Existing file names, CLI commands, wire identifiers and storage keys retain the Common Room spelling for compatibility. A new host or a separate download can have different browser storage.
 
 | I want to… | Start here | Where it lives |
 | --- | --- | --- |
 | Talk with one person | Open `Common-Room-Client.html` or install the [browser client](CLI.md#install-the-web-client) from a trusted HTTPS site | Each browser keeps its own identity, chat and board |
+| Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
 | Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
 | Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
 | Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
 
 [Try it with someone](BETA.md) · [Founding constitution](CONSTITUTION.md) · [Desktop protocol](PROTOCOL.md) · [Browser protocol](docs/browser-protocol.md) · [Website board protocol](docs/board-protocol.md)
 
-The clients share a signed post format. They have separate identities, storage and connection methods. A browser contact does not join a desktop group or gain access to its mailboxes. Use sample messages during this beta.
+**One group account works across screens.** A linked browser opens the same rooms, mailbox, private conversations and votes as the original computer. The computer must be running and reachable over private HTTPS. A second screen gives you no extra vote.
+
+The standalone app can also create an independent one-to-one profile without running a desktop peer. Choose **Link to my computer** to use an existing group instead. Pairing with another person never grants access to their account. Website boards still use separate identities. Full interoperability between all modes remains unfinished.
+
+[Review the 2.2 stress tests](bench/Review-22.md) · [What works and what needs testing](docs/beta-checklist.md) · [Exchange updates with a Python client](interop/pocket.md)
 
 ### A commons in practice
 
@@ -49,7 +64,7 @@ Launch `common-room` on Linux x64, or extract the portable ZIP and open the **St
 2. The organizer pastes or imports the cards and shares one invitation with the entire group.
 3. Compare every name and all five blocks of the group code together in person or on a trusted call. Stop if anything differs. Everyone, including the organizer, selects **Join this group**.
 
-Each participant runs one peer on a trusted LAN or private VPN. Two people can leave private mail with a willing member even when their schedules never overlap. A group can continue after the founder disconnects.
+Each participant runs one peer on a trusted LAN or private VPN. For delayed private mail, the recipient first approves a volunteer who enables mailbox storage. Delivery can work even if sender and recipient are never online together, provided each reaches that mailbox in time. Pending deliveries expire after seven days. A group can continue after the founder disconnects.
 
 <a id="advanced"></a>
 
@@ -68,7 +83,7 @@ Select **Advanced view** in the desktop conversation list for the feed, votes, m
 
 ## Explore the desktop network
 
-**Try a change of leadership.** Start the three-peer demo or open the downloaded `Common-Room.html`. In Sam’s view go to **Governance → Create community**, choose the initial rules. Switch Sam offline. Alice can propose a change of leadership and Bob can vote yes. When Sam reconnects, his device verifies the result. Each community gets a home chat or board.
+**Try a change of leadership.** Start the three-peer demo or open the downloaded `Common-Room.html`. In Sam’s view go to **Governance → Create community** and choose **Representative democracy**. Wait until Alice and Bob both see the community. Switch Sam offline. Alice can propose a change of leadership and Bob can vote yes. When Sam reconnects, his device verifies the result. Each community gets a home chat or board.
 
 The founder chooses the first government. A majority of eligible members can replace it. The same rule applies to representative, direct, council and founder-led communities. Trust and server capacity never give extra votes. [How decisions work](GOVERNANCE.md) · [Article XI](CONSTITUTION.md#xi-consent-of-the-governed)
 

@@ -39,13 +39,16 @@ async function network(t, count = 3) {
     }
   }
   for (const n of nodes.values()) {
-    n.box = createMailbox({...n,roster,now:()=>time,send(to,frame) {
-      if (!n.connected.has(to)) return false;
-      const copy = structuredClone({from:n.id,to,frame});
-      queue.push(copy);
-      wire.push(copy);
-      return true;
-    }});
+    n.restart = () => {
+      n.box = createMailbox({...n,roster,now:()=>time,send(to,frame) {
+        if (!n.connected.has(to)) return false;
+        const copy = structuredClone({from:n.id,to,frame});
+        queue.push(copy);
+        wire.push(copy);
+        return true;
+      }});
+    };
+    n.restart();
     n.configure = (approved=[],options={}) => {
       n.box.configure({enabled:true,limit:64,approved:approved.map(p=>p.id),...options});
       flush();
@@ -288,4 +291,30 @@ test('conversation markers are local and monotonic even when another message arr
   const roster=[sam,alice,bob].map(n=>({id:n.id,proof:n.keys.proof,box:n.keys.box}));
   const restarted=createMailbox({...alice,roster,send:()=>false,now:()=>a.time});
   assert.equal(restarted.view().seen[sam.id],2);
+});
+
+test('a late signed receipt survives withdrawal and a sender restart without reauthorizing the relay',async t=>{
+  const {peers:[sam,alice,bob],wire,advance,flush,dropNext}=await network(t);
+  bob.configure(); alice.configure([bob]);
+  // Only Bob has a working route to both endpoints. Alice gets the message,
+  // then revokes hosting before Sam receives the cached delivery receipt.
+  sam.connected.delete(alice.id); alice.connected.delete(sam.id);
+  dropNext(bob,sam,'MAIL_ACK');
+  sam.send(alice,'A delivery before the permission change');
+  assert.equal(alice.view().messages.length,1);
+  assert.equal(sam.view().messages[0].status,'stored');
+  alice.configure([]); alice.off();
+  assert.equal(sam.view().messages[0].copies,0);
+  sam.restart();
+  const before=wire.length;
+  advance(5000); bob.box.retry(); flush();
+  assert.equal(sam.view().messages[0].status,'delivered');
+  assert(!wire.slice(before).some(w=>w.frame.type==='MAIL'));
+  assert(wire.slice(before).some(w=>w.from===sam.id && w.to===bob.id && w.frame.type==='MAIL_ACK'));
+  const after=wire.length;
+  advance(5000); bob.box.retry(); flush();
+  assert.equal(wire.length,after,'the former relay should stop retrying');
+  sam.send(alice,'Stay queued');
+  assert.equal(sam.view().messages[1].status,'queued');
+  assert.equal(bob.view().mailbox.count,0);
 });

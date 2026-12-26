@@ -54,8 +54,9 @@ async function readVerified(row,room) {
   assert(await crypto.subtle.verify('Ed25519', author, relayDecode(row.proof,64), byline(event,row.name)));
 }
 
-async function api(board, {path='/posts', row, pass=board.pass, origin=board.address, type='application/json', status=200}={}) {
+async function api(board, {path='/posts', row, pass=board.pass, origin=board.address, type='application/json', audience, status=200}={}) {
   const headers = {};
+  if (audience) headers['x-forum-audience'] = audience;
   if (pass) headers.authorization = 'Bearer '+pass;
   if (origin) headers.origin = origin;
   const send = row !== undefined;
@@ -212,4 +213,45 @@ test('the next cursor follows insertion order across the 100-post page boundary'
   assert.equal(last.next,101);
   assert.equal(last.total,101);
   assert.deepEqual(last.posts,[records[100]]);
+});
+
+test('a draft started behind an invitation cannot silently become a public post', async t => {
+  const instance = fixture(t);
+  const board = await instance.start();
+  const a = await signer();
+  const row = await a.row(board,'Sam','Please bring the spare key');
+  await stop(board);
+  const reopened = await instance.start({publicAccess:true});
+  await api(reopened,{row,audience:'invited',status:409});
+  await api(reopened,{row,pass:null,audience:'invited',status:409});
+  await api(reopened,{row,status:409}); // older clients may still carry the private code
+  assert.equal((await api(reopened)).total,0);
+  await api(reopened,{row,pass:null,audience:'public'});
+  assert.equal((await api(reopened)).total,1);
+});
+
+test('a board journal admits one writer and releases it on close or startup failure', async t => {
+  const instance = fixture(t);
+  const board = await instance.start();
+  await assert.rejects(instance.start(), {code:'ERR_DEVICE_BUSY'});
+  await stop(board);
+  const journal = join(instance.directory,'topics.jsonl');
+  writeFileSync(journal,'{"unfinished":');
+  await assert.rejects(instance.start(), /Unreadable board journal at line 1/);
+  assert.equal(readFileSync(journal,'utf8'),'{"unfinished":');
+  writeFileSync(journal,'');
+  const restored = await instance.start();
+  assert.equal(restored.room,board.room);
+});
+
+test('an intact last record without a newline survives the next append and restart', async t => {
+  const instance = fixture(t), board = await instance.start(), a = await signer();
+  const first = await a.row(board,'Alex','Saved before closing');
+  const second = await a.row(board,'Alex','Later reply',first.event.id);
+  await stop(board);
+  writeFileSync(join(instance.directory,'topics.jsonl'),JSON.stringify(first));
+  const restored = await instance.start();
+  await api(restored,{row:second});
+  await stop(restored);
+  assert.deepEqual((await api(await instance.start())).posts,[first,second]);
 });

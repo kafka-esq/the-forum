@@ -8,7 +8,7 @@ const Database = sqlite.Database ?? sqlite.DatabaseSync;
 const held = new Set(); // Keep live handles rooted until explicit release or exit.
 
 export async function lockDevice(home, scope = 'device') {
-  if (!['device','demo','mesh'].includes(scope)) throw Error('Unknown storage scope.');
+  if (!['device','demo','mesh','board'].includes(scope)) throw Error('Unknown storage scope.');
   mkdirSync(home,{recursive:true,mode:0o700});
   const file = resolve(home,'.common-room-'+scope+'.lock');
   const existing = lstatSync(file,{throwIfNoEntry:false});

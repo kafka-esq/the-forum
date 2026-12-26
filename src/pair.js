@@ -76,9 +76,32 @@ function exchange(){
    tab('card','Share my card','Name and public keys','share')+tab('receive','Open a card or update','From a person you know','folder')+
    withContactLabels(book.contacts()).map(c=>tab('pack','Send to '+c.name,'Their chat and board','lock',c.id)).join(''));
 }
+// A scanned URL cannot navigate without a separate decision. Accept only
+// the canonical, private IPv4 origins printed by the peer.
+function reviewDeviceLink(raw){
+  const text=String(raw).trim();
+  let u;
+  try{u=new URL(text);}catch{}
+  if(!u || text!==u.origin+'/'+u.hash || u.protocol!=='https:' ||
+     !/^#link=[\w-]{43}$/.test(u.hash) ||
+     !/^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(u.hostname) ||
+     !/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname))
+    throw Error('Choose a private device link from your own computer.');
+  sheet('Open your group?','<p>Check this address against the link on your own computer.</p><p class="pair-code break">'+esc(u.origin)+'</p>'+
+    '<p class="sub">Your group opens in a new tab. Your chats here stay separate. Stop if the browser shows a certificate warning.</p>'+
+    '<a id="open-device" class="button primary" href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer">Open my group</a>'+button('close','Cancel','link'));
+}
+function linkToPeer(){
+  sheet('Link to my computer','<p>On your computer, open Settings → Linked devices → Link a device. Scan the code here or use your phone’s camera.</p>'+
+    button('scan-link','Scan device code','primary','qr')+
+    '<form id="paste-link" class="stack"><label>Or paste your private device link<input id="private-url" type="password" autocomplete="off" spellcheck="false" required></label><button class="secondary">Check link</button></form>'+
+    '<p class="sub">Your peer needs private HTTPS enabled. The link expires in two minutes.</p>');
+  $('paste-link').onsubmit=e=>{e.preventDefault();handle(()=>reviewDeviceLink($('private-url').value));};
+}
 function connections(){
   sheet('Connect with someone',tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
     tab('exchange','Exchange without Wi-Fi','Use contact cards and files','folder')+
+    tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
 async function inspectCode(input){

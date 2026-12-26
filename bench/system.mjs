@@ -143,11 +143,18 @@ async function community(number,root) {
     if (on) network.returns++;
     else network.leaves++;
     p.online=on;
+    p.resuming=on;
   }
   async function rewire() {
     assert.equal(queue.length,0);
     for (const p of people) {
       p.connected.clear(); p.near.clear(); p.routes.reset();
+    }
+    // Match switchNetwork(true) on a real return. A topology change alone
+    // must not reset the dial budget or erase a relay's backoff.
+    for (const p of people) if (p.online && p.resuming) {
+      p.resuming=false;
+      p.box.resume();
     }
     // Virtual dial attempts get an immediate answer. Bypass unreachable members
     // by exercising the public routing planner's normal failure handling.

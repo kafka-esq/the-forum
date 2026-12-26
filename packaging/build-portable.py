@@ -31,8 +31,9 @@ DEPENDENCIES = {
 }
 SOURCE = re.compile(
     r"(?:src/[a-z0-9-]+\.(?:mjs|js|css|html|svg)|test/[a-z0-9-]+\.test\.mjs|browser-tests/[a-z0-9-]+\.py"
+    r"|docs/images/[a-z0-9-]+\.(?:jpg|png|svg)"
     r"|docs/[A-Za-z0-9-]+\.(?:md|svg|pdf)|bench/[A-Za-z0-9-]+\.(?:md|mjs|svg)"
-    r"|bench/results/(?:governance|memory|mesh|recall|run|serial|slow|system)(?:-v[0-9]+)?-[0-9]+\.json)"
+    r"|bench/results/(?:governance|live|memory|mesh|preservation|recall|run|serial|slow|system)(?:-v[0-9]+)?-[0-9]+\.json)"
 )
 
 
@@ -58,7 +59,7 @@ def portable():
             raise SystemExit(f"Expected {name}@{pin}. Run npm ci --ignore-scripts.")
         runtime.update(prefix + asset for asset in ["package.json", *assets])
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    names = {"interop/README.md","interop/desktop.mjs","interop/mail.py"} | TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
+    names = {"interop/README.md","interop/desktop.mjs","interop/mail.py","interop/pocket.py","interop/pocket.md"} | TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
     if (ROOT / "BETA.md").exists():
         names.add("BETA.md")
     missing = set(json.loads(read("packaging/sea.json"))["assets"].values()) - names
@@ -76,7 +77,9 @@ BROWSER CLIENT
 
 Open Common-Room-Client.html in a supported browser. Try Show me around,
 or start a conversation with one person on the same private network.
-This client has its own identity and history in your browser. Keep using
+Choose Link to my computer for your main group, inbox and vote.
+See docs/linked-devices.md for the required private HTTPS setup.
+Standalone conversations have their own browser identity and history. Keep using
 the same browser profile. Clearing its storage can erase your history.
 
 DESKTOP GROUP
@@ -124,7 +127,7 @@ https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(files, f"The-Forum-{version}-portable")
     kit_files = BOARD | {
-        "docs/board-protocol.md", "docs/reader.md", "src/core.mjs", "src/courier.mjs",
+        "docs/board-protocol.md", "docs/reader.md", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "browser-tests/board.py", "docs/carriers.md",
         "docs/browser-protocol.md", "test/courier.test.mjs", "docs/qr-notices.md"
     }

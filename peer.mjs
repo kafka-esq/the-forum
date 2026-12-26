@@ -32,6 +32,10 @@ function show({organizer,cards}) {
 const running = [];
 async function serve(device, roster, webPort) {
   const instance = await runPeer({ ...device, roster, webPort, demo: action === 'demo',
+    linkConfig: ['start','app','setup'].includes(action) ? {
+      address:process.env.FORUM_LINK_ADDRESS,certFile:process.env.FORUM_LINK_CERT,
+      keyFile:process.env.FORUM_LINK_KEY,deviceLimit:process.env.FORUM_DEVICE_LIMIT
+    } : null,
     independent: app || action === 'start' || action === 'setup',
     offline: app ? args.includes('--offline') : action==='start' && args[0]==='--offline',
     quit: app ? stop : undefined });

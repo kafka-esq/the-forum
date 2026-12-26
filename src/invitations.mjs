@@ -59,11 +59,19 @@ function signedCard(input) {
   if (!card.signature) throw Error('Supply a signed .address.json card. Repeat init on the owner’s device.');
   return card;
 }
-export function checkRoster(cards) {
+// Match the browser's contact-label comparison before admitting a new group.
+// Never rewrite a signed card, or lock an existing roster out of its history.
+function checkPinnedRoster(cards) {
   if (!Array.isArray(cards) || cards.length<2) throw Error('Supply at least one other peer card.');
   for (const field of [p => p.id, p => p.box ?? p.id, p => p.name.toLowerCase(), p => p.host + ':' + p.port]) {
     if (new Set(cards.map(field)).size !== cards.length) throw Error('Each peer needs distinct keys, name and address/port.');
   }
+}
+export function checkRoster(cards) {
+  checkPinnedRoster(cards);
+  const labels=cards.map(p=>p.name.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase());
+  if (new Set(labels).size!==cards.length)
+    throw Error('Choose distinct names. Two names look the same after spacing and letter normalization.');
 }
 function verifyInvitation(input) {
   if (!exact(input,['type','organizer','cards','signature']) || input.type!==INVITE ||
@@ -140,7 +148,7 @@ export function createSetup(home) {
     if (existsSync(friends)) {
       if (!self) throw Error('Local card missing. Restore your device backup.');
       contacts = read(friends).map(storedCard);
-      checkRoster([self,...contacts]);
+      checkPinnedRoster([self,...contacts]);
     } else if (stored.some(file => existsSync(join(dir,file)))) {
       throw Error('Contact list missing. Restore your device backup.');
     }
@@ -159,7 +167,7 @@ export function createSetup(home) {
     if (self && self.name!==name) throw Error('This data directory already belongs to another participant.');
     const {identity,keys} = self ? await deviceFor(self) : await loadDevice(dir);
     const card = checkCard({id:identity.id,name,host,port,box:keys.box,proof:keys.proof});
-    if (contacts.length) checkRoster([card,...contacts]);
+    if (contacts.length) checkPinnedRoster([card,...contacts]);
     const revision = (self?.revision ?? 0)+1;
     if (!Number.isSafeInteger(revision)) throw Error('Cannot issue a new address revision.');
     const signed = {...card,revision,signature:signature(identity,cardBody({...card,revision}))};
@@ -207,7 +215,7 @@ export function createSetup(home) {
     if (index<0) throw Error('Expected a pinned contact with matching keys and name.');
     if (card.revision<=(contacts[index].revision ?? 0)) throw Error('This address revision is stale or already applied.');
     contacts[index] = card;
-    checkRoster([self,...contacts]);
+    checkPinnedRoster([self,...contacts]);
     save(friends,contacts);
     return card;
   }
@@ -217,7 +225,8 @@ export function createSetup(home) {
     const others = cards.length ? cards.map(checkCard) : contacts;
     const roster = [self,...others];
     if (roster.some(p => !p.box)) throw Error('Upgrade v0.1 by repeating init and supplying every new public card.');
-    checkRoster(roster);
+    if (contacts.length) checkPinnedRoster(roster);
+    else checkRoster(roster);
     unchanged(contacts,others);
     if (!contacts.length || contacts.some(c => !c.box)) save(friends,others,!contacts.length);
     return {device,roster};

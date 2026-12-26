@@ -1,4 +1,4 @@
-# Run The Forum 2.1.0
+# Run The Forum 2.2.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -64,7 +64,7 @@ The group shares a public `governance.jsonl` log on each device. Keep it with th
 
 ## Start away from your network
 
-Run `node peer.mjs start --offline` on an initialized, joined device to skip peer connections. If a normal launch cannot bind the saved private address, the local browser still opens in offline mode. A port conflict still reports an error. Check the banner, rejoin your network and use the switch beside your name to connect. If the address changed permanently, update your signed card first.
+Run `node peer.mjs start --offline` on an initialized, joined device to skip peer connections. If a normal launch cannot bind the saved peer address, the local browser still opens in offline mode. If only the [linked screen](docs/linked-devices.md) address is unavailable, that listener stays off. Rejoin the original private network and restart to link another screen. Invalid certificates or port conflicts still stop startup. Check the banner, rejoin your network and use the switch beside your name to connect. If the address changed permanently, update your signed card first.
 
 A running local peer can sign room posts, write votes and queue private messages for delivery. An offline browser without its local process can only prepare public drafts and read an optional local copy.
 
@@ -94,7 +94,7 @@ The local desktop peer handles signing, verified storage, private mail and netwo
 - **No internet or peer links.** With the local process running, create signed posts as usual. Reconnect to exchange them.
 - **No local peer process.** The service worker keeps the static interface, icons, manifest and Network Lab. It never caches API responses. In **About**, enable **Keep public rooms offline** before going offline to store the most recent 200 public posts, names, room information and public drafts in this browser. These copies are readable by others using the same browser profile. They can be stale. Drafts require manual sending after reconnection and authorization. Switch the setting off to clear that browser copy. Browsers may evict local data.
 
-The desktop API listens only on loopback. Do not expose it to the internet. The separate browser client cannot connect directly to this API.
+The owner API listens only on loopback. For a second screen, [enable private HTTPS and approve a one-time QR link](docs/linked-devices.md). Keep both services off the public internet. The standalone browser’s one-to-one contact cards cannot authorize a group session.
 
 ## Twelve peers on one computer
 

@@ -140,7 +140,7 @@ function govResolve(charter,rounds,ballots,applications) {
       if (motion.status==='rejected') retries.set(subject,(proposal.attempt??0)+1);
     }
     motions.sort(govOrder);
-    state.proposals.push(...motions);
+    for (const motion of motions) state.proposals.push(motion);
     const winners = motions.filter(m=>m.status==='passed');
     if (!winners.length) {
       const provisional = motions.filter(m=>m.provisional);
@@ -167,9 +167,13 @@ function govResolve(charter,rounds,ballots,applications) {
       state.lockedNotice=true;
     }
     if (winner.type==='model' || winner.type==='leadership') {
-      if (winner.type==='model') state.model=winner.value;
-      state.leaders=winner.type==='model'?winner.leaders:winner.value;
-      state.lockedNotice=false;
+      const model=winner.type==='model'?winner.value:state.model;
+      const slate=winner.type==='model'?winner.leaders:winner.value;
+      // Reaffirming the same government is not a mandate to erase a notice.
+      if (state.model!==model || state.leaders.length!==slate.length ||
+          slate.some((id,i)=>id!==state.leaders[i])) state.lockedNotice=false;
+      state.model=model;
+      state.leaders=slate;
     }
   }
   return state;

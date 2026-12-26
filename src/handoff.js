@@ -98,8 +98,8 @@ window.handoff=(()=>{
       view.cleanup=()=>URL.revokeObjectURL(file.href);
     }
   }
-  function scan(accept){
-    const view=open('Scan QR code','<p>Read a Forum invitation, reply or contact card. Images stay on this device.</p>'+
+  function scan(accept,device=false){
+    const view=open('Scan QR code','<p>'+(device?'Scan the link on your own computer.':'Read a Forum invitation, reply or contact card.')+' Images stay on this device.</p>'+
       '<video muted playsinline hidden></video>'+
       '<div class="qh-row"><button type="button" id="handoff-camera">Use camera</button>'+
       '<button type="button" id="handoff-photo">Choose image</button></div>'+
@@ -136,7 +136,7 @@ window.handoff=(()=>{
         }else if(group)return view.say('Finish the current invitation or close to start again.');
         if(active!==view)return;
         // Never navigate to a scanned URL. Only hand text to the normal review.
-        if(!/^(?:CRC?2\.|https:\/\/[^\s#]+#join=CR2\.|\{)/.test(code))throw Error();
+        if(device?!/^https:\/\/[^\s#]+\/#link=[\w-]{43}$/.test(code):!/^(?:CRC?2\.|https:\/\/[^\s#]+#join=CR2\.|\{)/.test(code))throw Error();
         view.end();
         await accept(code);
       }catch{view.say('This code could not be read. Try a Forum code or use the file.');}

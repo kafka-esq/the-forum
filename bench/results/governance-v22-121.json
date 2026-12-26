@@ -1,0 +1,90 @@
+{
+  "seed": 121,
+  "users": 3000,
+  "majority": 1501,
+  "takeover": [
+    {
+      "controlledEligibleKeys": 300,
+      "changed": false
+    },
+    {
+      "controlledEligibleKeys": 1000,
+      "changed": false
+    },
+    {
+      "controlledEligibleKeys": 1500,
+      "changed": false
+    },
+    {
+      "controlledEligibleKeys": 1501,
+      "changed": true
+    },
+    {
+      "controlledEligibleKeys": 2100,
+      "changed": true
+    }
+  ],
+  "duplicates": {
+    "attempted": 10000,
+    "extraVotes": 0
+  },
+  "lateConflict": {
+    "originalSupport": 1501,
+    "afterConflict": 1500,
+    "resultReversed": true,
+    "additionalHonestVotesToRestore": 1
+  },
+  "foundingSafeguard": {
+    "pinned": 3000,
+    "attemptedElectorate": 3,
+    "restrictedCreationBlocked": true,
+    "signedDowngradeBlocked": true,
+    "retainedLegacyElectorate": 3,
+    "unaffectedElectorate": 3000
+  },
+  "packing": {
+    "legacyArchive": true,
+    "applicants": 750,
+    "refusedVotes": 750,
+    "eligibleBefore": 2250,
+    "eligibleAfter": 2250,
+    "needed": 1126
+  },
+  "recall": [
+    {
+      "supportersOnline": 787,
+      "supportersTotal": 1575,
+      "removed": false
+    },
+    {
+      "supportersOnline": 1102,
+      "supportersTotal": 1575,
+      "removed": false
+    },
+    {
+      "supportersOnline": 1181,
+      "supportersTotal": 1575,
+      "removed": true
+    },
+    {
+      "supportersOnline": 1338,
+      "supportersTotal": 1575,
+      "removed": true
+    },
+    {
+      "supportersOnline": 1575,
+      "supportersTotal": 1575,
+      "removed": true
+    }
+  ],
+  "partition": {
+    "locallyDifferentWinners": 2,
+    "reconciledReplicas": 3,
+    "contested": 2,
+    "priorLeaderRemains": true
+  },
+  "validation": {
+    "changedChoicesRejected": 1000,
+    "wrongGroupRejected": 1000
+  }
+}

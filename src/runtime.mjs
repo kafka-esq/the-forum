@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createPeer } from './core.mjs';
 import { createTransport } from './transport.mjs';
 
+import { linkedServer } from './link-server.mjs';
 import { createSpaces } from './spaces.mjs';
 import { createMailbox } from './mailbox.mjs';
 import { archive, groupId } from './private.mjs';
@@ -20,7 +21,7 @@ const assets = new Map([
   ['/icon-192.png','image/png'], ['/icon-512.png','image/png'], ['/apple-touch-icon.png','image/png']
 ]);
 
-export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, independent = false, offline=false, quit, now = Date.now, transport=createTransport }) {
+export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, independent = false, offline=false, linkConfig=null, quit, now = Date.now, transport=createTransport }) {
   const token = randomBytes(32).toString('base64url');
   const me = identity.id;
   const members = roster.map(({ id, name }) => ({ id, name, box:true }));
@@ -141,7 +142,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   const group = 'common-room-v6/' + groupId(roster);
   const recall = createRecall({me, members:rooms[0].members, group, neighbours, send, now,
     lookup:memory.get, get:peer.get, deliver:peer.receive});
-  const mail = createMailbox({dir,identity,keys,roster,demo,connected,send,
+  const mail = createMailbox({dir,identity,keys,roster,demo,connected,send,now,
     request(id) { if (online) network.request(id); }
   });
   // Governance is not a feed item. Page the immutable log independently of
@@ -261,9 +262,12 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     } finally { transitioning = false; }
   }
 
-  const web = createServer(async (req, res) => {
+  let linked = offline ? null : linkedServer(linkConfig, serve), linkUnavailable='';
+  async function serve(req, res, remote = null) {
     const { url, method, headers } = req;
-    const authorized = headers.authorization === 'Bearer '+token;
+    const expected=remote || {origin,host};
+    const authorized = () => remote ? remote.sessions.authorized(headers.authorization) :
+      headers.authorization === 'Bearer '+token;
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -274,8 +278,8 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       res.end(JSON.stringify(value));
     }
     const fail = (status, error) => json(status, { error });
-    if (headers.host !== host || (headers.origin !== undefined && headers.origin !== origin)) {
-      return fail(403, 'Use ' + origin + ' to access this device.');
+    if (headers.host !== expected.host || (headers.origin !== undefined && headers.origin !== expected.origin)) {
+      return fail(403, 'Use the address of this peer.');
     }
     try {
       if (method === 'GET' && assets.has(url)) {
@@ -285,17 +289,23 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       }
       // A local process or an unattended shortcut should learn nothing about
       // this invite-only group without the current capability.
-      if (method === 'GET' && url === '/api/state' && !authorized) return json(200,{locked:true});
+      if (method === 'GET' && url === '/api/state' && !authorized()) return json(200,{locked:true});
       if (storageFailure) return fail(507, storageFailure.message);
       if (method === 'GET' && url === '/api/state') {
-        return json(200, { me, members, rooms, online, offlineReason, connected: [...connected], neighbours: [...neighbours], events: peer.events(), via, log,
-          ...(authorized ? {canQuit:!!quit,private:mail.view(),memory:memory.view(),governance:government.view().map(c=>({...c,
-            proposals:c.proposals.map(({voters,...p})=>p)}))} : {}) });
+        return json(200, {me,members,rooms,online,offlineReason,connected:[...connected],
+          neighbours:[...neighbours],events:peer.events(),via,log,canQuit:!remote&&!!quit,
+          ...(remote?{linked:true}:linked?{linking:true,deviceLimit:linked.limit}:linkUnavailable?{linkUnavailable}:{}),
+          private:mail.view(),memory:memory.view(),governance:government.view().map(c=>({...c,
+            proposals:c.proposals.map(({voters,...p})=>p)}))});
       }
-      if (method !== 'POST' || !['/api/governance','/api/memory','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post','/api/quit'].includes(url))
+      if (method !== 'POST' || !['/api/link','/api/unlink','/api/devices','/api/governance','/api/memory','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post','/api/quit'].includes(url))
         return fail(404, 'Unknown endpoint.');
-      if (!authorized) return fail(403, 'Open the full private link from the terminal.');
-      if (headers.origin !== origin) return fail(403, 'Expected a same-origin request.');
+      const linking=remote && url==='/api/link';
+      if (remote && (url==='/api/devices' || url==='/api/quit') ||
+          !remote && (url==='/api/link' || url==='/api/unlink' || url==='/api/devices' && !linked))
+        return fail(403,'Use the original device for this action.');
+      if (!linking && !authorized()) return fail(403,'Open the app on your original device.');
+      if (headers.origin !== expected.origin) return fail(403, 'Expected a same-origin request.');
       if (!/^application\/json(?:\s*;|$)/i.test(headers['content-type'] || '')) return fail(415, 'Expected JSON.');
       const chunks = [];
       let bytes = 0;
@@ -304,7 +314,12 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         if (bytes > (url === '/api/governance' ? 500000 : url === '/api/mailbox' ? 1024*1024-1024 : 16384)) return fail(413, 'Request too large.');
         chunks.push(chunk);
       }
+      // Recheck revocation and expiry after awaiting a potentially slow upload.
+      if (!linking && !authorized()) return fail(403,'This session has ended.');
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (linking) return json(200,remote.sessions.remote(body));
+      if (url==='/api/devices') return json(200,linked.sessions.local(body));
+      if (url==='/api/unlink') return json(200,remote.sessions.revokeSelf(headers.authorization));
       if (url === '/api/quit') {
         if (!quit) return fail(404,'Use the terminal to stop this peer.');
         if (body?.confirm!==true) return fail(400,'Confirm before quitting.');
@@ -349,17 +364,27 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       if (storageFailure) return fail(507, storageFailure.message);
       return json(200, { ok: true });
     } catch (error) { return fail(400, error.message); }
-  });
+  }
+  const web = createServer((req,res)=>serve(req,res));
   await new Promise((ok, fail) => {
     web.once('error', fail);
     web.listen(webPort, '127.0.0.1', ok);
   });
+  try { await linked?.start(); }
+  catch(e) {
+    if (e.code!=='EADDRNOTAVAIL') {web.close();web.closeAllConnections();throw e;}
+    // Changing networks can remove the optional listener's address. Keep
+    // owner access and the peer transport independent. Never rebind it.
+    linked=null;
+    linkUnavailable='Linked devices are off because the saved address is unavailable. Rejoin your private network and restart The Forum.';
+    warn(Error(linkUnavailable));
+  }
   // Keep the local signing and storage process usable away from a saved LAN.
   // Never fall back to a wildcard bind or silently change an advertised card.
   if (!offline) {
     try { await switchNetwork(true); }
     catch (error) {
-      if(error.code!=='EADDRNOTAVAIL'){web.close();throw error;}
+      if(error.code!=='EADDRNOTAVAIL'){web.close();await linked?.close();throw error;}
       warn(error);
     }
   }
@@ -377,6 +402,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     origin, url:origin+'/#key='+token,
     async close() {
       clearInterval(cleanup);
+      await linked?.close();
       await new Promise(done => { web.close(done); web.closeAllConnections(); });
       await switchNetwork(false);
     }

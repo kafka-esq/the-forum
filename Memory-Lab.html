@@ -343,15 +343,22 @@ function createMemory({ me, now = Date.now, initial = null }) {
       for (const id of path) roots.set(id,root);
       let t = groups.get(root.id);
       if (!t) {
-        t = { root, rows:[], authors:new Map(), last:0, own:false, saved:false, hidden:false, returns:0 };
+        t = { root, rows:[], authors:new Map(), last:0, replies:0, own:false, saved:false, hidden:false, returns:0 };
         groups.set(root.id,t);
       }
       t.rows.push(row);
       t.own ||= row.author === me;
-      const when = Math.min(row.received, row.time);
-      t.last = Math.max(t.last,when);
-      if (row.parent && row.author !== root.author)
-        t.authors.set(row.author, Math.max(t.authors.get(row.author) ?? 0, when));
+      // Keep all rows for retention and repair. Only visible activity can
+      // promote this thread or add to the reader's reply count.
+      if (!muted.has(row.room+'/'+row.author)) {
+        const when = Math.min(row.received, row.time);
+        t.last = Math.max(t.last,when);
+        if (row.id!==root.id) {
+          t.replies++;
+          if (row.author!==root.author)
+            t.authors.set(row.author, Math.max(t.authors.get(row.author) ?? 0, when));
+        }
+      }
       const pref = choices.get(row.id);
       if (pref) {
         t.saved ||= !!pref.saved;
@@ -428,10 +435,12 @@ function createMemory({ me, now = Date.now, initial = null }) {
     if (action === 'mute' && row && row.author!==me) {
       const {room,author}=row;
       muted.set(room+'/'+author,{room,author});
+      groups=undefined;
       return [];
     }
     if (action === 'unmute' && typeof room==='string' && typeof author==='string') {
       if (!muted.delete(room+'/'+author)) throw Error('Unknown mute preference.');
+      groups=undefined;
       return [];
     }
     if (action === 'untrust' && !row && typeof room === 'string' && typeof author === 'string') {
@@ -492,7 +501,7 @@ function createMemory({ me, now = Date.now, initial = null }) {
         t.own ? 'Your post or reply context' : t.root.legacy ? 'Kept from earlier version' :
         remaining <= 0 ? 'Kept with a reply' : remaining + (remaining === 1 ? ' day' : ' days') + ' in cache';
       const card = {id,room,author,time,content:bodies.get(id)?.content ?? '',reason,
-        saved:t.saved, trusted, hidden:t.hidden, available, replies:t.rows.length-1,
+        saved:t.saved, trusted, hidden:t.hidden, available, replies:t.replies,
         retention,last:t.last};
       if (t.saved) saved.push(card);
       if (t.hidden) hidden.push(card);

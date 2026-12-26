@@ -111,9 +111,9 @@ function welcome(content){
 }
 function home(){
   const invited=!!incoming;
-  welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Start a chat and a shared board with one person. No account needed.')+'</p></div>'+
-    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="nickname" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
-    (invited?'':button('paste-invite','I have an invitation','secondary','arrive'))+
+  welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Choose a name for one-to-one conversations, or link to your computer to open an existing group.')+'</p></div>'+
+    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
+    (invited?'':button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr'))+
     button('demo','Show me around','link','help'));
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');

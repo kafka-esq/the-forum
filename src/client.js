@@ -6,6 +6,18 @@ async function dispatch(action,key){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
+    case 'link-peer':return linkToPeer();
+    case 'scan-link':return window.handoff.scan(text=>handle(()=>reviewDeviceLink(text)),true);
+    case 'device-help':return sheet('Linked devices','<p>'+esc(data.linkUnavailable||'To use this account on your phone, enable private HTTPS on this computer first. The setup guide is in docs/linked-devices.md in the application folder.')+'</p><p class="sub">Once enabled, open this screen to show a one-time QR code. Keep your computer running and use your private network.</p>'+button('close','Done','primary'));
+    case 'devices':return manageDevices();
+    case 'link-new':return newDevice();
+    case 'link-cancel':return decideLink('cancel');
+    case 'link-approve':return decideLink('approve',key);
+    case 'link-deny':return decideLink('deny',key);
+    case 'link-revoke':return decideLink('revoke',key);
+    case 'link-request':return requestLink();
+    case 'link-stop':stopLinkView();ticket='';return lockedLinked();
+    case 'unlink':return leaveLink();
     case 'info':return info();
     case 'install-help':return installHelp();
     case 'install':if(installEvent){await installEvent.prompt();installEvent=null;}return closeSheet();
@@ -28,6 +40,7 @@ async function dispatch(action,key){
     case 'copy-post':await navigator.clipboard.writeText(all.find(e=>e.id===key).content);closeSheet();toast('Message copied.');return;
     case 'reply':case 'cancel-reply':
       closeSheet();reply=action==='reply'?key:null;drafts.set(here,{text:$('write').value,parent:reply});
+      if(mode==='desktop')cacheDraft();
       loadDraft();$('write').focus();return;
     case 'saved':return sheet('Saved posts',(data?.memory?.saved||[]).map(e=>tab('jump',e.content.slice(0,65),person(e.author),'save',e.id)).join('')||'<p>Open the options beside a group post to save it here.</p>');
     case 'save':case 'unsave':
@@ -67,7 +80,7 @@ async function dispatch(action,key){
     case 'exchange':return exchange();
     case 'card':{
       const code=await book.makeCard();
-      return sheet('My contact card','<p>Share your name and public keys privately. Ask the other person to compare the code below, then send you their card.</p><div class="pair-code">'+shortKey(profile.id)+'</div>'+shareBlock(code,'card')+button('receive','Open their card','link','arrive'));
+      return sheet('My contact card','<p>Sharing as <b>'+esc(profile.name)+'</b>. Send this name and public keys privately. Ask the other person to compare the code below, then send you their card.</p><div class="pair-code">'+shortKey(profile.id)+'</div>'+shareBlock(code,'card')+button('receive','Open their card','link','arrive'));
     }
     case 'add-card':{
       const c=await book.add(review.peer);showBook();showThread(book.room(c.id,'chat').id);
@@ -118,16 +131,22 @@ async function boot(){
   if(fragment){try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
   if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline installation unavailable. Keep this tab open.'));
   if(DESKTOP){
-    if(/^#key=[\w-]{43}$/.test(fragment))lock=fragment.slice(5);
+    if(!companion&&/^#key=[\w-]{43}$/.test(fragment))lock=fragment.slice(5);
     else try{lock=sessionStorage.getItem(authKey)||'';}catch{}
     window.addEventListener('hashchange',()=>{
       const fragment=location.hash;
+      if(companion){
+        history.replaceState(null,'',location.pathname+location.search);
+        if(fragment.startsWith('#link=')){stopLinkView();beginLink(fragment);}
+        return;
+      }
       if(!fragment.startsWith('#key='))return;
       history.replaceState(null,'',location.pathname+location.search);
       if(!/^#key=[\w-]{43}$/.test(fragment)){toast('Use the complete link from the app.');return;}
       lock=fragment.slice(5);handle(refreshDesktop);
     });
     if(lock)await refreshDesktop();
+    else if(companion&&fragment.startsWith('#link='))beginLink(fragment);
     else unlock();
     setInterval(()=>{if(lock&&!refreshing&&!document.hidden)handle(refreshDesktop);},1250);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lock)handle(refreshDesktop);});

@@ -1,0 +1,71 @@
+# Exchange files with a browser from Python
+
+The [Python client](pocket.py) can exchange [version 2 browser contact cards and encrypted updates](../docs/browser-protocol.md#file-exchange) without running JavaScript or connecting to a network. It supports a chat, a board and replies with one approved person per profile. Each new profile generates fresh signing and encryption keys. Different names alone cannot conceal reuse of an existing key.
+
+**Use disposable profiles and sample messages.** The profile directory holds unencrypted private keys and the approved contact. Keep it outside the repository and any shared, synced or web-served directory. Protect the computer, backups, terminal history and screen. Only exchange the card and update files you explicitly create for sharing.
+
+## Requirements
+
+Use a POSIX system with private file permissions, Python 3.10 or later, a maintained release of [cryptography](https://cryptography.io/en/latest/) with the raw key APIs introduced in version 40, and a system [libsodium](https://doc.libsodium.org/public-key_cryptography/authenticated_encryption) shared library with `crypto_box_easy`. The script imports [mail.py](mail.py) from the same directory. Run the examples from the repository root, using a Python environment with those dependencies installed.
+
+The Python client uses cryptography for Ed25519 signatures and X25519 key handling, and libsodium for authenticated NaCl boxes with a fresh 24-byte nonce per file. Both libraries are separate system dependencies. Review the [Apache or BSD licence choice for cryptography](https://github.com/pyca/cryptography/blob/main/LICENSE) and [libsodium’s ISC licence](https://github.com/jedisct1/libsodium/blob/master/LICENSE) before bundling either in another client.
+
+## Pair once
+
+Choose a new directory in a private location. Use a separate working directory for exchange files. The commands refuse to overwrite an existing profile, contact or output file.
+
+```sh
+mkdir -m 700 "$HOME/forum-exchange"
+exchange="$HOME/forum-exchange"
+profile="$HOME/forum-river"
+python3 -B interop/pocket.py "$profile" init River
+python3 -B interop/pocket.py "$profile" card "$exchange/river-card.txt"
+```
+
+On the other device, open the card in the browser client using **Use an invitation → Choose a file**. Compare **all five groups** shown by the browser with the groups printed by the Python client, in person or over a separate trusted call. Only then approve. In the browser, choose **Exchange without Wi-Fi → Share my card → Save as a file**. Pass that file back privately as `their-card.txt`.
+
+```sh
+python3 -B interop/pocket.py "$profile" pair "$exchange/their-card.txt"
+```
+
+This verifies the signatures and previews the name and code. Ask the other person to read the five groups on their own card. If those groups match, substitute their actual uppercase groups for the example below. Stop if any group differs.
+
+```sh
+python3 -B interop/pocket.py "$profile" pair "$exchange/their-card.txt" --code "1234 5678 9ABC DEF0 1234"
+```
+
+## Send and read
+
+Run a write command, type the sample message, press Enter and then Ctrl-D. The script reads UTF-8 text from standard input and removes one final newline. Each output includes one signed post for the approved contact. For chat, use this command.
+
+```sh
+python3 -B interop/pocket.py "$profile" write "$exchange/chat.txt"
+```
+
+To start a board topic, add `--board`.
+
+```sh
+python3 -B interop/pocket.py "$profile" write "$exchange/topic.txt" --board
+```
+
+Give the chosen update file to the browser user. They can open the conversation details, choose **Open their update** and review before adding messages. Ask them to choose **Send encrypted update** and share the saved file with you. Copy it to `incoming.txt`. A browser's full update can include both authors' earlier messages from both rooms.
+
+```sh
+python3 -B interop/pocket.py "$profile" read "$exchange/incoming.txt"
+python3 -B interop/pocket.py "$profile" write "$exchange/reply.txt" --reply-to "$exchange/incoming.txt" --number 2
+```
+
+Replace `2` with the number beside the post in that exact incoming file. A reply inherits the original room. The reader verifies the approved sender, recipient, envelope and all signed records before printing anything. It displays duplicate IDs once per file, escapes terminal controls and marks an absent parent as missing. Reading the same update again shows the same records. This client keeps no local transcript, read state or receipt log.
+
+## Limits and checks
+
+- Protect each card like contact information. It exposes a name and public keys. A complete update exposes both signing IDs and file size. Long-term key exposure can reveal previously recorded files. Full device access can defeat local checks. The client has no independent audit.
+- Use complete, unfragmented files. Live WebRTC, numbered carrier parts, QR codes, desktop groups, mailbox delivery, automatic synchronization and key recovery are outside this example. File exchange has no proof of recent delivery. Keep your original incoming files if you need to refer back to them.
+- The [browser trial](../browser-tests/interop.py) uses an isolated localhost origin, Playwright and Chromium. Install the locked Node dependencies first if needed. Set `CHROMIUM` to an executable path or use Playwright's installed Chromium.
+
+```sh
+npm run build:web
+python3 -B browser-tests/interop.py
+```
+
+Tested on Linux x64 with Python 3.12.16, cryptography 50.0.0, libsodium 1.0.18, Playwright 1.62.0 and Chromium 158. The cached web client reloads offline, exchanges cards and four signed posts with separate Python processes and restores a threaded reply. The trial also checks duplicate delivery, wrong profiles, a substituted contact file, malformed signed batches and input limits. This is one browser on one host.

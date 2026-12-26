@@ -10,7 +10,9 @@ const engine = /\/\/ BEGIN MEMORY ENGINE[\s\S]*?\/\/ END MEMORY ENGINE/;
 if (!engine.test(lab)) throw Error('Network lab is missing its shared engine.');
 write(new URL('Memory-Lab.html',import.meta.url),
   lab.replace(engine, () => '// BEGIN MEMORY ENGINE\n'+memory+'// END MEMORY ENGINE'));
-const shell = file('src/shell.html').replace('/*styles*/', () => file('src/styles.css'));
+const edition = JSON.parse(file('package.json')).version.split('.').slice(0,2).join('.');
+if(!/^\d+\.\d+$/.test(edition)) throw Error('Invalid app version.');
+const shell = file('src/shell.html').replace('/*edition*/',edition).replace('/*styles*/', () => file('src/styles.css'));
 for(const demo of [false,true]) {
   const js = [
     'const DEMO = '+demo+';',
@@ -26,10 +28,10 @@ for(const demo of [false,true]) {
 const client=file('src/client.html').replace('/*css*/',()=>file('src/client.css'))
  .replace('<!--valley-->',()=>file('src/valley.svg'));
 for(const desktop of [true,false]){
-  const nacl=desktop?'':handoffSource()+'\n;\n/* TweetNaCl.js 1.0.3 · '+file('node_modules/tweetnacl/LICENSE')+'*/\n'+file('node_modules/tweetnacl/nacl-fast.js');
+  const nacl=desktop?'/* '+file('docs/qr-notices.md').replaceAll('*/','* /')+' */\n'+file('node_modules/qrcode-generator/dist/qrcode.js'):handoffSource()+'\n;\n/* TweetNaCl.js 1.0.3 · '+file('node_modules/tweetnacl/LICENSE')+'*/\n'+file('node_modules/tweetnacl/nacl-fast.js');
   const logic=['const DESKTOP = '+desktop+';',
     ...(desktop?[]:[file('src/core.mjs').replace(/^export\s+/gm,''),file('src/direct.js'),file('src/pocket.js'),file('src/courier.mjs').replace(/^export\s+/gm,'')]),
-    ...['screen','conversation','desktop','pair','client'].map(name=>file('src/'+name+'.js'))].join('\n');
+    ...['screen','conversation','desktop','pair',...(desktop?['link-view']:[]),'client'].map(name=>file('src/'+name+'.js'))].join('\n');
   if(/<\/script/i.test(logic+nacl))throw Error('Unexpected script delimiter');
   const page=client.replace('/*nacl*/',()=>nacl).replace('/*logic*/',()=>logic);
   write(new URL(desktop?'index.html':'Common-Room-Client.html',import.meta.url),page);

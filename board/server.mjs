@@ -5,6 +5,7 @@ import { randomBytes, createPublicKey, verify, timingSafeEqual } from 'node:cryp
 import { readFileSync, existsSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { lockDevice } from '../src/device-lock.mjs';
 import { verifyPost,relayDecode } from '../src/core.mjs';
 
 const label=/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _.-]{0,31}$/u;
@@ -14,7 +15,19 @@ function origin(value) {
     throw Error('Use an exact HTTPS origin without a trailing slash, or HTTP on localhost.');
   return u.origin;
 }
-export async function openBoard({directory,port=8090,base='',site='',title='Community board',publicAccess=false,keys=[],limit=10000}={}) {
+export async function openBoard(options={}) {
+  const release=await lockDevice(resolve(options.directory||'.board-data'),'board');
+  try{
+    const board=await startBoard(options);
+    board.server.once('close',release);
+    return board;
+  }catch(error){
+    await release();
+    throw error;
+  }
+}
+
+async function startBoard({directory,port=8090,base='',site='',title='Community board',publicAccess=false,keys=[],limit=10000}={}) {
   if (!Number.isInteger(port)||port<0||port>65535||(!port&&base)) throw Error('Choose a valid port.');
   if(base)origin(base);
   if(site)origin(site);
@@ -31,6 +44,7 @@ export async function openBoard({directory,port=8090,base='',site='',title='Comm
   if(!/^board-[\w-]{32}$/.test(room)||!/^[\w-]{24}$/.test(pass))throw Error('Invalid board configuration.');
   const rows=[], posts=new Map(), allowed=new Set(keys);
   const denied=(message,status=400)=>{throw Object.assign(Error(message),{status});};
+  let needsSeparator=false, writeFailed=false, closing=false;
   async function add(row,writing=true){
     const {event,name,proof}=row;
     if(typeof name!=='string'||!label.test(name)||event?.room!==room)
@@ -45,11 +59,31 @@ export async function openBoard({directory,port=8090,base='',site='',title='Comm
     if(writing&&checked.time>Date.now()+300000)denied('Check the clock on this device.');
     if(writing&&rows.length>=limit)denied('Board storage is full. Ask the operator to archive it.',507);
     const saved={event:checked,name,proof};
-    if(writing)appendFileSync(journal,JSON.stringify(saved)+'\n',{mode:0o600,flush:true});
+    if(writing){
+      if(closing || writeFailed)denied('Board writes are paused. Ask the operator to check storage.',503);
+      try{
+        appendFileSync(journal,(needsSeparator?'\n':'')+JSON.stringify(saved)+'\n',{mode:0o600,flush:true});
+        needsSeparator=false;
+      }catch{
+        // A failed write may have left a partial row. Never append behind it.
+        writeFailed=true;
+        denied('Could not confirm storage. Ask the operator to check the journal.',503);
+      }
+    }
     posts.set(checked.id,saved);rows.push(saved);
     return saved;
   }
-  if(existsSync(journal))for(const line of readFileSync(journal,'utf8').split('\n'))if(line)await add(JSON.parse(line),false);
+  if(existsSync(journal)){
+    const source=readFileSync(journal,'utf8');
+    for(const [i,line] of source.split('\n').entries()){
+      if(!line)continue;
+      let row;
+      try{row=JSON.parse(line);}
+      catch{throw Error('Unreadable board journal at line '+(i+1)+'. Preserve the original files and check your backup.');}
+      await add(row,false);
+    }
+    needsSeparator=!!source&&!source.endsWith('\n');
+  }
   const assets=new Map([['/',['index.html','text/html']],['/index.html',['index.html','text/html']],['/board.js',['board.js','text/javascript']],['/board.css',['board.css','text/css']],['/core.mjs',['../src/core.mjs','text/javascript']],['/example',['example.html','text/html']]]);
   const attempts=new Map();
   function admit(ip){
@@ -87,6 +121,11 @@ export async function openBoard({directory,port=8090,base='',site='',title='Comm
       }
       admit(ip);
       if(headers.origin!==address||headers['content-type']!=='application/json')denied('Use the same origin with JSON.',403);
+      // Check the audience shown to the author against this server’s current policy.
+      // Older clients carry a board code when they last saw invitation-only access.
+      const expected=headers['x-forum-audience']??(headers.authorization?'invited':'public');
+      if(expected!==(publicAccess?'public':'invited'))
+        denied('The audience changed. Check who can read the board before posting.',409);
       const chunks=[];let n=0;
       for await(const chunk of req){
         n+=chunk.length;if(n>16384)denied('Post is too large.',413);chunks.push(chunk);
@@ -97,6 +136,7 @@ export async function openBoard({directory,port=8090,base='',site='',title='Comm
       if(!res.headersSent)json(e.status||400,{error:e.status?e.message:'Unable to accept this signed post. Check your message and try again.'});
     }
   });
+  server.once('close',()=>{closing=true;});
   await new Promise((ok,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',ok);});
   address=base||'http://127.0.0.1:'+server.address().port;
   return {room,pass,server,address};

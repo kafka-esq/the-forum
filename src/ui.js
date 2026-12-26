@@ -124,15 +124,47 @@ function readCopy(){
     return copy;
   }catch{return;}
 }
+function hideConversation(message){
+  if($('modal').open)$('modal').close();
+  for(const id of ['modbody','rooms','members','graph','activity','feed','community-notice','community-meta','roomname','replying','as','dm-as','mailbox','toast','offline','space-format'])$(id).replaceChildren();
+  $('roomname').title=$('space-format').title='';
+  $('message').value=$('dm-message').value=$('dm-message').placeholder='';
+  $('app').hidden=$('mailbox').hidden=$('toast').hidden=true;
+  $('loading').hidden=false;
+  $('loading').textContent=message;
+}
 function peerUnavailable(error){
   if(peerDown)return;
   peerDown=true;
   lastSnapshot='';
+  if(access&&(dm||linkedScreen&&!keepOffline)){
+    // A failed connection must never change a private reply into a group post.
+    const owner=state?.me;
+    hideConversation(linkedScreen?'Reconnecting to your computer…':'Private conversation paused. Reopen The Forum on this computer to reconnect.');
+    document.title='The Forum · Reconnecting';
+    state=undefined;
+    if(!linkedScreen&&keepOffline&&owner){
+      const saved=document.createElement('button');
+      saved.textContent='Read saved group rooms';
+      saved.className='soft';
+      saved.onclick=()=>{
+        const copy=readCopy();
+        if(!peerDown||state||copy?.me!==owner)return;
+        saved.remove();
+        showOffline(copy);
+      };
+      $('loading').append(' ',saved);
+    }
+    return;
+  }
+  showOffline(state?publicCopy(state):readCopy());
+  if(error.name!=='TypeError')warn(error.message);
+}
+function showOffline(copy){
   dm=feedView=null;governing='';
   if($('modal').open)$('modal').close();
   $('modbody').replaceChildren();
   $('toast').hidden=true;
-  const copy=state?publicCopy(state):readCopy();
   if(!copy){
     $('loading').textContent='Waiting for your local peer. No offline copy is available in this browser.';
     return;
@@ -141,10 +173,11 @@ function peerUnavailable(error){
   selectCopy();
   if(!state.rooms.some(r=>r.id===room))room=state.rooms[0].id;
   paint(true);
-  if(error.name!=='TypeError')warn(error.message);
 }
 const readOnly=()=>!DEMO&&!state?.private;
-const unlockHint='Read-only. Open your full link from the terminal to post or use private messages.';
+const linkedScreen=!DEMO&&location.protocol==='https:';
+const edition=$('edition').textContent.slice(1);
+const unlockHint=linkedScreen?'Scan a new device code from Settings → Linked devices on your computer.':'Read-only. Open your full link from the terminal to post or use private messages.';
 function readAccess(){
   const supplied=location.hash.startsWith('#key=');
   let key='';
@@ -234,7 +267,7 @@ function eventDetails(e){
 // An installed shortcut starts on the bare URL, possibly outside the tab
 // that launched the local peer. Never send a pasted link to another origin.
 $('unlock-peer').onclick=()=>{
-  if(DEMO||peerDown||!readOnly())return;
+  if(DEMO||linkedScreen||peerDown||!readOnly())return;
   show('Unlock this peer','<p>Paste the full link printed by your local peer for this address. It stays in this session.</p><div class="settings"><label for="terminal-link">Private terminal link</label><input id="terminal-link" type="password" autocomplete="off" spellcheck="false" style="display:block;width:100%;padding:10px;margin:10px 0"><button class="action" id="unlock-now">Unlock</button></div>');
   const field=$('terminal-link');
   field.focus();
@@ -258,12 +291,12 @@ $('unlock-peer').onclick=()=>{
 };
 function about(){
   const install='<h3>Install The Forum</h3><p>Open this page from a secure web address or localhost. Use Install app in your browser menu or Add to Home Screen in the share menu. Wait for the first visit to finish loading before going offline.</p>';
-  if(!state)return show('The Forum · 2.1',install);
+  if(!state)return show('The Forum · '+edition,install);
   const controls=DEMO?'':'<div class="settings local-copy"><label class="check-line"><input type="checkbox" id="keep-offline" '+(keepOffline?'checked':readOnly()?'disabled':'')+'>Keep public rooms offline</label>'+
     '<p class="minor">Store up to 200 recent public posts across rooms, member names, public IDs and unsent public drafts in this browser. Anyone with access to this browser profile can read them. Turning this off removes this peer’s browser copies. Private messages and feed choices stay with your peer.</p>'+
-    '<p class="minor">When your peer is unavailable, you can draft here. Reopen your full link and send manually once the peer returns.</p></div>';
-  show('The Forum · 2.1',controls+install+
-    (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
+    '<p class="minor">When your peer is unavailable, you can draft here. Reconnect and send manually once the peer returns.</p></div>';
+  show('The Forum · '+edition,controls+install+
+    (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Choose a peer’s name to open a private conversation. Only link screens you control. They can also access your messages.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
     '<h3>My feed</h3><p>This device ranks public threads across spaces. Opening a thread from My feed tells the device you want to return. Scrolling past it has no effect. Trust gives someone’s posts more weight in one space. You can revoke it under Trust.</p><p>Your own posts and their context stay here. Other posts have a seven-day starting window. Opening a thread extends the window, and spaced visits can extend it again. Save keeps a thread until you unsave it. Hiding changes your feed only. Expired threads can be requested again if a peer still has a copy.</p>'+
     '<h3>Governance</h3><p>Create a community and choose its first voting rules. Each proposal names the decision and the voters who can make it. Votes are signed and visible to this group. A trusted author gets the same vote as anyone else. <a href="./Governance-Lab.html" target="_blank" rel="noopener noreferrer">Explore voting thresholds</a>.</p>'+
     '<h3>Protocol</h3><p>HAVE announces message IDs. WANT requests missing ones. EVENT carries the original signed message. Each recipient checks its room roster, the event ID and the author’s signature.</p>'+
@@ -312,7 +345,7 @@ function renderMembers(){
   }).join('');
   const personal=state.private;
   $('create-space').hidden=!personal;
-  $('unlock-peer').hidden=DEMO||peerDown||!!personal;
+  $('unlock-peer').hidden=DEMO||linkedScreen||peerDown||!!personal;
   $('mailbox').hidden=!personal;
   $('mail-hint').hidden=DEMO||!!personal||peerDown;
   $('mail-hint').textContent=DEMO||personal?'':unlockHint;
@@ -602,7 +635,7 @@ function paint(jump=false){
   $('community-meta').textContent=state.members.length+' members · '+state.rooms.length+' spaces';
   $('loading').hidden=true;$('app').hidden=false;
   $('offline').hidden=state.online;
-  $('offline').textContent=peerDown?'Local peer unavailable. '+(keepOffline?'Offline copy · Drafts stay in this browser.':'Read-only · Waiting for reconnection.'):state.offlineReason||'You’re offline. New messages stay here until you reconnect.';
+  $('offline').textContent=peerDown?'Local peer unavailable. '+(keepOffline?'Offline copy · Drafts stay in this browser.':'Read-only · Waiting for reconnection.'):state.offlineReason||(state.linked||state.linking?'Group disconnected. Linked screens can still connect.':'You’re offline. New messages stay here until you reconnect.');
   $('private-label').hidden=$('dm-composer').hidden=!dm;
   $('space-format').hidden=!!dm||governingNow;
   $('create-community').hidden=!governingNow;
@@ -653,15 +686,8 @@ async function refresh(jump=false){
   if(view.locked){
     if(access)lockPrivate();
     if(state||peerDown||lastSnapshot!=='locked'){
-      if($('modal').open)$('modal').close();
-      $('modbody').replaceChildren();
-      for(const id of ['rooms','members','graph','activity','feed','community-notice','community-meta','roomname','replying'])$(id).replaceChildren();
-      $('message').value=$('dm-message').value='';
-      $('app').hidden=true;
-      $('loading').hidden=false;
-      $('loading').textContent='This peer is locked. Choose Unlock and paste the private link printed by your peer.';
-      $('unlock-peer').hidden=false;
-      $('mailbox').hidden=true;
+      hideConversation(linkedScreen?unlockHint:'This peer is locked. Choose Unlock and paste the private link printed by your peer.');
+      $('unlock-peer').hidden=linkedScreen;
       document.title='The Forum · Locked';
       state=undefined;peerDown=keepOffline=false;lastSnapshot='locked';warn();
     }
@@ -1040,7 +1066,7 @@ $('mailbox').onclick=()=>{
     '<label class="check-line"><input type="checkbox" id="host-mail" name="enabled" '+(enabled?'checked':'')+'>Hold encrypted copies for others</label>'+
     '<label class="capacity">Storage limit (KiB)<input id="mail-limit" type="number" name="limit" min="0" max="10240" step="1" required value="'+limit+'"></label>'+
     '<p class="minor">'+count+' sealed '+(count===1?'message':'messages')+' · '+used.toLocaleString()+' bytes in use · 10 MiB maximum</p></fieldset>'+
-    '<p class="minor">Mailboxes hold copies for up to seven days. Hosts can see who’s exchanging messages. Keep your terminal link private.</p>'+
+    '<p class="minor">Mailboxes hold copies for up to seven days. Hosts can see who’s exchanging messages. Keep your access links private.</p>'+
     '<div role="alert"></div><button class="action" type="submit" id="mail-save">Save settings</button></form>');
   bindSettings('mail-form',async fields=>{
     await remote('mailbox',{version,enabled:fields.has('enabled'),limit:Number(fields.get('limit')),approved:fields.getAll('approved'),copies:Number(fields.get('copies'))});
@@ -1055,7 +1081,7 @@ $('modal').onclick=e=>{if(e.target===$('modal')){const r=e.target.getBoundingCli
 $('dm-send').innerHTML=icon('up',18);
 $('about').innerHTML=icon('help',18)+'<span>How it works</span>';
 $('simple').hidden=DEMO;
-$('edition').textContent=DEMO?'Public simulation':'Advanced · 2.1';
+$('edition').textContent=DEMO?'Public simulation':'Advanced · '+edition;
 $('governance').innerHTML=icon('ballot')+'<b>Governance</b><span id="ballot-count"></span>';
 $('my-feed').innerHTML=icon('feed')+'<b>My feed</b>';
 $('lab').innerHTML=icon('lab',18)+'<span>Network lab</span>';

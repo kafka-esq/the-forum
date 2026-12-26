@@ -1,6 +1,6 @@
 # The Forum · Text protocol 2.0.0
 
-Client 2.1.0 keeps the existing protocol bytes and membership rules. See [privacy boundaries](docs/privacy.md).
+Client 2.2.0 adds an [optional device session](docs/linked-devices.md) to the existing peer. Group records, voting identities, contact cards and mailbox envelopes retain their wire formats. See [privacy boundaries](docs/privacy.md).
 
 ## Choosing a client
 
@@ -12,7 +12,7 @@ The signed [post format](#public-room-posts) is common to three independent appl
 | Browser pair | Separate profile per browser origin, direct WebRTC or manual exchange of encrypted updates, one chat and one board per pair | [Browser protocol](docs/browser-protocol.md) |
 | Website discussion | Independent HTTP service, signed bylines, operator-readable posts and optional author allowlist | [Website protocol](docs/board-protocol.md) and [installation](board/README.md) |
 
-Each application has its own keys and admission rules. There is no automatic exchange of contacts or history between applications. A browser pairing code, a desktop invitation comparison code and a website admission code serve different purposes and are never interchangeable. The standalone `Common-Room.html` is a simulation.
+A linked browser uses the existing desktop peer’s identity, admission and state. Standalone pairs and website boards have their own keys and admission rules. There is no automatic exchange of contacts or history between applications. A browser pairing code, a desktop invitation comparison code and a website admission code serve different purposes and are never interchangeable. The standalone `Common-Room.html` is a simulation.
 
 ## Desktop group model
 
@@ -75,7 +75,7 @@ Use TLS 1.3 over TCP with ALPN `common-room/1`. Both endpoints present Ed25519 c
 
 ### Local browser access
 
-The setup assistant runs on a temporary loopback port and uses its own `#setup=` capability. It closes when it hands the browser a live peer URL. The live peer listens for browser requests only on `127.0.0.1`. Its private link includes a fresh random 32-byte token in the URL fragment `#key=`. The client removes the fragment, retains the token for the current browser session and sends it as `Authorization: Bearer <token>`. Restarting the peer invalidates previous tokens.
+The setup assistant runs on a temporary loopback port and uses its own `#setup=` capability. It closes when it hands the browser a live peer URL. The owner interface listens only on `127.0.0.1`. The loopback owner link includes a fresh random 32-byte token in the URL fragment `#key=`. The client removes the fragment, retains the token for the current browser session and sends it as `Authorization: Bearer <token>`. The optional [private HTTPS listener](docs/linked-devices.md) uses a separate single-use `#link=` ticket. A linked browser receives its own session token after owner approval. The two listeners reject each other’s credentials. Restarting the peer invalidates previous tokens.
 
 Without a valid token, a local `GET /api/state` returns HTTP 200 with only `{"locked":true}`. Authenticated requests return the local view. Writes require a valid token, a matching origin and a JSON body. The service worker caches a fixed list of static assets. API responses never enter that cache.
 
@@ -199,7 +199,7 @@ The following defaults are part of the reference client. Version 2.0 retains the
 
 A request for an expired thread sends ordinary WANT batches to current room neighbours. Only explicit **Request copy** actions can launch the bounded, one-path [RECALL exchange](docs/recall.md) in addition to the usual requests. Incoming copies require normal post verification. A two-minute window permits requested copies. A new reply asks for missing known ancestors. Later inventories may also repair the path to an existing reply or saved thread after a restart.
 
-The local memory action `mute` takes a post ID. `unmute` takes the original author and room. Muting hides an author in one space, preserves their signed records under normal retention rules, and leaves trust and voting independent.
+The local memory action `mute` takes a post ID. `unmute` takes the original author and room. Muting hides an author in one space. Their replies no longer promote threads or increase visible reply counts. Their signed records follow normal retention rules. Trust and voting remain independent.
 
 **Privacy.** The local /api/memory endpoint requires a valid browser token and same-origin JSON POST. The server exposes the personal feed only with the session token. It stores preferences and metadata in memory.enc using a separate archive purpose and fresh nonces. There is no public trust score or transmitted list of opens. Room inventories, requests and the local exchange log can reveal which event IDs a device has or seeks. The optional browser copy is separate and may outlive a local journal entry until the next refresh or manual removal.
 
@@ -242,7 +242,7 @@ An authenticated local `POST /api/pause` takes a `sender` ID and boolean `paused
 3. The recipient accepts mail from the author or an approved relay. It verifies and decrypts the first copy, records the message and returns a signed receipt in `MAIL_ACK`. Duplicate copies receive the same receipt. **Delivered** means the recipient device acknowledged the message. Reading it is a separate action.
 4. A matching receipt stops retries. The sender forwards it to peers offered a copy. Relays remove matching envelopes and can forward receipts to a returning sender. A relay caches up to 256 receipts received from recipients. Reconnecting peers can exchange outstanding mail and receipts.
 
-A temporary connection request lasts 15 seconds. Its first attempt may bypass a previous public probe’s backoff once. Retries still observe backoff. The mailbox limits new requests to four per second, with 5–60 second backoff for each absent contact. Returning recipients poll their approved mailboxes. Relays can contact recipients or senders directly to hand off pending envelopes and signed receipts. The sender echoes a verified receipt to a relay so it can stop retrying. Private envelopes always travel directly between the endpoints or through a recipient-approved mailbox.
+A temporary connection request lasts 15 seconds. Its first attempt may bypass a previous public probe’s backoff once. Retries still observe backoff. The mailbox limits new requests to four per second, with 5–60 second backoff for each absent contact. Returning recipients poll their approved mailboxes. A returning sender checks the still-approved holders of unexpired pending mail for receipts. An updated volunteer policy triggers a fresh check of storage. The sender can match a late, recipient-signed receipt from a previously offered host without granting that host another copy. Relays can contact recipients or senders directly to hand off pending envelopes and signed receipts. The sender echoes a verified receipt to a relay so it can stop retrying. Private envelopes always travel directly between the endpoints or through a recipient-approved mailbox.
 
 The `receipt` field in `MAIL_ACK` contains the original envelope’s `id`, `from`, `to` and `time` along with the recipient’s `signature` over the following array.
 

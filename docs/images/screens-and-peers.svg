@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 550" width="1120" height="550" role="img" aria-labelledby="title desc">
+<title id="title">Three members, four screens, three votes</title><desc id="desc">Maya’s phone uses her computer over HTTPS. Her peer exchanges group posts with Ravi and Jules. Only three identities participate.</desc>
+<g font-family="Arial, Liberation Sans, sans-serif">
+<rect x="0" y="0" width="1120" height="550" rx="22" fill="#f5f8fb" stroke="none" stroke-width="2"/>
+<rect x="48" y="39" width="13" height="13" rx="3" fill="#b03b23" stroke="none" stroke-width="2"/>
+<text x="75" y="53" font-size="17" font-weight="700" fill="#28619a" text-anchor="start" letter-spacing="2">01   /   MEMBERSHIP</text>
+<text x="47" y="107" font-size="37" font-weight="700" fill="#172e46" text-anchor="start" >Three members, four screens, three votes</text>
+<g transform="translate(0 50)">
+<rect x="45" y="143" width="452" height="244" rx="20" fill="#e6effa" stroke="#c5d9ee" stroke-width="2"/>
+<rect x="592" y="143" width="190" height="244" rx="20" fill="#fff" stroke="#d6e1eb" stroke-width="2"/>
+<rect x="877" y="143" width="190" height="244" rx="20" fill="#fff" stroke="#d6e1eb" stroke-width="2"/>
+<path d="M393 175V116Q393 103 406 103H959Q972 103 972 116V175" stroke="#28619a" stroke-width="3" fill="none"/>
+<circle cx="393" cy="175" r="5" fill="#28619a"/>
+<circle cx="972" cy="175" r="5" fill="#28619a"/>
+<rect x="633" y="88" width="108" height="30" fill="#f5f8fb"/>
+<text x="687" y="109" font-size="17" font-weight="600" fill="#28619a" text-anchor="middle">Peer link</text>
+<g transform="translate(126 220)"><rect x="-20" y="-34" width="40" height="70" rx="7" fill="white" stroke="#172e46" stroke-width="2"/><rect x="-15" y="-26" width="30" height="47" rx="2" fill="#dceafa" stroke="none" stroke-width="2"/><path d="M-4 28H4" stroke="#172e46" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" fill="none" /><path d="M-8 -8H8M-8 2H3" stroke="#28619a" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" fill="none" /></g>
+<g transform="translate(393 220)"><rect x="-45" y="-28" width="90" height="55" rx="6" fill="white" stroke="#172e46" stroke-width="2"/><rect x="-38" y="-21" width="76" height="41" rx="2" fill="#dceafa" stroke="none" stroke-width="2"/><path d="M-54 28H54L48 35H-48Z" stroke="#172e46" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" /><path d="M-17 -8H17M-17 4H6" stroke="#28619a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none" /></g>
+<g transform="translate(687 220)"><rect x="-45" y="-28" width="90" height="55" rx="6" fill="white" stroke="#172e46" stroke-width="2"/><rect x="-38" y="-21" width="76" height="41" rx="2" fill="#dceafa" stroke="none" stroke-width="2"/><path d="M-54 28H54L48 35H-48Z" stroke="#172e46" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" /><path d="M-17 -8H17M-17 4H6" stroke="#28619a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none" /></g>
+<g transform="translate(972 220)"><rect x="-45" y="-28" width="90" height="55" rx="6" fill="white" stroke="#172e46" stroke-width="2"/><rect x="-38" y="-21" width="76" height="41" rx="2" fill="#dceafa" stroke="none" stroke-width="2"/><path d="M-54 28H54L48 35H-48Z" stroke="#172e46" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" /><path d="M-17 -8H17M-17 4H6" stroke="#28619a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none" /></g>
+<path d="M159 220H320" stroke="#166654" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-dasharray="6 7"/>
+<circle cx="159" cy="220" r="5" fill="#166654"/>
+<circle cx="320" cy="220" r="5" fill="#166654"/>
+<path d="M461 220H620" stroke="#28619a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="461" cy="220" r="5" fill="#28619a"/>
+<circle cx="620" cy="220" r="5" fill="#28619a"/>
+<path d="M755 220H904" stroke="#28619a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" />
+<circle cx="755" cy="220" r="5" fill="#28619a"/>
+<circle cx="904" cy="220" r="5" fill="#28619a"/>
+<text x="241" y="202" font-size="18" font-weight="600" fill="#166654" text-anchor="middle" >Private HTTPS</text>
+<text x="542" y="202" font-size="17" font-weight="600" fill="#28619a" text-anchor="middle" >Peer link</text>
+<text x="829" y="202" font-size="17" font-weight="600" fill="#28619a" text-anchor="middle" >Peer link</text>
+<text x="126" y="285" font-size="18" font-weight="500" fill="#455d73" text-anchor="middle" >Linked phone</text>
+<text x="393" y="285" font-size="18" font-weight="500" fill="#455d73" text-anchor="middle" >Peer</text>
+<text x="687" y="285" font-size="18" font-weight="500" fill="#455d73" text-anchor="middle" >Peer</text>
+<text x="972" y="285" font-size="18" font-weight="500" fill="#455d73" text-anchor="middle" >Peer</text>
+<g transform="translate(270 319)"><text x="0" y="0" font-size="27" font-weight="700" fill="#172e46" text-anchor="middle" >Maya</text><rect x="-58" y="16" width="116" height="33" rx="16" fill="#deece7" stroke="none" stroke-width="2"/><text x="0" y="39" font-size="19" font-weight="700" fill="#166654" text-anchor="middle" >1 vote</text></g>
+<g transform="translate(687 319)"><text x="0" y="0" font-size="27" font-weight="700" fill="#172e46" text-anchor="middle" >Ravi</text><rect x="-58" y="16" width="116" height="33" rx="16" fill="#deece7" stroke="none" stroke-width="2"/><text x="0" y="39" font-size="19" font-weight="700" fill="#166654" text-anchor="middle" >1 vote</text></g>
+<g transform="translate(972 319)"><text x="0" y="0" font-size="27" font-weight="700" fill="#172e46" text-anchor="middle" >Jules</text><rect x="-58" y="16" width="116" height="33" rx="16" fill="#deece7" stroke="none" stroke-width="2"/><text x="0" y="39" font-size="19" font-weight="700" fill="#166654" text-anchor="middle" >1 vote</text></g>
+<text x="560" y="438" font-size="22" font-weight="500" fill="#172e46" text-anchor="middle" >Maya’s computer signs for both of her screens. It must stay on for the phone to sync.</text>
+<text x="560" y="470" font-size="20" font-weight="400" fill="#455d73" text-anchor="middle" >Other members can continue whenever a path connects their peers.</text>
+</g></g></svg>

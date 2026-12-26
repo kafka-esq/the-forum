@@ -1,0 +1,165 @@
+{
+  "seed": 121,
+  "people": 3000,
+  "volunteers": 300,
+  "posts": 500,
+  "cap": 8,
+  "cases": [
+    {
+      "targets": 1,
+      "policy": "arrival",
+      "stored": 500,
+      "highestLoad": 5,
+      "refused": 0,
+      "scenarios": [
+        {
+          "mode": "available",
+          "available": 500,
+          "recovered": 500,
+          "asked": 500
+        },
+        {
+          "mode": "20% offline",
+          "available": 401,
+          "recovered": 401,
+          "asked": 500
+        },
+        {
+          "mode": "20% offline, 10% withdrew",
+          "available": 352,
+          "recovered": 352,
+          "asked": 451
+        },
+        {
+          "mode": "new roster",
+          "available": 352,
+          "recovered": 315,
+          "asked": 500
+        },
+        {
+          "mode": "all volunteers offline",
+          "available": 0,
+          "recovered": 0,
+          "asked": 500
+        }
+      ]
+    },
+    {
+      "targets": 3,
+      "policy": "arrival",
+      "stored": 1463,
+      "highestLoad": 8,
+      "refused": 37,
+      "scenarios": [
+        {
+          "mode": "available",
+          "available": 500,
+          "recovered": 500,
+          "asked": 512
+        },
+        {
+          "mode": "20% offline",
+          "available": 495,
+          "recovered": 495,
+          "asked": 624
+        },
+        {
+          "mode": "20% offline, 10% withdrew",
+          "available": 487,
+          "recovered": 487,
+          "asked": 630
+        },
+        {
+          "mode": "new roster",
+          "available": 487,
+          "recovered": 481,
+          "asked": 706
+        },
+        {
+          "mode": "all volunteers offline",
+          "available": 0,
+          "recovered": 0,
+          "asked": 1500
+        }
+      ]
+    },
+    {
+      "targets": 5,
+      "policy": "arrival",
+      "stored": 2082,
+      "highestLoad": 8,
+      "refused": 418,
+      "scenarios": [
+        {
+          "mode": "available",
+          "available": 495,
+          "recovered": 495,
+          "asked": 630
+        },
+        {
+          "mode": "20% offline",
+          "available": 489,
+          "recovered": 489,
+          "asked": 766
+        },
+        {
+          "mode": "20% offline, 10% withdrew",
+          "available": 483,
+          "recovered": 483,
+          "asked": 782
+        },
+        {
+          "mode": "new roster",
+          "available": 483,
+          "recovered": 479,
+          "asked": 870
+        },
+        {
+          "mode": "all volunteers offline",
+          "available": 0,
+          "recovered": 0,
+          "asked": 2500
+        }
+      ]
+    },
+    {
+      "targets": 5,
+      "policy": "rounds",
+      "stored": 2082,
+      "highestLoad": 8,
+      "refused": 418,
+      "scenarios": [
+        {
+          "mode": "available",
+          "available": 500,
+          "recovered": 500,
+          "asked": 500
+        },
+        {
+          "mode": "20% offline",
+          "available": 498,
+          "recovered": 498,
+          "asked": 624
+        },
+        {
+          "mode": "20% offline, 10% withdrew",
+          "available": 496,
+          "recovered": 496,
+          "asked": 642
+        },
+        {
+          "mode": "new roster",
+          "available": 496,
+          "recovered": 496,
+          "asked": 715
+        },
+        {
+          "mode": "all volunteers offline",
+          "available": 0,
+          "recovered": 0,
+          "asked": 2500
+        }
+      ]
+    }
+  ]
+}

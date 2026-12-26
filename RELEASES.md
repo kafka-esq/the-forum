@@ -1,5 +1,39 @@
 # Release record
 
+## The Forum 2.2.0 · Private beta · 2026-12-26
+
+[Walk through repair night](docs/visual-guide.md) · [Read the stress-test results](bench/Review-22.md) · [Check remaining work](docs/beta-checklist.md)
+
+Upgrade group members together. Stop the peer and [back up its data](docs/backup.md) first. Keep the same profile, browser origin and desktop data directory. A different standalone file can have separate browser storage.
+
+- **A second screen.** [Link a browser](docs/linked-devices.md) through a one-time QR code, a six-digit comparison and the original computer’s approval. Both screens share the account, rooms, private mail and vote. The peer must stay reachable. Setup still requires private HTTPS. An optional local limit counts sessions, including the original peer. The group does not enforce a physical device cap.
+- **Interoperability.** A separate [Python client](interop/pocket.md) exchanges encrypted one-to-one browser updates. Full compatibility between independently running group clients and website boards remains open.
+- **Drafts and delivery.** An interruption pauses a private conversation. Sending a shared draft clears matching copies in other tabs. Returning senders can collect delayed receipts. Changes to a mailbox’s policy trigger a storage recheck. An unavailable optional linking address no longer prevents local startup.
+- **Boards.** A website reply keeps its text on refresh. A change from invitation-only to public requires confirmation before publishing an existing draft. Operators still have access to submitted text and can expose existing history. The website journal allows one writer per directory.
+- **Decisions.** Muted replies no longer lift topics in the personal feed. Reaffirming current leadership preserves an approved notice’s protection. Older clients can interpret this last case differently. New desktop rosters check names for additional ambiguities.
+
+### Checks on Linux x64
+
+| Exercise | Observed |
+| --- | --- |
+| Source on Node 24.24.0 and 26.15.1, extracted portable kit on 24.24.0 | 133 passed in each run, zero skipped. |
+| Linux executable and extracted website kit | 22 and 11 checks passed respectively. All archive checksums verified. |
+| 14 Chromium scripts | Profiles, signed invitations, browser pairing, offline files, Python exchange, device linking, drafts, private and shared conversations, website embeds, updates and the simulation passed. Phone and camera input used emulation or fixtures. |
+| Upgrade from the extracted 2.1.0 executable | Identity, posts, saves, trust, private mail, delayed delivery and cleanup survived. The group created a new charter. |
+| Admission | 10,000 unlisted authors were rejected directly and through a member. An admitted automated key posted all 100 messages. Admission alone cannot establish human authorship. |
+| Delivery and recovery | All 1,593 expected remote copies arrived on 60 local peers. In a separate 3,000-peer simulation only 3 of 500 searches succeeded when the author was offline and one unrelated online copy remained. Volunteer preservation is a research model only. |
+
+**Use sample conversations.** Real phone and cross-platform trials, independent review, account recovery, community admission and stronger recovery for rare posts are still open. No public service has been deployed.
+
+### SHA-256 of release downloads
+
+```text
+a6849f2178b4ce9d564678e019b863cb64864525d55938724bef8b6bbb3005d6  The-Forum-2.2.0-linux-x64.tar.xz
+1716ee86cea110b60b15a7958e82a34e87c9eb8f6ac038c7ebd24c62395fbce1  The-Forum-2.2.0-portable.zip
+24e5b248ee4b80934db1eaf2239c6c49ee198c550ec76ff19e776ece9921556f  The-Forum-2.2.0-website.zip
+c82724ab05ff2f97b8a9eb687400d799867c4288695e48846b8a51c45284e210  The-Forum-Client-2.2.0.html
+```
+
 ## The Forum 2.1.0 · Private beta · 2026-12-26
 
 Common Room is now **The Forum** in the client. Keep the original application origin, browser profile and desktop data directory. The desktop executable, launch scripts, internal filenames, protocol identifiers and database keys keep their old names. Back up a stopped desktop peer before upgrading. A new standalone HTML file can have separate browser storage.

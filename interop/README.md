@@ -2,7 +2,7 @@
 
 An independent Python endpoint and the [desktop implementation](../src/private.mjs) exchange three private messages in each direction. Each endpoint creates its own disposable identity. Only public cards, signed envelopes and signed receipts pass through local pipes. A third JavaScript identity acts as the mailbox. It verifies each envelope and its application rejects opening mail addressed to someone else.
 
-From the repository root, install the locked Node dependencies with `npm ci --ignore-scripts` if needed. The check uses Python 3, [cryptography](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/) for Ed25519 and a system [libsodium](https://doc.libsodium.org/public-key_cryptography/authenticated_encryption) shared library for authenticated boxes. Only this check needs those Python and system dependencies. It runs offline.
+From the repository root, install the locked Node dependencies with `npm ci --ignore-scripts` if needed. The check uses Python 3, [cryptography](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/) for Ed25519 and a system [libsodium](https://doc.libsodium.org/public-key_cryptography/authenticated_encryption) shared library for authenticated boxes. The [independent file client](pocket.md) uses these dependencies too. Both run offline.
 
 ```sh
 python3 -B interop/mail.py

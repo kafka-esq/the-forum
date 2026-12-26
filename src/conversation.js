@@ -160,7 +160,7 @@ function paint(focus=false){
   let ribbon='';
   if(mode==='preview')ribbon='Try a message. Only you can see this example.'+button('end-demo','Leave example');
   else if(mode==='desktop'&&localOnly)ribbon='Saved copy. Draft here and reopen the desktop app to send.';
-  else if(mode==='desktop'&&!data.online)ribbon='Working offline. Posts will sync when you reconnect.'+button('online','Connect');
+  else if(mode==='desktop'&&!data.online)ribbon=(data.linked||data.linking?'Group disconnected. Linked screens can still connect.':'Working offline. Posts will sync when you reconnect.')+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
   else if(r?.peer&&!links.has(r.peer))ribbon='To send, reconnect or share an encrypted file with your contact.'+button('reconnect','Connect');
   $('ribbon').hidden=!ribbon;
@@ -189,15 +189,20 @@ function loadDraft(){
 async function sendMessage(){
   if(saving||localOnly||!current())return;
   const text=$('write').value.trim();if(!text)return;
-  const r=current(),parent=reply;
+  const r=current(),parent=reply,author=profile.id,startedIn=mode;
   saving=true;sizeComposer();
   try{
     if(mode==='preview')preview.push({id:'p'+preview.length,room:here,content:text,time:Date.now(),parent,author:profile.id});
     else if(mode==='web')await book.post(r.peer,r.format,text,parent);
     else if(r.dm)await api('dm',{to:r.dm,content:text});
     else await api('post',{room:r.id,content:text,parent});
-    if(drafts.get(r.id)?.text.trim()===text||!drafts.has(r.id))drafts.delete(r.id);
-    if(mode==='desktop'&&!r.dm&&cacheEnabled&&!drafts.has(r.id))storeSet(draftId(r.id),null);
+    if(profile?.id!==author||startedIn!==mode)return;
+    const latest=drafts.get(r.id);
+    if(latest?.text.trim()===text&&latest.parent===parent)drafts.delete(r.id);
+    if(mode==='desktop'&&!r.dm&&cacheEnabled&&!drafts.has(r.id)){
+      const row=storeGet(draftId(r.id));
+      if(row?.content?.trim()===text&&row.parent===parent)storeSet(draftId(r.id),null);
+    }
     if(here===r.id)loadDraft();
     if(mode==='web')showBook();
     if(mode==='desktop')await refreshDesktop();

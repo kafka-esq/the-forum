@@ -253,3 +253,24 @@ test('a late contrary ballot suspends a narrow mandate and dependent decisions u
   assert.equal(g.view().model,'direct');
   assert.deepEqual((await g.peer(0,g.peers[0].records().reverse())).view()[0],g.view());
 });
+
+test('reaffirming the same leaders and model keeps a majority notice protected across replay',async()=>{
+  const g=await group(3);
+  const note=await g.propose(1,'notice','Save the trees');
+  await g.vote(2,note);
+  for(const [type,value,extra] of [
+    ['leadership',[g.members[0]],{}],
+    ['model','representative',{leaders:[g.members[0]]}]
+  ]){
+    const again=await g.propose(1,type,value,extra);
+    await g.vote(2,again);
+    assert.equal(g.view().lockedNotice,true);
+    await g.propose(0,'notice','Changed unilaterally');
+    assert.equal(g.view().notice,note.value);
+  }
+  assert.deepEqual((await g.peer(0,g.peers[0].records().reverse())).view()[0],g.view());
+  const change=await g.propose(1,'leadership',[g.members[1]]);
+  await g.vote(2,change);
+  assert.equal(g.view().lockedNotice,false);
+  assert.equal(g.view().notice,note.value);
+});
