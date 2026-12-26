@@ -47,4 +47,18 @@ Trust exists between participants. It is freely given, contextual, and revocable
 5. You help others remember what they value.
 6. You are free to forget what others remember.
 
+## XI. Consent of the governed
+
+A founder establishes a community. Its members sustain it. Authority derives from their continued consent.
+
+The founder chooses the first government. The community chooses every government thereafter.
+
+Representative democracy is the default. The founder may instead choose direct democracy, a council or founder-led government. Everyone may see the rules before joining.
+
+One eligible member may decide alone. Two must agree on fundamental changes. With three or more, a majority of all eligible members may reverse a decision, replace any leader or amend the rules.
+
+Eligibility may depend on time, participation and independent relationships. Popularity confers neither eligibility nor extra votes. The electorate and the rules are fixed for the duration of each vote.
+
+Every member retains the right to challenge decisions, seek recall, propose amendments, receive due process and leave without losing personal connections.
+
 *Wherever two people can connect, a network can begin.*

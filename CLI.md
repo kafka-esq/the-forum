@@ -1,4 +1,4 @@
-# Run Common Room 0.4 with live peers
+# Run Common Room 0.5 with live peers
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -28,6 +28,16 @@ Choose **+ Create space** to start a chat or message board. The creator's choice
 
 Closing a browser tab leaves the peer running. Press Ctrl+C to stop. Restart to reload the saved conversations.
 
+## Try governance
+
+1. In Sam’s tab choose **Governance → Create community**. Leave the three voters checked and choose a name and home format. Existing spaces remain independent.
+2. Use **Propose change** to issue a notice as the leader. Alice and Bob can each vote no. A rejected notice disappears.
+3. Disconnect Sam. Have Alice propose Bob as leader. Alice’s proposal counts as one yes. Bob’s yes supplies the required second vote.
+4. Reconnect Sam. Verify the new leader and the voting record. Sam remains a member and retains his messages.
+5. Try a new community with an observer. That person can request voting rights. Existing voters must approve a new voter before their vote counts in future rounds.
+
+The group shares a public `governance.jsonl` log on each device. Keep it with the rest of the peer data. The browser’s opt-in offline public snapshot omits the decision log. A peer can sign votes while disconnected from other peers, provided its local process is running. Browser simulation votes stay within that simulation.
+
 ## Install the web client
 
 The browser is the first client. The local peer handles signing, verified storage, private mail and network connections. After the first load, use your browser’s **Install** or **Add to Home Screen** option if available. Service workers need a secure context such as HTTPS or loopback. See [MDN on installability](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable). The installed shortcut opens the bare address. Choose **Unlock** and paste the full current terminal link for this peer to enable posting and private features. A token remains scoped to its session.
@@ -48,7 +58,7 @@ For a private handoff between two non-neighbours, open a private conversation wh
 
 ## Separate computers on a trusted private LAN
 
-Upgrade all peers together. Version 0.4 keeps the 0.3 handshake and the 0.2 key directory. Use a matching version on each machine with a different private data directory for each participant. Allow the peer port only between the intended devices. The browser interface binds to loopback. Keep it there. Group posts are readable on the LAN.
+Upgrade all peers together. Version 0.5 uses a new handshake scope to keep older clients from missing votes. It retains the 0.2 key directory. Use a matching version on each machine with a different private data directory for each participant. Allow the peer port only between the intended devices. The browser interface binds to loopback. Keep it there. Group posts are readable on the LAN.
 
 **1. Create an identity on each computer.** Use its own LAN IPv4 address. Each device runs only its own command.
 
@@ -82,6 +92,6 @@ The recipient can choose any positive target copy count, initially three. Each e
 - Source runs use `.relay` beside `peer.mjs`. The packaged executable uses `$XDG_DATA_HOME/common-room/v0.2` if that variable is absolute, otherwise `~/.local/share/common-room/v0.2`. Override either root with `RELAY_HOME`.
 - Under that root, `demo/`, `mesh/` and `device/` are separate. Never share these folders. Protect `identity.json` and `private-keys.json`, which include the signing key, encryption key and local archive key. Keep any backups private.
 - Room history lives in plaintext in `events.jsonl`. New public copies can expire. Older journal records without receipt dates remain protected. Local preferences and the known-event index live in `memory.enc`. Private history, mailbox settings, outgoing envelopes, relay deposits and receipts live in `mail.enc`. Anyone who obtains the entire folder may read the archive. Losing the keys can make the archive unrecoverable.
-- Version 0.4 deliberately reuses the v0.2 data directory. Back up the directory before upgrading and never run both versions against it simultaneously. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v0.4 start. Do not mix versions. Existing runs and gear posts appear in the built-in chat and board respectively.
+- Version 0.5 deliberately reuses the v0.2 data directory. Back up the directory before upgrading and never run both versions against it simultaneously. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v0.5 start. Do not mix versions. Existing runs and gear posts appear in the built-in chat and board respectively.
 - If a port is busy, stop other instances or set `RELAY_WEB_PORT` and `RELAY_PEER_PORT`. Demo mode needs three consecutive ports per range. LAN cards record the peer port at initialization.
 - **Queued** means the sender is still trying. **Stored** means a host confirmed a copy. **Delivered** means a signed receipt arrived from the recipient's device. **Expired** means no delivery was confirmed before the seven-day retry period ended. Endpoint history remains available. Keep clocks reasonably synchronized.

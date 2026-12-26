@@ -8,7 +8,13 @@ A group can keep talking when its founder goes offline. Two people can exchange 
 
 [One-page overview](docs/Common-Room-Overview.pdf) · [Constitution](CONSTITUTION.md) · [Protocol](PROTOCOL.md) · [Setup](CLI.md)
 
-## Explore v0.4
+## Explore v0.5
+
+**Try a change of leadership.** Start the three-peer demo or open the downloaded `Common-Room.html`. In Sam’s view go to **Governance → Create community**, choose the initial rules and include everyone as voters. Switch Sam offline. Alice can propose a change of leadership and Bob can vote yes. When Sam reconnects, his device verifies the result. Each community gets a home chat or board.
+
+The founder chooses the first government. A majority of eligible members can replace it. The same rule applies to representative, direct, council and founder-led communities. Trust and server capacity never give extra votes. [How decisions work](GOVERNANCE.md) · [Article XI](CONSTITUTION.md#xi-consent-of-the-governed)
+
+**Test the limits.** The [3,000-voter trial](bench/Governance.md) measures the effect of collusion, repeated votes, conflicting ballots, offline voters and a restricted founding roster. The [combined trials](bench/System.md) exercise 100 communities per run through 16 simulated days of messaging, voting, outages and memory loss. Open `Governance-Lab.html` from the downloaded source to explore how the voting threshold works.
 
 **Follow a conversation across a network.** Open [Memory-Lab.html](Memory-Lab.html) from a downloaded copy of this repository. Press Play, follow the river trail map, then select a device. Save a thread, take its author offline, add a peer or reply to a fading conversation. This 42-day illustration uses the live memory engine. Its changing membership and simplified links are simulated.
 
@@ -16,9 +22,9 @@ A group can keep talking when its founder goes offline. Two people can exchange 
 
 **Compare two feeds.** Post as Alice in gear. In Sam’s tab choose **My feed**, then **Trust here**. Check the same post as Bob. Each reader makes that decision independently for each space. Opening a thread can extend its life. Seeing it in a feed has no effect. Saving it keeps the available conversation on that device, and hiding it takes it out of that reader’s feed.
 
-[Three 3,000-user memory trials](bench/Memory.md) · [Governance proposal and evidence](GOVERNANCE.md) · [Feed and retention rules](PROTOCOL.md#local-memory-and-feed)
+[Three 3,000-user memory trials](bench/Memory.md) · [Governance and evidence](GOVERNANCE.md) · [Feed and retention rules](PROTOCOL.md#local-memory-and-feed)
 
-## Run v0.4.0
+## Run v0.5.0
 
 **Linux x64 executable.** Extract the build, open a terminal in the extracted folder and run `./common-room`. The executable includes its runtime and dependencies.
 
@@ -31,7 +37,7 @@ npm start
 
 Open the **three full links** from the terminal in separate browser tabs. Keep these links private. Each unlocks a different device for the life of the process. A bare address shows public rooms in read-only mode. Stop with Ctrl+C. On restart, open the new links to resume your conversations.
 
-**Browser simulation.** To see the public handoff without installing anything, download the source ZIP, extract it, open `Common-Room.html` in a recent browser and select **Run handoff**. Try **My feed → +7 days** to see temporary copies expire. The simulation uses local Web Crypto and three in-page identities. Private messaging, mailbox settings and space creation require live peers.
+**Browser simulation.** To see the public handoff without installing anything, download the source ZIP, extract it, open `Common-Room.html` in a recent browser and select **Run handoff**. Try **My feed → +7 days** to see temporary copies expire. The simulation uses local Web Crypto and three in-page identities. Creating a governed community works in the simulation. Private messaging, mailbox settings and standalone space creation require live peers.
 
 ## See selective routing in action
 
@@ -63,6 +69,9 @@ The built-in **runs** chat and **gear** board are examples. Each space shares th
 
 ## Boundaries
 
+- Governance operates within an existing pinned group. The default gives every pinned member a vote. Founders can choose a smaller electorate. Check that list. Votes are signed and public within the group. A key is not proof of a unique person.
+- Reconciliation can reverse a close result. Leadership controls routine notices. There is no automatic expulsion, identity removal, public admission service or irreversible enforcement. Upgrade the whole group together.
+
 - This is an experimental prototype. Use sample text on a trusted network. Keep it off the public internet. Private messages use end-to-end encryption. Group posts are signed and readable on the network.
 - Mailbox hosts can see who is exchanging messages, when and how much. An offline relay can delay cleanup. Expiry takes effect after seven days on cooperating peers. Endpoints keep their histories.
 - Protect the device directory. The local archive key is stored there alongside the encrypted archive. The design has no forward secrecy against compromise of the recipient’s long-term key and has had no independent security audit.
@@ -70,7 +79,7 @@ The built-in **runs** chat and **gear** board are examples. Each space shares th
 
 ## Develop and test
 
-After installing dependencies, `npm run build` rebuilds the web client, browser simulation and shared Network Lab engine. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery, local ranking, thread recall, a six-process handoff and a sixteen-peer TCP routing test on loopback. Tests use temporary data folders.
+After installing dependencies, `npm run build` rebuilds the web client, browser simulation and shared Network Lab engine. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery, local ranking, thread recall, governance, a six-process handoff and a sixteen-peer TCP routing test on loopback. Tests use temporary data folders.
 
 To build the standalone Linux x64 archive, extract the [official Node.js v26.15.1 distribution](https://nodejs.org/dist/v26.15.1/) with its license. With GNU tar, xz and sha256sum installed, run
 
@@ -82,6 +91,7 @@ The script runs the source tests, packages the application and tests the extract
 
 | File | Purpose |
 | --- | --- |
+| src/governance.mjs | Signed founding rules, fixed electorates, decisions, conflicting votes and succession |
 | src/memory.mjs | Per-reader feed, trust, retention, hidden topics and recall |
 | app.webmanifest, sw.js | Web app installation and static offline cache |
 | src/core.mjs, src/spaces.mjs | Signed public posts, room declarations and synchronization |

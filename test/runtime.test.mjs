@@ -52,8 +52,9 @@ async function setup(t) {
     const options = { cwd, env: {
       ...process.env, RELAY_WEB_PORT: String(base + i), RELAY_PEER_PORT: String(base + 3 + i), RELAY_HOME: join(cwd, 'private')
     }};
-    const state = async () => {
-      const response = await fetch(origin + '/api/state');
+    const state = async (unlocked = false) => {
+      const headers=unlocked ? {authorization:'Bearer '+tokens.get(origin)} : {};
+      const response = await fetch(origin + '/api/state',{headers});
       assert.equal(response.status, 200);
       return response.json();
     };
@@ -63,9 +64,9 @@ async function setup(t) {
       });
       return res.status;
     };
-    const until = async check => {
+    const until = async (check,unlocked = false) => {
       for (let n = 0; n < 160; n++) {
-        const value = await state();
+        const value = await state(unlocked);
         if (check(value)) return value;
         await delay(50);
       }
@@ -165,4 +166,49 @@ test('three independent processes exchange only public cards and relay while fou
   assert.deepEqual(result.events, source.events);
   assert.equal(result.events[0].author, source.me);
   assert.equal(result.via[result.events[0].id], copy.me);
+});
+
+test('a live community replaces its offline founder, persists the result and repairs a missed home space', {timeout:30000}, async t=>{
+  const [sam,alice,bob]=await setup(t);
+  const run=await sam.launch('demo');
+  const url='/api/governance';
+  const create={action:'create',name:'Food co-op',model:'founder',format:'chat'};
+  const group=s=>s.governance[0];
+  const test=(p,predicate)=>p.until(s=>group(s)&&predicate(group(s)),true);
+  await sam.until(s=>s.connected.length===2);
+  assert(!('governance' in await alice.state()));
+  assert.equal(await sam.post(create,url,{authorization:''}),403);
+  assert.equal(await sam.post(create,url,{origin:'https://example.invalid'}),403);
+  assert.equal(await bob.post({online:false},'/api/online'),200);
+  await sam.until(s=>s.connected.length===1);
+  assert.equal(await sam.post(create,url),200);
+  const community=group(await test(alice,c=>c.model==='founder')).id;
+  const payload={room:community,content:'Deliveries on Wednesday'};
+  assert.equal(await sam.post(payload),200);
+  await alice.until(s=>s.events.some(e=>e.room===community));
+  assert.equal(await sam.post({online:false},'/api/online'),200);
+  await alice.until(s=>!s.connected.length);
+  assert.equal(await bob.post({online:true},'/api/online'),200);
+  const returning=await test(bob,c=>c.id===community);
+  await bob.until(s=>s.events.some(e=>e.room===community && e.content===payload.content));
+  const question={action:'propose',type:'leadership',value:[returning.me],community};
+  assert.equal(await alice.post(question,url),200);
+  const motion=group(await test(bob,c=>c.proposals.length===1)).proposals[0];
+  assert.equal(motion.needed,2);
+  assert.equal(await bob.post({action:'vote',proposal:motion.id,yes:true},url),200);
+  await test(alice,c=>c.leaders[0]===returning.me);
+  assert.notEqual(group(await sam.state(true)).leaders[0],returning.me);
+  await sam.post({online:true},'/api/online');
+  await test(sam,c=>c.leaders[0]===returning.me);
+  await run.stop();
+  await sam.launch('demo');
+  for(const member of [sam,alice,bob]){
+    const after=await member.state(true);
+    assert.equal(group(after).revision,motion.id);
+    assert.deepEqual(group(after).leaders,[returning.me]);
+    assert.equal(after.events[0].content,payload.content);
+    assert.equal(after.rooms.filter(r=>r.id===community).length,1);
+  }
+  assert.equal(await sam.post({action:'propose',community,type:'notice',value:'Former founder'},url),200);
+  assert.equal(group(await sam.state(true)).notice,'');
 });

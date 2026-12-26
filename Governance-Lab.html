@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#103c34">
+<title>Governance Lab · Common Room</title>
+<style>
+:root{color-scheme:light;--paper:#f6f5ed;--ink:#163c35;--green:#176952;--line:#d9e1d8;--muted:#546d65;--mint:#8de0bd;--gold:#ffd080;--dark:#103831;--light:#eff3e9;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body{max-width:1280px;margin:auto;padding:0 clamp(14px,3vw,42px) 26px}
+h1,h2,p,figure{margin:0}button,input{font:inherit;color:inherit;cursor:pointer}button{border:1px solid var(--line);background:white;border-radius:8px;font-weight:570;font-size:14px;padding:9px 13px}
+button:hover{border-color:var(--green);background:#edf5ed}button:focus-visible,input:focus-visible{outline:3px solid #bb720b;outline-offset:3px}
+header,.row,nav,.brand,.legend,.controls,.quick,.modes{display:flex;align-items:center;gap:10px}
+header,.row,nav{justify-content:space-between}header{padding:17px 0;border-bottom:1px solid var(--line)}
+.brand{font:700 26px Georgia,serif;letter-spacing:-1px;gap:8px}.brand svg{width:37px}
+.brand small{font:500 16px system-ui,sans-serif;letter-spacing:0;border-left:1px solid #bbcdbf;padding-left:15px;margin-left:8px}
+.tag,label,.section{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:1.4px;text-transform:uppercase}
+.tag{color:var(--muted)}.tag::before{content:'●';color:#d4973f;margin-right:7px}
+nav{margin:24px 0 17px;gap:12px;flex-wrap:wrap}h1{font:600 clamp(25px,2.7vw,36px)/1.15 Georgia,serif;letter-spacing:-.8px}
+.modes{padding:4px;background:#e5e9df;border-radius:11px;gap:3px}.modes button{background:transparent;border:0}
+.modes button[aria-pressed=true],.quick button[aria-pressed=true]{background:var(--ink);color:white}
+main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(350px,1fr);background:#fffefa;border-radius:17px;overflow:hidden;border:1px solid var(--line)}
+figure{background:var(--dark);color:white;padding:22px clamp(16px,2.2vw,32px);display:flex;flex-direction:column;justify-content:center}
+figure .section{color:#b3d4c5}figure .row{align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+#tally{font:600 clamp(26px,3vw,40px)/1.25 Georgia,serif;font-variant-numeric:tabular-nums}
+#required{font-size:14px;color:#e4f6ea}
+canvas{width:100%;display:block;aspect-ratio:75/42;margin:10px 0}
+.legend{flex-wrap:wrap;gap:5px 18px;font-size:12px;color:#d5e9de}
+.legend span:before{content:'';background:var(--dot,#587970);display:inline-block;border-radius:100%;width:9px;height:9px;margin-right:6px}
+#support{--dot:var(--mint)}#absent{--dot:var(--gold)}
+aside{padding:clamp(20px,2.2vw,32px);display:flex;flex-direction:column;justify-content:center;gap:16px}
+aside p,.notes p,footer{color:var(--muted);font-size:14px}h2{font:600 25px/1.25 Georgia,serif;letter-spacing:-.3px;margin-bottom:7px}
+#status{padding:15px 17px;background:#e4f3e9;border-radius:10px;font-size:14px}
+#status[data-accent=amber]{background:#fff0d6;color:#744410}
+#status b{display:block;font-size:18px;margin-bottom:3px}
+label,.section{display:block;color:var(--muted)}
+output{font-size:24px;font-variant-numeric:tabular-nums;font-weight:630}
+.controls{gap:12px;margin:6px 0 10px}.controls button{padding:0;width:35px;height:35px;font-size:20px;flex-shrink:0}
+input{accent-color:var(--green);margin:0;flex:1;min-width:0;height:26px;width:100%}
+.quick{gap:7px;flex-wrap:wrap}.quick button{padding:6px 9px;font-size:13px}
+#source{font-size:12px;line-height:1.5;min-height:36px;margin-top:8px}
+#source b{color:var(--green)}
+#finding{border-top:1px solid var(--line);padding-top:13px;font-size:13px}
+.notes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:clamp(16px,2.4vw,36px);margin:20px 0 16px}
+.notes h2{font:650 15px/1.4 system-ui,sans-serif;margin-bottom:5px}
+.notes p,footer{font-size:13px}
+footer{border-top:1px solid var(--line);padding-top:12px}
+[hidden]{display:none!important}
+@media(max-width:880px){main{grid-template-columns:1fr}figure{padding:20px 5%}aside{display:grid;grid-template-columns:1fr 1fr;gap:16px 25px}#status{grid-column:1;grid-row:2}#finding{grid-column:2}#adjust{grid-row:1;grid-column:2}#source{margin-top:9px}canvas{max-height:335px}}
+@media(max-width:610px){header{padding:13px 0}.brand{font-size:21px}.brand svg{width:28px}.brand small{font-size:14px;margin-left:3px;padding-left:10px}.tag{display:none}nav{margin:18px 0 12px}.modes{width:100%}.modes button{flex:1;padding:8px 5px;font-size:13px}figure{padding:15px}.legend{gap:4px 12px;font-size:11px}canvas{margin:6px 0}#required{font-size:12px}aside{display:flex;gap:13px;padding:16px}#status{order:-2;padding:10px 12px}#adjust{order:-1}#source{min-height:0}#status b{font-size:16px}h2{font-size:22px}.notes{grid-template-columns:1fr;gap:13px}.quick{gap:6px}.quick button{padding:7px 8px;font-size:12px}.section,label{font-size:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room<small>Governance Lab</small></div>
+  <span class="tag">v0.5 · Simulation</span>
+</header>
+<nav aria-label="Choose a scenario">
+  <h1>What does it take to change a leader?</h1>
+  <div class="modes"><button id="attack" aria-pressed="true">Hostile takeover</button><button id="recall" aria-pressed="false">Member recall</button></div>
+</nav>
+<main>
+  <figure>
+    <figcaption class="section">One dot per key · Line marks half</figcaption>
+    <div class="row"><div id="tally"></div><span id="required"></span></div>
+    <canvas id="dots" role="img"></canvas>
+    <div class="legend"><span id="support"></span><span id="absent"></span><span id="other"></span></div>
+  </figure>
+  <aside>
+    <div><h2 id="question"></h2><p id="detail"></p></div>
+    <div id="status" aria-live="polite"><b id="outcome"></b><span id="margin"></span></div>
+    <div id="adjust">
+      <div class="row"><label for="slider" id="sliderTitle"></label><output for="slider" id="count"></output></div>
+      <div class="controls"><button aria-label="Subtract one vote" id="less">−</button><input id="slider" type="range" min="0" step="1"><button aria-label="Add one vote" id="more">+</button></div>
+      <div class="quick" id="presets" role="group" aria-label="Measured vote counts"></div>
+      <p id="source"></p>
+    </div>
+    <p id="finding"></p>
+  </aside>
+</main>
+<section class="notes" aria-label="Results from signed trials">
+  <div><h2>10,000 repeat submissions</h2><p>Replaying signed votes added zero votes. The trial also rejected 1,000 altered ballots and 1,000 ballots from the wrong group.</p></div>
+  <div><h2>Two winners during a split</h2><p>When both majorities reached all three test replicas, they marked both decisions contested. The prior leader remained in office pending a fresh vote.</p></div>
+  <div><h2>100 groups over 16 days</h2><p>In a separate network trial, 3,000 peers experienced 1,103 departures and returns. All replicas agreed on governance after recovery across all four models.</p></div>
+</section>
+<footer>Source · Common Room v0.5, seed 42. Measured points come from bench/results/governance-42.json and bench/results/system-42.json. This offline model calculates thresholds locally. It does not sign ballots or contact live peers.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('en-US');
+const slider=$('slider');
+let recall=false,total,needed,maximum,points;
+function choose(mode){
+  recall=mode;
+  total=recall?2250:3000;
+  needed=Math.floor(total/2)+1;
+  maximum=recall?1575:total;
+  points=recall?[787,1102,1181,1338,1575]:[300,1000,1500,1501,2100];
+  $('attack').setAttribute('aria-pressed',!recall);
+  $('recall').setAttribute('aria-pressed',recall);
+  $('question').textContent=recall?'Can members replace the founder?':'Can a faction seize control?';
+  $('detail').textContent=recall?'1,575 eligible supporters want a new leader. Some are offline. Only supporters who submit a vote count toward the majority.':'One faction votes to replace the leader. Each eligible key it controls can supply one yes vote, even if one person controls many keys.';
+  $('sliderTitle').textContent=recall?'Supporters voting':'Eligible keys controlled';
+  $('finding').textContent=recall?'750 observers applied during the recall. All 750 attempts to vote were refused. The eligible list stayed fixed at 2,250.':'A signature verifies a key. It cannot establish that two keys belong to different people. A faction with enough eligible keys can win.';
+  $('presets').innerHTML=points.map(n=>'<button data-count="'+n+'">'+fmt(n)+'</button>').join('');
+  slider.max=maximum;slider.value=recall?1102:1500;
+  update();
+}
+function update(){
+  const n=Number(slider.value),passes=n>=needed;
+  const lost=needed-n;
+  $('tally').textContent=fmt(n)+' / '+fmt(total)+' yes';
+  $('required').textContent=fmt(needed)+' required';
+  $('count').textContent=fmt(n);
+  $('outcome').textContent=recall?(passes?'Founder replaced':'Founder remains'):(passes?'Takeover succeeds':'Takeover falls short');
+  $('status').dataset.accent=passes!==recall?'amber':'green';
+  $('margin').textContent=passes?(lost===0?'Exactly enough votes to change the leader.':fmt(-lost)+' above the required majority.'):fmt(lost)+' more yes vote'+(lost===1?'':'s')+' needed. Every eligible key counts toward the threshold.';
+  $('support').textContent=fmt(n)+' voted yes';
+  $('absent').hidden=!recall;
+  $('absent').textContent=fmt(maximum-n)+' supporters absent';
+  $('other').textContent=fmt(total-(recall?maximum:n))+' other keys';
+  $('less').disabled=n===0;
+  $('more').disabled=n===maximum;
+  for(const b of $('presets').children)b.setAttribute('aria-pressed',Number(b.dataset.count)===n);
+  $('source').innerHTML=points.includes(n)?'<b>Measured</b> · This vote count was tested with signed records.':'<b>Calculated</b> · Choose a preset above to see a measured point.';
+  draw();
+}
+function draw(){
+  const canvas=$('dots'),n=Number(slider.value);
+  const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(3,devicePixelRatio||1);
+  if(!w||!h)return;
+  canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
+  canvas.setAttribute('aria-label',[$('tally').textContent,$('required').textContent,recall?$('absent').textContent:'',$('other').textContent].join(' '));
+  const ctx=canvas.getContext('2d');
+  ctx.scale(d,d);
+  const cols=75,rows=total/cols,sx=w/cols,sy=(h-13)/rows,mid=h/2;
+  ctx.fillStyle='#d7e5d5';ctx.fillRect(0,mid-.5,w,1);
+  for(let i=0;i<total;i++){
+    const x=(i%cols+.5)*sx,y=(Math.floor(i/cols)+.5)*sy+(i>=total/2?13:0);
+    const r=Math.min(sx,sy)*.33;
+    ctx.fillStyle=i<n?'#8de0bd':i<maximum&&recall?'#ffd080':'#587970';
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+    if(i===total/2){
+      ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r*1.45,0,Math.PI*2);ctx.stroke();
+    }
+  }
+}
+$('attack').onclick=()=>choose(false);
+$('recall').onclick=()=>choose(true);
+$('presets').onclick=e=>{if(e.target.dataset.count){slider.value=e.target.dataset.count;update()}};
+$('more').onclick=()=>{slider.stepUp();update()};
+$('less').onclick=()=>{slider.stepDown();update()};
+slider.oninput=update;
+choose(false);
+new ResizeObserver(draw).observe($('dots'));
+</script>
+</body>
+</html>

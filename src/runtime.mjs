@@ -9,11 +9,12 @@ import { createTransport } from './transport.mjs';
 import { createSpaces } from './spaces.mjs';
 import { createMailbox } from './mailbox.mjs';
 import { archive, groupId } from './private.mjs';
+import { createGovernance } from './governance.mjs';
 import { createMemory } from './memory.mjs';
 
 const html = 'text/html; charset=utf-8';
 const assets = new Map([
-  ['/',html], ['/index.html',html], ['/Memory-Lab.html',html],
+  ['/',html], ['/index.html',html], ['/Memory-Lab.html',html], ['/Governance-Lab.html',html],
   ['/app.webmanifest','application/manifest+json'], ['/sw.js','text/javascript; charset=utf-8'],
   ['/icon-192.png','image/png'], ['/icon-512.png','image/png'], ['/apple-touch-icon.png','image/png']
 ]);
@@ -39,6 +40,27 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     log.push({ time: Date.now(), dir, peer, type, room, ids: type === 'EVENT' ? [event.id] : ids });
     if (log.length > 50) log.shift();
   }
+
+  const govPath = join(dir,'governance.jsonl');
+  const govLog = existsSync(govPath) ? readFileSync(govPath,'utf8').split('\n').filter(Boolean).map(row=>JSON.parse(row)) : [];
+  const government = await createGovernance({identity,members:rooms[0].members,initial:govLog,
+    onRecord(record) {
+      try { appendFileSync(govPath,JSON.stringify(record)+'\n',{mode:0o600,flush:true}); }
+      catch (error) {
+        warn(error);
+        storageFailure = new Error('Cannot save the decision log. Check the disk and restart.');
+        throw storageFailure;
+      }
+    }
+  });
+  function home(record) {
+    const room = Object.freeze({id:record.id,name:record.name,format:record.format,
+      creator:record.author,members:rooms[0].members,community:true});
+    rooms.push(room);
+    return room;
+  }
+  for (const r of govLog) if (r.action==='create') home(r);
+  govLog.length=0;
 
   const local = archive(dir,keys,roster,'memory');
   const memory = createMemory({me, now, initial:local.read()});
@@ -118,6 +140,44 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   const mail = createMailbox({dir,identity,keys,roster,demo,connected,send,
     request(id) { if (online) network.request(id); }
   });
+  // Governance is not a feed item. Page the immutable log independently of
+  // public post retention and mailbox routing. A charter also opens its room.
+  function announce(record,source) {
+    if (record.action==='create') peer.addRoom(home(record));
+    for (const id of neighbours) {
+      if (id!==source) send(id,{type:'GOV_HAVE',ids:[record.id]});
+      if (record.action==='create') send(id,{type:'GOV_SYNC',room:record.id});
+    }
+  }
+  function inventory(id) {
+    const ids=government.records().map(r=>r.id);
+    for (let i=0;i<ids.length;i+=128) send(id,{type:'GOV_HAVE',ids:ids.slice(i,i+128)});
+  }
+  async function govern(id,frame) {
+    if (frame.type==='GOV_RECORD') {
+      if (await government.accept(frame.record)) {
+        announce(government.get(frame.record.id),id);
+      }
+      return;
+    }
+    if (frame.type==='GOV_SYNC') {
+      if (government.get(frame.room)?.action==='create') await peer.sync(id,frame.room);
+      return;
+    }
+    const {ids}=frame;
+    if (!Array.isArray(ids) || ids.length>128 ||
+        !ids.every(k=>typeof k==='string' && /^[\w-]{43}$/.test(k))) return;
+    const unique=[...new Set(ids)];
+    if (frame.type==='GOV_HAVE') {
+      const missing=unique.filter(k=>!government.has(k));
+      if (missing.length) send(id,{type:'GOV_WANT',ids:missing});
+    } else if (frame.type==='GOV_WANT') {
+      for (const k of unique) {
+        const record=government.get(k);
+        if (record) send(id,{type:'GOV_RECORD',record});
+      }
+    }
+  }
   function publish(descriptor,source) {
     if (!descriptor) return;
     peer.addRoom(rooms.find(r=>r.id===descriptor.id));
@@ -128,7 +188,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   }
   network = createTransport({
     // A different set of pinned keys is a different conversation.
-    id: me, group: 'common-room-v3/' + groupId(roster), peers: roster,
+    id: me, group: 'common-room-v5/' + groupId(roster), peers: roster,
     privateKey: createPrivateKey({
       key: Buffer.from(identity.secret, 'base64url'), format: 'der', type: 'pkcs8'
     }),
@@ -144,6 +204,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     onNeighbour(id, active) {
       if (!active || !online) return neighbours.delete(id);
       neighbours.add(id);
+      inventory(id);
       for (const descriptor of spaces.descriptors()) send(id,{type:'ROOM',descriptor});
       peer.sync(id).catch(warn);
     },
@@ -152,6 +213,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       if (frame?.type === 'MAIL' || (typeof frame?.type === 'string' && frame.type.startsWith('MAIL_')))
         return mail.receive(id,frame);
       if (!neighbours.has(id)) return;
+      if (typeof frame?.type==='string' && frame.type.startsWith('GOV_')) return govern(id,frame).catch(warn);
       if (frame?.type === 'ROOM') return publish(spaces.accept(frame.descriptor),id);
       if (frame && rooms.some(r => r.id === frame.room)) {
         const validId = x => typeof x === 'string' && /^[\w-]{43}$/.test(x);
@@ -159,6 +221,9 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         if (['HAVE', 'WANT'].includes(frame.type) && Array.isArray(frame.ids) &&
             frame.ids.length <= 128 && frame.ids.every(validId)) trace('in', id, frame);
       }
+      // A neighbour might advertise home posts before its signed charter
+      // finishes verification. The new home requests a fresh sync on install.
+      if (frame?.type==='HAVE' && !rooms.some(r=>r.id===frame.room)) return;
       peer.receive(id, frame).catch(warn);
     },
     onError: warn
@@ -206,9 +271,10 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       if (storageFailure) return fail(507, storageFailure.message);
       if (method === 'GET' && url === '/api/state') {
         return json(200, { me, members, rooms, online, connected: [...connected], neighbours: [...neighbours], events: peer.events(), via, log,
-          ...(authorized ? {private:mail.view(),memory:memory.view()} : {}) });
+          ...(authorized ? {private:mail.view(),memory:memory.view(),governance:government.view().map(c=>({...c,
+            proposals:c.proposals.map(({voters,...p})=>p)}))} : {}) });
       }
-      if (method !== 'POST' || !['/api/memory','/api/dm','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
+      if (method !== 'POST' || !['/api/governance','/api/memory','/api/dm','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
         return fail(404, 'Unknown endpoint.');
       if (!authorized) return fail(403, 'Open the full private link from the terminal.');
       if (headers.origin !== origin) return fail(403, 'Expected a same-origin request.');
@@ -217,10 +283,15 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       let bytes = 0;
       for await (const chunk of req) {
         bytes += chunk.length;
-        if (bytes > (url === '/api/mailbox' ? 1024*1024-1024 : 16384)) return fail(413, 'Request too large.');
+        if (bytes > (url === '/api/governance' ? 500000 : url === '/api/mailbox' ? 1024*1024-1024 : 16384)) return fail(413, 'Request too large.');
         chunks.push(chunk);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (url === '/api/governance') {
+        const record=await government.act(body);
+        announce(record,null);
+        return json(200,{id:record.id});
+      }
       if (url === '/api/memory') {
         const ids = memory.act(body);
         if (body.action !== 'recall') persistMemory();

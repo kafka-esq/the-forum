@@ -38,7 +38,7 @@ function checkRoster(cards) {
 async function loadDevice(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, 'identity.json');
-  if (!existsSync(path) && (existsSync(join(dir, 'private-keys.json')) || existsSync(join(dir, 'events.jsonl')) || existsSync(join(dir, 'card.json'))))
+  if (!existsSync(path) && (existsSync(join(dir, 'private-keys.json')) || existsSync(join(dir, 'events.jsonl')) || existsSync(join(dir, 'governance.jsonl')) || existsSync(join(dir, 'card.json'))))
     throw Error('Identity missing. Restore the key file for ' + dir + ' from your own backup.');
   if (!existsSync(path)) save(path, await newIdentity(), true);
   const identity = read(path);

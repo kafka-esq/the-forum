@@ -1,4 +1,4 @@
-COMMON ROOM  /  0.4.0                                     Linux x64
+COMMON ROOM  /  0.5.0                                     Linux x64
 
 Open a terminal in this extracted folder and run
 
@@ -7,6 +7,14 @@ Open a terminal in this extracted folder and run
 Leave the terminal open. Copy all three full links into separate browser
 tabs. Each link includes an access token for that session. Keep the
 links private. After restarting, use the new links the terminal prints.
+
+TRY GOVERNANCE
+
+Choose Governance, then Create community. Keep all three voters.
+Switch Sam offline. Let Alice propose a change of leadership and Bob
+vote yes. Reconnect Sam and inspect the result. Open Governance-Lab.html
+to explore the limits of a majority vote. Read Governance-Trial.md and
+System-Trial.md for the simulated trials.
 
 TRY THE WEB APP
 

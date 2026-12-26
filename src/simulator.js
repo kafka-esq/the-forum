@@ -3,7 +3,7 @@
 async function sandbox(saved = null) {
   const who = saved?.keys ?? await Promise.all(['Sam','Alice','Bob'].map(async name=>({name,...await newIdentity()})));
   const members = who.map(({id,name})=>({id,name}));
-  const rooms = ['runs','gear'].map(id=>({id,name:id,format:id==='gear'?'board':'chat',creator:null,members:members.map(x=>x.id)}));
+  const builtins = ['runs','gear'].map(id=>({id,name:id,format:id==='gear'?'board':'chat',creator:null,members:members.map(x=>x.id)}));
   const nodes = new Map();
   const queue = [];
   let sampleTime, elapsed=saved?.elapsed??0;
@@ -33,8 +33,12 @@ async function sandbox(saved = null) {
   for (const key of who) {
     const owner=key.id;
     const prev=saved?.data[owner];
+    const rooms=[...builtins];
+    const government=await createGovernance({identity:key,members:rooms[0].members,initial:prev?.governance??[]});
+    const home=r=>({id:r.id,name:r.name,format:r.format,creator:r.author,members:rooms[0].members,community:true});
+    for(const r of government.records())if(r.action==='create')rooms.push(home(r));
     const memory=createMemory({me:owner,now,initial:prev?.memory});
-    const node={via:prev?.via??{},log:prev?.log??[],online:prev?.online??true,memory};
+    const node={rooms,government,home,via:prev?.via??{},log:prev?.log??[],online:prev?.online??true,memory};
     nodes.set(owner,node);
     node.engine=await createPeer({identity:key,rooms,now,initial:prev?.events??[],wants:memory.wants,
       send:(to,f)=>send(owner,to,f),onEvent:(e,via)=>{
@@ -62,8 +66,22 @@ async function sandbox(saved = null) {
     await drain();
     if(errors.length) throw errors.shift();
   }
+  function newHome(n,r){
+    if(r.action!=='create')return;
+    const room=n.home(r);
+    n.engine.addRoom(room);
+    n.rooms.push(room);
+  }
+  async function decisions(a,b){
+    const from=nodes.get(a),to=nodes.get(b);
+    for(const r of from.government.records()){
+      if(await to.government.accept(r))newHome(to,r);
+    }
+  }
   const lockstep=async (a,b)=>{
     if (!link(a,b)) return;
+    await decisions(a,b);
+    await decisions(b,a);
     await nodes.get(a).engine.sync(b);
     await nodes.get(b).engine.sync(a);
   };
@@ -72,6 +90,13 @@ async function sandbox(saved = null) {
     advanceWeek(){
       elapsed+=7*DAY;
       sweep();
+    },
+    async govern(me,choice){
+      const n=nodes.get(me);
+      const r=await n.government.act(choice);
+      newHome(n,r);
+      for(const other of nodes.keys())if(link(me,other))await decisions(me,other);
+      return {id:r.id};
     },
     async remember(me,choice){
       const {memory,engine}=nodes.get(me);
@@ -95,7 +120,7 @@ async function sandbox(saved = null) {
     view(me) {
       sweep();
       const n=nodes.get(me);
-      return {me,members,rooms,online:n.online,events:n.engine.events(),log:n.log.slice(),
+      return {me,members,rooms:n.rooms,governance:n.government.view(),online:n.online,events:n.engine.events(),log:n.log.slice(),
         memory:n.memory.view(),elapsedDays:elapsed/DAY,
         connected:[...nodes.keys()].filter(other=>link(me,other)),via:{...n.via},
         counts:Object.fromEntries([...nodes].map(([id,p])=>[id,p.engine.events().length])),
@@ -103,7 +128,7 @@ async function sandbox(saved = null) {
     },
     save(){
       return {keys:who,elapsed,data:Object.fromEntries([...nodes].map(([id,n])=>
-        [id,{online:n.online,events:n.engine.events(),memory:n.memory.checkpoint(),via:n.via,log:n.log.slice(-32)}]))};
+        [id,{online:n.online,governance:n.government.records(),events:n.engine.events(),memory:n.memory.checkpoint(),via:n.via,log:n.log.slice(-32)}]))};
     },
     async seed() {
       sampleTime=Date.now()-13*60_000;

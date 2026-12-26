@@ -92,4 +92,20 @@ test('mesh demo relays public posts, calls a non-neighbour privately and release
       const current=await peers[0]();
       return !current.connected.includes(to) || current.neighbours.includes(to);
     },21000);
+    // Run an election across the real sparse overlay. A tied motion
+    // cannot change office, including while the founder is disconnected.
+    const {id:community}=await peers[0]('governance',{action:'create',name:'Club',format:'board'});
+    await wait(async()=>(await states()).every(p=>p.governance[0]?.id===community));
+    await peers[0]('online',{online:false});
+    const {id:proposal}=await peers[1]('governance',{action:'propose',community,
+      type:'leadership',value:[s[1].me]});
+    const active=async check=>(await states()).slice(1).every(x=>check(x.governance[0]));
+    await wait(()=>active(c=>c.proposals[0]?.id===proposal));
+    const yes=peer=>peer('governance',{action:'vote',proposal,yes:true});
+    await Promise.all(peers.slice(2,7).map(yes));
+    await wait(()=>active(c=>c.proposals[0].yes===6 && c.leaders[0]===sender));
+    await yes(peers[7]);
+    await wait(()=>active(c=>c.leaders[0]===s[1].me));
+    await peers[0]('online',{online:true});
+    await wait(async()=>(await states()).every(x=>x.governance[0].revision===proposal));
   });

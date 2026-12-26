@@ -1,0 +1,84 @@
+{
+  "seed": 17,
+  "groups": 100,
+  "people": 3000,
+  "days": 16,
+  "network": {
+    "splits": 100,
+    "leaves": 1110,
+    "returns": 1110,
+    "failedProbes": 7764,
+    "temporaryLinks": 2019,
+    "maxNeighbours": 4,
+    "maxQueue": 1680,
+    "frames": {
+      "EVENT": 78934,
+      "GOV_HAVE": 516777,
+      "GOV_RECORD": 243887,
+      "GOV_SYNC": 11566,
+      "GOV_WANT": 161175,
+      "HAVE": 638773,
+      "MAIL": 3765,
+      "MAIL_ACK": 6525,
+      "MAIL_HAVE": 92172,
+      "MAIL_POLICY": 43917,
+      "MAIL_REFUSED": 100,
+      "MAIL_STORED": 300,
+      "ROOM": 193600,
+      "WANT": 83887
+    }
+  },
+  "posts": {
+    "new": 1610,
+    "offline": 710,
+    "duplicateChecks": 3000,
+    "roomsCreated": 200,
+    "roomsVerified": 6000,
+    "alteredRoomsRejected": 100,
+    "convergedBeforeExpiry": 100,
+    "uniqueBeforeExpiry": 1510,
+    "signedCopiesBeforeExpiry": 45300,
+    "finalCopies": 4720
+  },
+  "memory": {
+    "trusts": 2900,
+    "revocations": 2900,
+    "opens": 1200,
+    "returns": 600,
+    "saves": 600,
+    "hidden": 600,
+    "evictions": 46480,
+    "firstRecallMiss": 100,
+    "firstRecallHit": 100,
+    "recoveredAfterReply": 2800,
+    "feedAfterReply": 3000,
+    "savedAtEnd": 600
+  },
+  "mail": {
+    "direct": 3000,
+    "offlineDelivered": 100,
+    "mailboxDeposits": 300,
+    "heldAfterReceipt": 0,
+    "expired": 100,
+    "quotaRefusals": 100,
+    "unapprovedDeposits": 0,
+    "restarts": 100,
+    "receiptsReturned": 100
+  },
+  "government": {
+    "models": {
+      "representative": 25,
+      "direct": 25,
+      "council": 25,
+      "founder": 25
+    },
+    "observerVotesRejected": 100,
+    "admissions": 100,
+    "alteredChartersRejected": 100,
+    "halfVotesBlocked": 200,
+    "duplicateVotesIgnored": 2800,
+    "changesRatified": 100,
+    "staleVotesRejected": 100,
+    "replicasAgreed": 3000
+  }
+}

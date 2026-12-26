@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 const esc=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const shapes={
+  ballot:'<path d="m9 6 2 2 4-4M6 2h12v10H6ZM6 9H4l-2 6v6h20v-6l-2-6h-2M2 15h20"/>',
   feed:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 14h5"/>',
   save:'<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>',
   lab:'<path d="m6 16 5-9m2 0 5 9m-10 1h8"/><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/>',
@@ -24,7 +25,7 @@ let box=null, state, room='runs', savedMain, tourResult, activeTour=false, runni
 let newestRequest=0, inMemory=false, lastSnapshot='',toastTimer,polling=false;
 const drafts=new Map(),unfolded=new Map();
 const dmDrafts=new Map(),lastSeen=new Map();
-let dm=null, access='', feedView=null;
+let dm=null, access='', feedView=null, governing='';
 const accessKey='common-room-private-v2';
 const offlineKey='common-room-public-v1';
 let peerDown=false,keepOffline=false;
@@ -99,7 +100,7 @@ function peerUnavailable(error){
   if(peerDown)return;
   peerDown=true;
   lastSnapshot='';
-  dm=feedView=null;
+  dm=feedView=null;governing='';
   if($('modal').open)$('modal').close();
   $('modbody').replaceChildren();
   $('toast').hidden=true;
@@ -132,24 +133,34 @@ function lockPrivate(){
   access='';
   try{sessionStorage.removeItem(accessKey);}catch{}
   ++newestRequest;
-  dm=feedView=null;dmDrafts.clear();lastSeen.clear();drafts.clear();
+  dm=feedView=null;governing='';dmDrafts.clear();lastSeen.clear();drafts.clear();
   $('dm-message').value='';
-  if($('mail-form')||$('space-form')||$('modbody').querySelector('[data-memory]')){
+  if($('mail-form')||$('space-form')||$('governance-form')||$('modbody').querySelector('[data-memory]')){
     $('modal').close();
     $('modbody').replaceChildren();
   }
   if(state?.private){
     delete state.private;
     delete state.memory;
+    delete state.governance;
     $('toast').replaceChildren();
     $('toast').hidden=true;
     lastSnapshot='';
     paint(true);
   }
 }
-const getName=id=>state.members.find(m=>m.id===id)?.name??'Unknown';
+// The same members appear in the sidebar, slates and vote records.
+let indexedMembers,memberPositions;
+function memberPosition(id){
+  if(indexedMembers!==state.members){
+    indexedMembers=state.members;
+    memberPositions=new Map(indexedMembers.map((m,i)=>[m.id,i]));
+  }
+  return memberPositions.get(id)??-1;
+}
+const getName=id=>state.members[memberPosition(id)]?.name??'Unknown';
 const label=id=>esc(getName(id));
-const tint=id=>'t'+state.members.findIndex(m=>m.id===id)%5;
+const tint=id=>'t'+memberPosition(id)%5;
 const avatar=id=>'<span aria-hidden="true" class="avatar '+tint(id)+'">'+esc([...getName(id)][0]?.toUpperCase())+'</span>';
 const time=(v,seconds=false)=>new Date(v).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{}),hour12:false});
 const keyFor=()=>state.me+':'+room;
@@ -212,13 +223,14 @@ $('unlock-peer').onclick=()=>{
 };
 function about(){
   const install='<h3>Install Common Room</h3><p>Open this page from a secure web address or localhost. Use Install app in your browser menu or Add to Home Screen in the share menu. Wait for the first visit to finish loading before going offline.</p>';
-  if(!state)return show('Common Room · 0.4',install);
+  if(!state)return show('Common Room · 0.5',install);
   const controls=DEMO?'':'<div class="settings local-copy"><label class="check-line"><input type="checkbox" id="keep-offline" '+(keepOffline?'checked':readOnly()?'disabled':'')+'>Keep public rooms offline</label>'+
     '<p class="minor">Store up to 200 recent public posts across rooms, member names, public IDs and unsent public drafts in this browser. Anyone with access to this browser profile can read them. Turning this off removes this peer’s browser copies. Private messages and feed choices stay with your peer.</p>'+
     '<p class="minor">When your peer is unavailable, you can draft here. Reopen your full link and send manually once the peer returns.</p></div>';
-  show('Common Room · 0.4',controls+install+
+  show('Common Room · 0.5',controls+install+
     (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
     '<h3>My feed</h3><p>This device ranks public threads across spaces. Opening a thread from My feed tells the device you want to return. Scrolling past it has no effect. Trust gives someone’s posts more weight in one space. You can revoke it under Trust.</p><p>Your own posts and their context stay here. Other posts have a seven-day starting window. Opening a thread extends the window, and spaced visits can extend it again. Save keeps a thread until you unsave it. Hiding changes your feed only. Expired threads can be requested again if a peer still has a copy.</p>'+
+    '<h3>Governance</h3><p>Create a community and choose its first voting rules. Each proposal names the decision and the voters who can make it. Votes are signed and visible to this group. A trusted author gets the same vote as anyone else. <a href="./Governance-Lab.html" target="_blank" rel="noopener noreferrer">Explore voting thresholds</a>.</p>'+
     '<h3>Protocol</h3><p>HAVE announces message IDs. WANT requests missing ones. EVENT carries the original signed message. Each recipient checks its room roster, the event ID and the author’s signature.</p>'+
     '<h3>Spaces</h3><p>The creator chooses chat or a message board when creating a space. Everyone uses that format. Press Enter in a chat to send. On a board, Enter adds a line and Ctrl or ⌘ + Enter publishes. Public drafts stay in this tab.'+(DEMO?'':' You can keep them in this browser with offline copies.')+'</p>'+
     '<h3>Prototype limits</h3><p>For test messages only. Channel posts are signed and readable on the network. Membership is fixed. '+(DEMO?'All three demo identities, histories and feed choices share this browser’s local storage. Advancing the demo clock affects all three devices. Use one tab at a time.':'Use a trusted local network and protect your device. Private messaging is experimental.')+'</p><details><summary>Public keys</summary>'+state.members.map(m=>'<p>'+esc(m.name)+'<br><span class="mono">'+esc(m.id)+'</span></p>').join('')+'</details>');
@@ -248,8 +260,15 @@ function renderMembers(){
   for(const e of state.events)totals.set(e.room,(totals.get(e.room)||0)+1);
   for(const m of state.private?.messages||[])received.set(m.from,(received.get(m.from)||0)+1);
   $('my-feed').hidden=!state.memory;
-  $('my-feed').classList.toggle('current',!!feedView);
-  $('my-feed').setAttribute('aria-pressed',!!feedView);
+  const governingNow=feedView==='governance';
+  $('my-feed').classList.toggle('current',!!feedView&&!governingNow);
+  $('my-feed').setAttribute('aria-pressed',!!feedView&&!governingNow);
+  $('governance').hidden=!state.governance||activeTour||readOnly();
+  $('governance').classList.toggle('current',governingNow);
+  $('governance').setAttribute('aria-pressed',governingNow);
+  const count=(state.governance||[]).reduce((sum,c)=>sum+c.proposals.filter(p=>p.status==='open').length,0);
+  $('ballot-count').textContent=count||'';
+  $('governance').title=count?count+' open '+(count===1?'proposal':'proposals'):'Governance';
   const spaceScroll=$('rooms').scrollLeft,memberScroll=$('members').scrollLeft;
   $('rooms').innerHTML=state.rooms.map(r=>{
     const selected=!dm&&!feedView&&r.id===room;
@@ -523,29 +542,36 @@ function renderPrivate(jump){
   resize();
 }
 function paint(jump=false){
+  if(!space())room=state.rooms[0].id;
+  const governingNow=feedView==='governance';
   $('community-meta').textContent=state.members.length+' members · '+state.rooms.length+' spaces';
   $('loading').hidden=true;$('app').hidden=false;
   $('offline').hidden=state.online;
   $('offline').textContent=peerDown?'Local peer unavailable. '+(keepOffline?'Offline copy · Drafts stay in this browser.':'Read-only · Waiting for reconnection.'):'You’re offline. New messages stay here until you reconnect.';
   $('private-label').hidden=$('dm-composer').hidden=!dm;
-  $('space-format').hidden=!!dm;
+  $('space-format').hidden=!!dm||governingNow;
+  $('create-community').hidden=!governingNow;
+  const c=!dm&&!feedView&&communityById(room);
+  $('community-notice').hidden=!c;
+  $('community-notice').innerHTML=c?icon('ballot',16)+'<span>'+esc((c.proposals.some(p=>p.provisional)?'Provisional · ':'')+(c.notice||modelNames[c.model]))+'</span><strong>Governance</strong>':'';
   $('composer').hidden=!!dm||!!feedView||!canDraft();
-  $('feed-nav').hidden=!feedView;
-  $('demo-week').hidden=!DEMO||activeTour||!feedView;
+  $('feed-nav').hidden=!feedView||governingNow;
+  $('demo-week').hidden=!DEMO||activeTour||!feedView||governingNow;
   if(!dm){
     $('dm-message').disabled=$('dm-send').disabled=true;
     $('dm-message').value='';
     $('dm-message').placeholder='';
     $('dm-as').textContent='';
   }
-  $('roomname').title=dm?getName(dm):feedView?'My feed':space().name;
-  $('feed').setAttribute('aria-label',dm?'Private messages':feedView?'My feed':'Messages');
+  $('roomname').title=dm?getName(dm):governingNow?'Governance':feedView?'My feed':space().name;
+  $('feed').setAttribute('aria-label',dm?'Private messages':governingNow?'Governance':feedView?'My feed':'Messages');
   renderMembers();renderGraph();
   if(dm)renderPrivate(jump);
+  else if(governingNow)renderGovernance(jump);
   else if(feedView)renderMemory(jump);
   else{renderFeed(jump);compose();}
   $('activity').innerHTML=renderLog();
-  document.title=getName(state.me)+' · '+(dm?'Private':feedView?'My feed':spaceLabel(space()))+' · Common Room';
+  document.title=getName(state.me)+' · '+(dm?'Private':governingNow?'Governance':feedView?'My feed':spaceLabel(space()))+' · Common Room';
 }
 async function remote(path,data){
   const headers={};
@@ -573,7 +599,7 @@ async function refresh(jump=false){
   const changed=state?.me!==view.me||peerDown||!!state?.private!==!!view.private;
   peerDown=false;
   if(access&&!view.private)lockPrivate();
-  if(state&&state.me!==view.me){dm=feedView=null;drafts.clear();dmDrafts.clear();lastSeen.clear();}
+  if(state&&state.me!==view.me){dm=feedView=null;governing='';drafts.clear();dmDrafts.clear();lastSeen.clear();}
   if(!view.memory)feedView=null;
   if(!view.rooms.some(r=>r.id===room))room=view.rooms[0].id;
   if(snapshot!==lastSnapshot||jump){
@@ -611,6 +637,7 @@ $('rooms').onclick=e=>{
 $('feed').onclick=e=>{
   const b=e.target.closest('button');if(!b||busy)return;
   const d=b.dataset;
+  if(d.gov)return governanceClick(d);
   if(d.memory)return memoryAction(d);
   if(d.details)eventDetails(state.events.find(ev=>ev.id===d.details));
   if(running)return;
@@ -652,11 +679,236 @@ $('dm-composer').onsubmit=e=>{
     await refresh(true);field.focus();
   });
 };
+// Community business lives outside the ranked feed. The peer validates all
+// decisions. The UI submits a choice, never a claimed tally or voter identity.
+const modelNames={
+  representative:'Representative democracy',direct:'Direct democracy',council:'Council',founder:'Founder-led'
+};
+const modelNotes={
+  representative:'An elected representative can post a provisional notice. Members can overrule it or elect a replacement.',
+  direct:'Members vote on every decision. There is no standing leader.',
+  council:'A majority of councillors can post a provisional notice. Members can overrule it or replace the council.',
+  founder:'The first leader handles notices. Members can replace that leader or change the rules.'
+};
+const proposalNames={notice:'Community notice',model:'Voting model',leadership:'Leadership',admit:'Voter admission'};
+const listNames=ids=>ids.map(label).join(', ');
+const threshold=n=>Math.floor(n/2)+1;
+const communityById=id=>state.governance?.find(c=>c.id===id);
+function proposalText(p){
+  switch(p.type){
+    case 'admit': return 'Give '+label(p.value)+' voting rights';
+    case 'leadership': return 'Elect '+listNames(p.value);
+    case 'model': return modelNames[p.value]+(p.leaders?.length?' · '+listNames(p.leaders):'');
+    case 'notice': return p.value?esc(p.value):'Clear the current notice';
+  }
+}
+function ballotCard(p,eligible){
+  const open=p.status==='open';
+  const total=p.electorateSize??p.voters?.length;
+  const voted=p.mine!=null;
+  const spoiled=p.spoiled.includes(state.me);
+  const voteButtons=open&&eligible&&!voted&&!spoiled?'<div class="vote-buttons">'+
+    ['yes','no'].map(v=>'<button class="soft" data-gov="vote" data-vote="'+v+'" data-id="'+esc(p.id)+'">Vote '+v+'</button>').join('')+'</div>':'';
+  return '<article class="ballot" data-status="'+esc(p.status)+'">'+
+    '<div class="ballot-head"><b>'+proposalNames[p.type]+'</b> · '+label(p.author)+'<span>'+(p.provisional?'Provisional':esc(p.status))+'</span></div>'+
+    '<p dir="auto">'+proposalText(p)+'</p>'+
+    '<div class="vote-meter" aria-hidden="true"><i style="width:'+100*p.yes/total+'%"></i><i style="width:'+100*p.no/total+'%"></i></div>'+
+    '<div class="ballot-tally"><span>'+p.yes+' yes · '+p.no+' no · '+p.needed+' of '+total+' needed</span>'+voteButtons+'</div>'+
+    '<details data-record="'+esc(p.id)+'"><summary>'+(spoiled?'Conflicting votes · ':voted?'You voted '+(p.mine?'yes':'no')+' · ':'')+'Voting record</summary>'+total+' eligible when proposed'+
+    (p.approvals?.length?'<p>Yes · '+listNames(p.approvals)+'</p>':'')+
+    (p.objections.length?'<p>No · '+listNames(p.objections)+'</p>':'')+
+    (p.spoiled.length?'<p>Conflicting votes · '+listNames(p.spoiled)+'</p>':'')+'</details>'+
+    (p.status==='contested'?'<p class="minor">Conflicting majorities. A fresh vote is needed.</p>':'')+
+    '</article>';
+}
+function renderGovernance(jump){
+  const list=$('feed'),offset=list.scrollTop;
+  const communities=state.governance||[];
+  const labLink='<a class="gov-lab" href="./Governance-Lab.html" target="_blank" rel="noopener noreferrer">Explore voting thresholds ↗</a>';
+  $('roomname').innerHTML=icon('ballot',20)+'<span>Governance</span>';
+  if(!communities.length){
+    list.innerHTML='<div class="empty gov-start">'+icon('ballot',37)+'<h2>Start a community</h2>'+
+      '<p>Choose a chat or board, its first voters and a way to govern it. Those voters can change the rules and replace leaders.</p>'+
+      '<button class="action" data-gov="create">Get started</button>'+labLink+'</div>';
+    return;
+  }
+  const c=communityById(governing)||communities[0];
+  governing=c.id;
+  const voters=c.voters.length, eligible=c.voters.includes(state.me);
+  const pending=c.proposals.filter(p=>p.status==='open');
+  const closed=c.proposals.filter(p=>p.status!=='open');
+  const applied=c.applicants.includes(state.me);
+  const expanded=jump?[]:Array.from(list.querySelectorAll('details[open]'),el=>el.dataset.record);
+  const status=c.leaders.includes(state.me)?c.model==='council'?'Councillor':'Leader':eligible?'Voter':'Observer';
+  const options=communities.map(item=>{
+    const open=item.proposals.filter(p=>p.status==='open').length;
+    return '<option value="'+esc(item.id)+'" '+(item.id===c.id?'selected':'')+'>'+esc(item.name)+' · '+label(item.founder)+(open?' · '+open+' open':'')+'</option>';
+  }).join('');
+  const change=eligible?'<button class="action" id="propose-change" data-gov="propose">Propose change</button>':
+    applied?'<span class="minor">Voting request pending</span>':'<button class="action" data-gov="apply">Request voting rights</button>';
+  list.innerHTML='<section class="gov-panel">'+
+    '<div class="gov-switch"><select id="community-select" aria-label="Community">'+options+'</select>'+
+    '<button id="community-room" data-gov="room" class="soft">Open '+(c.format==='chat'?'chat':'board')+'</button></div>'+
+    '<div class="gov-summary">'+
+    '<div class="gov-title"><h3>'+modelNames[c.model]+'</h3><span>'+status+'</span></div>'+
+    (c.leaders.length?'<p>'+(c.model==='council'?'Council':'Leader')+' · '+listNames(c.leaders)+'</p>':'')+
+    '<p class="minor">'+threshold(voters)+' of '+voters+' voters can change the rules. '+(voters===2?'Both must agree.':'Offline voters count toward the total.')+'</p>'+
+    (voters<state.members.length?'<p class="minor">Only '+voters+' of '+state.members.length+' members can vote. Only those voters can approve new voters.</p>':'')+
+    '<details data-record="roster"><summary>Voters and rules</summary>'+listNames(c.voters)+'<p>'+modelNotes[c.model]+'</p>'+
+    '<p>Each decision uses the voters eligible when it was proposed. Passing one change closes other proposals on the same revision. Decisions may change as other peers reconnect.</p>'+labLink+
+    '<p class="mono">Community ID · '+esc(c.id)+'</p></details></div>'+
+    (c.notice?'<div class="gov-message"><b>'+(pending.some(p=>p.provisional)?'Provisional notice':'Community notice')+'</b><p dir="auto">'+esc(c.notice)+'</p></div>':'')+
+    '<div class="gov-tools"><h3>Open votes · '+pending.length+'</h3>'+change+'</div>'+
+    (c.applicants.length?'<p class="minor">Requesting voting rights · '+listNames(c.applicants)+'</p>':'')+
+    '<p class="minor">'+(eligible?'Votes are signed and visible to this group. Results can change on reconnection.':'Observers can read and post. Current voters decide who gains voting rights.')+'</p>'+
+    (pending.length?pending.map(p=>ballotCard(p,eligible)).join(''):'<div class="gov-none">No open proposals.</div>')+
+    (closed.length?'<h3 class="gov-history">Past decisions</h3>'+closed.map(p=>ballotCard(p,eligible)).join(''):'')+'</section>';
+  for(const el of list.querySelectorAll('details'))el.open=expanded.includes(el.dataset.record);
+  list.scrollTop=jump?0:offset;
+}
+function enterGovernance(id){
+  if(!state.governance||readOnly()||activeTour||busy)return;
+  governing=id||governing;
+  dm=null;feedView='governance';paint(true);
+}
+$('governance').onclick=()=>enterGovernance();
+$('community-notice').onclick=()=>enterGovernance(room);
+$('feed').onchange=e=>{
+  if(e.target.id==='community-select')enterGovernance(e.target.value);
+};
+function modelField(id,exclude){
+  return '<label for="'+id+'">Governance model</label><select id="'+id+'" name="model">'+
+    Object.entries(modelNames).filter(([key])=>key!==exclude).map(([key,name])=>'<option value="'+key+'">'+name+'</option>').join('')+
+    '</select><p class="minor" id="model-note"></p>';
+}
+function personOptions(ids,selected=[]){
+  return ids.map(id=>'<option value="'+esc(id)+'" '+(selected.includes(id)?'selected':'')+'>'+label(id)+'</option>').join('');
+}
+function personChecks(ids,selected,name){
+  const chosen=new Set(selected);
+  return '<div class="contacts">'+ids.map(id=>'<label class="check-line"><input type="checkbox" name="'+name+'" value="'+esc(id)+'" '+
+    (chosen.has(id)?'checked ':'')+(name==='voters'&&id===state.me?'disabled ':'')+'>'+label(id)+(id===state.me?' (you)':'')+'</label>').join('')+'</div>';
+}
+function leaderField(model,voters,leaders){
+  if(model==='direct')return '';
+  const council=model==='council';
+  const eligible=new Set(voters);
+  const selected=leaders.filter(id=>eligible.has(id));
+  return council?'<fieldset><legend>Choose '+(voters.length>1?'at least two councillors':'the first councillor')+'</legend>'+
+    personChecks(voters,selected,'leaders')+'</fieldset>':
+    '<label for="leader-select">Choose a leader</label><select name="leaders" id="leader-select">'+personOptions(voters,selected.slice(0,1))+'</select>';
+}
+function governanceForm(title,html,submitId,caption,action,community=null){
+  if(!state.governance||readOnly()||activeTour||busy)return;
+  const actor=state.me;
+  show(title,'<form class="settings" id="governance-form">'+html+
+    '<div role="alert"></div><button class="action" id="'+submitId+'" type="submit">'+caption+'</button></form>');
+  bindSettings('governance-form',async fields=>{
+    if(!state.governance||actor!==state.me)throw Error('Open this action again on the current peer.');
+    if(community&&communityById(community.id)?.revision!==community.revision)
+      throw Error('The community changed. Close this window to review it before deciding.');
+    const body=action(fields);
+    const result=DEMO?await box.govern(actor,body):await remote('governance',body);
+    $('modal').close();
+    if(actor!==state.me||!state.governance)return;
+    if(body.action==='create')governing=result.id;
+    await refresh(true);
+  });
+}
+function createCommunity(){
+  const everyone=state.members.map(m=>m.id);
+  governanceForm('Create community',
+    '<label for="community-name-input">Community name</label><input id="community-name-input" type="text" name="name" required placeholder="e.g. River trail club" autocomplete="off">'+
+    '<label for="community-format">Home space</label><select id="community-format" name="format"><option value="board">Message board</option><option value="chat">Chat</option></select>'+
+    modelField('community-model')+
+    '<fieldset><legend>Initial voters</legend>'+personChecks(everyone,everyone,'voters')+
+    '<p class="minor">Everyone in this group can read and post. Unchecked members start as observers and can request a vote.</p><p id="voter-summary" class="minor" role="status"></p></fieldset>'+
+    '<div id="initial-leaders"></div>',
+    'community-submit','Create community',fields=>{
+      const name=fields.get('name').trim().normalize('NFC');
+      if(!name||[...name].length>40)throw Error('Use 1 to 40 characters for the name.');
+      const model=fields.get('model');
+      const body={action:'create',name,model,format:fields.get('format'),voters:[state.me,...fields.getAll('voters')]};
+      if(['council','representative'].includes(model))body.leaders=fields.getAll('leaders');
+      return body;
+    });
+  const update=()=>{
+    const model=$('community-model').value;
+    $('model-note').textContent=modelNotes[model];
+    const fields=new FormData($('governance-form'));
+    const voters=[state.me,...fields.getAll('voters')];
+    const leaders=fields.getAll('leaders');
+    $('voter-summary').textContent=voters.length===1?'You alone can change the rules and approve new voters.':
+      threshold(voters.length)+' of '+voters.length+' voters can change leadership and decide admissions.'+
+        (voters.length<everyone.length?' The other '+(everyone.length-voters.length)+' cannot override them.':'');
+    $('initial-leaders').innerHTML=['council','representative'].includes(model)?
+      leaderField(model,voters,leaders.length?leaders:voters.slice(0,2)):'';
+  };
+  $('governance-form').onchange=e=>{if(e.target.name==='model'||e.target.name==='voters')update();};
+  update();
+  $('community-name-input').focus();
+}
+$('create-community').onclick=createCommunity;
+function proposeChange(c){
+  const types=Object.keys(proposalNames).filter(key=>(key!=='leadership'||c.model!=='direct')&&(key!=='admit'||c.applicants.length));
+  governanceForm('Propose a change','<label for="proposal-type">Decision</label><select id="proposal-type" name="type">'+
+    types.map(t=>'<option value="'+t+'">'+proposalNames[t]+'</option>').join('')+'</select><div id="proposal-fields"></div>'+
+    '<p class="minor">You cannot edit your signed yes vote. '+threshold(c.voters.length)+' of '+c.voters.length+' voters must support this decision. A competing majority triggers a new vote.</p>',
+    'proposal-submit','Propose and vote yes',fields=>{
+      const type=fields.get('type'),leaders=fields.getAll('leaders');
+      const value=type==='model'?fields.get('model'):type==='leadership'?leaders:fields.get('value').trim();
+      return {action:'propose',community:c.id,base:c.revision,type,value,...(type==='model'?{leaders}:{})};
+    },c);
+  const updateModel=()=>{
+    const model=$('proposal-value').value;
+    $('model-note').textContent=modelNotes[model];
+    $('proposal-leaders').innerHTML=leaderField(model,c.voters,c.leaders);
+  };
+  const update=()=>{
+    const type=$('proposal-type').value;
+    const fields=$('proposal-fields');
+    if(type==='notice'){
+      fields.innerHTML='<label for="proposal-value">Group notice</label><input type="text" id="proposal-value" name="value" maxlength="240" placeholder="Up to 240 characters" '+(c.notice?'':'required')+' value="'+esc(c.notice)+'">'+
+        '<p class="minor">'+(c.notice?'Submit an empty notice to clear the current one. ':'')+
+        (c.lockedNotice?'This notice requires a majority vote to change.':modelNotes[c.model])+'</p>';
+    }else if(type==='leadership')fields.innerHTML=leaderField(c.model,c.voters,c.leaders);
+    else if(type==='admit')fields.innerHTML='<label for="proposal-value">Applicant</label><select id="proposal-value" name="value">'+personOptions(c.applicants)+'</select>';
+    else{
+      fields.innerHTML=modelField('proposal-value',c.model)+'<div id="proposal-leaders"></div>';
+      $('proposal-value').onchange=updateModel;
+      updateModel();
+    }
+  };
+  $('proposal-type').onchange=update;
+  update();
+}
+function governanceClick(d){
+  if(feedView!=='governance'||!state.governance||activeTour||readOnly()||busy)return;
+  if(d.gov==='create')return createCommunity();
+  const c=communityById(governing);
+  if(!c)return;
+  if(d.gov==='room'){
+    feedView=null;room=c.id;paint(true);
+    document.querySelector('#rooms .room.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  if(d.gov==='propose')proposeChange(c);
+  if(d.gov==='apply')governanceForm('Request voting rights',
+    '<p>Ask the voters of <b>'+esc(c.name)+'</b> to admit you. This request will be visible to everyone in the group.</p>',
+    'apply-submit','Send request',()=>({action:'apply',community:c.id}),c);
+  if(d.gov==='vote'){
+    const p=c.proposals.find(p=>p.id===d.id&&p.status==='open');
+    if(!p||p.mine!=null||p.spoiled.includes(state.me)||!c.voters.includes(state.me))return;
+    governanceForm('Vote '+d.vote+'?', '<p>'+esc(c.name)+' · '+proposalNames[p.type]+'</p><div class="eventtext">'+proposalText(p)+'</div>'+
+      '<p>Everyone in this group can see your signed vote. You cannot edit this vote. Competing majorities trigger a new vote.</p>',
+      'confirm-vote','Confirm '+d.vote,()=>({action:'vote',proposal:p.id,yes:d.vote==='yes'}),c);
+  }
+}
+
 function bindSettings(id,action){
   const form=$(id);
   form.onsubmit=e=>{
     e.preventDefault();
-    if(!state.private)return;
+    if(id==='governance-form' ? !state.governance||readOnly() : !state.private)return;
     act(async()=>{
       const submit=form.querySelector('button[type=submit]'), error=form.querySelector('[role=alert]');
       submit.disabled=true;
@@ -719,7 +971,8 @@ $('close').innerHTML=icon('close',19);$('close').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)e.target.close();}};
 $('dm-send').innerHTML=icon('up',18);
 $('about').innerHTML=icon('help',18)+'<span>How it works</span>';
-$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.4';
+$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.5';
+$('governance').innerHTML=icon('ballot')+'<b>Governance</b><span id="ballot-count"></span>';
 $('my-feed').innerHTML=icon('feed')+'<b>My feed</b>';
 $('lab').innerHTML=icon('lab',18)+'<span>Network lab</span>';
 if(!DEMO)$('lab').href='/Memory-Lab.html';

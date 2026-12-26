@@ -1,4 +1,4 @@
-# Common Room · Text protocol 0.4
+# Common Room · Text protocol 0.5
 
 A space belongs to a group of peers. Its creator chooses how the conversation works. Any member holding a post can help a neighbour recover it. The first client is an installable web app. Other clients can interoperate by implementing the documented wire formats. Ranking and storage are local choices.
 
@@ -22,7 +22,7 @@ Every device pins the same fixed membership. The group ID is the digest of the f
 ['common-room.group.v2', pairs]
 ```
 
-The TCP handshake uses the scope `common-room-v3/` followed by the group ID. Fresh challenges and signed proofs bind both parties to the session and direction using `relay/tcp/2`. The initiating peer can be on either side of the ID ordering. Simultaneous connection attempts prefer the call from the smaller signing ID. Peers exchange signed, sequenced frames over newline-delimited JSON. The link carries room posts and routing information in cleartext.
+The TCP handshake uses the scope `common-room-v5/` followed by the group ID. Fresh challenges and signed proofs bind both parties to the session and direction using `relay/tcp/2`. The initiating peer can be on either side of the ID ordering. Simultaneous connection attempts prefer the call from the smaller signing ID. Peers exchange signed, sequenced frames over newline-delimited JSON. The link carries room posts and routing information in cleartext.
 
 ## Selective routing
 
@@ -50,6 +50,33 @@ A new space has a signed declaration. Its `id` is the digest of the same bytes i
 ```
 
 A `ROOM` frame carries a `descriptor` with `id`, `name`, `format`, `creator` and `signature`. A peer verifies it against its own roster, saves it in `spaces.json` and announces it to other peers. Peers send declarations before room inventories on connection. A change to the signed format produces a different space ID. The creator can disconnect after sharing the declaration.
+
+## Community governance
+
+A community is a signed charter within one pinned group. Its ID doubles as a home room ID. All group members can read and post. The charter’s electorate governs that community only. Built-in and standalone spaces continue to work independently. Use the v0.5 handshake scope throughout a group.
+
+Records have a signed author, an action and fields in the order below. Serialize the ordered `fields` object using the same JSON conventions as posts. Lists of keys must be sorted lexicographically with no duplicates. The scope is the base64url SHA-256 digest of the UTF-8 JSON array `["common-room.voters.v1", sortedSigningIds]`. Hash and sign the following bytes separately to obtain the record ID and the Ed25519 signature.
+
+```js
+['common-room.governance.v1', scope, fields]
+```
+
+| Action | Ordered keys of fields |
+| --- | --- |
+| create | action, author, name, format, model, voters, leaders |
+| apply | action, author, community |
+| propose | action, author, community, base, type, optional attempt, value, leaders only for a model change |
+| vote | action, author, proposal, yes |
+
+Each record includes these fields plus `id` and `signature`. The reference client reconstructs the fields before verification. Names use the space naming convention. Notices are at most 240 Unicode code points. The payload ceiling is 480,000 bytes. Approved changes use the proposal ID as the next base. The initial base is the charter ID. An identical motion from the same author can be retried after rejection. The first attempt omits `attempt`. Each retry increments the number starting at 1.
+
+- `model` has a value of `representative`, `founder`, `direct` or `council` and a complete leader list. A `leadership` proposal carries the replacement list as its value. Direct communities have no leaders. The two single-leader models have one each. A council needs at least two eligible members unless only one voter exists.
+- `notice` has a string value. An empty string clears it. `admit` has a candidate’s key as its value. A signed application from the candidate must be known. Ballots have a boolean `yes`.
+- Each receiver verifies group membership and signature before storing a record. The reducer checks authorization against the electorate at the named base. Signed dependencies may arrive out of order. A stored record by itself confers no authority. See [decision rules](GOVERNANCE.md) and [the reference reducer](src/governance.mjs).
+
+On connection, neighbours exchange `GOV_HAVE` inventories. A neighbour answers with `GOV_WANT` for unknown IDs. Both carry arrays of up to 128 IDs in `ids`. Each `GOV_RECORD` carries a single signed `record`. New records are announced to other neighbours. Installing a charter triggers `GOV_SYNC` with the home `room` ID, requesting a fresh ordinary post inventory in case posts arrived before their charter. Signed records persist separately from feed expiry in `governance.jsonl` and are verified again at startup.
+
+The local authenticated endpoint `POST /api/governance` accepts the actions above and returns `{id}`. The peer supplies its own author, signature and record ID. Clients should submit the current base with proposals. A stale base is rejected. Authenticated `GET /api/state` includes the derived community list. Ballots, leadership and voter lists are visible to participants. This protocol supports reversible decisions only. It cannot guarantee finality under delayed or conflicting votes.
 
 ## Public room posts
 
@@ -89,7 +116,7 @@ Offline peers merge the posts they choose to retain. Missing IDs never signal de
 
 ## Local memory and feed
 
-The following defaults are part of the reference client. Version 0.4 keeps the v0.3 wire format. A participant can write another client with a different feed without asking a community to change its rules.
+The following defaults are part of the reference client. Version 0.5 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
 
 | Input | Effect on the receiving device |
 | --- | --- |

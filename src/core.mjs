@@ -1,16 +1,16 @@
 // The transport supplies an authenticated peer ID. Each room has a
 // fixed roster. No connection, shared clock, or server is needed to write.
-function relayCrypto() {
+export function relayCrypto() {
   if (!globalThis.crypto?.subtle) throw new Error('Web Crypto requires a secure context.');
   return globalThis.crypto.subtle;
 }
 
-function relayEncode(buffer) {
+export function relayEncode(buffer) {
   return btoa(String.fromCharCode(...new Uint8Array(buffer)))
     .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
-function relayDecode(value, size) {
+export function relayDecode(value, size) {
   if (typeof value !== 'string' || value.length > 256 || !/^[\w-]+$/.test(value))
     throw new Error('Invalid base64url field.');
   const bytes = Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
