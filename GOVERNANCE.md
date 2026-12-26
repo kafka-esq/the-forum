@@ -38,6 +38,10 @@ An observer in that older community can sign a request to join the electorate. E
 
 A device that missed the original restricted charter cannot distinguish a late copy from an attempt to create one today. It refuses the charter, so the old room will be absent there. For a common starting point, use a **new community** with the full roster. Its posts and decisions start fresh. Keep the original archive for reference. Do not copy another participant’s identity or private files.
 
+## What if nobody is available to review abuse?
+
+The desktop group interface lets a member mute someone in a space locally. The [deputy experiment](bench/Deputies.md) tests short posting pauses and independent review. Reports, shared restrictions and appeals remain proposals.
+
 ## Constitutional goals still to implement
 
 Article XI goes beyond this experimental implementation. The project still needs an admission process that can assess independent relationships, participation and time while protecting anonymity. Permanent office, expulsion and public exposure of history should never follow automatically from a provisional result. This version has no public directory, dynamic device admission, secret ballots, scheduled terms, automated sanctions, voter removal or binding appeals. Its officers control notices only.
