@@ -360,11 +360,11 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
 <body>
 <header class="top">
  <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room</div>
- <span class="tag" id="edition">v0.7</span><div class="spacer"></div>
+ <span class="tag" id="edition">v1.0</span><div class="spacer"></div>
  <a class="text-btn" id="lab" href="Memory-Lab.html" target="_blank" rel="noopener noreferrer" aria-label="Network lab" title="Explore the simulated network"></a>
  <button class="soft" id="unlock-peer" hidden>Unlock</button>
  <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
- <button class="text-btn" id="about" aria-label="About this prototype" title="About this prototype"></button>
+ <button class="text-btn" id="about" aria-label="About Common Room" title="About Common Room"></button>
  <button id="run" class="action" hidden></button>
 </header>
 <div class="walkthrough" id="tour" hidden aria-live="polite"></div>
@@ -707,17 +707,17 @@ $('unlock-peer').onclick=()=>{
 };
 function about(){
   const install='<h3>Install Common Room</h3><p>Open this page from a secure web address or localhost. Use Install app in your browser menu or Add to Home Screen in the share menu. Wait for the first visit to finish loading before going offline.</p>';
-  if(!state)return show('Common Room · 0.7',install);
+  if(!state)return show('Common Room · 1.0',install);
   const controls=DEMO?'':'<div class="settings local-copy"><label class="check-line"><input type="checkbox" id="keep-offline" '+(keepOffline?'checked':readOnly()?'disabled':'')+'>Keep public rooms offline</label>'+
     '<p class="minor">Store up to 200 recent public posts across rooms, member names, public IDs and unsent public drafts in this browser. Anyone with access to this browser profile can read them. Turning this off removes this peer’s browser copies. Private messages and feed choices stay with your peer.</p>'+
     '<p class="minor">When your peer is unavailable, you can draft here. Reopen your full link and send manually once the peer returns.</p></div>';
-  show('Common Room · 0.7',controls+install+
+  show('Common Room · 1.0',controls+install+
     (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
     '<h3>My feed</h3><p>This device ranks public threads across spaces. Opening a thread from My feed tells the device you want to return. Scrolling past it has no effect. Trust gives someone’s posts more weight in one space. You can revoke it under Trust.</p><p>Your own posts and their context stay here. Other posts have a seven-day starting window. Opening a thread extends the window, and spaced visits can extend it again. Save keeps a thread until you unsave it. Hiding changes your feed only. Expired threads can be requested again if a peer still has a copy.</p>'+
     '<h3>Governance</h3><p>Create a community and choose its first voting rules. Each proposal names the decision and the voters who can make it. Votes are signed and visible to this group. A trusted author gets the same vote as anyone else. <a href="./Governance-Lab.html" target="_blank" rel="noopener noreferrer">Explore voting thresholds</a>.</p>'+
     '<h3>Protocol</h3><p>HAVE announces message IDs. WANT requests missing ones. EVENT carries the original signed message. Each recipient checks its room roster, the event ID and the author’s signature.</p>'+
     '<h3>Spaces</h3><p>The creator chooses chat or a message board when creating a space. Everyone uses that format. Press Enter in a chat to send. On a board, Enter adds a line and Ctrl or ⌘ + Enter publishes. Public drafts stay in this tab.'+(DEMO?'':' You can keep them in this browser with offline copies.')+'</p>'+
-    '<h3>Prototype limits</h3><p>For test messages only. All members can read signed channel posts. Membership is fixed. '+(DEMO?'All three demo identities, histories and feed choices share this browser’s local storage. Advancing the demo clock affects all three devices. Use one tab at a time.':'Peer links use TLS. Only private messages are encrypted end to end. Use a private network and protect your device.')+'</p><details><summary>Public keys</summary>'+state.members.map(m=>'<p>'+esc(m.name)+'<br><span class="mono">'+esc(m.id)+'</span></p>').join('')+'</details>');
+    '<h3>Private beta limits</h3><p>For test messages only. All members can read signed channel posts. Membership is fixed. '+(DEMO?'All three demo identities, histories and feed choices share this browser’s local storage. Advancing the demo clock affects all three devices. Use one tab at a time.':'Peer links use TLS. Only private messages are encrypted end to end. Use a private network and protect your device.')+'</p><details><summary>Public keys</summary>'+state.members.map(m=>'<p>'+esc(m.name)+'<br><span class="mono">'+esc(m.id)+'</span></p>').join('')+'</details>');
   if(!DEMO)$('keep-offline').onchange=e=>{
     const input=e.target;
     try{
@@ -1503,7 +1503,7 @@ $('close').innerHTML=icon('close',19);$('close').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)e.target.close();}};
 $('dm-send').innerHTML=icon('up',18);
 $('about').innerHTML=icon('help',18)+'<span>How it works</span>';
-$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.7';
+$('edition').textContent=DEMO?'Public simulation':'Private beta · 1.0';
 $('governance').innerHTML=icon('ballot')+'<b>Governance</b><span id="ballot-count"></span>';
 $('my-feed').innerHTML=icon('feed')+'<b>My feed</b>';
 $('lab').innerHTML=icon('lab',18)+'<span>Network lab</span>';

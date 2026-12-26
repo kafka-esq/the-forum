@@ -20,11 +20,11 @@ const assets = new Map([
   ['/icon-192.png','image/png'], ['/icon-512.png','image/png'], ['/apple-touch-icon.png','image/png']
 ]);
 
-export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, offline=false, now = Date.now, transport=createTransport }) {
+export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, independent = false, offline=false, now = Date.now, transport=createTransport }) {
   const token = randomBytes(32).toString('base64url');
   const me = identity.id;
   const members = roster.map(({ id, name }) => ({ id, name, box:true }));
-  const spaces = createSpaces({dir,identity,roster});
+  const spaces = createSpaces({dir,identity,roster,independent});
   const {rooms} = spaces;
   const journal = join(dir, 'events.jsonl');
   const via = Object.create(null);

@@ -1,10 +1,12 @@
-# Run Common Room 0.7 with live peers
+# Run Common Room 1.0 with live peers
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
+**Portable ZIP** — use the Node.js commands directly. The dependency is included. Keep the extracted directory private because your profile lives inside it by default.
+
 **Source checkout** — install Node.js 22.13+ on the 22.x line or Node.js 24+ and npm, then run `npm ci --ignore-scripts` from the project folder. The generated interface is checked in. Rebuild it with `npm run build` after editing the front end.
 
-Keep this prototype on a trusted network and use sample text. Protect each device's private directory and its full terminal link. Never post a full link or a screenshot of the terminal.
+Keep this beta on a trusted network and use sample text. Protect each device's private directory and its full terminal link. Never post a full link or a screenshot of the terminal.
 
 ## Three peers on one computer
 
@@ -86,13 +88,13 @@ The recipient can choose any positive target copy count, initially three. Each e
 
 [Back up a stopped peer and restore it to a new computer](docs/backup.md). The passphrase-protected snapshot includes identity keys and private messages. It excludes browser data, demos and mesh fixtures. The combined limit is 64 MiB. Keep your old device offline after restoring. The [local writer lock](docs/device-lock.md) prevents a second process using the same profile in a single data root.
 
-Upgrade the whole group together. Version 0.7 uses TLS 1.3 between pinned peers. Every member can still read group posts. A directly connected peer sees routing information. A network observer can see endpoints and traffic patterns. See [Peer links](docs/transport.md).
+Upgrade the whole group together. Version 1.0 uses TLS 1.3 between pinned peers. Every member can still read group posts. A directly connected peer sees routing information. A network observer can see endpoints and traffic patterns. See [Peer links](docs/transport.md).
 
 Before upgrading from 0.5, bring all members together online to receive any older charter that excluded voters. Check community lists on each device. A previously stored restricted charter still works, but a device that missed it cannot accept that restricted roster after upgrading. New charters give every group member a vote. The group must explicitly agree on who is included in the invitation.
 
 - Source runs use `.relay` beside `peer.mjs`. The packaged executable uses `$XDG_DATA_HOME/common-room/v0.2` if that variable is absolute, otherwise `~/.local/share/common-room/v0.2`. Override either root with `RELAY_HOME`.
 - Under that root, `demo/`, `mesh/` and `device/` are separate. Never share these folders. Protect `identity.json` and `private-keys.json`, which include the signing key, encryption key and local archive key. Keep any backups private.
 - Room history lives in plaintext in `events.jsonl`. New public copies can expire. Older journal records without receipt dates remain protected. Local preferences and the known-event index live in `memory.enc`. Private history, mailbox settings, outgoing envelopes, relay deposits and receipts live in `mail.enc`. Anyone who obtains the entire folder may read the archive. Losing the keys can make the archive unrecoverable.
-- Version 0.7 deliberately reuses the v0.2 data directory. Back up the directory before upgrading and never run both versions against it simultaneously. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v0.7 start. Do not mix versions. Existing runs and gear posts appear in the built-in chat and board respectively.
+- Version 1.0 deliberately reuses the v0.2 data directory. Back up the directory before upgrading and never run both versions against it simultaneously. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v1.0 start. Do not mix versions. Existing runs and gear posts appear in General and Bulletin board respectively.
 - If a port is busy, stop other instances or set `RELAY_WEB_PORT` and `RELAY_PEER_PORT`. Demo mode needs three consecutive ports per range. LAN cards record the peer port at initialization.
 - **Queued** means the sender is still trying. **Stored** means a host confirmed a copy. **Delivered** means a signed receipt arrived from the recipient's device. **Expired** means no delivery was confirmed before the seven-day retry period ended. Endpoint history remains available. Keep clocks reasonably synchronized.

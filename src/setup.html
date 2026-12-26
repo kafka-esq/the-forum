@@ -95,11 +95,14 @@ function list(cards){
   return '<ul>'+cards.map(c=>'<li><b>'+esc(c.name)+'</b>'+(device.self.id===c.id?' · You':'')+
     (c.host?' <span class="muted">'+esc(c.host)+':'+esc(c.port)+'</span>':'')+'<code>'+esc(c.id)+'</code></li>').join('')+'</ul>';
 }
+function addressOptions(selected){
+  return device.addresses.map(a=>'<option value="'+esc(a)+'"'+(a===selected?' selected':'')+'>'+esc(a)+(a==='127.0.0.1'?' · This computer only':'')+'</option>').join('');
+}
 function profile(){
   page('1 of 3 · Profile','Choose a name for this group',
     '<p>A nickname is fine. Your signing key stays on this device.</p>'+
     '<form id="create"><label for="name">Display name</label><input id="name" required maxlength="32" autocomplete="off" placeholder="e.g. River">'+
-    '<label for="host">Address on your private network</label><select id="host">'+device.addresses.map(a=>'<option value="'+esc(a)+'">'+esc(a)+(a==='127.0.0.1'?' · This computer only':'')+'</option>').join('')+'</select>'+
+    '<label for="host">Address on your private network</label><select id="host">'+addressOptions()+'</select>'+
     '<p id="hint"></p><button class="main">Create my card</button></form>');
   $('host').onchange=()=>$('hint').textContent=$('host').value==='127.0.0.1'?'Loopback works only between peers on this computer. Use a private network to connect separate devices.':'Choose the address your group can reach. Other members will see this address and port '+device.tcp+'.';
   $('host').onchange();
@@ -120,8 +123,8 @@ function exchange(){
     '<input type="file" id="invitation" accept=".json" required><button class="main">Review invitation</button></form></details>'+
     '<details id="organize"><summary>I’m organizing a group</summary><p>Collect one card per person. Confirm each public key with its owner through a separate channel. Your own card is already included.</p>'+
     '<form id="make"><label for="cards">Select all other members’ .address.json files</label>'+
-    '<input type="file" id="cards" required multiple accept=".json"><button class="main">Prepare invitation</button></form></details>');
-  $('card').onclick=()=>save(me.name+(me.signature?'.address.json':'.peer.json'),me);
+    '<input type="file" id="cards" required multiple accept=".json"><button class="main">Prepare invitation</button></form></details>'+myAddress());
+  bindAddress();
   for(const id of ['member','organize'])$(id).ontoggle=()=>{if($(id).open)$(id==='member'?'organize':'member').open=false;};
   submit('make',async()=>review(await api('invite',{cards:await files('cards',1800000)})));
   submit('read',async()=>review(await api('inspect',{invitation:(await files('invitation',2097152))[0]})));
@@ -143,11 +146,53 @@ function review(invitation){
     render();
   });
 }
-function ready(){
+function myAddress(){
+  const me=device.self;
+  return '<details id="network"><summary>My network address</summary>'+
+    '<p>Saved address <b>'+esc(me.host)+':'+esc(me.port)+'</b> · Revision '+esc(me.revision??0)+'</p>'+
+    (device.contacts.length&&me.signature?'<button id="card">Save my card</button>':'')+
+    '<p>Reissue your card if your address changes. Your keys and history stay on this computer. Share the new card privately with each member.</p>'+
+    '<form id="move"><label for="new-host">Local address · Port '+esc(device.tcp)+'</label>'+
+    '<select id="new-host">'+addressOptions(me.host)+'</select>'+
+    '<label class="check"><input id="move-ok" type="checkbox" required>I want to issue a new card for this address and port.</label>'+
+    '<button>Reissue my card</button></form></details>';
+}
+function bindAddress(){
+  const me=device.self;
+  if($('card'))$('card').onclick=()=>save(me.name+'.address.json',me);
+  $('new-host').onchange=()=>{$('move-ok').checked=false;};
+  submit('move',async()=>{
+    device=await api('move',{host:$('new-host').value,revision:me.revision??0,confirm:$('move-ok').checked});
+    page('New address','Your new card is ready',list([device.self])+
+      '<p>Send this file privately to '+(device.contacts.length?'each member. Ask them to use “Update a member’s address” in setup.':'the organizer before they prepare the invitation.')+'</p>'+
+      '<button class="main" id="save-new">Save my new card</button><button id="back">Done</button>');
+    $('save-new').onclick=()=>save(device.self.name+'.address.json',device.self);
+    $('back').onclick=render;
+  });
+}
+function reviewAddress({previous,card}){
+  page('Signed address','Review '+card.name+'’s address',
+    '<p>Previously '+esc(previous.host)+':'+esc(previous.port)+'. This newer card matches the member’s saved keys.</p>'+
+    list([card])+'<form id="accept-address"><label class="check"><input id="address-ok" type="checkbox" required>I confirmed this address and port directly with '+esc(card.name)+'.</label>'+
+    '<button class="main">Update address</button></form><button id="back">Cancel</button>');
+  $('back').onclick=render;
+  submit('accept-address',async()=>{
+    device=await api('address',{card,confirm:$('address-ok').checked});
+    ready('Saved '+card.name+'’s address at '+card.host+':'+card.port+'.');
+  });
+}
+function ready(notice=''){
   page('Device ready','Welcome, '+device.self.name,
+    (notice?'<div class="summary">'+esc(notice)+'</div>':'')+
     '<p>This group is saved on your device. You can open it while everyone else is offline. Leave the peer running to exchange messages.</p>'+
+    (device.addresses.includes(device.self.host)?'':'<div class="summary">Your saved address is unavailable. Open offline or update it under “My network address”.</div>')+
     '<details><summary>'+device.contacts.length+' other members</summary>'+list(device.contacts)+'</details>'+
-    '<button class="main" id="open">Open Common Room</button><p>Next time, run <b>common-room start</b> and use the new private link.</p>');
+    '<button class="main" id="open">Open Common Room</button><p>Next time, run <b>common-room start</b> and use the new private link.</p>'+
+    myAddress()+'<details id="update"><summary>Update a member’s address</summary><form id="read-address">'+
+    '<label for="new-card">Choose the member’s new .address.json file</label><input type="file" id="new-card" required accept=".json">'+
+    '<button>Review new address</button></form></details>');
+  bindAddress();
+  submit('read-address',async()=>reviewAddress(await api('inspectAddress',{card:(await files('new-card',4096))[0]})));
   $('open').onclick=()=>run(async()=>{
     const {url}=await api('open');
     location.replace(url);

@@ -21,7 +21,7 @@ function cleanName(name) {
   return clean;
 }
 
-export function createSpaces({ dir, identity, roster }) {
+export function createSpaces({ dir, identity, roster, independent = false }) {
   const file = join(dir, 'spaces.json');
   const members = Object.freeze(roster.map(p => p.id).sort());
   if (members.length < 2 || new Set(members).size !== members.length ||
@@ -37,8 +37,8 @@ export function createSpaces({ dir, identity, roster }) {
 
   const saved = new Map();
   const rooms = [
-    Object.freeze({ id: 'runs', name: 'runs', format: 'chat', creator: null, members }),
-    Object.freeze({ id: 'gear', name: 'gear', format: 'board', creator: null, members })
+    Object.freeze({ id: 'runs', name: independent ? 'General' : 'runs', format: 'chat', creator: null, members }),
+    Object.freeze({ id: 'gear', name: independent ? 'Bulletin board' : 'gear', format: 'board', creator: null, members })
   ];
   const descriptors = () => [...saved.values()];
 

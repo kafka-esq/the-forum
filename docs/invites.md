@@ -16,6 +16,12 @@ Run `node peer.mjs setup` on each computer. With the Linux package, substitute `
 
 The organizer gains no voting privilege from signing an invitation. After connecting, create a community from **Governance** and choose the rules and the form of its home space.
 
+## Update an address from the browser
+
+Stop your peer. Run setup again and open **My network address**. Check your current private address and port, confirm and reissue the card. Share the new signed file privately with every member. This keeps your history and keys.
+
+Each member stops their peer, runs setup, chooses **Update a member’s address**, previews the signed card and checks the new address directly with its owner before confirming. Only a newer revision for a known identity matches. The old invitation is no longer current. If you use a custom peer port, set `RELAY_PEER_PORT` before reissuing your card.
+
 ## The same steps in a terminal
 
 Each participant runs only their own line, using their real address. These examples use three different computers.

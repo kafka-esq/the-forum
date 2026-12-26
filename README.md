@@ -8,6 +8,10 @@ A group can keep talking when its founder goes offline. Two people can exchange 
 
 [One-page overview](docs/Common-Room-Overview.pdf) · [Constitution](CONSTITUTION.md) · [Protocol](PROTOCOL.md) · [Setup](CLI.md)
 
+## Private beta · 1.0
+
+[Run the three-person field trial](BETA.md) on a private network. With the Linux bundle, launch `./common-room setup`. With the portable ZIP and Node.js installed, run `node peer.mjs setup`. Both builds include the application dependency. Use test conversations only.
+
 ## Connect your own devices
 
 Use a small group on a private LAN or an existing private VPN. On **each computer**, run `./common-room setup` in the Linux build. From source use `npm ci --ignore-scripts` followed by `node peer.mjs setup`. Open the private link in your browser. The setup runs locally.
@@ -27,7 +31,7 @@ Start an existing group with `./common-room start` or `node peer.mjs start`. Kee
 - **Need a break?** Open the check mark on a post to mute its author in that space. Undo via **My feed → Muted**. Open a private conversation to pause incoming private mail. Pausing preserves the history and pending messages may arrive after resuming.
 - **Changing computers?** Stop the independent peer first. [Make an encrypted backup](docs/backup.md) and restore into a fresh data directory. Only run one copy of your keys. The [profile lock](docs/device-lock.md) protects a single local data folder.
 
-## Explore v0.7
+## Explore v1.0
 
 **Try a change of leadership.** Start the three-peer demo or open the downloaded `Common-Room.html`. In Sam’s view go to **Governance → Create community**, choose the initial rules. Switch Sam offline. Alice can propose a change of leadership and Bob can vote yes. When Sam reconnects, his device verifies the result. Each community gets a home chat or board.
 
@@ -45,9 +49,11 @@ The [live trial](bench/Live.md) runs 60 separately stored peers over real encryp
 
 [Three 3,000-user memory trials](bench/Memory.md) · [Governance and evidence](GOVERNANCE.md) · [Feed and retention rules](PROTOCOL.md#local-memory-and-feed)
 
-## Run v0.7.0
+## Run v1.0.0
 
 **Linux x64 executable.** Extract the build, open a terminal in the extracted folder and run `./common-room`. The executable includes its runtime and dependencies.
+
+**Portable ZIP.** Use Node.js 24+ or 22.13+ on the 22.x line. Run `node peer.mjs demo` after extraction. Keep the extracted folder private once used.
 
 **From source.** Use Node.js 22.13+ on the 22.x line, or Node.js 24+ and npm. Run these commands in the project directory.
 
@@ -86,14 +92,14 @@ Select **+ Create space**. Every member gets the format the creator signed into 
 - **Chat** works for quick updates. Press Enter to send or Shift+Enter for a new line.
 - **Message board** keeps replies under a topic and brings active topics to the top. Enter adds a line. Select **Post topic** or use Ctrl/⌘ + Enter to publish.
 
-The built-in **runs** chat and **gear** board are examples. Each space shares the group's pinned roster. The creator can leave once another peer has a copy.
+Private groups start with **General** and **Bulletin board**. In the demos these are **runs** and **gear**. Each space shares the group's pinned roster. The creator can leave once another peer has a copy.
 
 ## Boundaries
 
 - Governance operates within an existing pinned group. All new communities include every pinned member as a voter. Check the invitation before joining. Existing restricted v0.5 charters need a saved copy on each device before upgrading. Votes are signed and public within the group. A key is not proof of a unique person.
 - Reconciliation can reverse a close result. Leadership controls routine notices. There is no automatic expulsion, identity removal, public admission service or irreversible enforcement. Upgrade the whole group together.
 
-- This is an experimental prototype. Use sample text on a trusted network. Keep it off the public internet. Private messages use end-to-end encryption. Peer links use TLS 1.3. Group posts are signed and readable to group members.
+- This is an experimental private beta. Use sample text on a trusted network. Keep it off the public internet. Private messages use end-to-end encryption. Peer links use TLS 1.3. Group posts are signed and readable to group members.
 - Mailbox hosts can see who is exchanging messages, when and how much. An offline relay can delay cleanup. Expiry takes effect after seven days on cooperating peers. Endpoints keep their histories.
 - Protect the device directory. The local archive key is stored there alongside the encrypted archive. The design has no forward secrecy against compromise of the recipient’s long-term key and has had no independent security audit.
 - There is no hardcoded member count. Each device pins its roster at first setup. It holds a growing index of known posts, protected history and a temporary cache of other signed bodies. The large tests used simulated links. Dynamic membership, public discovery, proof of humanity, moderation, Bluetooth and SMS remain future work.
@@ -108,7 +114,9 @@ To build the standalone Linux x64 archive, extract the [official Node.js v26.15.
 NODE=/absolute/path/to/node-v26.15.1-linux-x64/bin/node sh packaging/build-linux.sh
 ```
 
-The script runs the source tests, packages the application and tests the extracted executable with three demo peers and independent peer processes. It writes the archive and checksum to `dist/`.
+To produce the portable ZIP from a Git checkout after installing the dependency, run `npm run build` and `python3 packaging/build-portable.py`. This packages the tracked source and an explicit list of dependency files. The tests in `browser-tests` also include `simulation.py` for the browser-only demo and `upgrade.py OLD_EXECUTABLE NEW_EXECUTABLE` for data migration between two Linux builds.
+
+The Linux build script runs the source tests, packages the application and tests the extracted executable with three demo peers and independent peer processes. It writes the archive and checksum to `dist/`.
 
 | File | Purpose |
 | --- | --- |

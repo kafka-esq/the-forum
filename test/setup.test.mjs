@@ -62,9 +62,9 @@ async function device(t,root,name) {
     const timer=setTimeout(()=>child.kill('SIGKILL'),3000);
     try { await closed; } finally { clearTimeout(timer); child=null; }
   }
-  async function launch(action='setup') {
+  async function launch(action='setup',peerPort=tcp.port) {
     assert(!child);
-    child=spawn(cmd,[...prefix,action],{cwd,env,stdio:['ignore','pipe','ignore']});
+    child=spawn(cmd,[...prefix,action],{cwd,env:{...env,RELAY_PEER_PORT:String(peerPort)},stdio:['ignore','pipe','ignore']});
     let output='',done=false;
     closed=new Promise(resolve=>child.once('close',()=>{done=true;resolve();}));
     child.on('error',()=>{done=true;});
@@ -197,4 +197,55 @@ test('three setup wizards verify, pin and reopen an independent group after foun
     await wait('identical conversation after founder rejoin',async()=>
       (await Promise.all(devices.map(conversation))).every(id=>id===reply));
     assert(devices.every((d,i)=>d.pinned()===pins[i]));
+  });
+
+test('a returning member can move, exchange a newer signed card and reconnect without rejoining',
+  {timeout:45000},async t=>{
+    const root=mkdtempSync(join(tmpdir(),'Common Room move '));
+    const peers=[];
+    t.after(async()=>{
+      await Promise.all(peers.map(d=>d.stop()));
+      rmSync(root,{recursive:true,force:true});
+    });
+    for(const name of ['River','Sage','Willow'])peers.push(await device(t,root,name));
+    const [a,b]=peers;
+    const [original,friend,outsider]=await Promise.all(peers.map(async d=>{
+      await d.launch();
+      return (await d.wizard('init',{name:d.name,host:loopback})).self;
+    }));
+    const invitation=await a.wizard('invite',{cards:[friend]});
+    const joinGroup={invitation,organizer:original.id,confirm:true};
+    for(const d of [a,b])await d.wizard('join',joinGroup);
+    const pins=[a.pinned(),b.pinned()];
+    await Promise.all([a.stop(),b.stop()]);
+    const next=await reserve(t);
+    await Promise.all([a.launch('setup',next.port),b.launch()]);
+    const move={host:loopback,revision:original.revision,confirm:true};
+    await a.wizard('move',move,403,{authorization:''});
+    await a.wizard('move',{...move,confirm:false},400);
+    await a.wizard('move',{...move,host:'192.0.2.1'},400);
+    assert.deepEqual((await a.wizard('status')).self,original);
+    const {self:card}=await a.wizard('move',move);
+    assert.equal(card.port,next.port);
+    assert.equal(card.revision,original.revision+1);
+    for(const key of ['name','host','id','box','proof'])assert.equal(card[key],original[key]);
+    await a.wizard('move',move,400);
+    const {signature,revision,...unsigned}=card;
+    for(const bad of [unsigned,outsider,{...card,port:original.port},original]){
+      await b.wizard('inspectAddress',{card:bad},400);
+      await b.wizard('address',{card:bad,confirm:true},400);
+    }
+    const review=await b.wizard('inspectAddress',{card});
+    assert.deepEqual(review,{card,previous:{host:loopback,port:original.port}});
+    await b.wizard('address',{card,confirm:false},400);
+    assert.equal(b.pinned(),pins[1]);
+    await b.wizard('address',{card,confirm:true});
+    await b.wizard('address',{card,confirm:true},400);
+    await b.wizard('join',joinGroup,400);
+    assert.deepEqual(JSON.parse(b.pinned()),[card]);
+    assert.equal(a.pinned(),pins[0]);
+    await next.release();
+    await Promise.all([a.open(),b.open()]);
+    await wait('new address connection',async()=>
+      (await a.api()).connected.includes(friend.id)&&(await b.api()).connected.includes(original.id));
   });

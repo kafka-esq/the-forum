@@ -10,7 +10,7 @@ fi
 license=$("$node_bin" -p 'require("node:path").resolve(process.execPath, "../../LICENSE")')
 test -s "$license" || { echo "Missing Node distribution license at $license" >&2; exit 1; }
 
-name=Common-Room-0.7.0-linux-x64
+name=Common-Room-1.0.0-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -24,9 +24,10 @@ unset COMMON_ROOM_TEST_EXECUTABLE
 chmod 755 dist/common-room
 cp dist/common-room Common-Room.html Memory-Lab.html Governance-Lab.html packaging/START-HERE.txt CLI.md CONSTITUTION.md docs/Common-Room-Overview.pdf docs/Founding-Constitution.pdf "$out/"
 sed 's|(bench/Governance.md)|(Governance-Trial.md)|g' GOVERNANCE.md > "$out/GOVERNANCE.md"
-sed 's|(src/governance.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
+sed 's|(src/invitations.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/invitations.mjs)|g; s|(src/governance.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
 mkdir "$out/docs"
 cp docs/*.md "$out/docs/"
+sed 's|(bench/Live.md)|(Live.md)|g' BETA.md > "$out/BETA.md"
 cp bench/Live.md "$out/Live.md"
 sed -i 's|../bench/results/|../results/|g' "$out/docs/recall.md"
 cp bench/README.md "$out/Propagation.md"
@@ -39,7 +40,7 @@ sed 's|(System.md)|(System-Trial.md)|g; s|(../GOVERNANCE.md)|(GOVERNANCE.md)|g; 
 cp bench/propagation.svg "$out/"
 cp node_modules/tweetnacl/LICENSE "$out/TWEETNACL-LICENSE.txt"
 cp "$license" "$out/NODE-LICENSE.txt"
-(cd "$out" && sha256sum common-room docs/*.md Live.md Common-Room.html Memory-Lab.html Governance-Lab.html Memory.md memory.svg System-Trial.md Governance-Trial.md results/*.json START-HERE.txt CLI.md PROTOCOL.md GOVERNANCE.md CONSTITUTION.md Common-Room-Overview.pdf Founding-Constitution.pdf Propagation.md propagation.svg NODE-LICENSE.txt TWEETNACL-LICENSE.txt > SHA256SUMS)
+(cd "$out" && sha256sum common-room docs/*.md BETA.md Live.md Common-Room.html Memory-Lab.html Governance-Lab.html Memory.md memory.svg System-Trial.md Governance-Trial.md results/*.json START-HERE.txt CLI.md PROTOCOL.md GOVERNANCE.md CONSTITUTION.md Common-Room-Overview.pdf Founding-Constitution.pdf Propagation.md propagation.svg NODE-LICENSE.txt TWEETNACL-LICENSE.txt > SHA256SUMS)
 XZ_OPT="-T2 -3" tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cJf "$tmp/$name.tar.xz" -C "$tmp" "$name"
 
 tar -xJf "$tmp/$name.tar.xz" -C "$tmp/check"

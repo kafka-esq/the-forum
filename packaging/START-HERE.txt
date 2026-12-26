@@ -1,4 +1,6 @@
-COMMON ROOM  /  0.7.0                                     Linux x64
+COMMON ROOM  /  1.0.0                                     Linux x64
+
+Read BETA.md to run the three-person field trial. Use sample messages.
 
 JOIN A GROUP
 

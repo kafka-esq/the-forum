@@ -1,4 +1,4 @@
-# Common Room · Text protocol 0.7
+# Common Room · Text protocol 1.0
 
 A space belongs to a group of peers. Its creator chooses how the conversation works. Any member holding a post can help a neighbour recover it. The first client is an installable web app. Other clients can interoperate by implementing the documented wire formats. Ranking and storage are local choices.
 
@@ -70,7 +70,7 @@ A connected path suffices for forwarding while members are online. On reconnecti
 
 ## Spaces
 
-Any member can create a space for the roster. A **chat** follows a timeline. A **board** groups replies under topics and brings active topics to the top. Everyone uses the format chosen at creation. The two built-in spaces are `runs` for chat and `gear` for a board.
+Any member can create a space for the roster. A **chat** follows a timeline. A **board** groups replies under topics and brings active topics to the top. Everyone uses the format chosen at creation. The built-in chat and board retain wire IDs `runs` and `gear`. Independent groups display **General** and **Bulletin board**. The demo and mesh use the original names.
 
 A new space has a signed declaration. Its `id` is the digest of the same bytes its creator signs. The creator trims the name and normalizes it to NFC. Names have 1 to 40 Unicode code points. The allowed formats are `chat` and `board`.
 
@@ -151,7 +151,7 @@ Offline peers merge the posts they choose to retain. Missing IDs never signal de
 
 ## Local memory and feed
 
-The following defaults are part of the reference client. Version 0.7 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
+The following defaults are part of the reference client. Version 1.0 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
 
 | Input | Effect on the receiving device |
 | --- | --- |

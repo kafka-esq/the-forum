@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
+import { checkCard } from './invitations.mjs';
 
 function privateAddresses() {
   let interfaces;
@@ -17,13 +18,12 @@ function privateAddresses() {
 
 export async function runSetup({setup,tcp,webPort,open}) {
   const key=randomBytes(32).toString('base64url');
-  const addresses=privateAddresses();
   const page=readFileSync(new URL('./setup.html',import.meta.url));
   let origin, busy=false, opened=false, finish;
   const ready=new Promise(resolve=>{finish=resolve;});
   function snapshot() {
     const {self,contacts}=setup.current();
-    return {self,contacts:contacts.map(({name,id})=>({name,id})),addresses,tcp};
+    return {self,contacts:contacts.map(({name,id})=>({name,id})),addresses:privateAddresses(),tcp};
   }
   const server=createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
     const headers=req.headers;
@@ -59,7 +59,7 @@ export async function runSetup({setup,tcp,webPort,open}) {
       switch(body?.action){
         case 'status': return reply(200,snapshot());
         case 'init': {
-          if(!addresses.includes(body.host))throw Error('Choose a local address.');
+          if(!privateAddresses().includes(body.host))throw Error('Choose a local address.');
           if(setup.current().self)throw Error('A profile already exists. Reload the page.');
           await setup.init(body.name,body.host,tcp);
           return reply(200,snapshot());
@@ -68,6 +68,28 @@ export async function runSetup({setup,tcp,webPort,open}) {
           const {self}=setup.current();
           if(!self||self.signature)throw Error('No older card needs signing.');
           await setup.init(self.name,self.host,self.port);
+          return reply(200,snapshot());
+        }
+        case 'move': {
+          const {self}=setup.current();
+          if(!self||body.revision!==(self.revision??0))throw Error('Reopen your setup link to review the latest address.');
+          if(body.confirm!==true)throw Error('Confirm your new address first.');
+          if(!privateAddresses().includes(body.host))throw Error('Choose a local address.');
+          await setup.init(self.name,body.host,tcp);
+          return reply(200,snapshot());
+        }
+        case 'inspectAddress': {
+          const card=checkCard(body.card);
+          if(!card.signature)throw Error('Choose a signed .address.json file.');
+          const prior=setup.current().contacts.find(c=>c.id===card.id&&c.box===card.box&&c.name===card.name);
+          if(!prior)throw Error('This card does not match a saved member.');
+          if(card.revision<=(prior.revision??0))throw Error('This address revision is stale or already applied.');
+          return reply(200,{card,previous:{host:prior.host,port:prior.port}});
+        }
+        case 'address': {
+          if(body.confirm!==true)throw Error('Confirm the address with the member first.');
+          // Recheck the signed card, membership, revision and roster at the point of writing.
+          await setup.address(body.card);
           return reply(200,snapshot());
         }
         case 'invite': return reply(200,await setup.invite(body.cards));

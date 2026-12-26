@@ -27,7 +27,7 @@ function show({organizer,cards}) {
 
 const running = [];
 async function serve(device, roster, webPort) {
-  const instance = await runPeer({ ...device, roster, webPort, demo: action === 'demo', offline:action==='start' && args[0]==='--offline' });
+  const instance = await runPeer({ ...device, roster, webPort, demo: action === 'demo', independent: action === 'start' || action === 'setup', offline:action==='start' && args[0]==='--offline' });
   running.push(instance);
   const self = roster.find(p => p.id === device.identity.id);
   console.log(self.name + '  ' + instance.url + '  (peer ' + self.host + ':' + self.port + ')');

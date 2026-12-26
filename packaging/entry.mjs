@@ -8,9 +8,9 @@ const root = data && isAbsolute(data) ? data : join(homedir(), '.local', 'share'
 process.env.RELAY_HOME ||= join(root, 'common-room', 'v0.2');
 const cmd = process.argv[2];
 if (cmd === '--version' || cmd === '-v') {
-  console.log('Common Room 0.7.0  |  ' + process.platform + ' ' + process.arch + '  |  Node ' + process.version);
+  console.log('Common Room 1.0.0  |  ' + process.platform + ' ' + process.arch + '  |  Node ' + process.version);
 } else if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
-  console.log(`Common Room 0.7.0
+  console.log(`Common Room 1.0.0
 
   common-room setup                   Set up your device in a local browser
   common-room demo                    Start three peers on this computer
@@ -34,7 +34,7 @@ ${process.env.RELAY_HOME}`);
 } else {
   if (!cmd) process.argv.push('demo');
   if (process.argv[2] === 'demo') {
-    console.log('Common Room 0.7.0  |  Local demo');
+    console.log('Common Room 1.0.0  |  Local demo');
     console.log('Open the three URLs below in separate browser tabs. Use sample text only.');
   }
   await import('./peer.mjs');
