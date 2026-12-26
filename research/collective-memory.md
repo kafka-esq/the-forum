@@ -29,6 +29,8 @@ A group may choose to write a short, dated guide from a conversation, with attri
 
 **Power needs a record.** A decision that still binds someone needs a retrievable rule, outcome, rationale and route to appeal. Preserve relevant evidence under restricted access through review. Give affected people a route independent of the official whose decision is contested. A majority should have no ability to erase a minority’s appeal or make a sensitive report public by acclaim. Expiry cannot promise to erase copies already made.
 
+[Can a keeper prevent another copy?](custody.md) proposes a limit on the power of a holder and tests signed handoff, selective refusal and alternative routes to the same record. A personal save makes no commitment to the group.
+
 ## What the experiment measured
 
 In each trial a reader knew the signed post ID. The author was offline. Exactly one randomly placed online peer still held the post. This tests the ability to locate an existing copy. The model assigned who kept the copy. It measured neither intent nor social value.

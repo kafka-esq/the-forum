@@ -45,6 +45,11 @@ This is a comparison of allocation rules under explicit assumptions. It does not
 
 The model assumes the reader knows every holder and can contact each online one. It excludes the original author, other copies, changing membership, selective volunteering, privacy leakage, contested admission and the costs of acquiring or maintaining multiple identities. The [routing experiment](collective-memory.md) measures a different failure. A holder can be willing and reachable yet hard to find. Do not multiply the two results to predict delivery.
 
+## Two further experiments
+
+- [Who can prevent another copy?](custody.md) tests a holder declining to supply one record and whether a reader can find another source.
+- [Can a reviewer hear the next person?](review-queue.md) tests how opening thousands of cases can bury an appeal or a later witness, even when reports have no direct power.
+
 ## What to test next
 
 - Compare assignment in rounds with immediate assignment, especially for small groups and people arriving late. Include an ordinary outage that takes an entire household or workplace offline.
