@@ -31,6 +31,7 @@ DEPENDENCIES = {
 }
 SOURCE = re.compile(
     r"(?:src/[a-z0-9-]+\.(?:mjs|js|css|html|svg)|test/[a-z0-9-]+\.test\.mjs|browser-tests/[a-z0-9-]+\.py"
+    r"|research/[a-z0-9-]+\.(?:md|mjs)"
     r"|docs/images/[a-z0-9-]+\.(?:jpg|png|svg)"
     r"|docs/[A-Za-z0-9-]+\.(?:md|svg|pdf)|bench/[A-Za-z0-9-]+\.(?:md|mjs|svg)"
     r"|bench/results/(?:governance|live|memory|mesh|preservation|recall|run|serial|slow|system)(?:-v[0-9]+)?-[0-9]+\.json)"
@@ -110,7 +111,8 @@ for backup. Reopen the app to save and check an encrypted file. Keep
 the original stopped when restoring. See docs/backup.md for pictures.
 
 See docs/personal-controls.md to mute someone in one space, pause
-incoming private mail or check a signed post file.
+incoming private mail or check a signed post file. To restore an
+expired post or reply, see Saved posts, Missing posts and docs/find-post.md.
 
 MORE OPTIONS
 

@@ -1,5 +1,7 @@
 # The Forum · Text protocol 2.0.0
 
+Client 2.5.0 adds [finding an expired group post or reply](docs/find-post.md). The new local restore action accepts only the exact signed event previously indexed by the group profile. No peer messages change.
+
 Client 2.4.0 adds a [single signed post file](docs/personal-controls.md#for-other-clients) and personal controls in the everyday client. The file uses the existing post signature. No new peer messages, group sanctions or voting rights are introduced.
 
 Client 2.3.0 adds [local backup review and recovery](docs/backup.md) for a stopped peer. It reuses the version 1 encrypted file. Recovery copies the existing group identity. It introduces no new network message, account or vote.
@@ -204,6 +206,10 @@ The following defaults are part of the reference client. Version 2.0 retains the
 A request for an expired thread sends ordinary WANT batches to current room neighbours. Only explicit **Request copy** actions can launch the bounded, one-path [RECALL exchange](docs/recall.md) in addition to the usual requests. Incoming copies require normal post verification. A two-minute window permits requested copies. A new reply asks for missing known ancestors. Later inventories may also repair the path to an existing reply or saved thread after a restart.
 
 The local memory action `mute` takes a post ID. `unmute` takes the original author and room. Muting hides an author in one space. Their replies no longer promote threads or increase visible reply counts. Their signed records follow normal retention rules. Trust and voting remain independent.
+
+**Local recovery in 2.5.** A signed-in screen can ask for missing reply metadata with the optional header `X-Forum-Missing: 1` on `GET /api/state`. The response adds `missingReplies` containing the ID, author, space, time and a reply flag for expired replies under known roots. It excludes hidden threads and muted authors. Expired roots remain in `memory.expired`. Clients must apply the hidden list to them. This screen-level index does not travel in the routing protocol. An explicit recall can select a reply. Known missing items in the same thread are requested, skipping muted authors. A request for an item currently hidden or muted is refused.
+
+To restore a file after separate inspection and explicit group-sharing consent, send an authenticated same-origin JSON `POST /api/recover-post` with exactly `{id,event,confirm:true}`. The ID must match the selected item and the signed event. The peer checks room membership, digest, signature, author, room, parent, time and the existing local index. It rechecks access and visibility after verification. Success returns `{ok:true,recovered:true}`, or `recovered:false` if another copy already arrived. A new copy has local source `file`, original signed bytes and a fresh receipt time. Ordinary inventory, context requests, expiry and local saves apply. The source label is local. It confers no new authorship or authority. The original file checker cannot initiate this action.
 
 **Privacy.** The local /api/memory endpoint requires a valid browser token and same-origin JSON POST. The server exposes the personal feed only with the session token. It stores preferences and metadata in memory.enc using a separate archive purpose and fresh nonces. There is no public trust score or transmitted list of opens. Room inventories, requests and the local exchange log can reveal which event IDs a device has or seeks. The optional browser copy is separate and may outlive a local journal entry until the next refresh or manual removal.
 

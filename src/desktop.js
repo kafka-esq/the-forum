@@ -69,6 +69,8 @@ async function api(path,body){
   const request={headers,cache:'no-store',redirect:'error'};
   if(body){request.method='POST';headers['content-type']='application/json';request.body=JSON.stringify(body);}
   if(path==='state'&&AbortSignal.timeout)request.signal=AbortSignal.timeout(4500);
+  if(path==='state'&&dialog.open&&($('saved-posts')||$('missing-posts')||$('post-finder')))
+    headers['x-forum-missing']='1';
   const r=await fetch('/api/'+path,request);
   const result=await r.json();
   if(!r.ok)throw Error(result.error||'The desktop app couldn’t save that change.');
@@ -97,6 +99,7 @@ function displayDesktop(next,cached=false){
   }
   data=next;
   clearHiddenPreviews();
+  syncPostFinder();
   if(!current())here=spaces[0]?.id||'';
   try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);
@@ -139,7 +142,7 @@ async function fetchDesktop(){
     return;
   }
   try{sessionStorage.setItem(authKey,lock);}catch{}
-  const stamp=JSON.stringify([next.me,next.linked,next.linking,next.linkUnavailable,next.deviceLimit,next.online,next.neighbours,next.connected,next.events,next.rooms,next.private,next.memory]);
+  const stamp=JSON.stringify([next.me,next.linked,next.linking,next.linkUnavailable,next.deviceLimit,next.online,next.neighbours,next.connected,next.events,next.rooms,next.private,next.memory,next.missingReplies]);
   if(stamp===desktopStamp&&!localOnly)return;
   desktopStamp=stamp;displayDesktop(next);
 }
@@ -187,8 +190,14 @@ function settings(){
   if($('cache'))$('cache').onchange=e=>{cacheDesktop(e.target.checked);e.target.checked=cacheEnabled;if(cacheEnabled)cacheDraft();};
 }
 function showSaved(){
-  const items=(data?.memory?.saved||[]).map(e=>tab('jump',e.content.slice(0,65),person(e.author),'save',e.id)).join('');
-  sheet('Saved posts','<div class="stack" id="saved-posts">'+(items||'<p>Open the options beside a group post to save it here.</p>')+'</div>');
+  if(!canProtect())return protectionSheet('Saved posts','<p>Open the desktop app to reach your saved and missing posts.</p>');
+  const missing=new Set(missingPosts().map(e=>e.id));
+  const items=data.memory.saved.map(e=>e.available?
+    tab('jump',e.content.slice(0,65),person(e.author),'save',e.id):
+    missing.has(e.id)?tab('find-post','Missing saved post',postDetails(e),'search',e.id):'').join('');
+  protectionSheet('Saved posts','<div class="stack" id="saved-posts">'+
+    tab('missing-posts','Missing posts','Find a copy of an older post','search')+
+    (items||'<p>Open the options beside a group post to save it here.</p>')+'</div>');
 }
 function clearHiddenPreviews(){
   // Dialogs stay in the DOM after closing. Remove stale quotes and previews
@@ -196,9 +205,11 @@ function clearHiddenPreviews(){
   const preview=$('sheet-body').querySelector('[data-message-preview]');
   const saved=$('saved-posts');
   const record=dialog.querySelector('[data-act=record-download]');
+  const missing=saved?.querySelector('[data-act=find-post]')&&new Set(missingPosts().map(e=>e.id));
   if((preview&&!all.some(e=>e.id===preview.dataset.messagePreview))||
      (record&&!all.some(e=>e.id===record.dataset.key))||
-     (saved&&[...saved.querySelectorAll('[data-act=jump]')].some(b=>!data.memory?.saved.some(e=>e.id===b.dataset.key)))){
+     (saved&&[...saved.querySelectorAll('[data-act=jump]')].some(b=>!data.memory?.saved.some(e=>e.id===b.dataset.key&&e.available)))||
+     (missing&&[...saved.querySelectorAll('[data-act=find-post]')].some(b=>!missing.has(b.dataset.key)))){
     closeSheet();$('sheet-body').replaceChildren();
   }
 }

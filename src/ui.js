@@ -239,7 +239,7 @@ function show(title,html){
 function eventDetails(e){
   if(peerDown)return show('Cached public post','<p>'+label(e.author)+'</p><div class="eventtext">'+esc(e.content)+'</div><p class="minor">Reconnect to your local peer to check the signature.</p>');
   const via=state.via[e.id];
-  const route=via==null?'Created on this device':via===e.author?'Delivered directly by '+label(via):'Delivered by '+label(via)+' on behalf of '+label(e.author);
+  const route=via==='file'?'Recovered from a signed file':via==null?'Created on this device':via===e.author?'Delivered directly by '+label(via):'Delivered by '+label(via)+' on behalf of '+label(e.author);
   show('Signed message','<p class="verified">'+icon('check')+' Signature verified · '+label(e.author)+'</p><div class="eventtext">'+esc(e.content)+'</div><p>'+route+'</p><p class="minor">The signature matches the author’s public key. It cannot establish who was operating that key.</p><details><summary>Original signed event</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details>');
   $('modbody').querySelector('.eventtext').dataset.inspected=e.id;
   if(!activeTour&&state.memory&&e.author!==state.me){
@@ -451,7 +451,7 @@ function renderMemory(jump){
         '<div class="minor">Text unavailable · '+esc(id.slice(0,10))+'…</div>')+
       '<div class="memory-meta"><span>'+esc(card.reason)+'</span><span>'+icon('disk',13)+esc(card.retention)+'</span></div>'+
       '<div class="memory-actions">'+
-        (available?action('open','Open thread'):action('recall','Request copy'))+
+        (available?action('open','Open thread'):hidden?'<span class="minor">Restore to request a copy.</span>':action('recall','Request copy'))+
         (saved?action('unsave','Unsave','save'):available?action('save','Save','save'):'')+
         (hidden?action('restore','Restore'):action('hide','Hide'))+
         (author===state.me?'':trusted?action('untrust','Revoke trust'):action('trust','Trust here'))+
@@ -524,7 +524,7 @@ function renderFeed(jump){
   const saved=new Set(state.memory?.saved.map(c=>c.id));
   function message(e,context){
     const p=map.get(e.parent), via=state.via[e.id];
-    const indirect=via&&via!==e.author;
+    const indirect=via&&via!==e.author&&via!=='file';
     const seen=indirect?'Via '+label(via):'';
     const quoted=context&&p?'<button class="context" data-ref="'+p.id+'">'+icon('reply',14)+'<span>'+label(p.author)+' · '+esc(p.content.slice(0,85))+'</span></button>':e.parent&&!p?'<div class="minor">Original post unavailable</div>':'';
     const keep=!running&&state.memory&&!e.parent?'<button class="keep" data-memory="'+(saved.has(e.id)?'unsave':'save')+'" data-id="'+e.id+'" aria-label="'+(saved.has(e.id)?'Unsave':'Save')+' thread" title="'+(saved.has(e.id)?'Unsave':'Save')+' thread">'+icon('save',15)+'</button>':'';

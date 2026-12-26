@@ -430,6 +430,32 @@ function createMemory({ me, now = Date.now, initial = null }) {
     return request(rows);
   }
 
+  function mutedRow(row) {
+    return muted.has(row.room+'/'+row.author);
+  }
+  // A parent can arrive after its reply. A second screen can also hide the
+  // thread or mute either author. Recheck the current tree at commit time.
+  function visibleEntry(id) {
+    const row=index.get(id);
+    const thread=row && threads().get(rootOf(row).id);
+    if (!thread || thread.hidden || mutedRow(thread.root) || mutedRow(row))
+      throw Error('This thread is no longer available. Check your list again.');
+    return row;
+  }
+  // Only the authenticated post finder needs metadata about old replies.
+  // Nothing here is part of a peer advertisement or the browser cache.
+  function missingReplies() {
+    const replies=[];
+    for (const t of threads().values()) {
+      if (t.hidden || mutedRow(t.root)) continue;
+      for (const row of t.rows) {
+        if (row===t.root || bodies.has(row.id) || mutedRow(row)) continue;
+        const {id,room,author,time}=row;
+        replies.push({id,room,author,time,reply:true});
+      }
+    }
+    return replies;
+  }
   function act({action,id,room,author} = {}) {
     const row = index.get(id);
     if (action === 'mute' && row && row.author!==me) {
@@ -457,7 +483,10 @@ function createMemory({ me, now = Date.now, initial = null }) {
     }
     const root = rootOf(row);
     const t = threads().get(root.id);
-    if (action === 'recall') return request(t.rows);
+    if (action === 'recall') {
+      visibleEntry(id);
+      return request(t.rows.filter(e=>!mutedRow(e)));
+    }
     if (!['open','save','unsave','hide','restore'].includes(action)) throw Error('Unknown memory action.');
     const pref = {saved:t.saved, hidden:t.hidden, opened:t.opened, returns:t.returns};
     if (action === 'open') {
@@ -505,7 +534,7 @@ function createMemory({ me, now = Date.now, initial = null }) {
         retention,last:t.last};
       if (t.saved) saved.push(card);
       if (t.hidden) hidden.push(card);
-      if (!available) expired.push(card);
+      if (!available) expired.push(t.root.parent ? {...card,reply:true} : card);
       if (t.hidden || !available) continue;
       const item = {card,score};
       feed.push(item);
@@ -522,7 +551,7 @@ function createMemory({ me, now = Date.now, initial = null }) {
     return {feed:feed.map(i => i.card),saved,hidden,expired,trusted:[...relations.values()],muted:[...muted.values()]};
   }
 
-  return {track, view, act, checkpoint, wants, expiring, drop, context,
+  return {track, view, act, checkpoint, wants, expiring, drop, context, visibleEntry, missingReplies,
     canReply:({room,author})=>!muted.has(room+'/'+author),
     get:id => index.get(id), has:id => bodies.has(id)};
 }

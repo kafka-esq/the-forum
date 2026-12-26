@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, truncateSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
@@ -267,4 +267,51 @@ test('one person’s mute protects stale screens without changing a third member
   assert.equal(await sam.post(reply),400);
   assert.equal(await sam.post({...rule,action:'unmute'},'/api/memory'),200);
   assert.equal(await sam.post(reply),200);
+});
+
+test('a signed file restores a previously seen post once, with consent and the same authority as the open group', {timeout:30000}, async t=>{
+  const [sam,alice]=await setup(t);
+  let demo=await sam.launch('demo');
+  await sam.until(s=>s.connected.length===2);
+  assert.equal(await alice.post({room:'runs',content:'Already seen here'}),200);
+  const [event]=(await sam.until(s=>s.events.length===1)).events;
+  const id=event.id;
+  await demo.stop();
+  const file=join(sam.options.env.RELAY_HOME,'demo','Sam','events.jsonl');
+  const original=JSON.parse(readFileSync(file,'utf8'));
+  writeFileSync(file,JSON.stringify({...original,received:1})+'\n');
+  demo=await sam.launch('demo');
+  assert.equal(await sam.post({online:false},'/api/online'),200);
+  assert.equal((await sam.state()).memory.expired[0].id,id);
+  assert.equal(await alice.post({room:'runs',content:'Not delivered to Sam'}),200);
+  const unseen=(await alice.state()).events.find(e=>e.id!==id);
+  const path='/api/recover-post', choice={event,id,confirm:true};
+  assert.equal(await sam.post(choice,path,{authorization:''}),403);
+  assert.equal(await sam.post(choice,path,{origin:'http://other.invalid'}),403);
+  for (const invalid of [{id,event},{...choice,confirm:false},{...choice,extra:1},
+      {...choice,event:unseen},{event:unseen,id:unseen.id,confirm:true},
+      {...choice,event:{...event,signature:unseen.signature}}])
+    assert.equal(await sam.post(invalid,path),400);
+  for(const [start,end] of [['hide','restore'],['mute','unmute']]){
+    assert.equal(await sam.post({action:start,id},'/api/memory'),200);
+    assert.equal(await sam.post(choice,path),400);
+    assert.equal(await sam.post({id,action:'recall'},'/api/memory'),400);
+    assert.equal(await sam.post({action:end,id,room:event.room,author:event.author},'/api/memory'),200);
+  }
+  assert.equal(readFileSync(file,'utf8'),'');
+  assert.deepEqual((await sam.state()).events,[]);
+  assert.deepEqual(await Promise.all([sam.post(choice,path),sam.post(choice,path)]),[200,200]);
+  const restored=await sam.state();
+  assert.equal(restored.via[id],'file');
+  assert.deepEqual(restored.events,[event]);
+  assert.deepEqual(restored.memory.saved,[]);
+  const persisted=JSON.parse(readFileSync(file,'utf8'));
+  assert.deepEqual(persisted.event,event);
+  assert.equal(persisted.source,'file');
+  assert(persisted.received>1);
+  await demo.stop();
+  await sam.launch('demo');
+  const again=await sam.until(s=>s.events.length===2);
+  assert.deepEqual(again.events.filter(e=>e.id===id),[event]);
+  assert.equal(again.via[id],'file');
 });

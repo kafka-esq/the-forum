@@ -55,6 +55,10 @@ async function dispatch(action,key){
       if(mode==='desktop')cacheDraft();
       loadDraft();$('write').focus();return;
     case 'saved':return showSaved();
+    case 'missing-posts':return openMissingPosts();
+    case 'find-post':return findPost(key);
+    case 'ask-copy':return reviewCopy(key);
+    case 'confirm-copy':case 'confirm-recover':return confirmRecovery(action);
     case 'save':case 'unsave':
       await api('memory',{action,id:key});closeSheet();await refreshDesktop();return toast(action==='save'?'Saved on this device.':'Removed from saved.');
     case 'online':await api('online',{online:!data.online});closeSheet();return refreshDesktop();

@@ -307,10 +307,11 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         return json(200, {me,members,rooms,online,offlineReason,connected:[...connected],
           neighbours:[...neighbours],events:peer.events(),via,log,canQuit:!remote&&!!quit,
           ...(remote?{linked:true}:linked?{linking:true,deviceLimit:linked.limit}:linkUnavailable?{linkUnavailable}:{}),
+          ...(headers['x-forum-missing']==='1'?{missingReplies:memory.missingReplies()}:{}),
           private:mail.view(),memory:memory.view(),governance:government.view().map(c=>({...c,
             proposals:c.proposals.map(({voters,...p})=>p)}))});
       }
-      if (method !== 'POST' || !['/api/link','/api/unlink','/api/devices','/api/governance','/api/memory','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post','/api/quit'].includes(url))
+      if (method !== 'POST' || !['/api/link','/api/unlink','/api/devices','/api/governance','/api/memory','/api/recover-post','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post','/api/quit'].includes(url))
         return fail(404, 'Unknown endpoint.');
       const linking=remote && url==='/api/link';
       if (remote && (url==='/api/devices' || url==='/api/quit') ||
@@ -346,6 +347,19 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         const record=await government.act(body);
         announce(record,null);
         return json(200,{id:record.id});
+      }
+      if (url === '/api/recover-post') {
+        if (body?.confirm!==true || Object.keys(body).length!==3 ||
+            typeof body.id!=='string' || body.event?.id!==body.id)
+          return fail(400,'Select the missing post and confirm sharing it with the group.');
+        memory.visibleEntry(body.id);
+        const recovered=await peer.recover(body.event, id=>{
+          // An approved screen can lose access while verification is pending.
+          if (!authorized() || storageFailure) throw Error('Reopen your group before restoring the post.');
+          return memory.visibleEntry(id);
+        });
+        if (storageFailure) return fail(507,storageFailure.message);
+        return json(200,{ok:true,recovered});
       }
       if (url === '/api/memory') {
         const ids = memory.act(body);

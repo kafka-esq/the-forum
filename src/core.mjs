@@ -186,6 +186,18 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
     return event;
   }
 
+  // Local repair is separate from incoming frames. The account must already
+  // have a verified entry in its memory index. Never invent a delivery peer.
+  async function recover(event, entry) {
+    const verified = await verify(event);
+    const row = entry(verified.id);
+    if (['id','room','author','parent','time'].some(k=>row?.[k]!==verified[k]))
+      throw Error('This file does not match the missing post.');
+    if (log.has(verified.id)) return false;
+    store(verified, 'file');
+    return true;
+  }
+
   async function sync(peer, onlyRoom = null) {
     if (peer === me) return;
     for (const [room, roster] of members) {
@@ -241,5 +253,5 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
   function evict(ids) {
     for (const id of ids) if (log.get(id)?.author !== me) log.delete(id);
   }
-  return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict };
+  return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover };
 }

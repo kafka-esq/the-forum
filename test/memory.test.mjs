@@ -161,3 +161,37 @@ test('muted replies cannot bump a thread or inflate activity, but stay available
   assert.equal(restored.replies,2);
   assert.equal(restored.reason,'Recent replies');
 });
+
+test('the missing reply list respects a late parent, hidden thread and each muted author',()=>{
+  const {m,push,at}=make();
+  push('reply','Julian','topic');
+  at(8);
+  assert.equal(m.view().expired[0].reply,true);
+  assert.deepEqual(m.missingReplies(),[]);
+  push('topic','June');
+  push('sibling','Sid','topic');
+  at(16);
+  assert.equal(m.view().expired.length,1);
+  assert.deepEqual(m.missingReplies().map(e=>e.id),['reply','sibling']);
+  assert(m.visibleEntry('reply'));
+  assert(!JSON.stringify(m.missingReplies()).includes('Text of'));
+  function blocked() {
+    assert.deepEqual(m.missingReplies(),[]);
+    assert.throws(()=>m.visibleEntry('reply'));
+    assert.throws(()=>m.act({action:'recall',id:'reply'}));
+    assert(!m.wants('reply'));
+  }
+  m.act({action:'hide',id:'topic'});
+  blocked();
+  m.act({action:'restore',id:'topic'});
+  m.act({action:'mute',id:'topic'});
+  blocked();
+  m.act({action:'unmute',room:'gear',author:'June'});
+  m.act({action:'mute',id:'reply'});
+  assert.deepEqual(m.missingReplies().map(e=>e.id),['sibling']);
+  assert.throws(()=>m.visibleEntry('reply'));
+  assert.deepEqual(new Set(m.act({action:'recall',id:'topic'})),new Set(['topic','sibling']));
+  assert(!m.wants('reply'));
+  m.act({action:'unmute',room:'gear',author:'Julian'});
+  assert(m.act({action:'recall',id:'reply'}).includes('reply'));
+});

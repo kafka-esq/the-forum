@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.4.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.5.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -21,6 +21,10 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.5
+
+[Missing posts](find-post.md) uses your computer’s existing index. Browsing the list does not query other group members. A linked screen reads the list from your computer. Confirming a group request can reveal missing post IDs to neighbours and relays. Confirming a file restore makes the original available to your group. Earlier posts may be requested to give a restored reply context. A copy you restore can also enter the optional offline cache. **Check a signed post** only inspects the file and sends no group request.
 
 ## What changed in 2.4
 
@@ -56,6 +60,8 @@ python3 -B browser-tests/recovery.py
 python3 -B browser-tests/protection.py
 python3 -B browser-tests/advanced-protection.py
 python3 -B browser-tests/record.py
+python3 -B browser-tests/find-post.py
+python3 -B browser-tests/linked-find.py
 python3 -B browser-tests/pocket.py
 python3 -B browser-tests/board.py
 python3 -B browser-tests/desktop.py

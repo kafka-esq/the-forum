@@ -54,3 +54,27 @@ test('a valid record by an unrelated key does not confer group membership or alt
   assert.equal(await group.receive(member.id,{type:'EVENT',room,event}),false);
   assert.deepEqual(group.events(),[]);
 });
+
+test('recovery requires the exact known metadata and a signing member, even after an asynchronous check',async()=>{
+  const [me,author,stranger]=await Promise.all([newIdentity(),newIdentity(),newIdentity()]);
+  const room='runs',members=[me.id,author.id],stored=[],sent=[];
+  const peer=await createPeer({identity:me,rooms:[{id:room,members}],
+    onEvent:(e,via)=>stored.push([e,via]),send:(to,f)=>sent.push([to,f])});
+  const e=await signPost(author,room,'A known post');
+  const foreign=await signPost(stranger,room,'Same space ID, different roster');
+  await assert.rejects(peer.recover(foreign,()=>foreign),/member/);
+  await assert.rejects(peer.recover({...e,content:'Different'},()=>e));
+  await assert.rejects(peer.recover(e,()=>undefined));
+  for(const field of ['author','room','time','parent','id'])
+    await assert.rejects(peer.recover(e,()=>({...e,[field]:'different'})),/match/);
+  let allowed=true;
+  const pending=peer.recover(e,()=>allowed?e:undefined);
+  allowed=false;
+  await assert.rejects(pending);
+  assert.deepEqual([stored,sent,peer.events()],[[],[],[]]);
+  const receipts=await Promise.all([peer.recover(e,()=>e),peer.recover(e,()=>e)]);
+  assert.deepEqual(receipts.sort(),[false,true]);
+  assert.deepEqual(stored,[[e,'file']]);
+  assert.deepEqual(sent,[[author.id,{type:'HAVE',room,ids:[e.id]}]]);
+  assert.deepEqual(peer.events(),[e]);
+});

@@ -1,5 +1,5 @@
 // A signed post is a statement by one key. It carries no byline, roster,
-// admission proof or claim about delivery. Never import it into history.
+// admission proof or claim about delivery. Reading a file never imports it.
 import { verifyPost } from './core.mjs';
 
 export const recordLimit=16384;

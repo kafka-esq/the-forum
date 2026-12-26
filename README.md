@@ -14,7 +14,7 @@ The Forum is a peer-to-peer social protocol and client for conversations that ca
 
 *The desktop client running with three test members.* [See the phone screens](docs/visual-guide.md#at-the-workshop) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.4.0
+## Start with The Forum 2.5.0
 
 Keep the same browser origin and profile or desktop data directory to keep your identity. Existing file names, CLI commands, wire identifiers and storage keys retain the Common Room spelling for compatibility. A new host or a separate download can have different browser storage.
 
@@ -24,11 +24,12 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 | Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
 | Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
 | Move a group account | [Save and check a backup](docs/backup.md) in desktop Settings, then restore it on a fresh computer | One active profile at a time. Keep the old computer stopped |
+| Find a missing group post or reply | [Ask the group or restore a matching signed file](docs/find-post.md) | Saved posts → Missing posts on desktop and linked screens |
 | Take a break from someone | [Mute in one space, pause incoming mail or keep a signed post](docs/personal-controls.md) | Personal choices shared with your linked screens |
 | Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
 | Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
 
-[Try it with someone](BETA.md) · [Founding constitution](CONSTITUTION.md) · [Desktop protocol](PROTOCOL.md) · [Browser protocol](docs/browser-protocol.md) · [Website board protocol](docs/board-protocol.md)
+[Try it with someone](BETA.md) · [Founding constitution](CONSTITUTION.md) · [Open charter questions](research/charter-review.md) · [Desktop protocol](PROTOCOL.md) · [Browser protocol](docs/browser-protocol.md) · [Website board protocol](docs/board-protocol.md)
 
 **One group account works across screens.** A linked browser opens the same rooms, mailbox, private conversations and votes as the original computer. The computer must be running and reachable over private HTTPS. A second screen gives you no extra vote.
 
@@ -82,6 +83,8 @@ Select **Advanced view** in the desktop conversation list for the feed, votes, m
 - **Missing a post?** Choose **My feed → Expired → Request copy**. A live peer looks for the signed original along a single bounded path if immediate neighbours cannot help. A post can still be lost. [Measurements from 3,000 peers](docs/recall.md)
 - **Need a break?** Open the check mark on a post to mute its author in that space. Undo via **My feed → Muted**. Open a private conversation to pause incoming private mail. Pausing preserves the history and pending messages may arrive after resuming.
 - **Changing computers?** Stop the independent peer first. [Make an encrypted backup](docs/backup.md) and restore into a fresh data directory. Only run one copy of your keys. The [profile lock](docs/device-lock.md) protects a single local data folder.
+
+[What if volunteers can help locate old decisions?](research/volunteer-routes.md) compares shared assignments, older clients, withdrawal and refusal. The beta uses the existing lookup protocol. It publishes no list of personal saves.
 
 ## Explore the desktop network
 

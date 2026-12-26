@@ -1,5 +1,42 @@
 # Release record
 
+## The Forum 2.5.0 · Private beta · 2026-12-26
+
+[Find a missing post](docs/find-post.md) · [Volunteer lookup trial](research/volunteer-routes.md) · [Remaining work](docs/beta-checklist.md)
+
+If a post or reply expires on this computer, open **Saved posts → Missing posts** on the desktop or an approved linked screen. Search by author, space or post ID. Ask connected peers for the thread, or choose a signed copy from someone who kept it. The original author can be offline.
+
+- A group request can reveal which posts you want to other peers. A signed file contains readable text. To check a file privately, use **Settings → Check a signed post**. Choosing **Restore and share with group** instead returns the original to group history. Other members can receive it when you reconnect.
+- A file can fill a gap only if this profile previously received the exact group post. A reply keeps its original author, time and place in the discussion. Normal expiry still applies. Desktop groups, pair conversations, private mail and hosted website discussions have separate histories.
+- **Upgrade from 2.4.** Stop the peer, back up your data, start 2.5 with the same data root and refresh linked screens. Group messages, peer lookup, storage and backup formats are unchanged. The [local client interface](PROTOCOL.md) adds optional recovery controls. The portable kit now includes the research notes and experiments.
+
+### Verification on one Linux x64 host
+
+| Exercise | Observed |
+| --- | --- |
+| Node 24.24.0 and 26.15.1 on source, Node 24.24.0 on extracted portable kit | 152 checks passed on each run with zero skipped. The extracted Linux executable passed 33 checks and the website kit passed 15. |
+| 20 Chromium scripts, plus Python mail exchange | Desktop, linked, standalone, board and offline checks passed. Python and Node exchanged six envelopes and six receipts. Phone sizes and camera input used emulation or fixtures. |
+| [Group recovery](browser-tests/find-post.py) | Three local peers. A missing topic and one reply returned from separate files. A request reached another holder while the author was away. All three originals survived restart once each. Cancelled, altered and unrelated files made no changes. |
+| [Linked recovery](browser-tests/linked-find.py) | A linked browser restored a post with the author offline. Revocation closed a second review before submission. Both drafts stayed unsent. |
+| [Runtime](test/runtime.test.mjs) and [record](test/record.test.mjs) | Rejected a valid signed post the profile had never received. Checked hidden and muted content, concurrent requests, expiry and authorization during review. |
+| Extracted Linux executable | Repeated linked access, backup recovery, personal controls, advanced controls, file inspection and both missing-post flows. The [2.4 upgrade](browser-tests/upgrade.py) preserved identity, trust, posts, saves, inbox and pending delivery. |
+| Packaging | Verified internal checksums and local documentation links. All four downloads matched byte for byte after a fresh checkout on the same host with the same dependencies. |
+
+### What the trial established
+
+With 3,000 simulated peers, a common volunteer roster found 1,461 of 1,500 requested records. With half the relays still using the existing author hint, just 652 were found. The author hint alone found 32. The trial assumes voluntary placements and compares different numbers of possible routes. The new lookup strategy remains experimental. No live volunteer directory or automatic enrolment was added.
+
+**Use sample data.** There is no guarantee a copy will survive or that a willing holder can be reached. The standalone browser can inspect a signed file. Restoring one requires a running desktop group peer. Private appeals, independent device support, trials on physical devices and independent security and privacy review remain open. The charter is unchanged. No public deployment.
+
+### SHA-256 of release downloads
+
+```text
+0a8c9cfabeac60bdec3da301be4ba79e7142d2c0ea598c53e9afffcd47948f84  The-Forum-2.5.0-linux-x64.tar.xz
+bb847b4d50dcf891b5f5af6a132cf04142e222d5605ed6352bcc8fa2584ad31c  The-Forum-2.5.0-portable.zip
+447e4901502f801a39156e180eb543e539d271651f56d8d332aa81feddb3d80a  The-Forum-2.5.0-website.zip
+8693d47dc5286fd73ac48cc0e38ed4456825cb6642cc679951cbcc8c5acb7bad  The-Forum-Client-2.5.0.html
+```
+
 ## The Forum 2.4.0 · Private beta · 2026-12-26
 
 [Personal controls with a screenshot](docs/personal-controls.md) · [60-peer trial](bench/Review-24.md) · [Remaining work](docs/beta-checklist.md)

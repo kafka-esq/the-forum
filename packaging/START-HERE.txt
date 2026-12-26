@@ -1,4 +1,4 @@
-THE FORUM  /  2.4.0                                     Linux x64
+THE FORUM  /  2.5.0                                     Linux x64
 
 START HERE
 
@@ -35,6 +35,9 @@ PERSONAL CONTROLS
 Open message options to mute someone in one space. Pause incoming
 private messages in Conversation details. In Settings, choose Muted
 and paused to undo either choice. See docs/personal-controls.md.
+
+To restore an expired group post or reply, open Saved posts, then
+Missing posts. See docs/find-post.md for the two recovery options.
 
 MOVE A DESKTOP ACCOUNT
 

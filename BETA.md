@@ -1,4 +1,4 @@
-# The Forum 2.4.0 · Private beta
+# The Forum 2.5.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -63,6 +63,10 @@ If the local peer is running, it can sign group posts and queue private messages
 With sample text only, start replying to someone in a group. On a second linked screen save a signed copy of that person’s post, then mute them in that space. Check that the first screen hides the quoted text and keeps the unfinished reply. Try sending it. A different member should still be able to see and reply to the post. Undo the mute in **Settings → Muted and paused**.
 
 Pause incoming mail from the same person. Have them send a new private message. Check that your history stays visible and the waiting message arrives once when you resume. Open the signed file offline in a fresh standalone browser client and check what it includes. Never include signed files in a bug report. [Illustrated instructions](docs/personal-controls.md)
+
+## Recover a missing post
+
+In a desktop group, have one person keep a signed copy of a sample post and a reply. Another member lets their copies expire. Under **Saved posts → Missing posts** check that a wrong file and a cancelled review leave the history unchanged. Restore the post offline, then reconnect and ask the group for the thread with the author away. Verify the original authors, the reply and any unsent draft. Repeat on a linked screen and revoke the link while the file review is open. See [the illustrated instructions](docs/find-post.md).
 
 ## Move a group account
 

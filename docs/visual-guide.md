@@ -50,6 +50,10 @@ Without an available mailbox the message can wait on Maya’s computer. Delivery
 
 A member can [mute one space or pause incoming mail](personal-controls.md) without asking a group leader. These choices follow the account to its linked screens. Check the guide for a screenshot and instructions for undoing each choice.
 
+## When an old topic disappears
+
+[Find a missing post or reply](find-post.md) under **Saved posts**. Another group member can supply it even while the author is away. You can also restore a signed file after checking who will receive it.
+
 ## Try it with someone
 
 Use sample conversations on a trusted private network. Follow the [private beta walkthrough](../BETA.md) or see [what still needs testing](beta-checklist.md).
