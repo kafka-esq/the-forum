@@ -2,7 +2,7 @@
 
 ![Concept art of neighbours repairing bicycles together in a courtyard](images/repair-night.jpg)
 
-*Repair night · AI-generated concept art.* The screenshots below come from the working 2.2 private beta. The people and conversations are fictional.
+*Repair night · AI-generated concept art.* The group screenshots below come from the working 2.2 private beta. The [illustrated backup guide](backup.md) shows the 2.3 desktop setup. The people and conversations are fictional.
 
 Jules, Ravi and Maya share tools and a courtyard. They need a place to plan Thursday’s bike workshop that will keep working when the person who set it up closes their laptop.
 

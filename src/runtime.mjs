@@ -21,7 +21,7 @@ const assets = new Map([
   ['/icon-192.png','image/png'], ['/icon-512.png','image/png'], ['/apple-touch-icon.png','image/png']
 ]);
 
-export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, independent = false, offline=false, linkConfig=null, quit, now = Date.now, transport=createTransport }) {
+export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, independent = false, offline=false, linkConfig=null, quit, prepareBackup, now = Date.now, transport=createTransport }) {
   const token = randomBytes(32).toString('base64url');
   const me = identity.id;
   const members = roster.map(({ id, name }) => ({ id, name, box:true }));
@@ -43,11 +43,25 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     if (log.length > 50) log.shift();
   }
 
+  // A complete final JSON value is usable even when an interrupted write
+  // dropped its LF. Separate the next record without rewriting earlier data.
+  const unterminated = new Set();
+  function readJournal(path) {
+    if (!existsSync(path)) return [];
+    const text = readFileSync(path,'utf8');
+    if (text && !text.endsWith('\n')) unterminated.add(path);
+    return text.split('\n').filter(row=>row.trim());
+  }
+  function appendRecord(path,record) {
+    const prefix = unterminated.has(path) ? '\n' : '';
+    appendFileSync(path,prefix+JSON.stringify(record)+'\n',{mode:0o600,flush:true});
+    unterminated.delete(path);
+  }
   const govPath = join(dir,'governance.jsonl');
-  const govLog = existsSync(govPath) ? readFileSync(govPath,'utf8').split('\n').filter(Boolean).map(row=>JSON.parse(row)) : [];
+  const govLog = readJournal(govPath).map(row=>JSON.parse(row));
   const government = await createGovernance({identity,members:rooms[0].members,initial:govLog,
     onRecord(record) {
-      try { appendFileSync(govPath,JSON.stringify(record)+'\n',{mode:0o600,flush:true}); }
+      try { appendRecord(govPath,record); }
       catch (error) {
         warn(error);
         storageFailure = new Error('Cannot save the decision log. Check the disk and restart.');
@@ -67,14 +81,11 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   const local = archive(dir,keys,roster,'memory');
   const memory = createMemory({me, now, initial:local.read()});
   const initial = [], receipts = new Map();
-  if (existsSync(journal)) {
-    for (const row of readFileSync(journal, 'utf8').split('\n')) {
-      if (!row.trim()) continue;
-      const { event, source, received } = JSON.parse(row);
-      receipts.set(event.id,received);
-      initial.push(event);
-      via[event.id] = source;
-    }
+  for (const row of readJournal(journal)) {
+    const { event, source, received } = JSON.parse(row);
+    receipts.set(event.id,received);
+    initial.push(event);
+    via[event.id] = source;
   }
   const peer = await createPeer({
     identity, rooms, initial, now, wants:memory.wants, neighbours: () => neighbours,
@@ -86,7 +97,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     onEvent(event, source) {
       try {
         const received = now();
-        appendFileSync(journal, JSON.stringify({ event, source, received }) + '\n', { mode: 0o600, flush: true });
+        appendRecord(journal,{ event, source, received });
         via[event.id] = source;
         memory.track(event,received);
         if (event.parent) peer.request(event.room,memory.context(event.id));
@@ -123,6 +134,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       }
       writeFileSync(journal+'.new',rows.join(''),{mode:0o600,flush:true});
       renameSync(journal+'.new',journal);
+      unterminated.delete(journal);
       peer.evict(ids);
       memory.drop(ids);
       for (const id of ids) delete via[id];
@@ -323,6 +335,10 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       if (url === '/api/quit') {
         if (!quit) return fail(404,'Use the terminal to stop this peer.');
         if (body?.confirm!==true) return fail(400,'Confirm before quitting.');
+        if(body.backup===true){
+          if(!prepareBackup)return fail(403,'Use the desktop app for backups.');
+          try{prepareBackup();}catch{return fail(507,'Couldn’t prepare a backup. Check free space and try again.');}
+        }
         res.once('finish',quit);
         return json(200,{ok:true});
       }

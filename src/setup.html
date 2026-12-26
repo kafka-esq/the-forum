@@ -50,6 +50,12 @@ button.main:hover{background:#0d5445}
 button:disabled{color:#536660!important;background:#e1eae6!important;cursor:default}
 button.soft{background:var(--wash);border-color:transparent}
 button.soft:hover{background:#dfefe7}
+button.recovery{width:100%;margin-top:12px}
+.recovery-form label:not(.check){display:block;margin-top:16px}
+.recovery-form .hint{margin-top:6px}
+#recovery-status:not(:empty){margin-top:12px;text-align:center;color:var(--forest)}
+#restore-file{padding:8px}
+#restore-file::file-selector-button{font:inherit;color:var(--forest);background:var(--wash);border:none;border-radius:7px;padding:7px 9px;cursor:pointer}
 button.plain{border-color:transparent;background:transparent;width:100%;margin-top:6px}
 button.plain:hover,summary:hover{text-decoration:underline}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,textarea:focus-visible,.file:focus-within{outline:3px solid #277497;outline-offset:3px}
@@ -182,11 +188,14 @@ const icons={
   file:'<path d="M3 6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'
 };
 const icon=id=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none">'+icons[id]+'</svg>';
-function save(file,json){
+function download(file,blob){
   const link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([JSON.stringify(json,null,2)+'\n'],{type:'application/json'}));
+  link.href=URL.createObjectURL(blob);
   link.download=file;document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+}
+function save(file,json){
+  download(file,new Blob([JSON.stringify(json,null,2)+'\n'],{type:'application/json'}));
 }
 async function api(action,fields={}){
   const response=await fetch('/setup',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
@@ -212,6 +221,7 @@ async function run(action){
   finally{active=false;for(const b of buttons)b.disabled=false;}
 }
 function page(kind,step,title,content){
+  clearRecovery();
   document.body.dataset.page=kind;
   $('step').textContent=step;$('error').hidden=true;
   $('view').innerHTML='<h1 tabindex="-1">'+esc(title)+'</h1>'+content;
@@ -314,6 +324,166 @@ const example='<details id="example"><summary>Show me how it works</summary><ol>
   '<li>Sam starts a group. Alice and Bob each send Sam their card in a private message.</li>'+
   '<li>Sam adds both cards and sends the same invitation back to Alice and Bob.</li>'+
   '<li>All three compare the group code on a call, then each chooses <b>Join this group</b>. Sam can go offline and the others can keep talking.</li></ol></details>';
+// Recovery only runs in the separate local setup window. The passphrase and
+// the selected file are never put into a URL or written to browser storage.
+let pendingRestore=null;
+function clearRecovery(){
+  for(const field of document.querySelectorAll('.recovery-form input')) {
+    if(field.type==='checkbox')field.checked=false;
+    else field.value='';
+  }
+  if(pendingRestore)clearTimeout(pendingRestore.timer);
+  pendingRestore=null;
+}
+window.addEventListener('pagehide',clearRecovery);
+const recoveryStatus='<p role="status" id="recovery-status"></p>';
+const checkButton='<button class="recovery" id="check-backup">Check a backup</button>';
+function passphrase(id){
+  const field=$(id),value=field.value;
+  field.value='';
+  if([...value.trim()].length<12||bytes(value).length>1024||/[\p{Cc}\p{Cs}]/u.test(value))
+    throw Error('Use at least 12 characters and at most 1,024 UTF-8 bytes on one line.');
+  return value;
+}
+async function recoveryRequest(action,phrase,file,proof={}){
+  const type=file?'application/octet-stream':'application/json';
+  const body=file?new Blob([bytes(JSON.stringify({passphrase:phrase,...proof})+'\n'),file]):
+    JSON.stringify({passphrase:phrase,confirm:true});
+  const response=await fetch('/setup/'+action,{
+    method:'POST',mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',
+    headers:{Authorization:'Bearer '+key,'Content-Type':type},body
+  });
+  if(!response.ok){
+    const result=await response.json().catch(()=>null);
+    throw Error(result?.error||'Couldn’t complete this step. Please try again.');
+  }
+  if(action!=='backup')return response.json();
+  if(response.headers.get('content-type')?.split(';')[0]!=='application/octet-stream')
+    throw Error('The backup was not ready. Please try again.');
+  const blob=await response.blob();
+  if(!blob.size||blob.size>device.maxBackupBytes)throw Error('Couldn’t read the backup. Please try again.');
+  return blob;
+}
+function backup(){
+  page('backup','Backup','Back up this device',
+    '<p>Save an encrypted file with your identity, group and stored messages. The passphrase protects this file only.</p>'+
+    '<form id="backup-form" class="recovery-form" autocomplete="off">'+
+    '<label for="backup-passphrase">New backup passphrase</label>'+
+    '<input id="backup-passphrase" type="password" autocomplete="new-password" required aria-describedby="phrase-hint">'+
+    '<p class="hint" id="phrase-hint">Use at least 12 characters. Keep it somewhere safe, separate from the file. It can’t be reset.</p>'+
+    '<label for="backup-repeat">Repeat passphrase</label>'+
+    '<input id="backup-repeat" type="password" autocomplete="new-password" required>'+
+    '<button class="main" id="backup-download">'+icon('save')+'Download encrypted backup</button>'+recoveryStatus+'</form>'+
+    checkButton+back('Cancel'));
+  $('back').onclick=render;
+  $('check-backup').onclick=()=>restore(true);
+  submit('backup-form',async()=>{
+    const repeated=$('backup-repeat').value;
+    $('backup-repeat').value='';
+    const phrase=passphrase('backup-passphrase');
+    if(phrase!==repeated)throw Error('The passphrases didn’t match. Enter them again.');
+    const status=$('recovery-status');
+    status.textContent='Preparing your encrypted backup…';
+    try{
+      const file=await recoveryRequest('backup',phrase);
+      const name='The-Forum-'+new Date().toISOString().slice(0,10)+'.crbackup';
+      download(name,file);
+      page('backup','Backup','Check your downloads',
+        '<div class="wash" id="backup-done" role="status">Look for <b>'+name+'</b> in your downloads. Keep the backup somewhere private.</div>'+
+        '<p class="small-gap">Anyone with this file and its passphrase can read your messages and act as you. Check the file before moving to another device.</p>'+
+        checkButton+back('Done'));
+      $('check-backup').onclick=()=>restore(true);
+      $('back').onclick=render;
+    }finally{status.textContent='';}
+  });
+}
+function restore(checkOnly=false){
+  const step=checkOnly?'Backup':'1 of 2';
+  page('restore',step,checkOnly?'Check a backup':'Restore a backup',
+    '<p>'+(checkOnly?'Choose a backup to check that it opens and belongs to this profile. Your device will stay as it is.':
+      'Only open a backup you made and still trust. You’ll review the profile before anything is installed.')+'</p>'+
+    '<form class="recovery-form" id="restore-form" autocomplete="off">'+
+    '<label for="restore-file">Backup file</label>'+
+    '<input id="restore-file" type="file" accept=".crbackup" required aria-describedby="file-hint">'+
+    '<p class="hint" id="file-hint">Choose a .crbackup file. It stays on this computer.</p>'+
+    '<label for="restore-passphrase">Backup passphrase</label>'+
+    '<input id="restore-passphrase" type="password" autocomplete="off" required>'+
+    '<button class="main" id="restore-preview">'+(checkOnly?'Check backup':'Review backup')+'</button>'+recoveryStatus+'</form>'+
+    back('Cancel'));
+  $('back').onclick=render;
+  submit('restore-form',async()=>{
+    const file=$('restore-file').files[0];
+    const phrase=passphrase('restore-passphrase');
+    if(!file?.size||file.size>device.maxBackupBytes)throw Error('Choose a complete backup within the file size limit.');
+    const status=$('recovery-status');
+    status.textContent='Checking your file…';
+    $('restore-file').disabled=true;
+    try{
+      const result=await recoveryRequest(checkOnly?'check':'preview',phrase,file);
+      if(checkOnly){
+        const match=result.sameProfile===true;
+        page('checked','Backup',match?'Backup checked':'Different profile',
+          (match?'<div class="wash" role="status" id="backup-match">This backup opens and matches this profile.':
+          '<div class="callout" role="alert" id="backup-other">This backup opens but belongs to a different profile. Do not rely on it to recover this one.')+
+          '</div>'+backupIdentity(result.profile)+'<p class="small-gap">No changes were made.</p>'+back('Done'));
+        $('back').onclick=render;
+      }else reviewRestore(result,file,phrase);
+    }finally{
+      status.textContent='';
+      if($('restore-file'))$('restore-file').disabled=false;
+    }
+  });
+}
+function backupIdentity({name,id,members}){
+  return '<div class="wash"><h2 id="restore-owner">'+esc(name)+'</h2>'+
+    '<p id="restore-members">Group of '+esc(members)+' members</p>'+
+    '<details><summary>Public identity key</summary><code id="restore-id">'+esc(id)+'</code></details></div>';
+}
+function reviewRestore({profile,ticket,expires},file,phrase){
+  page('restore','2 of 2','Is this your profile?',
+    '<p>Restoring will put your identity and saved messages on this computer. You can’t undo this in setup.</p>'+
+    backupIdentity(profile)+
+    '<form class="recovery-form" id="install-form">'+
+    '<label class="check block"><input type="checkbox" id="restore-confirm" required>This is my backup. I’ve stopped The Forum on my old computer and will keep that copy closed.</label>'+
+    '<button class="main" id="restore-install" disabled>Restore on this computer</button>'+
+    '<p class="hint">You’ll stay offline until you open the group.</p>'+recoveryStatus+'</form>'+back('Cancel'));
+  const timer=setTimeout(()=>{
+    if(!pendingRestore)return;
+    restore();
+    fail('The review expired. Choose your backup again.');
+  },Math.max(0,expires-Date.now()));
+  pendingRestore={timer,file,phrase,ticket};
+  $('back').onclick=()=>run(async()=>{
+    clearRecovery();
+    try{await api('cancelPreview');}finally{render();}
+  });
+  $('restore-confirm').onchange=()=>{$('restore-install').disabled=!$('restore-confirm').checked;};
+  submit('install-form',installBackup);
+}
+async function installBackup(){
+  if(!pendingRestore||!$('restore-confirm').checked)throw Error('Review your backup again.');
+  const {file,phrase,ticket}=pendingRestore;
+  clearRecovery();
+  $('restore-confirm').disabled=true;
+  $('recovery-status').textContent='Restoring your profile…';
+  try{
+    device=await recoveryRequest('restore',phrase,file,{confirm:true,ticket});
+    render();
+  }catch(error){
+    // The folder may have been installed even if the reply was lost.
+    // Never offer another install based on our earlier, empty snapshot.
+    try{device=await api('status');}
+    catch{
+      page('restore','Offline','Check this computer',
+        '<p>We couldn’t confirm whether the restore finished. Keep your original device stopped. Reopen The Forum on this computer to check your profile before trying again.</p>');
+      return;
+    }
+    if(!device.canRestore){render();return;}
+    restore();
+    throw error;
+  }
+}
+
 function profile(){
   const multi=device.addresses.length>2;
   page('profile','1 of 3','What should we call you?',
@@ -324,7 +494,9 @@ function profile(){
     '<details id="net-options"'+(multi?' open':'')+'><summary>Network options</summary>'+
     '<label for="host">'+(multi?'Choose the connection you share with your group':'Private network address')+'</label>'+
     '<select id="host">'+addressOptions()+'</select><p id="hint" class="hint"></p></details>'+
-    '<button class="main">Continue</button></form>'+example);
+    '<button class="main">Continue</button></form>'+
+    (device.canRestore?'<button class="recovery" id="restore-backup">'+icon('file')+'Restore a backup</button>':'')+example);
+  if($('restore-backup'))$('restore-backup').onclick=()=>restore();
   $('name').oninput=()=>{
     const name=$('name').value.trim();
     document.querySelector('#create button').textContent=name&&name.length<=14?'Continue as '+name:'Continue';
@@ -501,18 +673,22 @@ function reviewAddress({previous,card}){
 }
 function ready(notice=''){
   const count=device.contacts.length;
-  page('ready','All set','You’re in, '+device.self.name,
+  page('ready',device.reviewRestore?'Offline':'All set',(device.reviewRestore?'Profile restored, ':'You’re in, ')+device.self.name,
     (notice?'<div class="wash" role="status">'+esc(notice)+'</div>':'')+
-    '<p>Your group is saved on this device. You can start writing even while everyone else is offline.</p>'+
+    (device.reviewRestore?'<p>Your profile stays offline until you open The Forum. Keep the original copy stopped.</p>'+
+      '<div class="wash"><h2>Check your network address</h2><p>Saved address <b>'+esc(device.self.host)+':'+esc(device.self.port)+'</b>. If it changed, update it under “My network address” before opening the group.</p></div>':
+      '<p>Your group is saved on this device. You can start writing even while everyone else is offline.</p>')+
     (device.addresses.includes(device.self.host)?'':'<div class="callout">Your saved address is unavailable. Open offline or update it under “My network address”.</div>')+
     '<button class="main" id="open">Open The Forum</button>'+
-    (device.canQuit?'<p class="hint small-gap">Next time, launch The Forum to go straight to your group.</p>':'<p class="hint small-gap">Keep your terminal open. To return after quitting, use the start command and open the new private link.</p>')+
+    (device.reviewRestore?'':device.backupRequested?'<p class="hint small-gap">Open your group to return to normal startup.</p>':device.canQuit?'<p class="hint small-gap">Next time, launch The Forum to go straight to your group.</p>':'<p class="hint small-gap">Keep your terminal open. To return after quitting, use the start command and open the new private link.</p>')+
+    (device.canBackup?'<button class="recovery" id="backup-device">'+icon('save')+'Back up this device</button>':'')+
     '<details class="secondary"><summary>'+count+' other member'+(count===1?'':'s')+'</summary>'+keys(device.contacts)+'</details>'+
     myAddress()+'<details id="update" class="secondary"><summary>Update a member’s address</summary><form id="read-address">'+
     '<label for="address-text">Paste their new card</label><textarea autocomplete="off" id="address-text" spellcheck="false"></textarea>'+
     '<div class="action-row">'+scanButton('scan-update')+picker('new-card','Choose file')+'</div>'+
     '<button class="main">Review new address</button></form></details>');
   bindAddress();
+  if($('backup-device'))$('backup-device').onclick=backup;
   fileOrPaste('new-card','address-text');
   const inspect=async card=>reviewAddress(await api('inspectAddress',{card}));
   bindScan('scan-update',text=>inspect(parse(text,'card',4096)));
@@ -538,7 +714,13 @@ $('quit').onclick=()=>run(async()=>{
   $('quit').hidden=true;
   page('done','Closed','The Forum has stopped','<p>You can close this tab and open the app again whenever you’re ready.</p>');
 });
-run(async()=>{device=await api('status');render();});
+run(async()=>{
+  device=await api('status');
+  if(device.canBackup&&device.backupRequested&&!device.reviewRestore){
+    $('quit').hidden=!device.canQuit;
+    backup();
+  }else render();
+});
 </script>
 </body>
 </html>

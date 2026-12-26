@@ -161,6 +161,7 @@ function liveSettings(){
       !companion&&!localOnly?tab('device-help','Linked devices',data.linkUnavailable?'Saved network unavailable':'Set up private access','people'):'')+
     (data?.linked?'<p class="sub">You’re linked to your computer. Both screens use the same membership. Ending this link leaves any saved offline copies on this device.</p>'+button('unlink','End this link','danger'):'')+
     (!companion?'<a href="./Common-Room-Client.html" class="button link">Open standalone pair mode</a>':'')+
+    (data?.canQuit&&!companion&&!localOnly?tab('backup-help','Back up or move','Save or check an encrypted copy','save'):'')+
     (data?.canQuit?button('quit','Quit desktop app','danger'):'');
 }
 function settings(){

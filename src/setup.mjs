@@ -1,6 +1,7 @@
 import { handoffSource } from './handoff.mjs';
-// One-shot, loopback-only setup. No CLI strings, file paths, or private key
-// material cross the API. The running peer gets its own port and capability.
+import { recoveryRequest } from './recovery.mjs';
+// One-shot, loopback-only setup. A backup can only cross as an encrypted
+// archive. The running peer gets a separate port and capability.
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -17,14 +18,15 @@ function privateAddresses() {
   return [...new Set([...addresses,'127.0.0.1'])];
 }
 
-export async function runSetup({setup,tcp,webPort,open,onReady}) {
+export async function runSetup({setup,tcp,webPort,open,onReady,recovery}) {
   const key=randomBytes(32).toString('base64url');
   const page=readFileSync(new URL('./setup.html',import.meta.url),'utf8').replace('<script type="module">',()=>'<script>'+handoffSource()+'</script><script type="module">');
   let origin, busy=false, opened=false, finish;
   const ready=new Promise(resolve=>{finish=resolve;});
   function snapshot() {
     const {self,contacts}=setup.current();
-    return {self,contacts:contacts.map(({name,id})=>({name,id})),addresses:privateAddresses(),tcp,canQuit:!!onReady};
+    return {self,contacts:contacts.map(({name,id})=>({name,id})),addresses:privateAddresses(),tcp,canQuit:!!onReady,
+      ...recovery?.options({self,contacts})};
   }
   const server=createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
     const headers=req.headers;
@@ -43,22 +45,37 @@ export async function runSetup({setup,tcp,webPort,open,onReady}) {
     if(req.method==='GET' && req.url==='/'){
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(page);
     }
-    if(req.url!=='/setup'||req.method!=='POST')return fail(404,'Unknown request.');
+    const archive=recovery&&recoveryRequest(req.url);
+    if((req.url!=='/setup'&&!archive)||req.method!=='POST')return fail(404,'Unknown request.');
     if(headers.origin!==origin||headers.authorization!=='Bearer '+key)return fail(403,'Reopen the current setup link.');
-    if(headers['content-type']!=='application/json')return fail(415,'Expected JSON.');
+    if(headers['content-type']!==(archive?.type??'application/json'))return fail(415,'Unexpected file type.');
+    if(busy||opened)return fail(409,'Another setup action is in progress.');
+    const limit=archive?.limit??2*1024*1024;
+    const tooLarge=()=>fail(413,archive?'This backup is too large.':'The selected files exceed 2 MiB.');
+    if(Number(headers['content-length'])>limit)return tooLarge();
     const chunks=[];
-    let total=0, active=false;
+    let total=0,raw;
+    busy=true;
     try{
       for await(const chunk of req){
         total+=chunk.length;
-        if(total>2*1024*1024)return fail(413,'The selected files exceed 2 MiB.');
+        if(total>limit)return tooLarge();
         chunks.push(chunk);
       }
-      if(busy||opened)return fail(409,'Another setup action is in progress.');
-      busy=active=true;
-      const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      raw=Buffer.concat(chunks,total);
+      if(archive){
+        const result=await recovery.run(req.url,raw);
+        if(Buffer.isBuffer(result)){
+          res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':result.length,
+            'Content-Disposition':'attachment; filename="The-Forum.crbackup"'});
+          return res.end(result);
+        }
+        return reply(200,result.installed?snapshot():result);
+      }
+      const body=JSON.parse(raw.toString('utf8'));
       switch(body?.action){
         case 'status': return reply(200,snapshot());
+        case 'cancelPreview': recovery?.clear();return reply(200,{ok:true});
         case 'quit': {
           if (!onReady || body.confirm!==true) return fail(400,'Confirm before quitting the app.');
           opened=true;
@@ -120,13 +137,19 @@ export async function runSetup({setup,tcp,webPort,open,onReady}) {
       const message=error.code==='EADDRINUSE'?'Port already in use. Close another running peer and try again.':
         error instanceof SyntaxError?'The selected file must contain valid JSON.':error.message;
       return fail(400,message);
-    }finally{if(active)busy=false;}
+    }finally{
+      if(archive){
+        raw?.fill(0);
+        for(const chunk of chunks)chunk.fill(0);
+      }
+      busy=false;
+    }
   });
   server.maxConnections=12;
   await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
   if(server.address().port===webPort||server.address().port===tcp){
     await new Promise(done=>server.close(done));
-    return runSetup({setup,tcp,webPort,open,onReady});
+    return runSetup({setup,tcp,webPort,open,onReady,recovery});
   }
   origin='http://127.0.0.1:'+server.address().port;
   const link=origin+'/#setup='+key;

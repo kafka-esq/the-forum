@@ -17016,6 +17016,7 @@ function liveSettings(){
       !companion&&!localOnly?tab('device-help','Linked devices',data.linkUnavailable?'Saved network unavailable':'Set up private access','people'):'')+
     (data?.linked?'<p class="sub">You’re linked to your computer. Both screens use the same membership. Ending this link leaves any saved offline copies on this device.</p>'+button('unlink','End this link','danger'):'')+
     (!companion?'<a href="./Common-Room-Client.html" class="button link">Open standalone pair mode</a>':'')+
+    (data?.canQuit&&!companion&&!localOnly?tab('backup-help','Back up or move','Save or check an encrypted copy','save'):'')+
     (data?.canQuit?button('quit','Quit desktop app','danger'):'');
 }
 function settings(){
@@ -17341,6 +17342,15 @@ async function dispatch(action,key){
       await api('memory',{action,id:key});closeSheet();await refreshDesktop();return toast(action==='save'?'Saved on this device.':'Removed from saved.');
     case 'online':await api('online',{online:!data.online});closeSheet();return refreshDesktop();
     case 'offline-copy':{const cache=savedSnapshot();if(cache)displayDesktop(cache,true);return;}
+    case 'backup-help':
+      if(!data?.canQuit||companion||localOnly)return;
+      return sheet('Back up or move','<p>Quit here, then open The Forum again on this computer. You’ll be able to save or check an encrypted file while the group is disconnected.</p>'+
+        '<p>Save any unfinished messages first. Drafts stay out of the backup. Linked screens will disconnect.</p>'+
+        button('backup-next','Quit for backup','primary')+button('close','Stay here'));
+    case 'backup-next':
+      if(!data?.canQuit||companion||localOnly)return;
+      await api('quit',{confirm:true,backup:true});hideDesktop();
+      return welcome('<h1>Open The Forum again</h1><p>The desktop app has stopped. Close this tab and launch the app as usual to save or check your backup. No file has been created yet.</p>');
     case 'quit':return sheet('Quit The Forum?','<p>Other members can keep talking. Open the desktop app again to receive updates.</p>'+button('quit-confirm','Quit','primary')+button('close','Stay here'));
     case 'quit-confirm':await api('quit',{confirm:true});hideDesktop();return welcome('<h1>See you soon.</h1><p>The Forum has stopped. You can close this window.</p>');
     case 'paste-invite':case 'receive':return pasteSheet();

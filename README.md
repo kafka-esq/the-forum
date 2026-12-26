@@ -14,7 +14,7 @@ The Forum is a peer-to-peer social protocol and client for conversations that ca
 
 *The desktop client running with three test members.* [See the phone screens](docs/visual-guide.md#at-the-workshop) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.2.0
+## Start with The Forum 2.3.0
 
 Keep the same browser origin and profile or desktop data directory to keep your identity. Existing file names, CLI commands, wire identifiers and storage keys retain the Common Room spelling for compatibility. A new host or a separate download can have different browser storage.
 
@@ -23,6 +23,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 | Talk with one person | Open `Common-Room-Client.html` or install the [browser client](CLI.md#install-the-web-client) from a trusted HTTPS site | Each browser keeps its own identity, chat and board |
 | Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
 | Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
+| Move a group account | [Save and check a backup](docs/backup.md) in desktop Settings, then restore it on a fresh computer | One active profile at a time. Keep the old computer stopped |
 | Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
 | Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
 

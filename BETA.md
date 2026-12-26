@@ -1,4 +1,4 @@
-# The Forum 2.2.0 · Private beta
+# The Forum 2.3.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -57,6 +57,12 @@ Choose one person to be the founder, one the sender and one the mailbox host. Fi
 5. **Test a browser outage.** On a private browser profile enable **About → Keep public rooms offline**. Wait for the service worker to install. Stop the local peer, reload, and draft a reply to a shared post. Restart and unlock with the new link. Check the draft and send it manually. Clear the offline copy in **About** when finished.
 
 If the local peer is running, it can sign group posts and queue private messages without a network. Without that process the optional browser copy holds up to 200 recent group posts and public drafts. Anyone using that browser profile can read them. A browser may evict its copy. Private mail requires the local peer.
+
+## Move a group account
+
+On the original computer, choose **Settings → Back up or move → Quit for backup**. Reopen the app, save a backup and choose **Check a backup**. Quit. Keep the original stopped.
+
+On an unused desktop profile choose **Restore a backup**. Try a wrong passphrase first. Try the right one, check the name and group size, then cancel. Confirm you are back at setup. Review the same file again and restore. Quit and reopen. The profile should still be offline. Check the address and select **Open The Forum**. Verify an earlier post, a saved item and a private conversation. Only the new computer should be running. [Illustrated instructions](docs/backup.md)
 
 ## Recovery and limits
 

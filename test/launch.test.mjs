@@ -114,8 +114,21 @@ test('app chooses setup for fresh profiles, resumes a joined device and supports
     await live.api('/api/quit',{confirm:true},403,{authorization:''});
     await live.api('/api/quit',{confirm:true},403,{origin:'http://localhost:4101'});
     await live.api('/api/quit',{confirm:false},400);
-    await live.api('/api/quit',{confirm:true});
+    await live.api('/setup/backup',{confirm:true},404);
+    assert(!existsSync(join(home,'.backup-next')));
+    await live.api('/api/quit',{confirm:true,backup:true});
     assert.equal((await live.done)[0],0);
+    const backup=await run(t,home,['--offline'],port);
+    assert.equal(backup.kind,'setup');
+    const state=await backup.api('/setup',{action:'status'});
+    assert(state.backupRequested&&state.canBackup&&!state.reviewRestore);
+    const {url}=await backup.api('/setup',{action:'open'});
+    const resumed=new URL(url);
+    assert(!existsSync(join(home,'.backup-next')));
+    const exit=await fetch(resumed.origin+'/api/quit',{method:'POST',headers:{origin:resumed.origin,
+      'content-type':'application/json',authorization:'Bearer '+resumed.hash.slice(5)},body:'{"confirm":true}'});
+    assert.equal(exit.status,200);
+    assert.equal((await backup.done)[0],0);
 
     const settings=await run(t,home,['--setup'],port);
     assert.equal(settings.kind,'setup');

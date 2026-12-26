@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { checkCard, checkEndpoint, checkRoster, createSetup, loadDevice, publicCard, save } from './src/invitations.mjs';
 import { runPeer } from './src/runtime.mjs';
+import { createRecovery } from './src/recovery.mjs';
 import { runBackup } from './src/backup.mjs';
 import { lockDevice } from './src/device-lock.mjs';
 import { runSetup } from './src/setup.mjs';
@@ -13,6 +14,7 @@ const ui = Number(process.env.RELAY_WEB_PORT ?? 4101);
 const tcp = Number(process.env.RELAY_PEER_PORT ?? 4201);
 const [action, ...args] = process.argv.slice(2);
 const setup = createSetup(home);
+const recovery = createRecovery(home,setup);
 const app = action==='app';
 const manual = args.includes('--no-browser');
 const window = app ? desktop(home,{manual}) : null;
@@ -38,6 +40,7 @@ async function serve(device, roster, webPort) {
     } : null,
     independent: app || action === 'start' || action === 'setup',
     offline: app ? args.includes('--offline') : action==='start' && args[0]==='--offline',
+    prepareBackup: app ? recovery.prepare : undefined,
     quit: app ? stop : undefined });
   running.push(instance);
   const self = roster.find(p => p.id === device.identity.id);
@@ -53,7 +56,7 @@ async function main() {
   if (app) {
     if (args.some(a=>!['--setup','--no-browser','--offline'].includes(a)))
       throw Error('Try app, app --setup, app --offline or app --no-browser.');
-    if (!args.includes('--setup') && setup.current().contacts.length) {
+    if (!args.includes('--setup') && !recovery.pending() && setup.current().contacts.length) {
       const {device,roster}=await setup.start();
       await serve(device,roster,ui);
       return;
@@ -68,9 +71,11 @@ async function main() {
       process.once('SIGINT',cancelSetup);
     }
     try{
-      return await runSetup({setup,tcp,webPort:ui,onReady:window?.present,open:async()=>{
+      return await runSetup({setup,tcp,webPort:ui,recovery,onReady:window?.present,open:async()=>{
         const {device,roster}=await setup.start();
-        return serve(device,roster,ui);
+        const peer=await serve(device,roster,ui);
+        try{recovery.opened();}catch{console.warn('The next launch may ask you to review this profile again.');}
+        return peer;
       }});
     }finally{
       if(app){

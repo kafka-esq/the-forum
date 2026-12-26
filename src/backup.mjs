@@ -2,16 +2,18 @@
 // No archive-supplied name, path, cost parameter or algorithm is ever used.
 import {
   closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync,
-  openSync, readSync, renameSync, rmSync, writeFileSync
+  openSync, readSync, renameSync, rmdirSync, rmSync, writeFileSync
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createCipheriv, createDecipheriv, randomBytes, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
 import { createSetup } from './invitations.mjs';
 import { archive } from './private.mjs';
+import { checkMailbox } from './mailbox.mjs';
 import { createSpaces } from './spaces.mjs';
 import { createGovernance } from './governance.mjs';
 import { createPeer } from './core.mjs';
+import { createMemory } from './memory.mjs';
 
 const MiB=1024*1024, capacity=64*MiB, absent=0xffffffff;
 const slots=['identity.json','private-keys.json','card.json','contacts.json',
@@ -20,22 +22,31 @@ const directorySize=slots.length*4;
 const limit=i=>i<3?4096:i===3?4*MiB:capacity;
 const magic=Buffer.from('Common Room backup v1\n');
 const headerSize=magic.length+16+12, tagSize=16;
+export const MAX_BACKUP_BYTES=headerSize+directorySize+capacity+tagSize;
 const derive=promisify(scrypt);
 const invalid=()=>Error('Invalid or unsupported Common Room backup.');
 const stat=path=>lstatSync(path,{throwIfNoEntry:false});
 
-function paths(home,file) {
-  if(!home||!file)throw Error('Choose a backup path and device home.');
-  const root=resolve(home), dir=join(root,'device'), path=resolve(file);
-  for(const item of [dir,path]){
-    for(let p=item;p!==dirname(p);p=dirname(p)){
-      if(stat(p)?.isSymbolicLink())throw Error('Choose paths without symbolic links.');
-    }
+function withoutLinks(item) {
+  for(let p=item;p!==dirname(p);p=dirname(p)){
+    if(stat(p)?.isSymbolicLink())throw Error('Choose paths without symbolic links.');
   }
+  return item;
+}
+
+function devicePaths(home) {
+  if(!home)throw Error('Choose a device home.');
+  const root=resolve(home);
+  return {root,dir:withoutLinks(join(root,'device'))};
+}
+
+function backupPath(dir,file) {
+  if(!file)throw Error('Choose a backup path.');
+  const path=withoutLinks(resolve(file));
   const rel=relative(dir,path);
   if(!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep))
     throw Error('Keep the backup outside the device directory.');
-  return {root,dir,path};
+  return path;
 }
 
 function readBounded(path,max,optional=false) {
@@ -110,8 +121,21 @@ async function validate(root,files) {
     const members=rooms[0].members;
     const gov=await createGovernance({identity,members,initial:rows(files.get('governance.jsonl'))});
     for(const r of gov.records())if(r.action==='create')rooms.push({id:r.id,members});
-    await createPeer({identity,rooms,initial:rows(files.get('events.jsonl')).map(r=>r.event)});
-    for(const purpose of ['memory','mail'])archive(dir,keys,roster,purpose).read();
+    const memory=createMemory({me:identity.id,initial:archive(dir,keys,roster,'memory').read()});
+    const initial=[],receipts=new Map();
+    for(const {event,received} of rows(files.get('events.jsonl'))){
+      initial.push(event);
+      receipts.set(event.id,received);
+    }
+    // Match startup's duplicate handling and preserve legacy rows that have
+    // no receipt timestamp. Never sweep, update or write the source profile.
+    const peer=await createPeer({identity,rooms,initial});
+    for(const event of peer.events()){
+      const received=receipts.get(event.id);
+      memory.track(event,received??Date.now(),received==null);
+    }
+    if(files.has('mail.enc'))checkMailbox({dir,identity,keys,roster});
+    return {name:roster[0].name,id:identity.id,members:roster.length};
   }catch{throw Error('Cannot verify the joined profile, its keys or its saved history.');}
 }
 
@@ -136,10 +160,11 @@ function writeNew(path,chunks) {
   }catch(error){rmSync(path,{force:true});throw error;}
 }
 
-export async function backupDevice({home,file,passphrase}) {
+// The setup wizard supplies its own home under the launcher lock. Only the
+// encrypted bytes cross its API. Download names never become local paths.
+export async function backupBytes({home,passphrase}) {
   checkPassphrase(passphrase);
-  const {root,dir,path}=paths(home,file);
-  if(stat(path))throw Error('Choose a new backup file. This path already exists.');
+  const {root,dir}=devicePaths(home);
   const plain=snapshot(dir);
   let key;
   try{
@@ -149,23 +174,47 @@ export async function backupDevice({home,file,passphrase}) {
     key=await keyFor(passphrase,header);
     const cipher=createCipheriv('aes-256-gcm',key,header.subarray(-12),{authTagLength:tagSize});
     cipher.setAAD(header);
-    writeNew(path,[header,cipher.update(plain),cipher.final(),cipher.getAuthTag()]);
-    return {files:files.size,bytes:plain.length-directorySize};
+    const bytes=Buffer.concat([header,cipher.update(plain),cipher.final(),cipher.getAuthTag()]);
+    return {bytes,files:files.size,size:plain.length-directorySize};
   }finally{key?.fill(0);plain.fill(0);}
+}
+
+export async function backupDevice({home,file,passphrase}) {
+  const {dir}=devicePaths(home), path=backupPath(dir,file);
+  if(stat(path))throw Error('Choose a new backup file. This path already exists.');
+  const {files,bytes,size}=await backupBytes({home,passphrase});
+  writeNew(withoutLinks(path),[bytes]);
+  return {files,bytes:size};
+}
+
+function fresh(dir) {
+  if(stat(withoutLinks(dir)))throw Error('Restore needs a fresh home without a device directory.');
 }
 
 export async function restoreDevice({home,file,passphrase}) {
   checkPassphrase(passphrase);
-  const {root,dir,path}=paths(home,file);
-  function fresh() {
-    if(stat(dir))throw Error('Restore needs a fresh home without a device directory.');
-  }
-  fresh();
-  const bytes=readBounded(path,headerSize+directorySize+capacity+tagSize);
-  if(bytes.length<headerSize+directorySize+tagSize||!bytes.subarray(0,magic.length).equals(magic))throw invalid();
+  const {dir}=devicePaths(home), path=backupPath(dir,file);
+  fresh(dir);
+  const bytes=readBounded(path,MAX_BACKUP_BYTES);
+  const {files,size}=await restoreBytes({home,passphrase,bytes});
+  return {files,bytes:size};
+}
+
+// Preview and install both authenticate the complete archive and run the
+// same startup checks. The caller must confirm the exact reviewed bytes.
+export async function restoreBytes({home,passphrase,bytes,preview=false,reviewOnLaunch=false}) {
+  checkPassphrase(passphrase);
+  const {root,dir}=devicePaths(home);
+  if(typeof preview!=='boolean'||typeof reviewOnLaunch!=='boolean')throw Error('Choose preview or restore.');
+  if(!preview)fresh(dir);
+  if(!(bytes instanceof Uint8Array)||bytes.length<headerSize+directorySize+tagSize)throw invalid();
+  if(bytes.length>MAX_BACKUP_BYTES)throw Error('File exceeds the size limit for a device backup.');
+  if(!Buffer.isBuffer(bytes))bytes=Buffer.from(bytes);
+  if(!bytes.subarray(0,magic.length).equals(magic))throw invalid();
   const header=bytes.subarray(0,headerSize);
   const key=await keyFor(passphrase,header);
   let plain,temp;
+  const clean=()=>{if(temp)rmSync(temp,{recursive:true,force:true});};
   try{
     const cipher=createDecipheriv('aes-256-gcm',key,header.subarray(-12),{authTagLength:tagSize});
     cipher.setAAD(header);
@@ -173,18 +222,47 @@ export async function restoreDevice({home,file,passphrase}) {
     plain=cipher.update(bytes.subarray(headerSize,-tagSize));
     try{cipher.final();}catch{throw Error('Wrong passphrase or damaged backup.');}
     const files=unpack(plain);
-    mkdirSync(root,{recursive:true,mode:0o700});
-    temp=mkdtempSync(join(root,'.restore-'));
+    if(!preview){
+      fresh(dir);
+      mkdirSync(root,{recursive:true,mode:0o700});
+    }
+    // The launcher already holds a lock in root. For a preview from a fresh
+    // home, avoid creating even an empty target directory.
+    let parent=root;
+    while(!stat(parent)&&dirname(parent)!==parent)parent=dirname(parent);
+    temp=mkdtempSync(join(withoutLinks(parent),'.restore-'));
+    // Startup validators read a filesystem profile. Always stage beside the
+    // live profile, even when checking an archive on the original device.
+    // The exit hook also covers closing setup while validation awaits I/O.
+    // Power loss or a forced kill can still leave a private staging folder.
+    process.once('exit',clean);
     const stage=join(temp,'device');
     mkdirSync(stage,{mode:0o700});
-    for(const [name,data] of files)writeNew(join(stage,name),[data]);
-    await validate(temp,files);
-    fresh();
-    renameSync(stage,dir);
-    return {files:files.size,bytes:plain.length-directorySize};
+    for(const [name,data] of files){
+      // A legacy snapshot may end at the final complete record. Separate it
+      // from the next append, without modifying the source or signed fields.
+      const needsLF=name.endsWith('.jsonl')&&data.length&&data.at(-1)!==10;
+      writeNew(join(stage,name),needsLF?[data,'\n']:[data]);
+    }
+    const profile=await validate(temp,files);
+    if(!preview){
+      fresh(dir);
+      // A setup restore must stay offline across restarts until reviewed.
+      // The marker is local state and never comes from the archive.
+      if(reviewOnLaunch)writeNew(join(stage,'.review-restore'),[]);
+      renameSync(stage,dir);
+      // The rename commits the restore. Failing to remove an empty parent
+      // afterwards must never prompt someone to repeat a completed install.
+      const empty=temp;
+      temp=undefined;
+      try{rmdirSync(empty);}
+      catch{console.warn('Profile restored. Could not remove the empty staging folder.');}
+    }
+    return {files:files.size,size:plain.length-directorySize,profile};
   }finally{
     key.fill(0);plain?.fill(0);
-    if(temp)rmSync(temp,{recursive:true,force:true});
+    process.off('exit',clean);
+    clean();
   }
 }
 

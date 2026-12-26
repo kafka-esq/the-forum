@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import {
-  existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
+import fs, {
+  appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
   rmSync, statSync, symlinkSync, truncateSync, writeFileSync
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
-import { backupDevice, restoreDevice } from '../src/backup.mjs';
+import { backupDevice, restoreDevice, backupBytes, restoreBytes, MAX_BACKUP_BYTES } from '../src/backup.mjs';
 import { createSetup } from '../src/invitations.mjs';
 import { createSpaces } from '../src/spaces.mjs';
 import { createGovernance } from '../src/governance.mjs';
@@ -94,6 +95,104 @@ test('a portable encrypted snapshot restores keys, contacts, votes, posts, memor
   sent.sync(recipient.device.identity.id);
   assert.equal(outgoing.length,1);
   assert(privateCodec({...recipient.device,roster}).open(outgoing[0])===content);
+});
+
+test('a complete last record without LF survives recovery and a second append in both journals',async t=>{
+  const {dir,fresh,a,save,restore}=await fixture(t);
+  const {device,roster}=await a.start();
+  const {identity}=device;
+  const {rooms}=createSpaces({...device,roster});
+  const peer=await createPeer({identity,rooms});
+  const gov=await createGovernance({identity,members:rooms[0].members});
+  const charter=await gov.act({action:'create',name:'Trail volunteers'});
+  const post=await peer.post('runs','An older post without a receipt');
+  const originals=new Map([
+    ['governance.jsonl',JSON.stringify(charter)],
+    ['events.jsonl',JSON.stringify({event:post,source:null})]
+  ]);
+  for(const [name,text] of originals)writeFileSync(join(dir,name),text);
+  const saved=await save();
+  assert.deepEqual(await restore(),saved);
+  const target=join(fresh,'device');
+  for(const [name,text] of originals){
+    assert.equal(readFileSync(join(dir,name),'utf8'),text);
+    assert.equal(readFileSync(join(target,name),'utf8'),text+'\n');
+  }
+  const decision=await gov.act({action:'propose',community:charter.id,type:'notice',value:'Saturday'});
+  const next=await peer.post('runs','Another post');
+  appendFileSync(join(target,'governance.jsonl'),JSON.stringify(decision)+'\n');
+  appendFileSync(join(target,'events.jsonl'),JSON.stringify({event:next,received:next.time})+'\n');
+  await save({home:fresh,file:join(fresh,'second.crbackup')});
+});
+
+test('backup refuses broken final records, invalid receipts and incompatible memory before writing',async t=>{
+  const {dir,file,save,a,b}=await fixture(t);
+  const {device,roster}=await a.start();
+  const {identity,keys}=device;
+  const {rooms}=createSpaces({...device,roster});
+  const peer=await createPeer({identity,rooms});
+  const event=await peer.post('runs','Receipt check');
+  const log=join(dir,'events.jsonl');
+  for(const received of [-1,1.5,'invalid']){
+    writeFileSync(log,JSON.stringify({event,received})+'\n');
+    await assert.rejects(save(),/Cannot verify/);
+  }
+  const good=JSON.stringify({event,received:event.time})+'\n';
+  writeFileSync(log,good+'{"event":');
+  await assert.rejects(save(),/Cannot verify/);
+  assert.equal(readFileSync(log,'utf8'),good+'{"event":');
+  writeFileSync(log,good);
+  const memory=archive(dir,keys,roster,'memory');
+  for(const state of [{version:2,me:identity.id},{version:1,me:b.current().self.id}]){
+    memory.write(state);
+    const before=readFileSync(join(dir,'memory.enc'));
+    await assert.rejects(save(),/Cannot verify/);
+    assert.deepEqual(readFileSync(join(dir,'memory.enc')),before);
+  }
+  assert(!existsSync(file));
+});
+
+test('verification rejects an unreadable mailbox queue without expiring pending mail or rewriting it',async t=>{
+  const {a,b,home,file,dir,passphrase}=await fixture(t);
+  const {device,roster}=await a.start();
+  const saved=archive(dir,device.keys,roster);
+  const mail=createMailbox({...device,roster,connected:new Set(),send:()=>false,now:()=>1000});
+  mail.post((await b.start()).device.identity.id,'Waiting for delivery');
+  const untouched=readFileSync(join(dir,'mail.enc'));
+  await backupBytes({home,passphrase});
+  assert(untouched.equals(readFileSync(join(dir,'mail.enc'))));
+  for(const damage of [state=>delete state.history,state=>delete state.policies[device.identity.id],
+    state=>delete state.history[0].offered,state=>state.history[0].time++]){
+    const state=saved.read();
+    damage(state);
+    saved.write(state);
+    const prior=readFileSync(join(dir,'mail.enc'));
+    await assert.rejects(backupDevice({home,passphrase,file}),/Cannot verify/);
+    assert(!existsSync(file));
+    assert(prior.equals(readFileSync(join(dir,'mail.enc'))));
+    writeFileSync(join(dir,'mail.enc'),untouched);
+  }
+});
+
+test('an empty staging folder cleanup error cannot turn a committed install into a failure',async t=>{
+  const {fresh,a,save,restore}=await fixture(t);
+  const saved=await save();
+  const warn=t.mock.method(console,'warn',()=>{});
+  const cleanup=t.mock.method(fs,'rmdirSync',()=>{throw Error('Folder temporarily busy.');});
+  try{
+    syncBuiltinESMExports();
+    assert.deepEqual(await restore(),saved);
+  }finally{
+    cleanup.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(warn.mock.callCount(),1);
+  assert.match(warn.mock.calls[0].arguments[0],/Profile restored/);
+  assert.deepEqual(createSetup(fresh).current(),a.current());
+  const remaining=readdirSync(fresh).filter(name=>name.startsWith('.restore-'));
+  assert.equal(remaining.length,1);
+  assert.deepEqual(readdirSync(join(fresh,remaining[0])),[]);
+  await assert.rejects(restore(),/fresh home/);
 });
 
 test('authentication failures and failed installations never replace a device or leave staged files',async t=>{
@@ -186,4 +285,88 @@ test('backup and restore CLI use stdin without disclosing credentials or requiri
   assert.equal(cli('restore',fresh,passphrase),0);
   assert.notEqual(cli('restore',fresh,passphrase),0);
   assert(isDeepStrictEqual((await createSetup(fresh).start()).roster,(await createSetup(home).start()).roster));
+});
+
+test('desktop setup previews a CLI archive without installing, then restores the reviewed profile offline',async t=>{
+  const {root,fresh,file,a,passphrase,save}=await fixture(t);
+  const {self,contacts}=a.current();
+  const saved=await save();
+  const bytes=readFileSync(file);
+  assert.equal(MAX_BACKUP_BYTES,64*1024*1024+102);
+  assert.equal(bytes.length,saved.bytes+102);
+  const expected={
+    files:saved.files,size:saved.bytes,
+    profile:{name:self.name,id:self.id,members:contacts.length+1}
+  };
+  const inputs={home:fresh,passphrase,bytes,reviewOnLaunch:true};
+  const before=readdirSync(root);
+  const review=await restoreBytes({...inputs,preview:true,bytes:new Uint8Array(bytes)});
+  assert.deepEqual(review,expected);
+  assert.deepEqual(readdirSync(root),before);
+  mkdirSync(fresh);
+  assert.deepEqual(await restoreBytes({...inputs,preview:true}),expected);
+  assert.deepEqual(readdirSync(fresh),[]);
+  assert.deepEqual(await restoreBytes(inputs),expected);
+  assert.deepEqual(readdirSync(fresh),['device']);
+  const marker=statSync(join(fresh,'device','.review-restore'));
+  assert.equal(marker.size,0);
+  if(process.platform!=='win32')assert.equal(marker.mode&0o077,0);
+  assert(isDeepStrictEqual(createSetup(fresh).current(),a.current()));
+  await assert.rejects(restoreBytes(inputs),/fresh home/);
+  assert.deepEqual(await restoreBytes({...inputs,preview:true}),expected);
+  assert(isDeepStrictEqual(createSetup(fresh).current(),a.current()));
+});
+
+test('desktop backup bytes work in the CLI and never include local launch state',async t=>{
+  const {home,file,dir,fresh,passphrase,restore,a}=await fixture(t);
+  writeFileSync(join(dir,'.review-restore'),'');
+  const before=readdirSync(dir);
+  const backup=await backupBytes({home,passphrase});
+  assert.deepEqual(readdirSync(dir),before);
+  assert(!existsSync(file));
+  assert(Buffer.isBuffer(backup.bytes));
+  assert.equal(backup.bytes.length,backup.size+102);
+  assert(!backup.bytes.includes(passphrase));
+  assert(!backup.bytes.includes(a.current().self.id));
+  writeFileSync(file,backup.bytes);
+  assert.deepEqual(await restore(),{files:backup.files,bytes:backup.size});
+  assert(!existsSync(join(fresh,'device','.review-restore')));
+  assert(isDeepStrictEqual(createSetup(fresh).current(),a.current()));
+});
+
+test('preview and install reject malformed data and changed bytes without side effects',async t=>{
+  const {home,dir,fresh,file,passphrase}=await fixture(t);
+  const {bytes}=await backupBytes({home,passphrase});
+  mkdirSync(fresh);
+  const inputs={home:fresh,passphrase,bytes};
+  await assert.rejects(restoreBytes({...inputs,preview:'true'}),/Choose preview/);
+  await assert.rejects(restoreBytes({...inputs,reviewOnLaunch:'false'}),/Choose preview/);
+  await assert.rejects(restoreBytes({...inputs,bytes:file,preview:true}),/Invalid or unsupported/);
+  await assert.rejects(restoreBytes({...inputs,bytes:Buffer.alloc(MAX_BACKUP_BYTES+1)}),/size limit/);
+  await assert.rejects(restoreBytes({...inputs,preview:true,passphrase:passphrase+'x'}),/Wrong passphrase/);
+  await restoreBytes({...inputs,preview:true});
+  bytes[bytes.length-1]^=1;
+  await assert.rejects(restoreBytes({...inputs,reviewOnLaunch:true}),/Wrong passphrase or damaged/);
+  assert.deepEqual(readdirSync(fresh),[]);
+  mkdirSync(join(fresh,'device'));
+  await assert.rejects(restoreBytes(inputs),/fresh home/);
+  assert.deepEqual(readdirSync(join(fresh,'device')),[]);
+  rmSync(join(dir,'private-keys.json'));
+  await assert.rejects(backupBytes({home,passphrase}),/incomplete/);
+  assert(!existsSync(join(dir,'private-keys.json')));
+});
+
+test('checking a different saved profile leaves every file in the current device untouched',async t=>{
+  const {root,home,dir,passphrase,b}=await fixture(t);
+  const {bytes}=await backupBytes({home:join(root,'recipient'),passphrase});
+  const originals=new Map(readdirSync(dir).map(name=>[name,readFileSync(join(dir,name))]));
+  const inputs={home,passphrase,bytes};
+  const exits=process.listenerCount('exit');
+  const result=await restoreBytes({...inputs,preview:true,reviewOnLaunch:true});
+  assert.equal(process.listenerCount('exit'),exits);
+  assert.deepEqual(result.profile,{name:'Maple',id:b.current().self.id,members:2});
+  await assert.rejects(restoreBytes(inputs),/fresh home/);
+  assert.deepEqual(readdirSync(home),['device']);
+  assert.deepEqual(readdirSync(dir),[...originals.keys()]);
+  for(const [name,data] of originals)assert(data.equals(readFileSync(join(dir,name))));
 });

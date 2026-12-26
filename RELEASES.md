@@ -1,5 +1,43 @@
 # Release record
 
+## The Forum 2.3.0 · Private beta · 2026-12-26
+
+[Move an account with pictures](docs/backup.md) · [Exercise the clients](BETA.md) · [What still needs work](docs/beta-checklist.md)
+
+The desktop app now lets you save a group profile, check the downloaded file while the original still works, and move it to a fresh computer. Choose **Settings → Back up or move → Quit for backup**, then launch normally. This opens local setup while the peer is stopped. A linked browser cannot export the profile. Keep the setup link private.
+
+The replacement shows the name, member count and public identity key before installation. It accepts only the reviewed file, requires confirmation, and refuses to replace an existing device folder. The desktop launcher stays offline until you open the group. Leave the original stopped. Running two copies of one identity can create conflicting decisions and duplicate deliveries.
+
+- **Interrupted writes.** A missing final line break no longer joins two valid posts or governance records together on the next append. Backup verification rejects partial JSON, bad receipt times, incompatible memory and unreadable mail queues. It leaves the original logs and pending deliveries alone.
+- **Interrupted restore.** Setup checks the disk state if a successful installation loses its reply. An error cleaning up an empty staging directory no longer reports a failed move. After a forced shutdown, protect any leftover temporary files.
+- **Upgrade from 2.2.** Stop the older peer first, back up its data and reuse its data root. The wire and encrypted backup formats are unchanged. Browser drafts, independent pair profiles and website boards have separate stores.
+
+### Verification on one Linux x64 host
+
+| Exercise | Observed |
+| --- | --- |
+| Source on Node 24.24.0 and 26.15.1, portable kit on Node 24.24.0 | 144 checks passed in each run with zero skipped. |
+| Extracted Linux build and website kit | 31 checks in the executable test run and 11 in the website kit. All packaged checksums verified. |
+| 15 Chromium scripts | Browser pairs, contact codes, offline use, private drafts, Python exchange, device linking, boards, updates and recovery passed. Device widths and camera input used emulation or fixtures. |
+| [Recovery exercise](browser-tests/recovery.py) | Verified with the extracted executable. Mismatched passphrases, a wrong passphrase, cancellation and a dropped success reply left the expected profile intact. The restored account stayed offline through a relaunch and delivered pending mail once after opening. |
+| [Upgrade exercise](browser-tests/upgrade.py) | The extracted 2.2 and 2.3 executables preserved identity, board posts, trust, saves, inbox history and delayed delivery. A separate two-member CLI backup made a round trip from 2.2 through 2.3 to 2.2 with the four original identity and membership files unchanged. |
+| [60 live peers](bench/live.mjs) | With 15 disconnected and a mailbox restarted, all 1,593 expected remote copies of 27 posts arrived after reconnection, with no duplicates. Both private messages had receipts. All 60 peers agreed on the leadership decision. |
+| [Lookup simulation](bench/recall.mjs) | With 3,000 peers, seed 121 and 500 trials per condition, a healthy network found the online author’s only copy 500 times. With the author away and 20% offline, lookup succeeded in 3 of 500 trials with one surviving online copy, 126 with 30 copies, and 468 with 300 copies. |
+| [Admission](bench/admission.mjs) | All 10,000 unlisted identities were rejected both directly and through a member. A single admitted automated member could still post 100 messages. |
+
+[What deserves to survive?](research/collective-memory.md) separates ordinary fading from the loss of a record the group promised to keep. A follow-up in a disposable test environment compared the present lookup with perfect knowledge of the last surviving copy. A [volunteer incentive trial](research/incentives.md) then tested selective refusal by a coordinated minority. Neither experiment changed live retention, routing or consent rules.
+
+**Use sample data.** A passphrase protects the backup file. It cannot revoke a lost key or prove that a snapshot contains every message. Physical device trials, usability and accessibility testing, reliable retrieval for records a group depends on, independent security and privacy review, licensing and other [release gates](docs/beta-checklist.md) remain open.
+
+### SHA-256 of release downloads
+
+```text
+d110927fa8e0851bd0122886fe8407ef7daeff3ded1d7e6af087a0ef9913037e  The-Forum-2.3.0-linux-x64.tar.xz
+50b35340c63256b3da01dae76df752cc5d98238e40d713b2fd19534af3a4b5db  The-Forum-2.3.0-portable.zip
+5dcbdc2a45d31d07966fd6db415bec831d8ac0941f44b948e3119a89e1388659  The-Forum-2.3.0-website.zip
+443d887f99b52435646dc4476ee4bd68db859a7b4396c7b07c59af8fe55f43bd  The-Forum-Client-2.3.0.html
+```
+
 ## The Forum 2.2.0 · Private beta · 2026-12-26
 
 [Walk through repair night](docs/visual-guide.md) · [Read the stress-test results](bench/Review-22.md) · [Check remaining work](docs/beta-checklist.md)

@@ -3,6 +3,38 @@
 import { archive, privateCodec, WEEK } from './private.mjs';
 
 const size = e => Buffer.byteLength(JSON.stringify(e));
+// Check a saved queue before accepting a backup. A live mailbox sweeps,
+// writes and schedules work at startup, so keep this path read-only.
+export function checkMailbox({dir,identity,keys,roster}) {
+  const state=archive(dir,keys,roster).read();
+  const codec=privateCodec({identity,keys,roster});
+  const members=new Set(roster.map(person=>person.id)), me=identity.id;
+  const invalid=()=>{throw Error('Cannot verify saved mail.');};
+  if(!state?.policies?.[me]||!Number.isSafeInteger(state.limit)||state.limit<0||
+    ![state.history,state.held,state.receipts].every(Array.isArray)||
+    (state.paused!=null&&!Array.isArray(state.paused)))invalid();
+  for(const [owner,policy] of Object.entries(state.policies)){
+    if(owner!==policy.owner)invalid();
+    codec.verifyPolicy(policy);
+  }
+  for(const envelope of state.held)codec.verifyEnvelope(envelope);
+  for(const receipt of state.receipts)codec.verifyReceipt(receipt);
+  for(const message of state.history){
+    const {id,from,to,time,content,envelope,receipt}=message;
+    if(!members.has(from)||!members.has(to)||from===to||(from!==me&&to!==me)||
+      typeof id!=='string'||typeof content!=='string'||!Number.isSafeInteger(time))invalid();
+    const matches=record=>record.id===id&&record.from===from&&record.to===to&&record.time===time;
+    if(envelope){
+      if(from!==me||receipt||!matches(envelope)||!Array.isArray(message.offered)||!Array.isArray(message.holders))invalid();
+      codec.verifyEnvelope(envelope);
+    }
+    if(receipt){
+      if(!matches(receipt))invalid();
+      codec.verifyReceipt(receipt);
+    }
+  }
+}
+
 export function createMailbox({dir, identity, keys, roster, demo = false, connected, send, request, now = Date.now}) {
   const me = identity.id, members = new Set(roster.map(p => p.id));
   const codec = privateCodec({identity,keys,roster}), disk = archive(dir,keys,roster);

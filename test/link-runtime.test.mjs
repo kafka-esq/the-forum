@@ -189,6 +189,7 @@ test('a desktop owner approves and revokes an independent HTTPS session on a pri
   await local('devices', {action:'invite'}, first.token, 403);
   await remote('devices', {action:'list'}, first.token, 403);
   await remote('quit', {confirm:true}, first.token, 403);
+  await remote('quit', {confirm:true,backup:true}, first.token, 403);
   await remote('post', post, first.token, 403, {origin:localOrigin});
   await local('devices', {action:'invite'}, owner, 'denied'); // host plus one session
   const linked = await remote('state', undefined, first.token);

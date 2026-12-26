@@ -12,6 +12,7 @@
     "src/launch.mjs": "src/launch.mjs",
     "src/recall.mjs": "src/recall.mjs",
     "src/device-lock.mjs": "src/device-lock.mjs",
+    "src/recovery.mjs": "src/recovery.mjs",
     "src/backup.mjs": "src/backup.mjs",
     "src/invitations.mjs": "src/invitations.mjs",
     "src/setup.mjs": "src/setup.mjs",

@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.2.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.3.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -22,6 +22,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
 
+## What changed in 2.3
+
+Desktop setup can [save, verify and restore](backup.md) a private copy of a group account. Only the original computer can request backup setup from the running app. After shutdown, keep the new local setup link private. It can export the account with a new passphrase. Never share it with someone helping you through setup.
+
+The passphrase goes from the browser to the local setup process. The app does not write it to browser storage. An extension, password manager or shared computer can still expose it. Verification temporarily extracts sensitive files under the data root. A forced shutdown can leave a private temporary directory behind. The encrypted file includes keys and may hold outgoing messages and other members’ sealed mail.
+
 ## What changed in 2.2
 
 A second screen can use the same group membership. Its session expires or can be revoked. Check all six digits on your own two screens. A group code, an invitation to a person and a device link are different. Never send someone else a device link. It grants access to your own account after approval.
@@ -42,6 +48,7 @@ python3 -B interop/mail.py
 npm run build:web
 python3 -B browser-tests/client.py
 python3 -B browser-tests/names.py
+python3 -B browser-tests/recovery.py
 python3 -B browser-tests/pocket.py
 python3 -B browser-tests/board.py
 python3 -B browser-tests/desktop.py

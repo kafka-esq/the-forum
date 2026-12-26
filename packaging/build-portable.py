@@ -105,7 +105,9 @@ or on a call. Join only if they match on every computer. See {guide}.
 
 Open the same launcher to return. The hidden .relay directory stores
 your keys and messages. Never share your used folder or private links.
-See docs/backup.md before changing devices.
+To move a desktop account choose Settings, Back up or move, then Quit
+for backup. Reopen the app to save and check an encrypted file. Keep
+the original stopped when restoring. See docs/backup.md for pictures.
 
 MORE OPTIONS
 

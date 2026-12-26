@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
@@ -142,6 +142,34 @@ test('demo uses three stores, same-origin writes, offline toggle and journal rec
   assert.deepEqual(restored.via, after.via);
   assert.deepEqual(restored.events, after.events);
   await alice.until(s => s.events.length === 3);
+});
+
+test('valid final posts and community records without a line break survive the next append and restart', {timeout:30000},async t=>{
+  const [owner,friend]=await setup(t);
+  const cards=[owner,friend].map((user,i)=>{
+    const name=i?'Wren':'Ash';
+    execFileSync(command,[...prefix,'init',name,loop],user.options);
+    return join(user.cwd,name+'.peer.json');
+  });
+  const first=await owner.launch('start','--offline',cards[1]);
+  const create={action:'create',name:'Workshop',model:'founder',format:'chat'};
+  assert.equal(await owner.post(create,'/api/governance'),200);
+  assert.equal(await owner.post({room:'runs',content:'First'}),200);
+  await first.stop();
+  for(const file of ['events.jsonl','governance.jsonl']){
+    const path=join(owner.options.env.RELAY_HOME,'device',file);
+    const bytes=readFileSync(path);
+    assert.equal(bytes.at(-1),10);
+    truncateSync(path,bytes.length-1);
+  }
+  const second=await owner.launch('start','--offline');
+  assert.equal(await owner.post({...create,name:'Workshop two'},'/api/governance'),200);
+  assert.equal(await owner.post({room:'runs',content:'Second'}),200);
+  await second.stop();
+  await owner.launch('start','--offline');
+  const state=await owner.state();
+  assert.equal(state.governance.length,2);
+  assert.deepEqual(state.events.map(e=>e.content).sort(),['First','Second']);
 });
 
 test('three independent processes exchange only public cards and relay while founders are down', { timeout: 25000 }, async t => {

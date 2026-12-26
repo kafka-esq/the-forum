@@ -1,4 +1,4 @@
-# Run The Forum 2.2.0
+# Run The Forum 2.3.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -120,7 +120,11 @@ The recipient can choose any positive target copy count, initially three. Each e
 
 ## Data, privacy and upgrades
 
+From the desktop app, choose **Settings → Back up or move → Quit for backup** and launch the app again. The next window can save a backup or check one. On an unused desktop profile choose **Restore a backup** before creating a name. The terminal commands use the same file format.
+
 [Back up a stopped peer and restore it to a new computer](docs/backup.md). The passphrase-protected snapshot includes identity keys and private messages. It excludes browser data, demos and mesh fixtures. The combined limit is 64 MiB. Keep your old device offline after restoring. The [local writer lock](docs/device-lock.md) prevents a second process using the same profile in a single data root.
+
+When upgrading from 2.2, stop the peer and keep the same data root. The desktop wire and backup formats are unchanged. A portable ZIP extracted into a new folder starts with an unused data root by default. Keep your original folder private and use `RELAY_HOME` or restore a checked backup. A standalone browser pair has its own storage and cannot be moved with a desktop backup.
 
 When upgrading from 1.0, keep your original data root. If a portable build is extracted to a new folder, set `RELAY_HOME` to your existing private data root before launching or restore a stopped backup into a fresh home. Upgrade the whole group together. Version 2.0 uses TLS 1.3 between pinned peers. Every member can still read group posts. A directly connected peer sees routing information. A network observer can see endpoints and traffic patterns. See [Peer links](docs/transport.md).
 
