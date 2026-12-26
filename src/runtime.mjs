@@ -188,7 +188,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   }
   network = createTransport({
     // A different set of pinned keys is a different conversation.
-    id: me, group: 'common-room-v5/' + groupId(roster), peers: roster,
+    id: me, group: 'common-room-v6/' + groupId(roster), peers: roster,
     privateKey: createPrivateKey({
       key: Buffer.from(identity.secret, 'base64url'), format: 'der', type: 'pkcs8'
     }),
@@ -224,7 +224,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       // A neighbour might advertise home posts before its signed charter
       // finishes verification. The new home requests a fresh sync on install.
       if (frame?.type==='HAVE' && !rooms.some(r=>r.id===frame.room)) return;
-      peer.receive(id, frame).catch(warn);
+      return peer.receive(id, frame).catch(warn);
     },
     onError: warn
   });
@@ -268,6 +268,9 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         res.writeHead(200, { 'Content-Type': assets.get(url) });
         return res.end(page);
       }
+      // A local process or an unattended shortcut should learn nothing about
+      // this invite-only group without the current capability.
+      if (method === 'GET' && url === '/api/state' && !authorized) return json(200,{locked:true});
       if (storageFailure) return fail(507, storageFailure.message);
       if (method === 'GET' && url === '/api/state') {
         return json(200, { me, members, rooms, online, connected: [...connected], neighbours: [...neighbours], events: peer.events(), via, log,

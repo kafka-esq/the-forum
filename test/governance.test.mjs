@@ -2,14 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newIdentity } from '../src/core.mjs';
 import { createGovernance } from '../src/governance.mjs';
+import { historicalRecord } from '../bench/governance.mjs';
 
 async function group(n,opts={}) {
   const keys=await Promise.all(Array.from({length:n},()=>newIdentity()));
   const members=Object.freeze(keys.map(k=>k.id));
   const peer=(i,initial=[])=>createGovernance({identity:keys[i],members,initial});
-  const peers=await Promise.all(keys.map((_,i)=>peer(i)));
-  const charter=await peers[0].act({action:'create',name:'Trail club',
-    ...(typeof opts==='function'?opts(members):opts)});
+  const {archivedVoters,...config}=typeof opts==='function'?opts(members):opts;
+  const name='Trail club';
+  const archived=archivedVoters ? [historicalRecord(keys[0],members,{
+    action:'create',author:keys[0].id,name,format:'board',model:'representative',
+    voters:[...archivedVoters].sort(),leaders:[keys[0].id]
+  })] : [];
+  const peers=await Promise.all(keys.map((_,i)=>peer(i,archived)));
+  const charter=archived[0]??await peers[0].act({action:'create',name,...config});
   async function broadcast(record) { await Promise.all(peers.map(p=>p.accept(record))); return record; }
   await broadcast(charter);
   function act(i,cmd,share=true){
@@ -19,11 +25,11 @@ async function group(n,opts={}) {
     {action:'propose',community:charter.id,type,value,...extra},share);
   const vote=(i,p,yes=true,share=true)=>act(i,{action:'vote',proposal:p.id,yes},share);
   const view=(i=0)=>peers[i].view()[0];
-  return {members,peer,peers,charter,propose,vote,broadcast,act,view};
+  return {keys,members,peer,peers,charter,propose,vote,broadcast,act,view};
 }
 
-test('sole elector governs alone, observer opts in, two need both and a fresh attempt after rejection',async()=>{
-  const g=await group(3,m=>({voters:[m[0]]}));
+test('archived sole elector governs alone, observer opts in, two need both and a fresh attempt after rejection',async()=>{
+  const g=await group(3,m=>({archivedVoters:[m[0]]}));
   assert.equal(g.view().model,'representative');
   await g.propose(0,'notice','Members meet on Tuesday');
   assert.equal(g.view().notice,'Members meet on Tuesday');
@@ -85,8 +91,8 @@ test('council needs majority support for a provisional notice, direct democracy 
   assert.equal(g.view().leaders.length,2);
 });
 
-test('an admission never adds a voter to an older ballot and signing twice in parallel yields one record',async()=>{
-  const g=await group(5,m=>({voters:m.slice(0,4)}));
+test('an archived community admission never adds a voter to an older ballot and signing twice in parallel yields one record',async()=>{
+  const g=await group(5,m=>({archivedVoters:m.slice(0,4)}));
   const challenge=await g.propose(1,'leadership',[g.members[2]]);
   await g.act(4,{action:'apply',community:g.charter.id});
   const admission=await g.propose(0,'admit',g.members[4]);
@@ -150,4 +156,100 @@ test('charters and decisions are scoped to the roster, independently verified an
   await blank.accept(g.charter);
   assert.equal(blank.view()[0].notice,'Good');
   assert(Object.isFrozen(blank.view()[0].voters));
+});
+
+test('new communities require every pinned voter regardless of leadership model',async()=>{
+  const g=await group(4);
+  const {members,peers}=g;
+  assert.equal(g.view().legacyRestricted,false);
+  const create=(model,voters,leaders)=>peers[0].act({action:'create',name:'Field club',model,voters,leaders});
+  for(const [model,leaders] of [
+    ['direct',[]],['council',members.slice(0,2)],['representative',[members[1]]],['founder',[members[0]]]
+  ]) {
+    await assert.rejects(create(model,members.slice(0,-1),leaders),/Every pinned member/);
+    const complete=await create(model,[...members].reverse(),leaders);
+    assert.deepEqual(complete.voters,[...members].sort());
+    assert.equal(await peers[1].accept(complete),true);
+  }
+  await assert.rejects(create('direct',[...members.slice(0,-1),members[0]],[]),/distinct/);
+  await assert.rejects(create('direct',Array(4),[]),/distinct/);
+  assert.equal(peers[0].records().length,5);
+});
+
+test('only the verified local archive can restore a restricted electorate',async()=>{
+  const g=await group(4,m=>({archivedVoters:m.slice(0,2)}));
+  assert(g.view().legacyRestricted);
+  assert.equal(g.view().voters.length,2);
+  const offline=await g.peer(3);
+  const proposal=await g.propose(0,'notice','Before the upgrade');
+  const yes=await g.vote(1,proposal);
+  // A lagging peer receives descendants before their old charter. No caller
+  // or sender can set a migration flag on an incoming record.
+  assert(await offline.accept(yes));
+  assert(await offline.accept(proposal));
+  assert.equal(await offline.accept(g.charter,{restoring:true}),false);
+  assert.equal(await offline.accept({...g.charter,legacyRestricted:true}),false);
+  assert.equal(offline.has(g.charter.id),false);
+  assert.deepEqual(offline.view(),[]);
+  assert.deepEqual((await g.peer(3,offline.records())).view(),[]);
+  await assert.rejects(g.peer(3,[{...g.charter,name:'Edited'}]),/verify/);
+  const loaded=await g.peer(3,[g.charter,proposal,yes]);
+  assert.equal(loaded.view()[0].notice,'Before the upgrade');
+  const next=await g.peers[0].act({action:'create',name:'New home'});
+  assert(await offline.accept(next));
+  assert.deepEqual(offline.view()[0].voters,[...g.members].sort());
+  assert.equal(offline.view()[0].legacyRestricted,false);
+});
+
+test('even signed observer self-votes cannot change an admission threshold',async()=>{
+  const g=await group(4,m=>({archivedVoters:m.slice(0,3)}));
+  await g.act(3,{action:'apply',community:g.charter.id});
+  const admission=await g.propose(0,'admit',g.members[3]);
+  const selfVote=historicalRecord(g.keys[3],g.members,{
+    action:'vote',author:g.members[3],proposal:admission.id,yes:true
+  });
+  await g.broadcast(selfVote);
+  // A record can arrive before its proposal. Only eligible keys count when
+  // the complete round is resolved, in every delivery order.
+  assert.equal(g.view().proposals[0].yes,1);
+  assert.equal(g.view().proposals[0].needed,2);
+  assert.equal(g.view().voters.length,3);
+  await g.vote(1,admission);
+  assert.equal(g.view().voters.length,4);
+  assert.deepEqual(g.view().proposals[0].approvals,[...g.members.slice(0,2)].sort());
+  assert.deepEqual((await g.peer(0,g.peers[0].records().reverse())).view()[0],g.view());
+});
+
+test('a disconnected founder learns the outcome on rejoin without reducing the threshold',async()=>{
+  const g=await group(4,{model:'founder'});
+  const offline=await g.peer(0,[g.charter]);
+  const motion=await g.propose(1,'leadership',[g.members[1]]);
+  const second=await g.vote(2,motion);
+  assert.equal(g.view(1).proposals[0].needed,3);
+  assert.deepEqual(g.view(1).leaders,[g.members[0]]);
+  const third=await g.vote(3,motion);
+  assert.deepEqual(g.view(1).leaders,[g.members[1]]);
+  assert.deepEqual(offline.view()[0].leaders,[g.members[0]]);
+  for(const r of [third,second,motion]) await offline.accept(r);
+  assert.deepEqual(offline.view()[0],g.view());
+});
+
+test('a late contrary ballot suspends a narrow mandate and dependent decisions until restored',async()=>{
+  const g=await group(5);
+  const motion=await g.propose(1,'leadership',[g.members[1]]);
+  const oldDevice=await g.peer(2,[g.charter,motion]);
+  await g.vote(2,motion);
+  await g.vote(3,motion);
+  const change=await g.propose(1,'model','direct');
+  await g.vote(3,change);
+  await g.vote(4,change);
+  assert.equal(g.view().model,'direct');
+  await g.broadcast(await oldDevice.act({action:'vote',proposal:motion.id,yes:false}));
+  assert.equal(g.view().model,'representative');
+  assert.deepEqual(g.view().leaders,[g.members[0]]);
+  assert.equal(g.view().proposals.length,1);
+  assert.deepEqual(g.view().proposals[0].spoiled,[g.members[2]]);
+  await g.vote(4,motion);
+  assert.equal(g.view().model,'direct');
+  assert.deepEqual((await g.peer(0,g.peers[0].records().reverse())).view()[0],g.view());
 });

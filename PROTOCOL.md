@@ -1,4 +1,4 @@
-# Common Room · Text protocol 0.5
+# Common Room · Text protocol 0.6
 
 A space belongs to a group of peers. Its creator chooses how the conversation works. Any member holding a post can help a neighbour recover it. The first client is an installable web app. Other clients can interoperate by implementing the documented wire formats. Ranking and storage are local choices.
 
@@ -6,15 +6,34 @@ A private message travels separately. Sam can leave an encrypted message for Ali
 
 ## Devices and trust
 
-Each participant uses a device with an Ed25519 signing key and a separate Curve25519 encryption key. A public card contains `id`, `box`, `proof`, `name`, `host` and `port`. The first two fields are the raw 32-byte signing and encryption public keys. The device signs the following array to produce `proof`.
+Each device holds an Ed25519 signing key and a separate Curve25519 encryption key. Throughout this document, signed or hashed arrays use the UTF-8 bytes of JavaScript’s `JSON.stringify` with no added whitespace or newline. Signatures use Ed25519. Digests use SHA-256. Binary fields use unpadded base64url.
+
+### Signed cards and invitations
+
+The [browser and CLI setup flows](docs/invites.md) share [one implementation](src/invitations.mjs). Discovery happens offline through a file exchange. There is no directory or broadcast. Treat cards and invitations as contact information. They contain public keys and addresses in plain text.
+
+A signed `.address.json` card has exactly eight fields, `id`, `name`, `host`, `port`, `box`, `proof`, `revision` and `signature`. The signing public key `id` and encryption public key `box` are each 32 bytes. First verify `proof` over the first array below using `id`. Then verify `signature` over the second array with the same key.
 
 ```js
 ['common-room.box.v1', id, box]
+['common-room.address.v1', id, name, host, port, box, proof, revision]
 ```
 
-Throughout this document, signed or hashed arrays use the UTF-8 bytes of JavaScript’s `JSON.stringify` with no added whitespace or newline. Signatures use Ed25519. Digests use SHA-256. Binary fields use unpadded base64url.
+The name begins with a Unicode letter or number and contains 1–32 letters, numbers, spaces, hyphens or underscores. The host is an IPv4 address on a private network, loopback, link-local or the shared 100.64.0.0/10 range. The TCP port is an integer from 1 through 65535. Each revision is a positive safe integer.
 
-The proof binds the two keys. Verify the signing key with the person through a trusted channel before accepting a card. The display name and address are outside the proof. A valid signature alone says nothing about the humanity or uniqueness of a participant.
+1. Each participant runs `init NAME LOCAL_IPV4` and sends their signed card to the organizer. Verify each signing key independently with its owner. The legacy `.peer.json` card has only the first six fields and proves the association of the keys alone. It still works with manual `start` but cannot establish a signed invitation or update an address.
+2. The organizer runs `invite FILE OTHER.address.json ...`. The resulting object has `type` equal to `common-room.invite.v1`, `organizer` equal to the organizer’s signing ID, `cards` in the supplied order with the organizer’s own card prepended, and `signature` over the array below. A roster needs at least two members with distinct signing keys, encryption keys, case-insensitive names and host/port pairs.
+3. Everyone, including the organizer, runs `inspect FILE`, verifies the roster and full organizer key through a separate trusted channel, then runs `join FILE ORGANIZER_PUBLIC_KEY`. The local identity and endpoint must match the invitation. Possessing a file alone cannot enroll a stranger. No organizer needs to remain online after the exchange.
+4. Run `start` to connect with the pinned contacts. If a device moves, its owner repeats `init` with the same name and new address. Other devices apply the resulting card using `address OTHER.address.json` before restarting. Each checks the existing name and keys and requires a strictly newer revision. An invitation cannot change a pinned group or roll back an address.
+
+```js
+['common-room.invite.v1', organizer,
+  cards.map(c => [c.id, c.name, c.host, c.port, c.box, c.proof, c.revision, c.signature])]
+```
+
+The CLI reads card files up to 4 KiB and invitations up to 4 MiB. The browser setup API accepts requests up to 2 MiB. An organizer could select a biased roster or include several keys controlled by one person. Check the entire list before joining. A signature verifies that the holder of a key signed specific data. The card alone gives no evidence that its owner agreed to join this particular group.
+
+### Group and connection
 
 Every device pins the same fixed membership. The group ID is the digest of the following array, where `pairs` contains each member’s `[id, box]` sorted lexicographically by signing ID.
 
@@ -22,7 +41,17 @@ Every device pins the same fixed membership. The group ID is the digest of the f
 ['common-room.group.v2', pairs]
 ```
 
-The TCP handshake uses the scope `common-room-v5/` followed by the group ID. Fresh challenges and signed proofs bind both parties to the session and direction using `relay/tcp/2`. The initiating peer can be on either side of the ID ordering. Simultaneous connection attempts prefer the call from the smaller signing ID. Peers exchange signed, sequenced frames over newline-delimited JSON. The link carries room posts and routing information in cleartext.
+The runtime prepends `common-room-v6/` to this ID to form the versioned group string for routing and link setup. Private messages and archives continue to use the original unprefixed group ID. Address changes preserve this ID.
+
+Use TLS 1.3 over TCP with ALPN `common-room/1`. Both endpoints present Ed25519 certificates and check the exact peer key against the pinned roster. The caller additionally checks the intended member’s ID. Each endpoint confirms the same versioned group inside TLS before exchanging any application records. Either peer can initiate. Simultaneous calls prefer the smaller signing ID. See [the complete link contract](docs/transport.md) for preamble bytes, framing, sequence numbers and resource limits. All peers must upgrade together. There is no plaintext fallback.
+
+### Local browser access
+
+The setup assistant runs on a temporary loopback port and uses its own `#setup=` capability. It closes when it hands the browser a live peer URL. The live peer listens for browser requests only on `127.0.0.1`. Its private link includes a fresh random 32-byte token in the URL fragment `#key=`. The client removes the fragment, retains the token for the current browser session and sends it as `Authorization: Bearer <token>`. Restarting the peer invalidates previous tokens.
+
+Without a valid token, a local `GET /api/state` returns HTTP 200 with only `{"locked":true}`. Authenticated requests return the local view. Writes require a valid token, a matching origin and a JSON body. The service worker caches a fixed list of static assets. API responses never enter that cache.
+
+The optional **Keep public rooms offline** setting writes a separate unencrypted browser copy of member names and IDs, room descriptions, up to 200 recent group posts and public drafts. Someone using the same browser profile can access that copy while the peer is unavailable. It contains no private messages, private keys, vote log or bearer token. Reopen the current private link to publish a draft after the peer restarts.
 
 ## Selective routing
 
@@ -35,7 +64,7 @@ Every peer calls its successor once per ring. Both directions carry room posts. 
 
 Every 500 ms a peer checks its local connections. After a slow dial, it can try the next candidate in the ring while leaving the first call pending. It can try up to two backups per ring. Failed attempts back off from 1.5 to 30 seconds. A working detour stays open until the preferred replacement authenticates. No peer has a global view of who is online. The handshake times out after five seconds. Established connections send idle pings after 15 seconds and can take 45 seconds to detect a silent failure.
 
-A signed `route` frame declares local interest in a link. Mode 2 requests a public neighbour, 1 requests temporary contact, and 0 releases the local claim. Room sync starts when either endpoint requests mode 2. When both release the link, the socket closes. A temporary contact by itself never adds a room neighbour.
+A TLS-protected `route` frame declares local interest in a link. Mode 2 requests a public neighbour, 1 requests temporary contact, and 0 releases the local claim. Room sync starts when either endpoint requests mode 2. When both release the link, the socket closes. A temporary contact by itself never adds a room neighbour.
 
 A connected path suffices for forwarding while members are online. On reconnection the endpoints exchange inventories to repair missing history. An isolated post survives only if at least one copy survives and later reaches a path. The predictable rings give no protection against coordinated malicious neighbours. The project still assumes a trusted roster.
 
@@ -53,7 +82,11 @@ A `ROOM` frame carries a `descriptor` with `id`, `name`, `format`, `creator` and
 
 ## Community governance
 
-A community is a signed charter within one pinned group. Its ID doubles as a home room ID. All group members can read and post. The charter’s electorate governs that community only. Built-in and standalone spaces continue to work independently. Use the v0.5 handshake scope throughout a group.
+A community is a signed charter within one pinned group. Its ID doubles as a home room ID. All group members can read and post. The charter’s electorate governs that community only. Built-in and standalone spaces continue to work independently.
+
+**Every new charter starts with every pinned signing ID as a voter.** A device rejects a new charter with a missing or duplicated voter, including when a peer supplies a valid founder signature. The default government is representative. A founder can instead choose direct democracy, a council or founder-led government. No leadership role adds voting weight.
+
+**Upgrade from v0.5.** A previously stored, signed charter that restricted the electorate can be restored only from the local journal. The derived view marks it `legacyRestricted`. A peer that missed that charter before upgrading will refuse it over the network. For a common history, sync a legacy group before upgrading or create a new full-roster charter afterwards. The old admission actions govern eligibility within a restored community only. They never add identities to the transport roster.
 
 Records have a signed author, an action and fields in the order below. Serialize the ordered `fields` object using the same JSON conventions as posts. Lists of keys must be sorted lexicographically with no duplicates. The scope is the base64url SHA-256 digest of the UTF-8 JSON array `["common-room.voters.v1", sortedSigningIds]`. Hash and sign the following bytes separately to obtain the record ID and the Ed25519 signature.
 
@@ -73,6 +106,8 @@ Each record includes these fields plus `id` and `signature`. The reference clien
 - `model` has a value of `representative`, `founder`, `direct` or `council` and a complete leader list. A `leadership` proposal carries the replacement list as its value. Direct communities have no leaders. The two single-leader models have one each. A council needs at least two eligible members unless only one voter exists.
 - `notice` has a string value. An empty string clears it. `admit` has a candidate’s key as its value. A signed application from the candidate must be known. Ballots have a boolean `yes`.
 - Each receiver verifies group membership and signature before storing a record. The reducer checks authorization against the electorate at the named base. Signed dependencies may arrive out of order. A stored record by itself confers no authority. See [decision rules](GOVERNANCE.md) and [the reference reducer](src/governance.mjs).
+
+A proposal includes its author’s yes vote. Each eligible signing key contributes at most once. Contradictory ballots spoil that key’s vote on the motion. The threshold is `floor(electorate size / 2) + 1`, including offline voters and spoiled ballots in the denominator. A single passing motion advances the base. If multiple motions pass at the same base, the previous government stays in place. Sort the passing IDs lexicographically and start a new round at `retry.<firstID>.<secondID>`. A later record can change the derived outcome. Recalculate from the entire verified record set.
 
 On connection, neighbours exchange `GOV_HAVE` inventories. A neighbour answers with `GOV_WANT` for unknown IDs. Both carry arrays of up to 128 IDs in `ids`. Each `GOV_RECORD` carries a single signed `record`. New records are announced to other neighbours. Installing a charter triggers `GOV_SYNC` with the home `room` ID, requesting a fresh ordinary post inventory in case posts arrived before their charter. Signed records persist separately from feed expiry in `governance.jsonl` and are verified again at startup.
 
@@ -116,7 +151,7 @@ Offline peers merge the posts they choose to retain. Missing IDs never signal de
 
 ## Local memory and feed
 
-The following defaults are part of the reference client. Version 0.5 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
+The following defaults are part of the reference client. Version 0.6 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
 
 | Input | Effect on the receiving device |
 | --- | --- |
@@ -179,8 +214,8 @@ Delivery expires seven days after the author’s timestamp. Receivers ignore env
 
 ## Privacy and limits
 
-Use sample text on a trusted network. This experimental implementation has no independent security audit. Relays and network observers can see identifiers, addresses, timing, message sizes and routing activity. The protocol provides no sender anonymity or forward secrecy against later compromise of the recipient’s long-term encryption key.
+Use sample text on a trusted network. This experimental implementation has no independent security audit. Network observers can see connection endpoints, timing and traffic volume. TLS keeps group records and routing frames confidential between directly connected peers. Each neighbour sees the records it carries. A negotiating endpoint can see the other device’s public certificate. Mailbox hosts see sender and recipient IDs, times and envelope sizes. The protocol provides no sender anonymity or forward secrecy against later compromise of the recipient’s long-term encryption key.
 
-Private history and relay state are stored in `mail.enc` using NaCl `secretbox`. The local key lives in the same device directory. Protect the entire directory and its backups. The full local browser link grants access to messages and controls until restart. The standalone browser simulation covers public rooms only.
+Private history and relay state are stored in `mail.enc` using NaCl `secretbox`. The local key lives in the same device directory. Protect the entire directory and its backups. The full local browser link grants access to messages and controls until restart. The standalone browser simulation supports group spaces, local feeds and voting with simulated identities. Live links and private messaging require a peer process.
 
 The roster has no fixed upper count in the application. Roster distribution, frame limits, growing local indexes and any protected histories and available resources constrain practical group size. The mailbox quota covers only held envelopes. Keep the TCP listener off the public internet.

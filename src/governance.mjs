@@ -32,9 +32,11 @@ async function govRoster(members) {
   return roster;
 }
 function govList(list,allowed) {
-  govRequire(Array.isArray(list) && list.length<=allowed.size &&
-    list.every((id,i)=>allowed.has(id) && (!i || list[i-1]<id)), 'Choose distinct members from this group.');
-  return Object.freeze([...list]);
+  govRequire(Array.isArray(list) && list.length<=allowed.size,'Choose distinct members from this group.');
+  const copy=[...list];
+  govRequire(copy.every((id,i)=>allowed.has(id) && (!i || copy[i-1]<id)),
+    'Choose distinct members from this group.');
+  return Object.freeze(copy);
 }
 function govSlate(model,list,eligible) {
   govRequire(govModels.includes(model),'Unknown government model.');
@@ -42,13 +44,16 @@ function govSlate(model,list,eligible) {
   govRequire(model==='direct' ? list.length===0 : model==='council' ?
     list.length>=Math.min(2,eligible.size) : list.length===1,'Choose the right number of eligible leaders.');
 }
-function govNormalize(r,pinned) {
+function govNormalize(r,pinned,restoring=false) {
   const {action,author} = r;
   govRequire(pinned.has(author),'Not in this group.');
   if (action==='create') {
     const {name,format,model} = r;
     govRequire(['chat','board'].includes(format),'Choose chat or board.');
     const voters = govList(r.voters,pinned), leaders = govList(r.leaders,pinned);
+    // Distinct, sorted IDs from the pinned set with equal length are exactly
+    // the full roster. Only a verified local v0.5 journal may be narrower.
+    govRequire(restoring || voters.length===pinned.size,'Every pinned member must start with a vote.');
     const eligible = new Set(voters);
     govRequire(eligible.has(author),'Founder must be a voter.');
     govSlate(model,leaders,eligible);
@@ -196,12 +201,14 @@ export async function createGovernance({identity,members,initial=[],onRecord=()=
     cached=undefined;
     return true;
   }
-  async function ingest(input,notify) {
+  // This option is private to startup. A wire record, local command or
+  // caller-supplied timestamp cannot grant itself the migration exception.
+  async function ingest(input,{restoring=false}={}) {
     let record;
     try {
       if (!input || !govId(input.id) || records.has(input.id)) return false;
       const {id,signature}=input;
-      const fields=govNormalize(input,pinned);
+      const fields=govNormalize(input,pinned,restoring);
       record=Object.freeze({id,...fields,signature});
       govRequire(Object.keys(input).length===Object.keys(record).length &&
         Object.keys(record).every(k=>Object.hasOwn(input,k)));
@@ -211,13 +218,14 @@ export async function createGovernance({identity,members,initial=[],onRecord=()=
         await api.importKey('raw',relayDecode(fields.author,32),'Ed25519',false,['verify']));
       if (!await api.verify('Ed25519',keys.get(fields.author),relayDecode(signature,64),bytes)) return false;
     } catch { return false; }
-    return install(record,notify);
+    return install(record,!restoring);
   }
-  for (const input of initial) govRequire(await ingest(input,false),'Cannot verify the stored community log.');
+  for (const input of initial) govRequire(await ingest(input,{restoring:true}),'Cannot verify the stored community log.');
   function view() {
     if (cached) return cached;
     cached=[...charters.values()].sort(govOrder).map(c=>{
       const state=govResolve(c,rounds,ballots,applications.get(c.id)??new Set());
+      state.legacyRestricted=c.voters.length!==pinned.size;
       for (const p of state.proposals) {
         p.mine=p.approvals.includes(me) ? true : p.objections.includes(me) ? false : null;
         Object.freeze(p.approvals); Object.freeze(p.objections); Object.freeze(p.spoiled); Object.freeze(p);
@@ -267,7 +275,7 @@ export async function createGovernance({identity,members,initial=[],onRecord=()=
     // A concurrent incoming record can close a vote while we sign.
     govRequire(JSON.stringify(fields)===JSON.stringify(fieldsFor(cmd)),'Decision changed. Review and retry.');
     const record=Object.freeze({id,...fields,signature});
-    govRequire(await ingest(record,true),'Duplicate or invalid community action.');
+    govRequire(await ingest(record),'Duplicate or invalid community action.');
     return record;
   }
   function act(cmd) {
@@ -276,6 +284,6 @@ export async function createGovernance({identity,members,initial=[],onRecord=()=
     serial=result.catch(()=>{});
     return result;
   }
-  return {act,accept:record=>ingest(record,true),view,records:()=>[...records.values()],
+  return {act,accept:record=>ingest(record),view,records:()=>[...records.values()],
     has:id=>records.has(id),get:id=>records.get(id)};
 }

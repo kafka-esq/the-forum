@@ -18,7 +18,7 @@ const loop = '127.0.0.1';
 // Probe distinct ranges so a developer's running demo can stay open.
 async function ports() {
   for (let trial = 0; trial < 20; trial++) {
-    const base = randomInt(12000, 45000);
+    const base = randomInt(12000, 20000);
     const sites = [];
     try {
       for (let i = 0; i < 6; i++) {
@@ -52,7 +52,7 @@ async function setup(t) {
     const options = { cwd, env: {
       ...process.env, RELAY_WEB_PORT: String(base + i), RELAY_PEER_PORT: String(base + 3 + i), RELAY_HOME: join(cwd, 'private')
     }};
-    const state = async (unlocked = false) => {
+    const state = async (unlocked = true) => {
       const headers=unlocked ? {authorization:'Bearer '+tokens.get(origin)} : {};
       const response = await fetch(origin + '/api/state',{headers});
       assert.equal(response.status, 200);
@@ -64,7 +64,7 @@ async function setup(t) {
       });
       return res.status;
     };
-    const until = async (check,unlocked = false) => {
+    const until = async (check,unlocked = true) => {
       for (let n = 0; n < 160; n++) {
         const value = await state(unlocked);
         if (check(value)) return value;
@@ -91,7 +91,7 @@ async function setup(t) {
         } });
         p.stderr.on('data', data => { text += data; });
         p.once('error', fail);
-        p.once('exit', () => fail(Error('Peer quit during startup. ' + text)));
+        p.once('exit', () => fail(Error('Peer quit during startup. ' + text.replace(/#key=[a-zA-Z0-9_-]+/g,'#key=REDACTED'))));
       });
       return instance;
     }
@@ -176,7 +176,8 @@ test('a live community replaces its offline founder, persists the result and rep
   const group=s=>s.governance[0];
   const test=(p,predicate)=>p.until(s=>group(s)&&predicate(group(s)),true);
   await sam.until(s=>s.connected.length===2);
-  assert(!('governance' in await alice.state()));
+  assert.deepEqual(await alice.state(false),{locked:true});
+  assert.equal(await sam.post({...create,voters:[(await sam.state()).me]},url),400);
   assert.equal(await sam.post(create,url,{authorization:''}),403);
   assert.equal(await sam.post(create,url,{origin:'https://example.invalid'}),403);
   assert.equal(await bob.post({online:false},'/api/online'),200);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { once } from 'node:events';
 import { setTimeout as pause } from 'node:timers/promises';
-import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { createTransport } from '../src/transport.mjs';
 
 async function portForTest() {
@@ -99,13 +99,12 @@ test('invalid or incomplete handshakes deliver no data and leave the listener us
     await once(socket, 'close');
     assert.equal(sent, '');
   }
-  const socket = net.connect(b.port, '127.0.0.1');
-  socket.setTimeout(2000, () => socket.destroy());
-  socket.write(JSON.stringify(['hello', a.id, randomBytes(32).toString('base64url')]) + '\n');
-  await once(socket, 'data');
-  const wrongProof = sign(null, Buffer.from('unrelated transcript'), a.privateKey);
-  socket.write(JSON.stringify(['proof', wrongProof.toString('base64url')]) + '\n');
-  await once(socket, 'close');
+  // An unfinished handshake must not block a legitimate peer or shutdown.
+  const stalled = net.connect(b.port, '127.0.0.1');
+  stalled.on('error', () => {});
+  await once(stalled, 'connect');
+  t.after(() => stalled.destroy());
+  stalled.write(Buffer.of(0x16,0x03));
   assert.deepEqual(b.log, []);
   assert.deepEqual(b.events, []);
   await a.start();

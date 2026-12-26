@@ -9,6 +9,9 @@
   "execArgvExtension": "none",
   "assets": {
     "peer.mjs": "peer.mjs",
+    "src/invitations.mjs": "src/invitations.mjs",
+    "src/setup.mjs": "src/setup.mjs",
+    "src/setup.html": "src/setup.html",
     "src/routing.mjs": "src/routing.mjs",
     "src/runtime.mjs": "src/runtime.mjs",
     "src/transport.mjs": "src/transport.mjs",

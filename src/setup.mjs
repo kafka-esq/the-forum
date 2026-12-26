@@ -1,0 +1,104 @@
+// One-shot, loopback-only setup. No CLI strings, file paths, or private key
+// material cross the API. The running peer gets its own port and capability.
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
+
+function privateAddresses() {
+  let interfaces;
+  // Some sandboxed processes can bind loopback but cannot enumerate adapters.
+  try { interfaces=networkInterfaces(); } catch { interfaces={}; }
+  const addresses=Object.values(interfaces).flat()
+    .filter(a=>a.family==='IPv4'&&!a.internal).map(a=>a.address)
+    .filter(a=>/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(a));
+  return [...new Set([...addresses,'127.0.0.1'])];
+}
+
+export async function runSetup({setup,tcp,webPort,open}) {
+  const key=randomBytes(32).toString('base64url');
+  const addresses=privateAddresses();
+  const page=readFileSync(new URL('./setup.html',import.meta.url));
+  let origin, busy=false, opened=false, finish;
+  const ready=new Promise(resolve=>{finish=resolve;});
+  function snapshot() {
+    const {self,contacts}=setup.current();
+    return {self,contacts:contacts.map(({name,id})=>({name,id})),addresses,tcp};
+  }
+  const server=createServer({requestTimeout:15000,headersTimeout:10000},async(req,res)=>{
+    const headers=req.headers;
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    function reply(status,data) {
+      res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});
+      res.end(JSON.stringify(data));
+    }
+    const fail=(status,error)=>reply(status,{error});
+    if('http://'+headers.host!==origin || (headers.origin!==undefined && headers.origin!==origin))
+      return fail(403,'Use the setup link from your terminal.');
+    if(req.method==='GET' && req.url==='/'){
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(page);
+    }
+    if(req.url!=='/setup'||req.method!=='POST')return fail(404,'Unknown request.');
+    if(headers.origin!==origin||headers.authorization!=='Bearer '+key)return fail(403,'Reopen the current setup link.');
+    if(headers['content-type']!=='application/json')return fail(415,'Expected JSON.');
+    const chunks=[];
+    let total=0, active=false;
+    try{
+      for await(const chunk of req){
+        total+=chunk.length;
+        if(total>2*1024*1024)return fail(413,'The selected files exceed 2 MiB.');
+        chunks.push(chunk);
+      }
+      if(busy||opened)return fail(409,'Another setup action is in progress.');
+      busy=active=true;
+      const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      switch(body?.action){
+        case 'status': return reply(200,snapshot());
+        case 'init': {
+          if(!addresses.includes(body.host))throw Error('Choose a local address.');
+          if(setup.current().self)throw Error('A profile already exists. Reload the page.');
+          await setup.init(body.name,body.host,tcp);
+          return reply(200,snapshot());
+        }
+        case 'sign': {
+          const {self}=setup.current();
+          if(!self||self.signature)throw Error('No older card needs signing.');
+          await setup.init(self.name,self.host,self.port);
+          return reply(200,snapshot());
+        }
+        case 'invite': return reply(200,await setup.invite(body.cards));
+        case 'inspect': return reply(200,setup.inspect(body.invitation));
+        case 'join': {
+          if(body.confirm!==true)throw Error('Confirm the member list before joining.');
+          await setup.join(body.invitation,body.organizer);
+          return reply(200,snapshot());
+        }
+        case 'open': {
+          const peer=await open();
+          opened=true;
+          res.once('finish',()=>{server.close();finish();});
+          res.once('close',()=>{if(server.listening)server.close();finish();});
+          return reply(200,{url:peer.url});
+        }
+        default: return fail(400,'Unknown setup step.');
+      }
+    }catch(error){
+      const message=error.code==='EADDRINUSE'?'Port already in use. Close another running peer and try again.':
+        error instanceof SyntaxError?'The selected file must contain valid JSON.':error.message;
+      return fail(400,message);
+    }finally{if(active)busy=false;}
+  });
+  server.maxConnections=12;
+  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
+  if(server.address().port===webPort||server.address().port===tcp){
+    await new Promise(done=>server.close(done));
+    return runSetup({setup,tcp,webPort,open});
+  }
+  origin='http://127.0.0.1:'+server.address().port;
+  console.log('Set up this device in a browser. Keep this link private.\n'+origin+'/#setup='+key);
+  await ready;
+}

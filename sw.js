@@ -2,7 +2,7 @@
 // Bump the version when replacing an asset in the offline bundle.
 const scope = self.registration.scope;
 const prefix = 'common-room-shell:' + scope + ':';
-const version = prefix + '0.5.0';
+const version = prefix + '0.6.0';
 const assets = new Set([
   './', './index.html', './Memory-Lab.html', './Governance-Lab.html', './app.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'

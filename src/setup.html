@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set up your device · Common Room</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f1;color:#1b302c;font:16px/1.48 system-ui,sans-serif}
+main{width:min(600px,94%);margin:clamp(14px,5vh,58px) auto}header,footer,.pair{display:flex;align-items:center;gap:12px;justify-content:space-between}
+header{margin:0 6px 16px;font:bold 25px/1 Georgia;color:#134e43;letter-spacing:-1px}
+header small,footer{font:12px/1.4 system-ui;color:#49655d;letter-spacing:0}
+section{border:1px solid #dbe2dd;background:white;box-shadow:0 14px 36px #183e3010;border-radius:18px;overflow:hidden}
+svg{width:100%;display:block;max-height:148px;background:#f0e9d7}
+article{padding:clamp(18px,5vw,33px)}
+h1,h2{margin:0;line-height:1.18}h1{font:normal clamp(26px,5vw,33px)/1.2 Georgia,serif;letter-spacing:-.8px}h2{font-size:16px;margin-top:22px}
+p{margin:8px 0 16px;color:#53675f;font-size:14px}small{font-size:13px}
+input,select,button{font:inherit;color:inherit;min-width:0;border:1px solid #b8c8bd;border-radius:8px;padding:11px 12px;max-width:100%;background:white}
+input:not([type=checkbox]),select{width:100%;margin:5px 0}
+input[type=file]{font-size:14px;background:#f6f8f6;color:#45554e}
+label{display:block;font-size:14px;font-weight:600;margin:15px 0 3px}
+label.check{font-weight:normal;display:flex;gap:9px;align-items:flex-start}
+input[type=checkbox]{accent-color:#145d4f;width:18px;height:18px;flex-shrink:0;margin:2px 0}
+button{cursor:pointer;color:#145d4f;font-size:14px;font-weight:650}
+button:hover{background:#e5f1ea}button.main{background:#145d4f;color:white;border:0;margin-top:14px;width:100%;padding:14px}button.main:hover{background:#0c4439}
+button:disabled{opacity:.5;cursor:wait}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #eab458;outline-offset:1px}
+code{display:block;font-size:13px;overflow-wrap:anywhere;user-select:all}
+details{border-top:1px solid #dbe2dd;padding:15px 0}summary{color:#145d4f;font-weight:650;cursor:pointer}
+.summary,li,#error{background:#edf5f1;border-radius:10px;padding:14px;font-size:14px;margin:12px 0}
+.summary p{margin:6px 0}.pair{flex-wrap:wrap}.muted{color:#547066;font-size:13px}ul{list-style:none;padding:0}li{background:#f4f6f3;margin:5px 0;padding:10px}
+#error{background:#fff0dd;color:#7b380d;margin:0 18px 18px}footer{padding:16px 4px}footer span:last-child{text-align:right}
+#back{margin-top:12px;border:none}#home{background:#dcebe2}a{color:inherit}
+</style></head>
+<body><main>
+<header>Common Room <small id="step">Local setup</small></header>
+<section>
+<svg viewBox="0 0 310 113" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Footbridge over the river at sunrise">
+   <rect width="310" height="113" fill="#f0e9d7"/><circle cx="214" cy="53" r="35" fill="#e3ad58"/>
+   <path fill="#f9f6ea" d="M-10 32h62q10-9 19 0h85l-93 3H-10M124 49h44q8-7 15 0h97l-141 3"/>
+   <path fill="#bdc9b0" d="M0 66 10 55 20 61 26 45 40 59 53 39 63 63H94V52H109V61H121V46H131V57H145V31H152V45H162V53H185V62H226V50H237V47H247V65L260 53 267 55 272 40 282 54 295 43 310 50V85H0Z"/>
+   <path fill="#799886" d="M0 72Q42 51 75 65T150 69Q202 61 235 68T310 55V95H0Z"/>
+   <path fill="#a8c5b9" d="M0 76H310V113H0Z"/>
+   <path fill="#f7dfac" d="M169 81H237L218 84H183ZM204 86h45l-35 3H197l19-1M171 94h45l-16 2h-28M212 101h38l-20 2h-27"/>
+   <g fill="none" stroke="#2e594e" stroke-linejoin="round"><path stroke-width="3" d="M39 75Q123 71 278 76M133 85 107 14 117 74M131 76v8M176 75v6M66 74v6M235 75v10"/><path stroke-width="1" d="M51 74 107 14 78 74M93 74 107 14 164 74M181 74 107 14 205 74M229 75 107 14 260 74M147 74 107 14 60 74"/></g>
+   <g fill="#2d584f"><path d="M0 44 11 61 7 60 19 73 27 61 33 70 44 63 56 75 71 78 89 82 65 86 110 89 86 94 151 113H0Z"/><path d="M310 41 296 60 300 60 288 69 276 55 264 71 249 79 283 84 262 87 310 91Z"/></g>
+   <path d="m250 23 6 3 5-4m-22 8 4 2 3-3" stroke="#334d41" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+   </svg>
+<article id="view" aria-live="polite">Opening this device…</article>
+<div id="error" hidden role="alert"></div>
+</section>
+<footer><span>Private group · No central account</span><span>Keep your terminal open</span></footer>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id);
+const key=location.hash.slice(7);
+history.replaceState(null,'','/');
+let device,active=false;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function save(file,json){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(json,null,2)+'\n'],{type:'application/json'}));
+  link.download=file;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+}
+async function api(action,fields={}){
+  const response=await fetch('/setup',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    redirect:'error',cache:'no-store',body:JSON.stringify({action,...fields})});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Try that step again.');
+  return result;
+}
+async function run(action){
+  if(active)return;
+  active=true;$('error').hidden=true;
+  const buttons=document.querySelectorAll('button');
+  for(const b of buttons)b.disabled=true;
+  try{await action();}
+  catch(e){
+    $('error').textContent=e.message==='Failed to fetch'?'Open the newest setup link from your terminal.':e.message;
+    $('error').hidden=false;$('error').scrollIntoView({block:'nearest'});
+  }finally{active=false;for(const b of buttons)b.disabled=false;}
+}
+function page(step,title,content){
+  $('step').textContent=step;$('error').hidden=true;
+  $('view').innerHTML='<h1 tabindex="-1">'+esc(title)+'</h1>'+content;
+  document.querySelector('h1').focus({preventScroll:true});window.scrollTo(0,0);
+}
+function submit(id,handler){
+  $(id).onsubmit=e=>{e.preventDefault();run(handler);};
+}
+async function files(id,limit){
+  const selected=[...$(id).files];
+  if(!selected.length||selected.reduce((n,x)=>n+x.size,0)>limit)throw Error('Select the requested JSON files within the size limit.');
+  try{return await Promise.all(selected.map(async file=>JSON.parse(await file.text())));}
+  catch{throw Error('Choose a valid Common Room JSON file.');}
+}
+function list(cards){
+  return '<ul>'+cards.map(c=>'<li><b>'+esc(c.name)+'</b>'+(device.self.id===c.id?' · You':'')+
+    (c.host?' <span class="muted">'+esc(c.host)+':'+esc(c.port)+'</span>':'')+'<code>'+esc(c.id)+'</code></li>').join('')+'</ul>';
+}
+function profile(){
+  page('1 of 3 · Profile','Choose a name for this group',
+    '<p>A nickname is fine. Your signing key stays on this device.</p>'+
+    '<form id="create"><label for="name">Display name</label><input id="name" required maxlength="32" autocomplete="off" placeholder="e.g. River">'+
+    '<label for="host">Address on your private network</label><select id="host">'+device.addresses.map(a=>'<option value="'+esc(a)+'">'+esc(a)+(a==='127.0.0.1'?' · This computer only':'')+'</option>').join('')+'</select>'+
+    '<p id="hint"></p><button class="main">Create my card</button></form>');
+  $('host').onchange=()=>$('hint').textContent=$('host').value==='127.0.0.1'?'Loopback works only between peers on this computer. Use a private network to connect separate devices.':'Choose the address your group can reach. Other members will see this address and port '+device.tcp+'.';
+  $('host').onchange();
+  submit('create',async()=>{device=await api('init',{name:$('name').value.trim(),host:$('host').value});render();});
+}
+function exchange(){
+  const me=device.self;
+  if(!me.signature){
+    page('2 of 3 · Invitation','Sign your original card','<p>Keep your keys and name. Confirm this address before sharing your updated card.</p>'+list([me])+'<button class="main" id="sign">Sign my card</button>');
+    $('sign').onclick=()=>run(async()=>{device=await api('sign');render();});
+    return;
+  }
+  page('2 of 3 · Invitation','Meet your group',
+    '<div class="summary"><div class="pair"><b>'+esc(me.name)+'</b><button id="card">Save my card</button></div>'+
+    '<p>My public key</p><code id="fingerprint">'+esc(me.id)+'</code></div>'+
+    '<p>Share your card privately with the organizer. It includes your name, network address and public keys. Keep the terminal link to yourself.</p>'+
+    '<details id="member" open><summary>I received an invitation</summary><form id="read"><label for="invitation">Choose the .invite.json file</label>'+
+    '<input type="file" id="invitation" accept=".json" required><button class="main">Review invitation</button></form></details>'+
+    '<details id="organize"><summary>I’m organizing a group</summary><p>Collect one card per person. Confirm each public key with its owner through a separate channel. Your own card is already included.</p>'+
+    '<form id="make"><label for="cards">Select all other members’ .address.json files</label>'+
+    '<input type="file" id="cards" required multiple accept=".json"><button class="main">Prepare invitation</button></form></details>');
+  $('card').onclick=()=>save(me.name+(me.signature?'.address.json':'.peer.json'),me);
+  for(const id of ['member','organize'])$(id).ontoggle=()=>{if($(id).open)$(id==='member'?'organize':'member').open=false;};
+  submit('make',async()=>review(await api('invite',{cards:await files('cards',1800000)})));
+  submit('read',async()=>review(await api('inspect',{invitation:(await files('invitation',2097152))[0]})));
+}
+function review(invitation){
+  const mine=invitation.organizer===device.self.id;
+  const cards=invitation.cards;
+  page('3 of 3 · Review',cards.length+' members, one vote each',
+    '<p>Each person can read group posts, create spaces and vote. Confirm that you recognize everyone. The group list is fixed once you join.</p>'+
+    list(cards)+
+    (mine?'<div class="summary"><button id="save">Save invitation</button><p>Share this file privately with everyone listed. Send your organizer key separately.</p><code>'+esc(device.self.id)+'</code></div>':'')+
+    '<form id="join">'+(mine?'':'<label for="organizer">Organizer’s public key</label><p>Get the full key directly from '+esc(cards[0].name)+' through a second trusted channel.</p><input id="organizer" required autocomplete="off" spellcheck="false" placeholder="Paste the 43-character key">')+
+    '<label class="check"><input type="checkbox" id="confirm" required>I have confirmed this list and each person’s key.'+(mine?' I saved the invitation.':'')+'</label>'+
+    '<button class="main">Join this group</button></form><button id="back">← Back</button>');
+  if(mine)$('save').onclick=()=>save('group.invite.json',invitation);
+  $('back').onclick=exchange;
+  submit('join',async()=>{
+    device=await api('join',{invitation,organizer:mine?device.self.id:$('organizer').value.trim(),confirm:$('confirm').checked});
+    render();
+  });
+}
+function ready(){
+  page('Device ready','Welcome, '+device.self.name,
+    '<p>This group is saved on your device. You can open it while everyone else is offline. Leave the peer running to exchange messages.</p>'+
+    '<details><summary>'+device.contacts.length+' other members</summary>'+list(device.contacts)+'</details>'+
+    '<button class="main" id="open">Open Common Room</button><p>Next time, run <b>common-room start</b> and use the new private link.</p>');
+  $('open').onclick=()=>run(async()=>{
+    const {url}=await api('open');
+    location.replace(url);
+  });
+}
+function render(){if(!device.self)profile();else if(device.contacts.length)ready();else exchange();}
+run(async()=>{device=await api('status');render();});
+</script></body></html>

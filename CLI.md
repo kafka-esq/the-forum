@@ -1,4 +1,4 @@
-# Run Common Room 0.5 with live peers
+# Run Common Room 0.6 with live peers
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -12,7 +12,7 @@ Keep this prototype on a trusted network and use sample text. Protect each devic
 node peer.mjs demo
 ```
 
-Open each **full** address printed by the process in a separate tab. The fragment beginning with `#key=` grants the tab access to that device. The page removes the fragment and uses tab session storage when available. A bare address only shows public channels. After restarting, use the newly printed links.
+Open each **full** address printed by the process in a separate tab. The fragment beginning with `#key=` grants the tab access to that device. The page removes the fragment and uses tab session storage when available. A bare address shows an unlock prompt. The local API withholds even group posts and names until the link is supplied. After restarting, use the newly printed links.
 
 | Peer | Browser port on 127.0.0.1 | Peer TCP port |
 | --- | --- | --- |
@@ -30,11 +30,11 @@ Closing a browser tab leaves the peer running. Press Ctrl+C to stop. Restart to 
 
 ## Try governance
 
-1. In Sam’s tab choose **Governance → Create community**. Leave the three voters checked and choose a name and home format. Existing spaces remain independent.
+1. In Sam’s tab choose **Governance → Create community**. All three people get a vote. Choose a name and home format. Existing spaces remain independent.
 2. Use **Propose change** to issue a notice as the leader. Alice and Bob can each vote no. A rejected notice disappears.
 3. Disconnect Sam. Have Alice propose Bob as leader. Alice’s proposal counts as one yes. Bob’s yes supplies the required second vote.
 4. Reconnect Sam. Verify the new leader and the voting record. Sam remains a member and retains his messages.
-5. Try a new community with an observer. That person can request voting rights. Existing voters must approve a new voter before their vote counts in future rounds.
+5. Try a direct democracy. One person can propose a new rule. A majority must approve it.
 
 The group shares a public `governance.jsonl` log on each device. Keep it with the rest of the peer data. The browser’s opt-in offline public snapshot omits the decision log. A peer can sign votes while disconnected from other peers, provided its local process is running. Browser simulation votes stay within that simulation.
 
@@ -58,30 +58,13 @@ For a private handoff between two non-neighbours, open a private conversation wh
 
 ## Separate computers on a trusted private LAN
 
-Upgrade all peers together. Version 0.5 uses a new handshake scope to keep older clients from missing votes. It retains the 0.2 key directory. Use a matching version on each machine with a different private data directory for each participant. Allow the peer port only between the intended devices. The browser interface binds to loopback. Keep it there. Group posts are readable on the LAN.
+Use this for people you already know. Each person runs their own local peer. The devices need a private IPv4 route to each other, for example a shared LAN or an existing private VPN. Only allow the peer port between those devices. Do not forward ports to the internet. The local browser port stays on loopback.
 
-**1. Create an identity on each computer.** Use its own LAN IPv4 address. Each device runs only its own command.
+**1. Create your card.** Everyone runs `node peer.mjs setup` or `./common-room setup` on their own machine. Open the full private setup URL printed in the terminal. Choose a name and reachable local address. A loopback address works only on this computer. If your operating system hides its network interfaces, use the [command line instructions](docs/invites.md). Reloading the page removes access to setup. Reopen the original terminal link.
 
-```sh
-node peer.mjs init Sam 192.168.1.11
-node peer.mjs init Alice 192.168.1.12
-node peer.mjs init Bob 192.168.1.13
-```
+**2. Exchange a single invitation.** Each participant saves their signed address card and shares it privately with one organizer. On the organizer’s screen choose **I’m organizing a group**, then select all other cards together. Review every name, key and address. Save and privately distribute the invitation. Supply the organizer’s full public key by a separate channel. These files include private network addresses. Never distribute an access link, data directory or key file.
 
-**2. Exchange public cards.** Share only the generated `.peer.json` files. Each contains a display name, address, port, public signing key, public encryption key and a signature binding the keys. Confirm the printed signing key through a trusted channel before accepting a card.
-
-**3. Pin the group.** Start each device with every other participant’s card. The examples use three peers. For more members, supply the additional cards on each machine. A two-person group can send direct messages and queue locally but has no third-party mailbox.
-
-```sh
-# Sam's computer
-node peer.mjs start Alice.peer.json Bob.peer.json
-# Alice's computer
-node peer.mjs start Sam.peer.json Bob.peer.json
-# Bob's computer
-node peer.mjs start Sam.peer.json Alice.peer.json
-```
-
-Each participant opens their own full terminal link. The first start pins a fixed roster. On future runs use `node peer.mjs start`. To update an address, rerun `init` with the same name and the new address. Distribute the updated public card and restart the others with their full contact lists.
+**3. Join on every device.** The other members load the invitation under **I received an invitation**. Check the full list through an independent channel, one key per person. Reject any unexplained name or duplicate person. Each member can read the group history available from other peers and vote on community rules. Everyone, including the organizer, confirms the group and selects **Open Common Room**. Keep the terminal running. On later visits use `node peer.mjs start` or `./common-room start` and the fresh link it prints. If an address changes, use the signed update procedure in [Invitations](docs/invites.md).
 
 **4. Opt into mailboxes.** On Bob’s device, open **Mailbox**, enable **Hold encrypted copies for others**, set a storage budget and save. On Alice’s device, open **Mailbox**, approve Bob to hold incoming mail, and save. Let those settings reach the other devices before going offline. Both permissions are required. Direct delivery also works without any mailboxes.
 
@@ -89,9 +72,13 @@ The recipient can choose any positive target copy count, initially three. Each e
 
 ## Data, privacy and upgrades
 
+Upgrade the whole group together. Version 0.6 uses TLS 1.3 between pinned peers. Every member can still read group posts. A directly connected peer sees routing information. A network observer can see endpoints and traffic patterns. See [Peer links](docs/transport.md).
+
+Before upgrading from 0.5, bring all members together online to receive any older charter that excluded voters. Check community lists on each device. A previously stored restricted charter still works, but a device that missed it cannot accept that restricted roster after upgrading. New charters give every group member a vote. The group must explicitly agree on who is included in the invitation.
+
 - Source runs use `.relay` beside `peer.mjs`. The packaged executable uses `$XDG_DATA_HOME/common-room/v0.2` if that variable is absolute, otherwise `~/.local/share/common-room/v0.2`. Override either root with `RELAY_HOME`.
 - Under that root, `demo/`, `mesh/` and `device/` are separate. Never share these folders. Protect `identity.json` and `private-keys.json`, which include the signing key, encryption key and local archive key. Keep any backups private.
 - Room history lives in plaintext in `events.jsonl`. New public copies can expire. Older journal records without receipt dates remain protected. Local preferences and the known-event index live in `memory.enc`. Private history, mailbox settings, outgoing envelopes, relay deposits and receipts live in `mail.enc`. Anyone who obtains the entire folder may read the archive. Losing the keys can make the archive unrecoverable.
-- Version 0.5 deliberately reuses the v0.2 data directory. Back up the directory before upgrading and never run both versions against it simultaneously. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v0.5 start. Do not mix versions. Existing runs and gear posts appear in the built-in chat and board respectively.
+- Version 0.6 deliberately reuses the v0.2 data directory. Back up the directory before upgrading and never run both versions against it simultaneously. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v0.6 start. Do not mix versions. Existing runs and gear posts appear in the built-in chat and board respectively.
 - If a port is busy, stop other instances or set `RELAY_WEB_PORT` and `RELAY_PEER_PORT`. Demo mode needs three consecutive ports per range. LAN cards record the peer port at initialization.
 - **Queued** means the sender is still trying. **Stored** means a host confirmed a copy. **Delivered** means a signed receipt arrived from the recipient's device. **Expired** means no delivery was confirmed before the seven-day retry period ended. Endpoint history remains available. Keep clocks reasonably synchronized.

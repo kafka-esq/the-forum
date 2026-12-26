@@ -29,7 +29,7 @@ const report = {
   mail:{direct:0,offlineDelivered:0,mailboxDeposits:0,heldAfterReceipt:0,expired:0,
     quotaRefusals:0,unapprovedDeposits:0,restarts:0,receiptsReturned:0},
   government:{models:{representative:0,direct:0,council:0,founder:0},
-    observerVotesRejected:0,admissions:0,alteredChartersRejected:0,halfVotesBlocked:0,duplicateVotesIgnored:0,
+    restrictedFoundingsBlocked:0,fullElectorates:0,alteredChartersRejected:0,halfVotesBlocked:0,duplicateVotesIgnored:0,
     changesRatified:0,staleVotesRejected:0,replicasAgreed:0}
 };
 const {network,posts,memory,mail,government} = report;
@@ -251,25 +251,20 @@ async function community(number,root) {
   posts.alteredRoomsRejected++;
   const model = ['representative','direct','council','founder'][number%4];
   government.models[model]++;
-  const observer = people.at(-1);
-  const charter = await act(founder,{action:'create',name:'Shared club '+number,
-    format:'board',model,voters:members.slice(0,-1),
-    leaders:model==='council'?[founder.id,reader.id]:undefined});
+  const founding = {action:'create',name:'Shared club '+number,format:'board',model,
+    leaders:model==='council'?[founder.id,reader.id]:undefined};
+  await assert.rejects(founder.gov.act({...founding,voters:members.slice(0,-1)}));
+  assert.equal(founder.gov.records().length,0);
+  government.restrictedFoundingsBlocked++;
+  const charter = await act(founder,founding);
   assert.equal(await volunteer.gov.accept({...charter,name:'Altered'}),false);
   government.alteredChartersRejected++;
   await drain();
-  for (const p of people) assert.equal(local(p).id, charter.id);
-  // Observers may apply but cannot vote themselves into the electorate.
-  await act(observer,{action:'apply',community:charter.id});
-  await drain();
-  const admission = await propose(founder,'admit',observer.id);
-  await drain();
-  await assert.rejects(vote(observer,admission.id),/electorate/);
-  government.observerVotesRejected++;
-  for (const p of people.slice(1,half)) await vote(p,admission.id);
-  await drain();
-  for (const p of people) assert.equal(local(p).voters.length,width);
-  government.admissions++;
+  for (const p of people) {
+    assert.equal(local(p).id, charter.id);
+    assert.deepEqual(local(p).voters,[...members].sort());
+  }
+  government.fullElectorates++;
 
   const guide = await write(founder,charter.id,'Emergency contacts');
   const quiet = await write(challenger,board.id,'Lost keys');
@@ -383,7 +378,7 @@ async function community(number,root) {
   await drain();
   for (const p of people) {
     const c=local(p);
-    assert.equal(c.revision,admission.id);
+    assert.equal(c.revision,charter.id);
     const open=c.proposals.filter(m=>m.status==='open');
     assert.equal(open.length,1);
     assert.equal(open[0].yes,half);
@@ -398,7 +393,7 @@ async function community(number,root) {
   await rewire();
   for (const p of people) {
     const c=local(p);
-    assert.equal(c.revision,admission.id);
+    assert.equal(c.revision,charter.id);
     assert.equal(c.proposals.filter(m=>m.status==='open').length,2);
   }
   await vote(east,minority.id,false);

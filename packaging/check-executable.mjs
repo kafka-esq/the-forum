@@ -64,7 +64,7 @@ function peer(index) {
       let state;
       try { state = await request('/api/state'); }
       catch (e) { if (!['ECONNREFUSED','ECONNRESET'].includes(e.cause?.code)) throw e; }
-      if (state && check(state)) return state;
+      if (state && !state.locked && check(state)) return state;
       await delay(75);
     }
     throw Error('Timed out waiting for peer '+index+' '+check);

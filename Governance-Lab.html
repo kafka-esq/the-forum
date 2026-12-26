@@ -17,7 +17,7 @@ header,.row,nav{justify-content:space-between}header{padding:17px 0;border-botto
 .tag,label,.section{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:1.4px;text-transform:uppercase}
 .tag{color:var(--muted)}.tag::before{content:'●';color:#d4973f;margin-right:7px}
 nav{margin:24px 0 17px;gap:12px;flex-wrap:wrap}h1{font:600 clamp(25px,2.7vw,36px)/1.15 Georgia,serif;letter-spacing:-.8px}
-.modes{padding:4px;background:#e5e9df;border-radius:11px;gap:3px}.modes button{background:transparent;border:0}
+.modes{padding:4px;background:#e5e9df;border-radius:11px;gap:3px}.modes button{flex:1 1 auto}#founding .quick button{flex:1;padding:12px 6px}#evidence{padding-top:12px}footer{overflow-wrap:anywhere}.modes button{background:transparent;border:0}
 .modes button[aria-pressed=true],.quick button[aria-pressed=true]{background:var(--ink);color:white}
 main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(350px,1fr);background:#fffefa;border-radius:17px;overflow:hidden;border:1px solid var(--line)}
 figure{background:var(--dark);color:white;padding:22px clamp(16px,2.2vw,32px);display:flex;flex-direction:column;justify-content:center}
@@ -53,15 +53,15 @@ footer{border-top:1px solid var(--line);padding-top:12px}
 <body>
 <header>
   <div class="brand"><svg viewBox="0 0 36 30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room<small>Governance Lab</small></div>
-  <span class="tag">v0.5 · Simulation</span>
+  <span class="tag">v0.6 · Simulation</span>
 </header>
 <nav aria-label="Choose a scenario">
   <h1>What does it take to change a leader?</h1>
-  <div class="modes"><button id="attack" aria-pressed="true">Hostile takeover</button><button id="recall" aria-pressed="false">Member recall</button></div>
+  <div class="modes"><button id="attack" aria-pressed="true">Hostile takeover</button><button id="recall" aria-pressed="false">Member recall</button><button id="roster" aria-pressed="false">Who votes?</button></div>
 </nav>
 <main>
   <figure>
-    <figcaption class="section">One dot per key · Line marks half</figcaption>
+    <figcaption id="caption" class="section">One dot per key · Line marks half</figcaption>
     <div class="row"><div id="tally"></div><span id="required"></span></div>
     <canvas id="dots" role="img"></canvas>
     <div class="legend"><span id="support"></span><span id="absent"></span><span id="other"></span></div>
@@ -75,30 +75,63 @@ footer{border-top:1px solid var(--line);padding-top:12px}
       <div class="quick" id="presets" role="group" aria-label="Measured vote counts"></div>
       <p id="source"></p>
     </div>
+    <div id="founding" hidden>
+      <div class="quick" role="group" aria-label="Compare founding rules">
+        <button id="before" aria-pressed="false">v0.5 · Original</button><button id="after" aria-pressed="true">v0.6 · Current</button>
+      </div>
+      <p id="evidence"></p>
+    </div>
     <p id="finding"></p>
   </aside>
 </main>
 <section class="notes" aria-label="Results from signed trials">
   <div><h2>10,000 repeat submissions</h2><p>Replaying signed votes added zero votes. The trial also rejected 1,000 altered ballots and 1,000 ballots from the wrong group.</p></div>
   <div><h2>Two winners during a split</h2><p>When both majorities reached all three test replicas, they marked both decisions contested. The prior leader remained in office pending a fresh vote.</p></div>
-  <div><h2>100 groups over 16 days</h2><p>In a separate network trial, 3,000 peers experienced 1,103 departures and returns. All replicas agreed on governance after recovery across all four models.</p></div>
+  <div><h2>Who gets to vote?</h2><p>In v0.5, a founder could give just three of 3,000 members a vote. Under the new rules every member starts with a vote. Try the two versions above.</p></div>
 </section>
-<footer>Source · Common Room v0.5, seed 42. Measured points come from bench/results/governance-42.json and bench/results/system-42.json. This offline model calculates thresholds locally. It does not sign ballots or contact live peers.</footer>
+<footer>Source · Seed 42, bench/results/governance-v06-42.json and the v0.5 baseline in bench/results/governance-42.json. This offline model calculates thresholds locally. It does not sign ballots or contact live peers.</footer>
 <script>
 const $=id=>document.getElementById(id);
 const fmt=n=>n.toLocaleString('en-US');
 const slider=$('slider');
-let recall=false,total,needed,maximum,points;
+let recall=false,founding=false,legacy=false,total,needed,maximum,points;
+function tabs(active){
+  for(const id of ['attack','recall','roster'])$(id).setAttribute('aria-pressed',active===id);
+  founding=active==='roster';
+  $('caption').textContent=founding?'One dot per member key':'One dot per eligible key · Line marks half';
+  $('adjust').hidden=founding;
+  $('founding').hidden=!founding;
+}
+function compare(old){
+  tabs('roster');
+  legacy=old;
+  recall=false;
+  total=3000;
+  $('before').setAttribute('aria-pressed',old);
+  $('after').setAttribute('aria-pressed',!old);
+  $('question').textContent='Can the founder limit voting?';
+  $('detail').textContent='A founder tries to give three people the only votes in a group of 3,000. Switch versions to compare the results.';
+  $('tally').textContent=old?'3 of 3,000 eligible':'All 3,000 eligible';
+  $('required').textContent=old?'2 votes can change the leader':'1,501 votes can change the leader';
+  $('support').textContent=old?'3 may vote':'3,000 may vote';
+  $('absent').hidden=true;
+  $('other').textContent=old?'2,997 excluded':'0 excluded';
+  $('outcome').textContent=old?'Restriction accepted':'Restriction blocked';
+  $('status').dataset.accent=old?'amber':'green';
+  $('margin').textContent=old?'Two of the three chosen voters appointed a new leader.':'Creating a restricted charter failed. A second device also refused a signed copy. A valid charter must include all 3,000 keys.';
+  $('evidence').textContent=old?'The three eligible keys are circled in the top left. A local archive can preserve these older rules.':'Each member has a vote under a new charter. Older communities keep their original rules only on devices that already saved them.';
+  $('finding').textContent='A founder can still invite a different set of people into a separate group. Check the whole invitation list before you join.';
+  draw();
+}
 function choose(mode){
   recall=mode;
   total=recall?2250:3000;
   needed=Math.floor(total/2)+1;
   maximum=recall?1575:total;
   points=recall?[787,1102,1181,1338,1575]:[300,1000,1500,1501,2100];
-  $('attack').setAttribute('aria-pressed',!recall);
-  $('recall').setAttribute('aria-pressed',recall);
+  tabs(mode?'recall':'attack');
   $('question').textContent=recall?'Can members replace the founder?':'Can a faction seize control?';
-  $('detail').textContent=recall?'1,575 eligible supporters want a new leader. Some are offline. Only supporters who submit a vote count toward the majority.':'One faction votes to replace the leader. Each eligible key it controls can supply one yes vote, even if one person controls many keys.';
+  $('detail').textContent=recall?'In a restored v0.5 community, 1,575 of 2,250 voters want a new leader. Some are offline. Only signed votes count toward the majority.':'One faction votes to replace the leader. Each eligible key it controls can supply one yes vote, even if one person controls many keys.';
   $('sliderTitle').textContent=recall?'Supporters voting':'Eligible keys controlled';
   $('finding').textContent=recall?'750 observers applied during the recall. All 750 attempts to vote were refused. The eligible list stayed fixed at 2,250.':'A signature verifies a key. It cannot establish that two keys belong to different people. A faction with enough eligible keys can win.';
   $('presets').innerHTML=points.map(n=>'<button data-count="'+n+'">'+fmt(n)+'</button>').join('');
@@ -106,6 +139,7 @@ function choose(mode){
   update();
 }
 function update(){
+  if(founding)return;
   const n=Number(slider.value),passes=n>=needed;
   const lost=needed-n;
   $('tally').textContent=fmt(n)+' / '+fmt(total)+' yes';
@@ -125,25 +159,28 @@ function update(){
   draw();
 }
 function draw(){
-  const canvas=$('dots'),n=Number(slider.value);
+  const canvas=$('dots'),n=founding?(legacy?3:total):Number(slider.value);
   const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(3,devicePixelRatio||1);
   if(!w||!h)return;
   canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);
   canvas.setAttribute('aria-label',[$('tally').textContent,$('required').textContent,recall?$('absent').textContent:'',$('other').textContent].join(' '));
   const ctx=canvas.getContext('2d');
   ctx.scale(d,d);
-  const cols=75,rows=total/cols,sx=w/cols,sy=(h-13)/rows,mid=h/2;
-  ctx.fillStyle='#d7e5d5';ctx.fillRect(0,mid-.5,w,1);
+  const cols=75,rows=total/cols,sx=w/cols,gap=founding?0:13,sy=(h-gap)/rows,mid=h/2;
+  if(!founding){ctx.fillStyle='#d7e5d5';ctx.fillRect(0,mid-.5,w,1);}
   for(let i=0;i<total;i++){
-    const x=(i%cols+.5)*sx,y=(Math.floor(i/cols)+.5)*sy+(i>=total/2?13:0);
+    const x=(i%cols+.5)*sx,y=(Math.floor(i/cols)+.5)*sy+(i>=total/2?gap:0);
     const r=Math.min(sx,sy)*.33;
     ctx.fillStyle=i<n?'#8de0bd':i<maximum&&recall?'#ffd080':'#587970';
     ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
-    if(i===total/2){
+    if(founding ? legacy && i<3 : i===total/2){
       ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r*1.45,0,Math.PI*2);ctx.stroke();
     }
   }
 }
+$('roster').onclick=()=>compare(false);
+$('before').onclick=()=>compare(true);
+$('after').onclick=()=>compare(false);
 $('attack').onclick=()=>choose(false);
 $('recall').onclick=()=>choose(true);
 $('presets').onclick=e=>{if(e.target.dataset.count){slider.value=e.target.dataset.count;update()}};

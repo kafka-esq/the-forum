@@ -8,9 +8,21 @@ A group can keep talking when its founder goes offline. Two people can exchange 
 
 [One-page overview](docs/Common-Room-Overview.pdf) · [Constitution](CONSTITUTION.md) · [Protocol](PROTOCOL.md) · [Setup](CLI.md)
 
-## Explore v0.5
+## Connect your own devices
 
-**Try a change of leadership.** Start the three-peer demo or open the downloaded `Common-Room.html`. In Sam’s view go to **Governance → Create community**, choose the initial rules and include everyone as voters. Switch Sam offline. Alice can propose a change of leadership and Bob can vote yes. When Sam reconnects, his device verifies the result. Each community gets a home chat or board.
+Use a small group on a private LAN or an existing private VPN. On **each computer**, run `./common-room setup` in the Linux build. From source use `npm ci --ignore-scripts` followed by `node peer.mjs setup`. Open the private link in your browser. The setup runs locally.
+
+1. Create a nickname and save your signed address card.
+2. Have one organizer collect the cards and save a single group invitation.
+3. Check each member and key through a separate channel. Everyone reviews and accepts the invitation. Select **Open Common Room**.
+
+Start an existing group with `./common-room start` or `node peer.mjs start`. Keep the terminal links private. Each user controls one device with its own keys and history. No permanent host, external account or shared database is needed.
+
+[First setup and upgrade notes](CLI.md#separate-computers-on-a-trusted-private-lan) · [Invitation format](docs/invites.md) · [Encrypted links](docs/transport.md)
+
+## Explore v0.6
+
+**Try a change of leadership.** Start the three-peer demo or open the downloaded `Common-Room.html`. In Sam’s view go to **Governance → Create community**, choose the initial rules. Switch Sam offline. Alice can propose a change of leadership and Bob can vote yes. When Sam reconnects, his device verifies the result. Each community gets a home chat or board.
 
 The founder chooses the first government. A majority of eligible members can replace it. The same rule applies to representative, direct, council and founder-led communities. Trust and server capacity never give extra votes. [How decisions work](GOVERNANCE.md) · [Article XI](CONSTITUTION.md#xi-consent-of-the-governed)
 
@@ -24,7 +36,7 @@ The founder chooses the first government. A majority of eligible members can rep
 
 [Three 3,000-user memory trials](bench/Memory.md) · [Governance and evidence](GOVERNANCE.md) · [Feed and retention rules](PROTOCOL.md#local-memory-and-feed)
 
-## Run v0.5.0
+## Run v0.6.0
 
 **Linux x64 executable.** Extract the build, open a terminal in the extracted folder and run `./common-room`. The executable includes its runtime and dependencies.
 
@@ -35,7 +47,7 @@ npm ci --ignore-scripts
 npm start
 ```
 
-Open the **three full links** from the terminal in separate browser tabs. Keep these links private. Each unlocks a different device for the life of the process. A bare address shows public rooms in read-only mode. Stop with Ctrl+C. On restart, open the new links to resume your conversations.
+Open the **three full links** from the terminal in separate browser tabs. Keep these links private. Each unlocks a different device for the life of the process. A bare address shows an unlock prompt. Stop with Ctrl+C. On restart, open the new links to resume your conversations.
 
 **Browser simulation.** To see the public handoff without installing anything, download the source ZIP, extract it, open `Common-Room.html` in a recent browser and select **Run handoff**. Try **My feed → +7 days** to see temporary copies expire. The simulation uses local Web Crypto and three in-page identities. Creating a governed community works in the simulation. Private messaging, mailbox settings and standalone space creation require live peers.
 
@@ -69,17 +81,17 @@ The built-in **runs** chat and **gear** board are examples. Each space shares th
 
 ## Boundaries
 
-- Governance operates within an existing pinned group. The default gives every pinned member a vote. Founders can choose a smaller electorate. Check that list. Votes are signed and public within the group. A key is not proof of a unique person.
+- Governance operates within an existing pinned group. All new communities include every pinned member as a voter. Check the invitation before joining. Existing restricted v0.5 charters need a saved copy on each device before upgrading. Votes are signed and public within the group. A key is not proof of a unique person.
 - Reconciliation can reverse a close result. Leadership controls routine notices. There is no automatic expulsion, identity removal, public admission service or irreversible enforcement. Upgrade the whole group together.
 
-- This is an experimental prototype. Use sample text on a trusted network. Keep it off the public internet. Private messages use end-to-end encryption. Group posts are signed and readable on the network.
+- This is an experimental prototype. Use sample text on a trusted network. Keep it off the public internet. Private messages use end-to-end encryption. Peer links use TLS 1.3. Group posts are signed and readable to group members.
 - Mailbox hosts can see who is exchanging messages, when and how much. An offline relay can delay cleanup. Expiry takes effect after seven days on cooperating peers. Endpoints keep their histories.
 - Protect the device directory. The local archive key is stored there alongside the encrypted archive. The design has no forward secrecy against compromise of the recipient’s long-term key and has had no independent security audit.
 - There is no hardcoded member count. Each device pins its roster at first setup. It holds a growing index of known posts, protected history and a temporary cache of other signed bodies. The large tests used simulated links. Dynamic membership, public discovery, proof of humanity, moderation, Bluetooth and SMS remain future work.
 
 ## Develop and test
 
-After installing dependencies, `npm run build` rebuilds the web client, browser simulation and shared Network Lab engine. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery, local ranking, thread recall, governance, a six-process handoff and a sixteen-peer TCP routing test on loopback. Tests use temporary data folders.
+After installing dependencies, `npm run build` rebuilds the web client, browser simulation and shared Network Lab engine. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery, local ranking, thread recall, governance, independent invitation setup, a six-process handoff and a sixteen-peer TCP routing test on loopback. Tests use temporary data folders.
 
 To build the standalone Linux x64 archive, extract the [official Node.js v26.15.1 distribution](https://nodejs.org/dist/v26.15.1/) with its license. With GNU tar, xz and sha256sum installed, run
 
@@ -99,6 +111,7 @@ The script runs the source tests, packages the application and tests the extract
 | src/routing.mjs | Shared neighbour selection, failure recovery and rotating shortcuts |
 | bench/ | Virtual network, raw measurements and stress test report |
 | src/transport.mjs, src/runtime.mjs | Peer sessions, local API and browser access |
-| peer.mjs | Identity management, public cards and startup |
+| peer.mjs, src/invitations.mjs | Identity management, signed cards and startup |
+| src/setup.html, src/setup.mjs | One-time local setup and invitation review |
 | src/simulator.js | Public-only in-browser transport |
 | src/ui.js, src/shell.html, src/styles.css | Browser interface |

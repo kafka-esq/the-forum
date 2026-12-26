@@ -216,7 +216,9 @@ test('six CLI peers sync a board, exchange private messages and clear three pers
   await checkUnapproved();
   await Promise.all(relays.map(p => p.until(copies(0))));
   for (const p of peers) {
-    const roomState = await p.state(null);
+    assert.deepEqual(await p.state(null), {locked:true});
+    const {private:inbox,...roomState} = await p.state();
+    assert(inbox);
     assert(hasBoard(roomState) && hasPost(roomState));
     assert.equal(roomState.events.length, 1);
     checkFiles(p.cwd, [first, second, third]);

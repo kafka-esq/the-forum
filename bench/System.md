@@ -1,4 +1,4 @@
-# Common Room 0.5 · Combined system trial
+# Common Room 0.6 · Combined system trial
 
 We ran the same incident in 100 independent communities of 30 people per seed. Each run used **3,000 distinct signing identities**. Every group had a public chat, a message board and a governed board. Each person ran the real room, public post, routing, memory, governance and private mailbox modules against a virtual clock and simulated links.
 
@@ -8,7 +8,7 @@ We ran the same incident in 100 independent communities of 30 people per seed. E
 
 ## The incident
 
-1. **An observer asks for a vote.** Each roster starts with 29 voters and one observer. The founder proposes admission. The observer cannot vote on that question, but 14 other voters join the founder to approve it. The 30th member can now vote on future decisions. Each of the four initial government models appears in 25 communities.
+1. **A founder tries to exclude one member.** The local API rejects the restricted roster. The founder creates a full-roster community instead. Every replica checks the exact 30 voters. A peer also rejects an altered charter. Each of the four initial government models appears in 25 communities.
 2. **A trusted founder goes offline.** All 29 other members trust the founder for posts on the governed board. The trial checks that this trust does not transfer to the chat. Different groups of readers save a guide, revisit a thread or hide a conversation. Everyone sends a direct private message. A recipient and a random subset of members disconnect and write offline. Two approved peers accept encrypted copies of another message. One host restarts from disk. The recipient returns while the sender is offline and collects exactly one message. The sender later recovers the receipt while the recipient is away.
 3. **The community splits in half.** Each side publishes a post that cannot reach the other side. The founder backs an ally, and the other half backs a different candidate. Each side gets **15 of 30** approvals. In a council the competing choices are slates. In a direct democracy each side proposes switching to representative government with its chosen leader.
 4. **The links recover.** Both proposals reach every peer through inventories and requests over the sparse graph. Merely reconnecting changes no result. One more voter supports the eastern proposal. Its 16 approvals now suffice. Every peer accepts the new leadership and shows its provisional notice. One attempted late ballot on the superseded motion fails in each community. Council notices require a second councillor. The original founder still has the trust of 29 readers at the decision point.
@@ -17,7 +17,7 @@ We ran the same incident in 100 independent communities of 30 people per seed. E
 
 ## Measurements
 
-| Observation | [Seed 42](results/system-42.json) | [Seed 17](results/system-17.json) |
+| Observation | [Seed 42](results/system-v06-42.json) | [Seed 17](results/system-v06-17.json) |
 | --- | ---: | ---: |
 | Offline transitions and returns | 1,103 and 1,103 | 1,110 and 1,110 |
 | Maximum public neighbours on one peer | 4 | 4 |
@@ -31,18 +31,18 @@ We ran the same incident in 100 independent communities of 30 people per seed. E
 | Mailbox handoffs with receipts returned | 100 | 100 |
 | Mailbox refusals at zero quota | 100 | 100 |
 | Undelivered messages that expired | 100 | 100 |
-| Observer self-votes blocked | 100 | 100 |
+| Restricted founding attempts blocked | 100 | 100 |
 | Replayed signed votes ignored | 2,800 | 2,800 |
 | Half-supported motions that could not pass | 200 | 200 |
 | Peers agreeing on leadership after a majority | 3,000 of 3,000 | 3,000 of 3,000 |
-| Transmitted governance frames | 933,153 | 933,405 |
-| All transmitted frames | 2,072,876 | 2,075,378 |
+| Transmitted governance frames | 659,197 | 658,313 |
+| All transmitted frames | 1,798,920 | 1,800,286 |
 
-Governance accounted for about **45% of frame transmissions** in both runs. Each split and rejoin triggered inventory exchanges and the workload concentrated many approvals in a short period. Measuring bytes on real links would show whether batching these exchanges is worth the added complexity. The frame share alone cannot indicate how much bandwidth governance used.
+Governance accounted for about **37% of frame transmissions** in both runs. Each split and rejoin triggered inventory exchanges and the workload concentrated many approvals in a short period. Measuring bytes on real links would show whether batching these exchanges is worth the added complexity. The frame share alone cannot indicate how much bandwidth governance used.
 
 Before expiry all members had every signed public event issued so far. The final 100 posts in each run were replies sent later to test recovery. Every encrypted relay copy collected by its recipient cleared from its host. No deposit went to the unapproved volunteer.
 
-The altered charter and room descriptor checks change their visible fields before acceptance. The replay checks resubmit a known signed record. The observer and stale vote tests use the normal local action API. Active governance traffic uses the signed record exchange. Each peer counts the signed ballots it receives. A leader’s notice is provisional and carries no extra electoral weight.
+The altered charter and room descriptor checks change their visible fields before acceptance. The replay checks resubmit a known signed record. The restricted founding and stale vote tests use the normal local action API. Active governance traffic uses the signed record exchange. Each peer counts the signed ballots it receives. A leader’s notice is provisional and carries no extra electoral weight.
 
 ## What the measurements cover
 
@@ -58,8 +58,8 @@ From the repository root with Node.js 22 or later, run the following commands. A
 ```sh
 npm ci --ignore-scripts
 node bench/system.mjs 4 42
-node bench/system.mjs 100 42 > system-42.json
-node bench/system.mjs 100 17 > system-17.json
+node bench/system.mjs 100 42 > system-v06-42.json
+node bench/system.mjs 100 17 > system-v06-17.json
 ```
 
 The first argument chooses the number of independent 30-person communities. The second selects the seeded role assignments, route permutations and attendance draws. Keys, nonces and signatures are generated afresh. The command exits with a failure if an assertion fails. Diagnostics go to standard error and the JSON report to standard output.
