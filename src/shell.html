@@ -4,13 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
+<meta name="theme-color" content="#145d4f">
+<meta name="apple-mobile-web-app-title" content="Common Room">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <title>Common Room · Peer-to-peer conversations</title>
 <style>/*styles*/</style>
 </head>
 <body>
 <header class="top">
  <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room</div>
- <span class="tag" id="edition">v0.3</span><div class="spacer"></div>
+ <span class="tag" id="edition">v0.4</span><div class="spacer"></div>
+ <a class="text-btn" id="lab" href="Memory-Lab.html" target="_blank" rel="noopener noreferrer" aria-label="Network lab" title="Explore the simulated network"></a>
+ <button class="soft" id="unlock-peer" hidden>Unlock</button>
  <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
  <button class="text-btn" id="about" aria-label="About this prototype" title="About this prototype"></button>
  <button id="run" class="action" hidden></button>
@@ -35,6 +44,7 @@
   </section>
   <div class="bar">Spaces</div>
   <div id="space-nav">
+   <button type="button" class="room" id="my-feed" hidden aria-pressed="false"></button>
    <div id="rooms"></div>
    <button type="button" class="soft" id="create-space" hidden title="Create space" aria-label="Create space">+ Create space</button>
   </div>
@@ -47,8 +57,16 @@
   <header class="roomtop">
    <h2 id="roomname"></h2>
    <span id="space-format" class="meta"></span>
+   <button type="button" id="demo-week" class="soft" hidden aria-label="Advance demo by 7 days" title="Advance all three simulated devices by a week">+7 days</button>
    <span id="private-label" hidden>Private</span>
   </header>
+  <nav id="feed-nav" aria-label="My feed" hidden>
+   <button type="button" data-view="feed">For me</button>
+   <button type="button" data-view="saved">Saved</button>
+   <button type="button" data-view="hidden">Hidden</button>
+   <button type="button" data-view="expired">Expired</button>
+   <button type="button" data-view="trusted">Trust</button>
+  </nav>
   <div class="offline" id="offline" hidden></div>
   <section id="feed" aria-label="Messages" tabindex="0"></section>
   <form id="composer">

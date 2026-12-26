@@ -6,8 +6,8 @@ async function sandbox(saved = null) {
   const rooms = ['runs','gear'].map(id=>({id,name:id,format:id==='gear'?'board':'chat',creator:null,members:members.map(x=>x.id)}));
   const nodes = new Map();
   const queue = [];
-  let sampleTime;
-  const now=()=>sampleTime??Date.now();
+  let sampleTime, elapsed=saved?.elapsed??0;
+  const now=()=>sampleTime??Date.now()+elapsed;
   const link = (a,b)=>nodes.get(a)?.online && nodes.get(b)?.online && a!==b;
   const [sam,alice,bob]=members.map(m=>m.id);
   function track(n,peer,dir,f) {
@@ -33,12 +33,31 @@ async function sandbox(saved = null) {
   for (const key of who) {
     const owner=key.id;
     const prev=saved?.data[owner];
-    const node={via:prev?.via??{},log:prev?.log??[],online:prev?.online??true};
+    const memory=createMemory({me:owner,now,initial:prev?.memory});
+    const node={via:prev?.via??{},log:prev?.log??[],online:prev?.online??true,memory};
     nodes.set(owner,node);
-    node.engine=await createPeer({identity:key,rooms,now,initial:prev?.events??[],
-      send:(to,f)=>send(owner,to,f),onEvent:(e,via)=>{node.via[e.id]=via;},
+    node.engine=await createPeer({identity:key,rooms,now,initial:prev?.events??[],wants:memory.wants,
+      send:(to,f)=>send(owner,to,f),onEvent:(e,via)=>{
+        node.via[e.id]=via;
+        memory.track(e);
+        if(e.parent)node.engine.request(e.room,memory.context(e.id));
+      },
       onError:err=>errors.push(err)});
+    // Signed posts from pre-0.4 demos have no receipt dates. Keep those copies.
+    for(const event of node.engine.events()){
+      const row=memory.get(event.id);
+      memory.track(event,row?.received??now(),!row||!!row.legacy);
+    }
   }
+  function sweep(){
+    for(const n of nodes.values()){
+      const ids=n.memory.expiring();
+      n.engine.evict(ids);
+      n.memory.drop(ids);
+      for(const id of ids)delete n.via[id];
+    }
+  }
+  sweep();
   async function settle(){
     await drain();
     if(errors.length) throw errors.shift();
@@ -50,7 +69,18 @@ async function sandbox(saved = null) {
   };
   const api={
     sam,alice,bob,
+    advanceWeek(){
+      elapsed+=7*DAY;
+      sweep();
+    },
+    async remember(me,choice){
+      const {memory,engine}=nodes.get(me);
+      const ids=memory.act(choice);
+      if(ids.length)engine.request(memory.get(choice.id).room,ids);
+      await settle();
+    },
     async connect(id,online){
+      sweep();
       const n=nodes.get(id);
       if(n.online===online)return;
       n.online=online;
@@ -63,15 +93,17 @@ async function sandbox(saved = null) {
       return event;
     },
     view(me) {
+      sweep();
       const n=nodes.get(me);
       return {me,members,rooms,online:n.online,events:n.engine.events(),log:n.log.slice(),
+        memory:n.memory.view(),elapsedDays:elapsed/DAY,
         connected:[...nodes.keys()].filter(other=>link(me,other)),via:{...n.via},
         counts:Object.fromEntries([...nodes].map(([id,p])=>[id,p.engine.events().length])),
         switches:Object.fromEntries([...nodes].map(([id,p])=>[id,p.online]))};
     },
     save(){
-      return {keys:who,data:Object.fromEntries([...nodes].map(([id,n])=>
-        [id,{online:n.online,events:n.engine.events(),via:n.via,log:n.log.slice(-32)}]))};
+      return {keys:who,elapsed,data:Object.fromEntries([...nodes].map(([id,n])=>
+        [id,{online:n.online,events:n.engine.events(),memory:n.memory.checkpoint(),via:n.via,log:n.log.slice(-32)}]))};
     },
     async seed() {
       sampleTime=Date.now()-13*60_000;

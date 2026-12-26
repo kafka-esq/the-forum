@@ -1,4 +1,4 @@
-COMMON ROOM  /  0.3.0                                     Linux x64
+COMMON ROOM  /  0.4.0                                     Linux x64
 
 Open a terminal in this extracted folder and run
 
@@ -7,6 +7,17 @@ Open a terminal in this extracted folder and run
 Leave the terminal open. Copy all three full links into separate browser
 tabs. Each link includes an access token for that session. Keep the
 links private. After restarting, use the new links the terminal prints.
+
+TRY THE WEB APP
+
+Install from the browser menu where supported. In About, enable Keep
+public rooms offline to store the last 200 public posts and drafts in
+this browser. The local process is required to sign and send messages.
+Open My feed. Trust an author in one space, or save a thread. Try the
+same post as someone else to see independent choices.
+
+Open Memory-Lab.html directly to follow a thread through 42 simulated
+days. Press Play or add a peer. See Memory.md for measured trials.
 
 TRY A PRIVATE HANDOFF
 

@@ -8,7 +8,17 @@ A group can keep talking when its founder goes offline. Two people can exchange 
 
 [One-page overview](docs/Common-Room-Overview.pdf) · [Constitution](CONSTITUTION.md) · [Protocol](PROTOCOL.md) · [Setup](CLI.md)
 
-## Run v0.3.0
+## Explore v0.4
+
+**Follow a conversation across a network.** Open [Memory-Lab.html](Memory-Lab.html) from a downloaded copy of this repository. Press Play, follow the river trail map, then select a device. Save a thread, take its author offline, add a peer or reply to a fading conversation. This 42-day illustration uses the live memory engine. Its changing membership and simplified links are simulated.
+
+**Try the installable web client.** The live client is a progressive web app served by a local peer. Use your browser’s install command where available. Under **About**, turn on **Keep public rooms offline** to keep recent public posts and drafts in this browser. If the peer process stops, you can keep writing. When it returns, unlock the peer and send your draft yourself. [Installation and storage details](CLI.md#install-the-web-client).
+
+**Compare two feeds.** Post as Alice in gear. In Sam’s tab choose **My feed**, then **Trust here**. Check the same post as Bob. Each reader makes that decision independently for each space. Opening a thread can extend its life. Seeing it in a feed has no effect. Saving it keeps the available conversation on that device, and hiding it takes it out of that reader’s feed.
+
+[Three 3,000-user memory trials](bench/Memory.md) · [Governance proposal and evidence](GOVERNANCE.md) · [Feed and retention rules](PROTOCOL.md#local-memory-and-feed)
+
+## Run v0.4.0
 
 **Linux x64 executable.** Extract the build, open a terminal in the extracted folder and run `./common-room`. The executable includes its runtime and dependencies.
 
@@ -21,7 +31,7 @@ npm start
 
 Open the **three full links** from the terminal in separate browser tabs. Keep these links private. Each unlocks a different device for the life of the process. A bare address shows public rooms in read-only mode. Stop with Ctrl+C. On restart, open the new links to resume your conversations.
 
-**Browser simulation.** To see the public handoff without installing anything, download the source ZIP, extract it, open `Common-Room.html` in a recent browser and select **Run handoff**. It uses local Web Crypto and three in-page identities. Private messaging, mailbox settings and space creation require live peers.
+**Browser simulation.** To see the public handoff without installing anything, download the source ZIP, extract it, open `Common-Room.html` in a recent browser and select **Run handoff**. Try **My feed → +7 days** to see temporary copies expire. The simulation uses local Web Crypto and three in-page identities. Private messaging, mailbox settings and space creation require live peers.
 
 ## See selective routing in action
 
@@ -56,11 +66,11 @@ The built-in **runs** chat and **gear** board are examples. Each space shares th
 - This is an experimental prototype. Use sample text on a trusted network. Keep it off the public internet. Private messages use end-to-end encryption. Group posts are signed and readable on the network.
 - Mailbox hosts can see who is exchanging messages, when and how much. An offline relay can delay cleanup. Expiry takes effect after seven days on cooperating peers. Endpoints keep their histories.
 - Protect the device directory. The local archive key is stored there alongside the encrypted archive. The design has no forward secrecy against compromise of the recipient’s long-term key and has had no independent security audit.
-- There is no hardcoded member count. Each device pins its roster at first setup and keeps the complete room history. Both still constrain group size. The large tests used simulated links. Dynamic membership, public discovery, proof of humanity, moderation, Bluetooth and SMS remain future work.
+- There is no hardcoded member count. Each device pins its roster at first setup. It holds a growing index of known posts, protected history and a temporary cache of other signed bodies. The large tests used simulated links. Dynamic membership, public discovery, proof of humanity, moderation, Bluetooth and SMS remain future work.
 
 ## Develop and test
 
-After installing dependencies, `npm run build` rebuilds both HTML files. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery and a six-process handoff and a sixteen-peer TCP routing test on loopback. Tests use temporary data folders.
+After installing dependencies, `npm run build` rebuilds the web client, browser simulation and shared Network Lab engine. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery, local ranking, thread recall, a six-process handoff and a sixteen-peer TCP routing test on loopback. Tests use temporary data folders.
 
 To build the standalone Linux x64 archive, extract the [official Node.js v26.15.1 distribution](https://nodejs.org/dist/v26.15.1/) with its license. With GNU tar, xz and sha256sum installed, run
 
@@ -72,6 +82,8 @@ The script runs the source tests, packages the application and tests the extract
 
 | File | Purpose |
 | --- | --- |
+| src/memory.mjs | Per-reader feed, trust, retention, hidden topics and recall |
+| app.webmanifest, sw.js | Web app installation and static offline cache |
 | src/core.mjs, src/spaces.mjs | Signed public posts, room declarations and synchronization |
 | src/private.mjs, src/mailbox.mjs | Card verification, authenticated encryption, storage, relay policies and receipts |
 | src/routing.mjs | Shared neighbour selection, failure recovery and rotating shortcuts |

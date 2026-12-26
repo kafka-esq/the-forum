@@ -174,8 +174,8 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
     });
   }
 
-  function dial(who, now) {
-    if (!server || dialing.has(who) || links.has(who) || !routes.ready(who,now)) return;
+  function dial(who, now, firstDirectCall = false) {
+    if (!server || dialing.has(who) || links.has(who) || (!firstDirectCall && !routes.ready(who,now))) return;
     const {host,port} = roster.get(who);
     const socket = new net.Socket();
     routes.begin(who,now);
@@ -186,9 +186,13 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
   function request(who) {
     if (!server || who===id || !roster.has(who)) return;
     const now = Date.now();
+    // A public probe may have failed just before this peer came online.
+    // Let one new direct session try immediately within the mailbox grace
+    // period. Repeated requests and periodic retries still obey backoff.
+    const firstDirectCall = (requested.get(who) ?? 0) <= now;
     requested.set(who,now+DIRECT);
     if (links.has(who)) links.get(who).tick(now);
-    else dial(who,now);
+    else dial(who,now,firstDirectCall);
   }
   function tick() {
     if (!server) return;

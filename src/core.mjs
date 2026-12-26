@@ -39,7 +39,7 @@ function relayRoster(ids) {
   return roster;
 }
 
-export async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, onError = () => {}, initial = [], now = Date.now }) {
+export async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, wants = () => true, onError = () => {}, initial = [], now = Date.now }) {
   const api = relayCrypto();
   const me = identity.id;
   const key = await api.importKey('pkcs8', relayDecode(identity.secret), 'Ed25519', false, ['sign']);
@@ -170,14 +170,15 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
       if (type === 'EVENT') {
         if (event.room !== room) throw new Error('Wrong room for event.');
         // Accept replies before their parents. Link only within the same room.
-        store(await verify(event), peer);
+        const verified = await verify(event);
+        if (wants(verified.id)) store(verified, peer);
       } else {
         if (!['HAVE', 'WANT'].includes(type) || !Array.isArray(ids) || ids.length > batch)
           throw new Error('Invalid synchronization frame.');
         const unique = [...new Set(ids)];
         for (const id of unique) relayDecode(id, 32);
         if (type === 'HAVE') {
-          const missing = unique.filter(id => !log.has(id));
+          const missing = unique.filter(id => !log.has(id) && wants(id));
           if (missing.length) emit(peer, { type: 'WANT', room, ids: missing });
         } else {
           for (const id of unique) {
@@ -192,5 +193,18 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
       return false;
     }
   }
-  return { post, sync, receive, events, addRoom };
+  function request(room, ids) {
+    if (!ids.length) return;
+    const roster = members.get(room);
+    for (const id of neighbours ? neighbours() : roster) {
+      if (id === me || !roster.has(id)) continue;
+      for (let i = 0; i < ids.length; i += batch)
+        emit(id,{type:'WANT',room,ids:ids.slice(i,i+batch)});
+    }
+  }
+
+  function evict(ids) {
+    for (const id of ids) if (log.get(id)?.author !== me) log.delete(id);
+  }
+  return { post, sync, receive, events, addRoom, request, evict };
 }

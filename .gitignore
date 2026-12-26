@@ -15,3 +15,6 @@ dist/
 private-keys.json
 mail.enc*
 spaces.json*
+
+memory.enc*
+events.jsonl.new

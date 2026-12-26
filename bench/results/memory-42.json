@@ -1,0 +1,232 @@
+{
+  "seed": 42,
+  "size": 3000,
+  "days": 61,
+  "sessions": 133170,
+  "missedVisits": 2,
+  "disconnects": 31313,
+  "returns": 30469,
+  "actions": {
+    "open": 28879,
+    "save": 3577,
+    "trust": 500,
+    "hide": 5329,
+    "untrust": 500
+  },
+  "evictions": 409351,
+  "delivered": 470773,
+  "recall": {
+    "35": {
+      "need": 1771,
+      "recovered": 1185
+    },
+    "36": {
+      "need": 866,
+      "recovered": 848
+    },
+    "37": {
+      "need": 259,
+      "recovered": 259
+    },
+    "38": {
+      "need": 107,
+      "recovered": 107
+    },
+    "39": {
+      "need": 30,
+      "recovered": 30
+    },
+    "40": {
+      "need": 22,
+      "recovered": 22
+    },
+    "41": {
+      "need": 13,
+      "recovered": 13
+    }
+  },
+  "samples": [
+    {
+      "day": 0,
+      "online": 3000,
+      "festival": 3000,
+      "guide": 3000,
+      "visible": 3000,
+      "topFive": 3000,
+      "distinctTopFives": 5
+    },
+    {
+      "day": 6,
+      "online": 2144,
+      "festival": 3000,
+      "guide": 3000,
+      "visible": 1817,
+      "topFive": 2,
+      "distinctTopFives": 62
+    },
+    {
+      "day": 7,
+      "online": 2203,
+      "festival": 672,
+      "guide": 627,
+      "visible": 573,
+      "topFive": 425,
+      "distinctTopFives": 66
+    },
+    {
+      "day": 14,
+      "online": 2179,
+      "festival": 584,
+      "guide": 525,
+      "visible": 501,
+      "topFive": 346,
+      "distinctTopFives": 54
+    },
+    {
+      "day": 21,
+      "online": 2171,
+      "festival": 546,
+      "guide": 525,
+      "visible": 466,
+      "topFive": 411,
+      "distinctTopFives": 60
+    },
+    {
+      "day": 34,
+      "online": 2179,
+      "festival": 522,
+      "guide": 502,
+      "visible": 443,
+      "topFive": 0,
+      "distinctTopFives": 52
+    },
+    {
+      "day": 35,
+      "online": 2229,
+      "festival": 1707,
+      "guide": 502,
+      "visible": 1504,
+      "topFive": 1504,
+      "distinctTopFives": 56
+    },
+    {
+      "day": 36,
+      "online": 2179,
+      "festival": 2555,
+      "guide": 502,
+      "visible": 1862,
+      "topFive": 1862,
+      "distinctTopFives": 43
+    },
+    {
+      "day": 37,
+      "online": 2184,
+      "festival": 2814,
+      "guide": 502,
+      "visible": 1865,
+      "topFive": 1496,
+      "distinctTopFives": 51
+    },
+    {
+      "day": 41,
+      "online": 2146,
+      "festival": 2986,
+      "guide": 501,
+      "visible": 1835,
+      "topFive": 5,
+      "distinctTopFives": 53
+    },
+    {
+      "day": 42,
+      "online": 2168,
+      "festival": 1919,
+      "guide": 501,
+      "visible": 1160,
+      "topFive": 2,
+      "distinctTopFives": 53
+    },
+    {
+      "day": 60,
+      "online": 2156,
+      "festival": 66,
+      "guide": 501,
+      "visible": 52,
+      "topFive": 0,
+      "distinctTopFives": 41
+    }
+  ],
+  "cohorts": [
+    {
+      "kind": "passive",
+      "peers": 500,
+      "actions": 0,
+      "kept": 8933,
+      "seen": 78504,
+      "saved": 0,
+      "hidden": 0,
+      "festival": 0,
+      "guide": 0
+    },
+    {
+      "kind": "occasional",
+      "peers": 500,
+      "actions": 5854,
+      "kept": 9441,
+      "seen": 75507,
+      "saved": 0,
+      "hidden": 0,
+      "festival": 3,
+      "guide": 0
+    },
+    {
+      "kind": "returning",
+      "peers": 500,
+      "actions": 3061,
+      "kept": 8940,
+      "seen": 78761,
+      "saved": 0,
+      "hidden": 0,
+      "festival": 1,
+      "guide": 0
+    },
+    {
+      "kind": "collectors",
+      "peers": 500,
+      "actions": 3577,
+      "kept": 12888,
+      "seen": 78525,
+      "saved": 3525,
+      "hidden": 0,
+      "festival": 49,
+      "guide": 500
+    },
+    {
+      "kind": "social",
+      "peers": 500,
+      "actions": 20964,
+      "kept": 12318,
+      "seen": 78868,
+      "saved": 0,
+      "hidden": 0,
+      "festival": 13,
+      "guide": 1
+    },
+    {
+      "kind": "filters",
+      "peers": 500,
+      "actions": 5329,
+      "kept": 8902,
+      "seen": 78144,
+      "saved": 0,
+      "hidden": 5311,
+      "festival": 0,
+      "guide": 0
+    }
+  ],
+  "events": 158,
+  "final": {
+    "kept": 61422,
+    "seen": 468309,
+    "percentFewerBodies": 86.88
+  }
+}

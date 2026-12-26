@@ -34,4 +34,17 @@ The creator of a space chooses its form. A chat flows in real time. A message bo
 
 No participant shall be required to bear the weight of the entire network. Each shall contribute according to their capacity, maintaining only those connections necessary for the continuity of the whole.
 
+## IX. Relational trust
+
+Trust exists between participants. It is freely given, contextual, and revocable. No participant shall possess an inherent measure of social worth, nor shall the esteem of one participant oblige the esteem of another.
+
+## X. Collective memory
+
+1. You remember what you create.
+2. You remember what holds your attention.
+3. You reinforce what you return to.
+4. You preserve what you value.
+5. You help others remember what they value.
+6. You are free to forget what others remember.
+
 *Wherever two people can connect, a network can begin.*

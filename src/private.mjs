@@ -45,7 +45,7 @@ function boxPublic(x) {
 export function loadKeys(dir, identity) {
   const file = join(dir,'private-keys.json');
   if (!existsSync(file)) {
-    if (existsSync(join(dir,'mail.enc')) ||
+    if (existsSync(join(dir,'mail.enc')) || existsSync(join(dir,'memory.enc')) ||
         (existsSync(join(dir,'card.json')) && JSON.parse(readFileSync(join(dir,'card.json'))).box))
       throw Error('Missing private keys. Restore this device from your backup.');
     const keys = { id:identity.id, secret:encode(nacl.box.keyPair().secretKey), archive:encode(randomBytes(32)) };
@@ -151,14 +151,17 @@ export function privateCodec({identity,keys,roster}) {
 
 // Local messages and relay state share an authenticated snapshot. Its key is
 // stored on this device. A copy of the complete device directory can open it.
-export function archive(dir, keys, roster) {
-  const file = join(dir,'mail.enc'), key = decode(keys.archive,32), group = groupId(roster);
+export function archive(dir, keys, roster, purpose = 'mail') {
+  if (!['mail','memory'].includes(purpose)) throw Error('Unknown archive purpose.');
+  const file = join(dir,purpose+'.enc'), key = decode(keys.archive,32);
+  const group = (purpose === 'mail' ? '' : 'memory/') + groupId(roster);
   return {
     read() {
       if (!existsSync(file)) return null;
       const buf = readFileSync(file);
       const plain = nacl.secretbox.open(buf.subarray(24),buf.subarray(0,24),key);
-      if (!plain) throw Error('Cannot open the private message archive. Restore a valid backup.');
+      if (!plain) throw Error(purpose === 'mail' ? 'Cannot open the private message archive. Restore a valid backup.' :
+        'Cannot open local memory. Restore a valid backup.');
       const data = JSON.parse(text.decode(plain));
       if (data.group !== group) throw Error('Private archive belongs to another group.');
       return data.state;

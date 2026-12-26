@@ -1,5 +1,5 @@
 // A single persistent peer. Only the peer transport binds a LAN address.
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createPrivateKey, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -8,9 +8,17 @@ import { createTransport } from './transport.mjs';
 
 import { createSpaces } from './spaces.mjs';
 import { createMailbox } from './mailbox.mjs';
-import { groupId } from './private.mjs';
+import { archive, groupId } from './private.mjs';
+import { createMemory } from './memory.mjs';
 
-export async function runPeer({ dir, identity, keys, roster, webPort, demo = false }) {
+const html = 'text/html; charset=utf-8';
+const assets = new Map([
+  ['/',html], ['/index.html',html], ['/Memory-Lab.html',html],
+  ['/app.webmanifest','application/manifest+json'], ['/sw.js','text/javascript; charset=utf-8'],
+  ['/icon-192.png','image/png'], ['/icon-512.png','image/png'], ['/apple-touch-icon.png','image/png']
+]);
+
+export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, now = Date.now }) {
   const token = randomBytes(32).toString('base64url');
   const me = identity.id;
   const members = roster.map(({ id, name }) => ({ id, name, box:true }));
@@ -32,17 +40,20 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     if (log.length > 50) log.shift();
   }
 
-  const initial = [];
+  const local = archive(dir,keys,roster,'memory');
+  const memory = createMemory({me, now, initial:local.read()});
+  const initial = [], receipts = new Map();
   if (existsSync(journal)) {
     for (const row of readFileSync(journal, 'utf8').split('\n')) {
       if (!row.trim()) continue;
-      const { event, source } = JSON.parse(row);
+      const { event, source, received } = JSON.parse(row);
+      receipts.set(event.id,received);
       initial.push(event);
       via[event.id] = source;
     }
   }
   const peer = await createPeer({
-    identity, rooms, initial, neighbours: () => neighbours,
+    identity, rooms, initial, now, wants:memory.wants, neighbours: () => neighbours,
     send(id, frame) {
       if (storageFailure || !online || !neighbours.has(id) || !network.send(id, frame)) return false;
       trace('out', id, frame);
@@ -50,8 +61,11 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     },
     onEvent(event, source) {
       try {
-        appendFileSync(journal, JSON.stringify({ event, source }) + '\n', { mode: 0o600, flush: true });
+        const received = now();
+        appendFileSync(journal, JSON.stringify({ event, source, received }) + '\n', { mode: 0o600, flush: true });
         via[event.id] = source;
+        memory.track(event,received);
+        if (event.parent) peer.request(event.room,memory.context(event.id));
       } catch (error) {
         storageFailure = new Error('Cannot save your history. Check disk space and permissions, then restart.');
         warn(error);
@@ -60,6 +74,45 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     },
     onError: warn
   });
+
+  // No legacy record is eligible for automatic deletion. New records use the
+  // receiver's clock. Release the startup arrays so an eviction frees its body.
+  for (const event of peer.events()) {
+    const received = receipts.get(event.id);
+    memory.track(event,received ?? now(),received == null);
+  }
+  initial.length = 0;
+  receipts.clear();
+
+  function persistMemory(ids = []) {
+    try {
+      // Write the private index before replacing the journal. If interrupted,
+      // the still-present, verified bodies win at the next startup.
+      local.write(memory.checkpoint());
+      if (!ids.length) return;
+      const discard = new Set(ids);
+      const rows = [];
+      for (const event of peer.events()) {
+        if (discard.has(event.id)) continue;
+        const meta = memory.get(event.id);
+        rows.push(JSON.stringify({event, source:via[event.id], received:meta.legacy ? undefined : meta.received})+'\n');
+      }
+      writeFileSync(journal+'.new',rows.join(''),{mode:0o600,flush:true});
+      renameSync(journal+'.new',journal);
+      peer.evict(ids);
+      memory.drop(ids);
+      for (const id of ids) delete via[id];
+    } catch (error) {
+      warn(error);
+      storageFailure = new Error('Cannot save local memory. Check disk space and permissions, then restart.');
+      throw storageFailure;
+    }
+  }
+  function sweepMemory() {
+    const expired = memory.expiring();
+    if (expired.length) persistMemory(expired);
+  }
+  sweepMemory();
 
   const send = (id,frame) => online && connected.has(id) && network.send(id,frame);
   const mail = createMailbox({dir,identity,keys,roster,demo,connected,send,
@@ -135,7 +188,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'");
     function json(status, value) {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(value));
@@ -145,17 +198,17 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       return fail(403, 'Use ' + origin + ' to access this device.');
     }
     try {
-      if (method === 'GET' && (url === '/' || url === '/index.html')) {
-        const page = readFileSync(new URL('../index.html', import.meta.url));
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      if (method === 'GET' && assets.has(url)) {
+        const page = readFileSync(new URL(url === '/' ? '../index.html' : '..'+url, import.meta.url));
+        res.writeHead(200, { 'Content-Type': assets.get(url) });
         return res.end(page);
       }
       if (storageFailure) return fail(507, storageFailure.message);
       if (method === 'GET' && url === '/api/state') {
         return json(200, { me, members, rooms, online, connected: [...connected], neighbours: [...neighbours], events: peer.events(), via, log,
-          ...(authorized ? {private:mail.view()} : {}) });
+          ...(authorized ? {private:mail.view(),memory:memory.view()} : {}) });
       }
-      if (method !== 'POST' || !['/api/dm','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
+      if (method !== 'POST' || !['/api/memory','/api/dm','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
         return fail(404, 'Unknown endpoint.');
       if (!authorized) return fail(403, 'Open the full private link from the terminal.');
       if (headers.origin !== origin) return fail(403, 'Expected a same-origin request.');
@@ -168,6 +221,12 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         chunks.push(chunk);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (url === '/api/memory') {
+        const ids = memory.act(body);
+        if (body.action !== 'recall') persistMemory();
+        if (ids.length) peer.request(memory.get(body.id).room,ids);
+        return json(200,{ok:true,requested:ids.length,neighbours:neighbours.size});
+      }
       if (url === '/api/rooms') {
         const descriptor = spaces.create(body?.name,body?.format);
         if (!descriptor) return fail(409,'You already created this space.');
@@ -200,6 +259,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     try {
       if (online) mail.tick();
       if (++maintenance % 10 === 0) online ? mail.retry() : mail.sweep();
+      if (maintenance % 120 === 0 && !storageFailure) sweepMemory();
     } catch (error) { clearInterval(cleanup); warn(error); }
   }, 500);
   cleanup.unref();

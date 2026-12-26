@@ -1,6 +1,9 @@
 const $=id=>document.getElementById(id);
 const esc=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const shapes={
+  feed:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 14h5"/>',
+  save:'<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>',
+  lab:'<path d="m6 16 5-9m2 0 5 9m-10 1h8"/><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/>',
   lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
   mail:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 7 9-7"/>',
   help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 2.8c-1 .4-1 1.4-1 2.2M12 17h.01"/>',
@@ -21,8 +24,96 @@ let box=null, state, room='runs', savedMain, tourResult, activeTour=false, runni
 let newestRequest=0, inMemory=false, lastSnapshot='',toastTimer,polling=false;
 const drafts=new Map(),unfolded=new Map();
 const dmDrafts=new Map(),lastSeen=new Map();
-let dm=null, access='';
+let dm=null, access='', feedView=null;
 const accessKey='common-room-private-v2';
+const offlineKey='common-room-public-v1';
+let peerDown=false,keepOffline=false;
+const publicCopyKey=me=>offlineKey+':'+me;
+const draftKey=()=>publicCopyKey(state.me)+':drafts';
+const cacheFailure='Browser storage unavailable or full. New changes may only be in this tab.';
+const canDraft=()=>!readOnly()||(peerDown&&keepOffline);
+
+// Keep a separate, opt-in browser copy. Explicit field lists prevent a future
+// change in the authenticated API response from silently persisting private data.
+function publicCopy({me,members,rooms,events}){
+  return {me,
+    members:members.map(({id,name})=>({id,name})),
+    rooms:rooms.map(({id,name,format,creator})=>({id,name,format,creator})),
+    events:events.slice(-200).map(({id,room,author,time,parent,content})=>({id,room,author,time,parent,content}))
+  };
+}
+function rememberPublic(){
+  if(!keepOffline||peerDown||DEMO)return;
+  try{
+    const key=publicCopyKey(state.me),before=localStorage.getItem(key);
+    if(before===null){keepOffline=false;return;}
+    const after=JSON.stringify(publicCopy(state));
+    if(before!==after)localStorage.setItem(key,after);
+    localStorage.setItem(offlineKey,state.me);
+  }catch{toast(cacheFailure);}
+}
+function saveDrafts(){
+  if(!keepOffline||DEMO||!canDraft())return;
+  try{
+    if(localStorage.getItem(publicCopyKey(state.me))===null){keepOffline=false;return;}
+    const rows=[];
+    for(const {id} of state.rooms){
+      const d=drafts.get(state.me+':'+id);
+      if(d&&(d.content||d.parent))rows.push({id,content:d.content,parent:d.parent});
+    }
+    if(rows.length)localStorage.setItem(draftKey(),JSON.stringify(rows));
+    else localStorage.removeItem(draftKey());
+  }catch{toast(cacheFailure);}
+}
+function selectCopy(){
+  keepOffline=false;
+  try{
+    // A different peer may later occupy this port. Never offer it another
+    // identity’s drafts or silently opt it in to local persistence.
+    keepOffline=localStorage.getItem(publicCopyKey(state.me))!==null;
+    if(!keepOffline){localStorage.removeItem(offlineKey);return;}
+    if(!canDraft())return;
+    for(const {id,content,parent} of JSON.parse(localStorage.getItem(draftKey())||'[]')){
+      if(state.rooms.some(r=>r.id===id)&&typeof content==='string'&&content.length<=2000&&
+        (parent===null||/^[\w-]{43}$/.test(parent)))
+        drafts.set(state.me+':'+id,{content,parent});
+    }
+  }catch{toast(cacheFailure);}
+}
+function readCopy(){
+  try{
+    const me=localStorage.getItem(offlineKey);
+    if(!me)return;
+    const copy=publicCopy(JSON.parse(localStorage.getItem(publicCopyKey(me))));
+    const valid=id=>typeof id==='string'&&/^[\w-]{43}$/.test(id);
+    if(copy.me!==me||!copy.members.some(m=>m.id===me)||!copy.rooms.length||
+       copy.members.some(m=>!valid(m.id)||typeof m.name!=='string')||
+       copy.rooms.some(r=>!['chat','board'].includes(r.format)||typeof r.name!=='string'||
+          !(valid(r.id)||['runs','gear'].includes(r.id)))||
+       copy.events.some(e=>!valid(e.id)||!valid(e.author)||typeof e.content!=='string'||
+          !(e.parent===null||valid(e.parent))||!Number.isSafeInteger(e.time)))return;
+    return copy;
+  }catch{return;}
+}
+function peerUnavailable(error){
+  if(peerDown)return;
+  peerDown=true;
+  lastSnapshot='';
+  dm=feedView=null;
+  if($('modal').open)$('modal').close();
+  $('modbody').replaceChildren();
+  $('toast').hidden=true;
+  const copy=state?publicCopy(state):readCopy();
+  if(!copy){
+    $('loading').textContent='Waiting for your local peer. No offline copy is available in this browser.';
+    return;
+  }
+  state={...copy,online:false,connected:[],neighbours:[],via:{},log:[]};
+  selectCopy();
+  if(!state.rooms.some(r=>r.id===room))room=state.rooms[0].id;
+  paint(true);
+  if(error.name!=='TypeError')warn(error.message);
+}
 const readOnly=()=>!DEMO&&!state?.private;
 const unlockHint='Read-only. Open your full link from the terminal to post or use private messages.';
 function readAccess(){
@@ -40,14 +131,18 @@ function readAccess(){
 function lockPrivate(){
   access='';
   try{sessionStorage.removeItem(accessKey);}catch{}
-  dm=null;dmDrafts.clear();lastSeen.clear();drafts.clear();
+  ++newestRequest;
+  dm=feedView=null;dmDrafts.clear();lastSeen.clear();drafts.clear();
   $('dm-message').value='';
-  if($('mail-form')||$('space-form')){
+  if($('mail-form')||$('space-form')||$('modbody').querySelector('[data-memory]')){
     $('modal').close();
     $('modbody').replaceChildren();
   }
   if(state?.private){
     delete state.private;
+    delete state.memory;
+    $('toast').replaceChildren();
+    $('toast').hidden=true;
     lastSnapshot='';
     paint(true);
   }
@@ -75,32 +170,97 @@ function show(title,html){
   $('modal').showModal();$('modal').scrollTop=0;
 }
 function eventDetails(e){
+  if(peerDown)return show('Cached public post','<p>'+label(e.author)+'</p><div class="eventtext">'+esc(e.content)+'</div><p class="minor">Reconnect to your local peer to check the signature.</p>');
   const via=state.via[e.id];
   const route=via==null?'Created on this device':via===e.author?'Delivered directly by '+label(via):'Delivered by '+label(via)+' on behalf of '+label(e.author);
   show('Signed message','<p class="verified">'+icon('check')+' Signature verified · '+label(e.author)+'</p><div class="eventtext">'+esc(e.content)+'</div><p>'+route+'</p><p class="minor">The signature matches the author’s public key. It cannot establish who was operating that key.</p><details><summary>Original signed event</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details>');
+  if(!activeTour&&state.memory&&e.author!==state.me){
+    const trusted=state.memory.trusted.some(t=>t.author===e.author&&t.room===e.room);
+    const button=document.createElement('button');
+    button.className='soft';
+    button.dataset.memory=trusted?'untrust':'trust';
+    button.dataset.id=e.id;
+    button.textContent=(trusted?'Revoke trust in ':'Trust ')+getName(e.author)+' in this space';
+    button.onclick=()=>{$('modal').close();memoryAction(button.dataset);};
+    $('modbody').append(button);
+  }
 }
+// An installed shortcut starts on the bare URL, possibly outside the tab
+// that launched the local peer. Never send a pasted link to another origin.
+$('unlock-peer').onclick=()=>{
+  if(DEMO||peerDown||!readOnly())return;
+  show('Unlock this peer','<p>Paste the full link printed by your local peer for this address. It stays in this session.</p><div class="settings"><label for="terminal-link">Private terminal link</label><input id="terminal-link" type="password" autocomplete="off" spellcheck="false" style="display:block;width:100%;padding:10px;margin:10px 0"><button class="action" id="unlock-now">Unlock</button></div>');
+  const field=$('terminal-link');
+  field.focus();
+  $('unlock-now').onclick=async()=>{
+    let url;
+    try{url=new URL(field.value.trim());}catch{}
+    field.value='';
+    if(!url||url.origin!==location.origin||url.username||url.password||url.pathname!=='/'||url.search||!/^#key=[\w-]{43}$/.test(url.hash)){
+      field.placeholder='Use the full link for this peer.';
+      return;
+    }
+    $('modal').close();
+    ++newestRequest;
+    access=url.hash.slice(5);
+    try{sessionStorage.setItem(accessKey,access);}catch{}
+    await refresh(true);
+    if(!state?.private)toast('Use the latest terminal link for this peer.');
+  };
+  field.onkeydown=e=>{if(e.key==='Enter')$('unlock-now').click();};
+  $('modal').addEventListener('close',()=>{field.value='';},{once:true});
+};
 function about(){
-  if(!state)return;
-  show('Common Room · 0.3',
+  const install='<h3>Install Common Room</h3><p>Open this page from a secure web address or localhost. Use Install app in your browser menu or Add to Home Screen in the share menu. Wait for the first visit to finish loading before going offline.</p>';
+  if(!state)return show('Common Room · 0.4',install);
+  const controls=DEMO?'':'<div class="settings local-copy"><label class="check-line"><input type="checkbox" id="keep-offline" '+(keepOffline?'checked':readOnly()?'disabled':'')+'>Keep public rooms offline</label>'+
+    '<p class="minor">Store up to 200 recent public posts across rooms, member names, public IDs and unsent public drafts in this browser. Anyone with access to this browser profile can read them. Turning this off removes this peer’s browser copies. Private messages and feed choices stay with your peer.</p>'+
+    '<p class="minor">When your peer is unavailable, you can draft here. Reopen your full link and send manually once the peer returns.</p></div>';
+  show('Common Room · 0.4',controls+install+
     (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
+    '<h3>My feed</h3><p>This device ranks public threads across spaces. Opening a thread from My feed tells the device you want to return. Scrolling past it has no effect. Trust gives someone’s posts more weight in one space. You can revoke it under Trust.</p><p>Your own posts and their context stay here. Other posts have a seven-day starting window. Opening a thread extends the window, and spaced visits can extend it again. Save keeps a thread until you unsave it. Hiding changes your feed only. Expired threads can be requested again if a peer still has a copy.</p>'+
     '<h3>Protocol</h3><p>HAVE announces message IDs. WANT requests missing ones. EVENT carries the original signed message. Each recipient checks its room roster, the event ID and the author’s signature.</p>'+
-    '<h3>Spaces</h3><p>The creator chooses chat or a message board when creating a space. Everyone uses that format. Press Enter in a chat to send. On a board, Enter adds a line and Ctrl or ⌘ + Enter publishes. Unsent drafts stay in this tab.</p>'+
-    '<h3>Prototype limits</h3><p>For test messages only. Channel posts are signed and readable on the network. Membership is fixed. '+(DEMO?'The three demo identities and histories share this browser’s local storage. Use one tab at a time.':'Use a trusted local network and protect your device. Private messaging is experimental.')+'</p><details><summary>Public keys</summary>'+state.members.map(m=>'<p>'+esc(m.name)+'<br><span class="mono">'+esc(m.id)+'</span></p>').join('')+'</details>');
+    '<h3>Spaces</h3><p>The creator chooses chat or a message board when creating a space. Everyone uses that format. Press Enter in a chat to send. On a board, Enter adds a line and Ctrl or ⌘ + Enter publishes. Public drafts stay in this tab.'+(DEMO?'':' You can keep them in this browser with offline copies.')+'</p>'+
+    '<h3>Prototype limits</h3><p>For test messages only. Channel posts are signed and readable on the network. Membership is fixed. '+(DEMO?'All three demo identities, histories and feed choices share this browser’s local storage. Advancing the demo clock affects all three devices. Use one tab at a time.':'Use a trusted local network and protect your device. Private messaging is experimental.')+'</p><details><summary>Public keys</summary>'+state.members.map(m=>'<p>'+esc(m.name)+'<br><span class="mono">'+esc(m.id)+'</span></p>').join('')+'</details>');
+  if(!DEMO)$('keep-offline').onchange=e=>{
+    const input=e.target;
+    try{
+      if(input.checked){
+        if(readOnly())throw Error(unlockHint);
+        localStorage.setItem(publicCopyKey(state.me),JSON.stringify(publicCopy(state)));
+        localStorage.setItem(offlineKey,state.me);
+        keepOffline=true;
+        saveDrafts();
+      }else{
+        localStorage.removeItem(draftKey());
+        localStorage.removeItem(publicCopyKey(state.me));
+        localStorage.removeItem(offlineKey);
+        keepOffline=false;
+      }
+      $('modal').close();
+      paint();
+      toast(keepOffline?'Public rooms and drafts saved in this browser.':'Browser copies removed. This tab can still show recent posts.');
+    }catch(err){input.checked=keepOffline;input.closest('.settings').querySelector('p').textContent=readOnly()?unlockHint:cacheFailure;}
+  };
 }
 function renderMembers(){
   const totals=new Map(),received=new Map();
   for(const e of state.events)totals.set(e.room,(totals.get(e.room)||0)+1);
   for(const m of state.private?.messages||[])received.set(m.from,(received.get(m.from)||0)+1);
+  $('my-feed').hidden=!state.memory;
+  $('my-feed').classList.toggle('current',!!feedView);
+  $('my-feed').setAttribute('aria-pressed',!!feedView);
   const spaceScroll=$('rooms').scrollLeft,memberScroll=$('members').scrollLeft;
   $('rooms').innerHTML=state.rooms.map(r=>{
-    const selected=!dm&&r.id===room;
+    const selected=!dm&&!feedView&&r.id===room;
     const title=(r.format==='board'?'Message board':'Chat')+(r.creator?' · Created by '+label(r.creator):'');
     return '<button class="room '+(selected?'current':'')+'" data-room="'+esc(r.id)+'" aria-pressed="'+selected+'" title="'+title+'">'+icon(r.format==='board'?'forum':'tag')+'<b>'+esc(r.name)+'</b><span>'+(totals.get(r.id)||0)+'</span></button>';
   }).join('');
   const personal=state.private;
   $('create-space').hidden=!personal;
+  $('unlock-peer').hidden=DEMO||peerDown||!!personal;
   $('mailbox').hidden=!personal;
-  $('mail-hint').hidden=DEMO||!!personal;
+  $('mail-hint').hidden=DEMO||!!personal||peerDown;
   $('mail-hint').textContent=DEMO||personal?'':unlockHint;
   if(personal){
     $('mailbox').innerHTML=icon('mail',18)+'<span>Mailbox</span><b id="mail-count">'+personal.mailbox.count+'</b>';
@@ -127,7 +287,7 @@ function renderMembers(){
       '<span class="dot '+(on?'':'off')+'" aria-label="'+(on?'Direct link':'No direct link')+'" title="'+(on?'Direct link':'No direct link')+'"></span>')+'</div>';
   }).join('');
   $('rooms').scrollLeft=spaceScroll;$('members').scrollLeft=memberScroll;
-  $('localnote').innerHTML='<div>'+icon('disk',15)+(activeTour?'Temporary demo':inMemory?'In memory only':DEMO?'Saved in this browser':'Saved on this device')+'</div>'+(DEMO?'Public channels · Switch peers to see their copies.':'Use a trusted network.');
+  $('localnote').innerHTML='<div>'+icon('disk',15)+(activeTour?'Temporary demo':inMemory?'In memory only':DEMO?'Saved in this browser':keepOffline?'Public rooms saved offline':peerDown?'In this tab only':'Saved on this device')+'</div>'+(DEMO?'Public channels · Switch peers to see their copies.':'Use a trusted network.');
 }
 function renderGraph(){
   const ids=state.members.map(m=>m.id);
@@ -168,21 +328,124 @@ function renderLog(full=false){
   }).join('');
   return rows||'<div class="empty">No peer exchanges yet.</div>';
 }
+// The local peer ranks the threads. Drawing or scrolling the list is read-only.
+const memoryText={
+  feed:['Opening a thread keeps it longer on this device. Trust applies to one space.', 'New public threads will appear here.'],
+  saved:['You keep these threads on this device until you unsave them.', 'Save a thread to keep a local copy.'],
+  hidden:['Hidden threads stay out of your feed. You can still open available copies in their spaces.', 'No hidden threads.'],
+  expired:['This device kept a reference after the text expired. Ask for a copy when online.', 'No expired threads.'],
+  trusted:['Your feed gives these authors more weight in the spaces shown. Only you see this list.', 'You haven’t trusted an author in any space.']
+};
+function renderMemory(jump){
+  const list=$('feed'), offset=list.scrollTop;
+  const names=new Map(state.rooms.map(r=>[r.id,spaceLabel(r)]));
+  let [hint,empty]=memoryText[feedView];
+  if(DEMO&&feedView==='trusted')hint='These choices affect only '+getName(state.me)+'’s feed in this simulation.';
+  if(DEMO&&feedView==='feed')hint='Save a thread, advance all three devices by a week, then check Expired to request missing copies.';
+  $('roomname').innerHTML=icon('feed',20)+'<span>My feed</span>';
+  $('space-format').textContent=DEMO?'Day '+(state.elapsedDays+1):'On this device';
+  $('space-format').title='Only public space posts are ranked';
+  for(const tab of $('feed-nav').children)tab.setAttribute('aria-pressed',tab.dataset.view===feedView);
+  const rows=state.memory[feedView].map(card=>{
+    const {id,author,room:roomId,available,saved,hidden,trusted}=card;
+    const where=esc(names.get(roomId)||'Space');
+    const byline='<div class="memory-byline">'+avatar(author)+'<b class="name">'+label(author)+'</b><span>'+where+'</span></div>';
+    if(feedView==='trusted'){
+      return '<article class="trust-row">'+byline+'<button class="soft" data-memory="untrust" data-room-id="'+esc(roomId)+'" data-author="'+esc(author)+'">Revoke trust</button></article>';
+    }
+    function action(name,caption,symbol=''){
+      return '<button class="soft" data-memory="'+name+'" data-id="'+esc(id)+'">'+(symbol?icon(symbol,14):'')+caption+'</button>';
+    }
+    const date=new Date(card.last||card.time);
+    const age=date.toLocaleDateString([], {month:'short',day:'numeric'});
+    const info='<span>'+age+' · '+card.replies+' '+(card.replies===1?'reply':'replies')+'</span>';
+    return '<article class="memory-card" data-id="'+esc(id)+'">'+
+      '<div class="memory-head">'+byline+info+'</div>'+
+      (available?'<p class="preview" dir="auto">'+esc(card.content)+'</p>':
+        '<div class="minor">Text unavailable · '+esc(id.slice(0,10))+'…</div>')+
+      '<div class="memory-meta"><span>'+esc(card.reason)+'</span><span>'+icon('disk',13)+esc(card.retention)+'</span></div>'+
+      '<div class="memory-actions">'+
+        (available?action('open','Open thread'):action('recall','Request copy'))+
+        (saved?action('unsave','Unsave','save'):available?action('save','Save','save'):'')+
+        (hidden?action('restore','Restore'):action('hide','Hide'))+
+        (author===state.me?'':trusted?action('untrust','Revoke trust'):action('trust','Trust here'))+
+      '</div></article>';
+  });
+  list.innerHTML='<p class="memory-hint minor">'+esc(hint)+'</p>'+(rows.join('')||'<div class="empty">'+icon('feed',27)+esc(empty)+'</div>');
+  list.scrollTop=jump?0:offset;
+}
+function focusPost(id){
+  const el=$('msg-'+id);
+  if(!el)return;
+  el.scrollIntoView({block:'nearest'});
+  el.classList.add('focuspost');
+  setTimeout(()=>el.classList.remove('focuspost'),1100);
+}
+function memoryAction({memory:action,id,author,roomId}){
+  if(!state.memory||readOnly())return;
+  if(action==='recall'&&!state.online)return toast('Reconnect before requesting a copy.');
+  act(async()=>{
+    const key=access;
+    const choice=id?{action,id}:{action,room:roomId,author};
+    if(DEMO)await box.remember(state.me,choice);
+    else await remote('memory',choice);
+    await refresh();
+    if(!state.memory||key!==access)return;
+    if(action==='open'){
+      const post=state.events.find(e=>e.id===id);
+      if(!post)return toast('This copy is unavailable. Check Expired to request it again.');
+      dm=feedView=null;
+      room=post.room;
+      unfolded.set(state.me+id,true);
+      paint(true);
+      focusPost(id);
+    }else{
+      const notes={save:'Saved on this device.',unsave:'Removed from Saved.',hide:'Hidden from your feed.',
+        restore:'Removed from Hidden.',trust:'Trusted in this space only.',untrust:'Trust revoked in this space.',
+        recall:'Requested a copy. A peer must still have it.'};
+      if(DEMO&&action==='recall')notes.recall=state.events.some(e=>e.id===id)?
+        'Copy restored from a peer.':'No online peer had this post. Reconnect another device and try again.';
+      toast(notes[action]);
+    }
+  });
+}
+function openFeed(view){
+  if(!state.memory||busy||running)return;
+  dm=null;
+  feedView=view;
+  paint(true);
+}
+$('my-feed').onclick=()=>openFeed('feed');
+$('demo-week').onclick=()=>{
+  if(!DEMO||activeTour||!feedView)return;
+  act(async()=>{
+    box.advanceWeek();
+    await refresh(true);
+    const count=state.memory.expired.length;
+    toast('One week later · '+count+' expired thread'+(count===1?'':'s')+' on this device.');
+  });
+};
+$('feed-nav').onclick=e=>{
+  const tab=e.target.closest('[data-view]');
+  if(tab)openFeed(tab.dataset.view);
+};
 function renderFeed(jump){
   const posts=currentPosts(), map=new Map(posts.map(e=>[e.id,e])),isChat=format()==='chat',feed=$('feed');
   const anchor=feed.scrollTop,atEnd=feed.scrollHeight-anchor-feed.clientHeight<75;
   $('roomname').innerHTML=icon(isChat?'tag':'forum',20)+'<span>'+esc(space().name)+'</span>';
   $('space-format').textContent=isChat?'Chat':'Message board';
   $('space-format').title=space().creator?'Created by '+getName(space().creator):'Built-in space';
+  const saved=new Set(state.memory?.saved.map(c=>c.id));
   function message(e,context){
     const p=map.get(e.parent), via=state.via[e.id];
     const indirect=via&&via!==e.author;
     const seen=indirect?'Via '+label(via):'';
     const quoted=context&&p?'<button class="context" data-ref="'+p.id+'">'+icon('reply',14)+'<span>'+label(p.author)+' · '+esc(p.content.slice(0,85))+'</span></button>':e.parent&&!p?'<div class="minor">Original post unavailable</div>':'';
-    const reply=readOnly()?'':'<button class="reply-btn" aria-label="Reply to '+label(e.author)+'" data-reply="'+e.id+'">'+icon('reply',15)+'<span>Reply</span></button>';
-    return '<article class="post" id="msg-'+e.id+'">'+avatar(e.author)+'<div class="post-body"><div class="post-top"><span class="name">'+label(e.author)+'</span><button class="verified" data-details="'+e.id+'" title="Inspect signature'+(indirect?' · '+seen:'')+'" aria-label="Inspect signed message from '+label(e.author)+'">'+icon('check',15)+(seen?'<span>'+seen+'</span>':'')+'</button><time title="'+esc(new Date(e.time).toLocaleString())+'">'+time(e.time)+'</time>'+reply+'</div>'+quoted+'<p dir="auto">'+esc(e.content)+'</p></div></article>';
+    const keep=!running&&state.memory&&!e.parent?'<button class="keep" data-memory="'+(saved.has(e.id)?'unsave':'save')+'" data-id="'+e.id+'" aria-label="'+(saved.has(e.id)?'Unsave':'Save')+' thread" title="'+(saved.has(e.id)?'Unsave':'Save')+' thread">'+icon('save',15)+'</button>':'';
+    const reply=!canDraft()?'':'<button class="reply-btn" aria-label="Reply to '+label(e.author)+'" data-reply="'+e.id+'">'+icon('reply',15)+'<span>Reply</span></button>';
+    return '<article class="post" id="msg-'+e.id+'">'+avatar(e.author)+'<div class="post-body"><div class="post-top"><span class="name">'+label(e.author)+'</span>'+(peerDown?'':'<button class="verified" data-details="'+e.id+'" title="Inspect signature'+(indirect?' · '+seen:'')+'" aria-label="Inspect signed message from '+label(e.author)+'">'+icon('check',15)+(seen?'<span>'+seen+'</span>':'')+'</button>')+'<time title="'+esc(new Date(e.time).toLocaleString())+'">'+time(e.time)+'</time>'+reply+keep+'</div>'+quoted+'<p dir="auto">'+esc(e.content)+'</p></div></article>';
   }
-  if(!posts.length)feed.innerHTML='<div class="empty">'+icon(isChat?'chat':'forum',29)+(readOnly()?'<h2>No posts yet</h2>'+unlockHint:isChat?'<h2>Start the conversation</h2>Write the first message in '+esc(spaceLabel(space()))+'.':'<h2>Start the first topic</h2>Each new discussion gets its own thread. New replies bring a topic to the top.')+'</div>';
+  if(!posts.length)feed.innerHTML='<div class="empty">'+icon(isChat?'chat':'forum',29)+(peerDown?'<h2>No cached posts here</h2>Reconnect to read more.':readOnly()?'<h2>No posts yet</h2>'+unlockHint:isChat?'<h2>Start the conversation</h2>Write the first message in '+esc(spaceLabel(space()))+'.':'<h2>Start the first topic</h2>Each new discussion gets its own thread. New replies bring a topic to the top.')+'</div>';
   else if(isChat){
     let day='';
     feed.innerHTML=posts.map(e=>{
@@ -193,7 +456,7 @@ function renderFeed(jump){
     const threads=new Map();
     for(const e of posts){
       let t=e;
-      while(map.has(t.parent)) t=map.get(t.parent);
+      for(let i=0;i<posts.length&&map.has(t.parent);i++)t=map.get(t.parent);
       if(!threads.has(t.id))threads.set(t.id,{t,list:[],last:t.time});
       const group=threads.get(t.id);group.last=Math.max(group.last,e.time);if(e!==t)group.list.push(e);
     }
@@ -211,19 +474,19 @@ function draft(){
 }
 function resize(){
   const m=$(dm?'dm-message':'message');m.style.height='auto';m.style.height=Math.min(135,m.scrollHeight)+'px';
-  $(dm?'dm-send':'send').disabled=m.disabled||!m.value.trim()||busy||running;
+  $(dm?'dm-send':'send').disabled=m.disabled||peerDown||!m.value.trim()||busy||running;
 }
 function compose(){
   const data=draft(),p=state.events.find(e=>e.id===data.parent);
   const board=format()==='board';
-  const m=$('message');m.disabled=running||readOnly();if(m.value!==data.content)m.value=data.content;
+  const m=$('message');m.disabled=running||!canDraft();if(m.value!==data.content)m.value=data.content;
   m.placeholder=p?'Reply to '+getName(p.author)+'…':board?'New topic…':'Message #'+space().name+'…';
   const action=board?(p?'Post reply':'Post topic'):'Send message';
   $('send').innerHTML=board?action:icon('up',18);
   $('send').title=action;$('send').setAttribute('aria-label',action);
-  $('replying').hidden=!p;
-  if(p)$('replying').innerHTML=icon('reply',15)+'<span>Reply to '+label(p.author)+' · '+esc(p.content.slice(0,90))+'</span><button class="square" type="button" id="cancel" aria-label="Cancel reply">'+icon('close',16)+'</button>';
-  $('as').innerHTML=icon('check',14)+' Signing as '+label(state.me)+' · Public'+(board?' · Ctrl/⌘ + Enter to publish':'')+(DEMO?'':' · Unencrypted');
+  $('replying').hidden=!data.parent;
+  if(data.parent)$('replying').innerHTML=icon('reply',15)+'<span>'+(p?'Reply to '+label(p.author)+' · '+esc(p.content.slice(0,90)):'Reply target unavailable')+'</span><button class="square" type="button" id="cancel" aria-label="Cancel reply">'+icon('close',16)+'</button>';
+  $('as').innerHTML=peerDown?'Public draft · Send manually when reconnected':icon('check',14)+' Signing as '+label(state.me)+' · Public'+(board?' · Ctrl/⌘ + Enter to publish':'')+(DEMO?'':' · Unencrypted');
   resize();
 }
 function delivery(m){
@@ -262,30 +525,34 @@ function renderPrivate(jump){
 function paint(jump=false){
   $('community-meta').textContent=state.members.length+' members · '+state.rooms.length+' spaces';
   $('loading').hidden=true;$('app').hidden=false;
-  $('offline').hidden=state.online;$('offline').textContent='You’re offline. New messages stay here until you reconnect.';
+  $('offline').hidden=state.online;
+  $('offline').textContent=peerDown?'Local peer unavailable. '+(keepOffline?'Offline copy · Drafts stay in this browser.':'Read-only · Waiting for reconnection.'):'You’re offline. New messages stay here until you reconnect.';
   $('private-label').hidden=$('dm-composer').hidden=!dm;
   $('space-format').hidden=!!dm;
-  $('composer').hidden=!!dm||readOnly();
+  $('composer').hidden=!!dm||!!feedView||!canDraft();
+  $('feed-nav').hidden=!feedView;
+  $('demo-week').hidden=!DEMO||activeTour||!feedView;
   if(!dm){
     $('dm-message').disabled=$('dm-send').disabled=true;
     $('dm-message').value='';
     $('dm-message').placeholder='';
     $('dm-as').textContent='';
   }
-  $('roomname').title=dm?getName(dm):space().name;
-  $('feed').setAttribute('aria-label',dm?'Private messages':'Messages');
+  $('roomname').title=dm?getName(dm):feedView?'My feed':space().name;
+  $('feed').setAttribute('aria-label',dm?'Private messages':feedView?'My feed':'Messages');
   renderMembers();renderGraph();
   if(dm)renderPrivate(jump);
+  else if(feedView)renderMemory(jump);
   else{renderFeed(jump);compose();}
   $('activity').innerHTML=renderLog();
-  document.title=getName(state.me)+' · '+(dm?'Private':spaceLabel(space()))+' · Common Room';
+  document.title=getName(state.me)+' · '+(dm?'Private':feedView?'My feed':spaceLabel(space()))+' · Common Room';
 }
 async function remote(path,data){
   const headers={};
   const key=access;
   if(key)headers.Authorization='Bearer '+key;
   if(data)headers['Content-Type']='application/json';
-  const r=await fetch('/api/'+path,{headers,cache:'no-store',redirect:'error',...(data?{method:'POST',body:JSON.stringify(data)}:{})});
+  const r=await fetch('/api/'+path,{headers,cache:'no-store',redirect:'error',...(data?{method:'POST',body:JSON.stringify(data)}:{signal:AbortSignal.timeout?.(5000)})});
   if(key&&key===access&&(r.status===401||r.status===403)){
     lockPrivate();
     if(path==='state')return remote('state');
@@ -298,12 +565,23 @@ async function remote(path,data){
 async function refresh(jump=false){
   if(DEMO){state=box.view(state.me);persist();paint(jump);return;}
   const request=++newestRequest;
-  const view=await remote('state'), snapshot=JSON.stringify(view);
+  let view;
+  try{view=await remote('state');}
+  catch(error){if(request===newestRequest)peerUnavailable(error);return;}
   if(request<newestRequest)return;
+  const snapshot=JSON.stringify(view);
+  const changed=state?.me!==view.me||peerDown||!!state?.private!==!!view.private;
+  peerDown=false;
   if(access&&!view.private)lockPrivate();
-  if(state&&state.me!==view.me){dm=null;drafts.clear();dmDrafts.clear();lastSeen.clear();}
+  if(state&&state.me!==view.me){dm=feedView=null;drafts.clear();dmDrafts.clear();lastSeen.clear();}
+  if(!view.memory)feedView=null;
   if(!view.rooms.some(r=>r.id===room))room=view.rooms[0].id;
-  if(snapshot!==lastSnapshot||jump){state=view;lastSnapshot=snapshot;paint(jump);}
+  if(snapshot!==lastSnapshot||jump){
+    state=view;lastSnapshot=snapshot;
+    if(changed)selectCopy();
+    rememberPublic();
+    paint(jump);
+  }
   warn();
 }
 async function act(fn){
@@ -316,7 +594,7 @@ $('members').onclick=e=>{
   const b=e.target.closest('button');
   if(!b||running||busy||readOnly())return;
   if(b.dataset.dm&&state.private){
-    dm=b.dataset.dm;paint(true);
+    feedView=null;dm=b.dataset.dm;paint(true);
     $('dm-message').focus();
   }else if(b.dataset.peer){
     state=box.view(b.dataset.peer);paint(true);
@@ -328,34 +606,31 @@ $('members').onclick=e=>{
 };
 $('rooms').onclick=e=>{
   const b=e.target.closest('[data-room]');if(!b||running||busy)return;
-  dm=null;room=b.dataset.room;paint(true);
+  dm=feedView=null;room=b.dataset.room;paint(true);
 };
 $('feed').onclick=e=>{
   const b=e.target.closest('button');if(!b||busy)return;
   const d=b.dataset;
+  if(d.memory)return memoryAction(d);
   if(d.details)eventDetails(state.events.find(ev=>ev.id===d.details));
   if(running)return;
   if(d.thread){unfolded.set(state.me+d.thread,b.getAttribute('aria-expanded')!=='true');renderFeed(false);}
-  if(d.reply){draft().parent=d.reply;compose();$('message').focus();}
-  if(d.ref){
-    const el=$('msg-'+d.ref);if(!el)return;
-    el.scrollIntoView({block:'nearest'});el.classList.add('focuspost');
-    setTimeout(()=>el.classList.remove('focuspost'),1100);
-  }
+  if(d.reply){draft().parent=d.reply;saveDrafts();compose();$('message').focus();}
+  if(d.ref)focusPost(d.ref);
 };
-$('replying').onclick=()=>{draft().parent=null;compose();$('message').focus();};
-$('message').oninput=()=>{if(!dm){draft().content=$('message').value;resize();}};
+$('replying').onclick=()=>{draft().parent=null;saveDrafts();compose();$('message').focus();};
+$('message').oninput=()=>{if(!dm&&!feedView&&canDraft()){draft().content=$('message').value;saveDrafts();resize();}};
 $('message').onkeydown=e=>{
-  if(dm)return;
-  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&(format()==='chat'||e.ctrlKey||e.metaKey)){e.preventDefault();if(!$('send').disabled)$('composer').requestSubmit();}
-  if(e.key==='Escape'){draft().parent=null;compose();}
+  if(dm||feedView)return;
+  if(!peerDown&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&(format()==='chat'||e.ctrlKey||e.metaKey)){e.preventDefault();if(!$('send').disabled)$('composer').requestSubmit();}
+  if(e.key==='Escape'){draft().parent=null;saveDrafts();compose();}
 };
 $('composer').onsubmit=e=>{
-  e.preventDefault();if(dm||readOnly())return;const data=draft(),content=data.content.trim(),parent=data.parent;if(!content)return;
+  e.preventDefault();if(dm||feedView||readOnly())return;const data=draft(),content=data.content.trim(),parent=data.parent;if(!content)return;
   act(async()=>{
     if(DEMO)await box.post(state.me,room,content,parent);
     else await remote('post',{room,content,parent});
-    if(data.content.trim()===content){data.content='';data.parent=null;}
+    if(data.content.trim()===content){data.content='';data.parent=null;saveDrafts();}
     if(parent){let root=state.events.find(it=>it.id===parent);while(root?.parent&&state.events.some(it=>it.room===room&&it.id===root.parent))root=state.events.find(it=>it.id===root.parent);if(root)unfolded.set(state.me+root.id,true);}
     await refresh(true);$('message').focus();
   });
@@ -409,7 +684,7 @@ $('create-space').onclick=()=>{
     $('modal').close();
     await refresh();
     if(state.rooms.some(r=>r.id===id)){
-      dm=null;room=id;paint(true);
+      dm=feedView=null;room=id;paint(true);
       document.querySelector('.room.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
       $('message').focus();
     }
@@ -444,7 +719,10 @@ $('close').innerHTML=icon('close',19);$('close').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)e.target.close();}};
 $('dm-send').innerHTML=icon('up',18);
 $('about').innerHTML=icon('help',18)+'<span>How it works</span>';
-$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.3';
+$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.4';
+$('my-feed').innerHTML=icon('feed')+'<b>My feed</b>';
+$('lab').innerHTML=icon('lab',18)+'<span>Network lab</span>';
+if(!DEMO)$('lab').href='/Memory-Lab.html';
 $('community-name').textContent=DEMO?'Winnipeg Runners':'Common Room';
 
 $('devices-title').textContent=DEMO?'Switch device':'Members';
@@ -454,7 +732,7 @@ function runLabel(){
 }
 const delay=n=>new Promise(resolve=>setTimeout(resolve,n));
 async function walkthrough(){
-  savedMain={box,id:state.me,room};activeTour=running=true;runLabel();
+  savedMain={box,id:state.me,room,feedView};feedView=null;activeTour=running=true;runLabel();
   box=await sandbox();room='runs';
   const {sam,alice,bob}=box;
   $('tour').hidden=false;
@@ -482,7 +760,7 @@ async function walkthrough(){
 }
 function restore(){
   for(const m of state.members)for(const r of state.rooms)drafts.delete(m.id+':'+r.id);
-  running=activeTour=false;box=savedMain.box;room=savedMain.room;state=box.view(savedMain.id);savedMain=null;
+  running=activeTour=false;box=savedMain.box;room=savedMain.room;feedView=savedMain.feedView;state=box.view(savedMain.id);savedMain=null;
   $('tour').hidden=true;runLabel();paint(true);
 }
 $('run').onclick=async()=>{
@@ -491,6 +769,9 @@ $('run').onclick=async()=>{
   try{await walkthrough();}catch(err){restore();toast(err.message);}
 };
 async function boot(){
+  if(location.protocol!=='file:'&&isSecureContext&&'serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(()=>toast('Could not install offline support in this browser.'));
+  }
   if(DEMO){
     let data;
     try{data=localStorage.getItem(storageKey);}catch{inMemory=true;}
@@ -500,6 +781,15 @@ async function boot(){
   }else{
     if(location.protocol==='file:'){ $('loading').textContent='Open Common-Room.html for the offline demo, or run node peer.mjs demo and open the addresses it prints.';return; }
     readAccess();
+    window.addEventListener('storage',e=>{
+      if(!state||!keepOffline||e.newValue!==null)return;
+      if(e.key===null||e.key===publicCopyKey(state.me)){
+        keepOffline=false;
+        const control=$('keep-offline');
+        if(control)control.checked=false;
+        paint();
+      }
+    });
     window.addEventListener('hashchange',()=>{
       if(!location.hash.startsWith('#key='))return;
       lockPrivate();readAccess();

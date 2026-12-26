@@ -1,15 +1,17 @@
 {
   "name": "common-room",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "node build.mjs",
+    "build:web": "node packaging/build-web.mjs",
     "test": "node --test",
     "start": "node peer.mjs demo",
     "mesh": "node peer.mjs mesh",
-    "stress": "node bench/propagation.mjs"
+    "stress": "node bench/propagation.mjs",
+    "stress:memory": "node bench/memory.mjs"
   },
   "dependencies": { "tweetnacl": "1.0.3" }
 }

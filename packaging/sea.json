@@ -18,6 +18,13 @@
     "src/private.mjs": "src/private.mjs",
     "node_modules/tweetnacl/package.json": "node_modules/tweetnacl/package.json",
     "node_modules/tweetnacl/nacl-fast.js": "node_modules/tweetnacl/nacl-fast.js",
+    "Memory-Lab.html": "Memory-Lab.html",
+    "src/memory.mjs": "src/memory.mjs",
+    "app.webmanifest": "app.webmanifest",
+    "sw.js": "sw.js",
+    "icon-192.png": "icon-192.png",
+    "icon-512.png": "icon-512.png",
+    "apple-touch-icon.png": "apple-touch-icon.png",
     "index.html": "index.html"
   }
 }

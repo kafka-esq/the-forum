@@ -138,3 +138,16 @@ test('16 real TCP peers gossip across sparse links, repair after churn and merge
       assert.equal(p.receipts.length,3,'repeat arrivals must not append duplicate events');
     }
   });
+
+test('a new private call can reach a just-started peer during public retry backoff', async t => {
+  // In a pair the smaller signing ID initiates the public link. Its first
+  // call fails while the other listener is absent, starting a 1.5 s backoff.
+  const [first,second] = await network(t,2);
+  await first.transport.start();
+  await pause(120);
+  await second.transport.start();
+  first.transport.request(second.id);
+  const deadline = Date.now()+750;
+  while (!first.sessions.has(second.id) && Date.now()<deadline) await pause(10);
+  assert(first.sessions.has(second.id),'the private call should connect before mailbox fallback');
+});

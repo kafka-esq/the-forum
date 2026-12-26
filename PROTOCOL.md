@@ -1,6 +1,6 @@
-# Common Room · Text protocol 0.3
+# Common Room · Text protocol 0.4
 
-A space belongs to a group of peers. Its creator chooses how the conversation works. Every member keeps a copy of the room posts and can bring another member up to date.
+A space belongs to a group of peers. Its creator chooses how the conversation works. Any member holding a post can help a neighbour recover it. The first client is an installable web app. Other clients can interoperate by implementing the documented wire formats. Ranking and storage are local choices.
 
 A private message travels separately. Sam can leave an encrypted message for Alice with Bob. If Sam goes offline, Alice can still collect the message from Bob. Bob can verify who signed the envelope and where it should go. Only Alice’s device has the recipient key needed to open it.
 
@@ -85,7 +85,29 @@ These examples use placeholders for keys, digests and signatures.
 2. **WANT** requests missing IDs. The other peer answers with one **EVENT** per available post.
 3. **EVENT** carries the signed post. The receiver checks the space, both memberships, fields, digest and signature. It stores each valid post once and advertises new arrivals only to connected room neighbours other than the source.
 
-Offline histories merge by taking the union of valid posts. Missing IDs never delete posts. Startup rechecks the local journal. Private messages never enter these inventories or the room journal.
+Offline peers merge the posts they choose to retain. Missing IDs never signal deletion. Startup rechecks the local journal. Private messages never enter these inventories or the room journal.
+
+## Local memory and feed
+
+The following defaults are part of the reference client. Version 0.4 keeps the v0.3 wire format. A participant can write another client with a different feed without asking a community to change its rules.
+
+| Input | Effect on the receiving device |
+| --- | --- |
+| New public post | Keep a working copy for seven days after local receipt. Serve the original signed event to neighbours on request. |
+| Your own post or reply | Keep your contribution and its available ancestor chain. A reply does not pin unrelated branches. |
+| Deliberately open a thread in My feed | Extend its cache to at least 14 days after the visit. Every return at least 24 hours after the last counted visit adds seven days, up to 42 days from that visit. |
+| Display, scroll, poll or receive a repeated announcement | No reinforcement. |
+| Save | Protect available posts and replies in this thread until unsaved. Request missing known parts. Unsave restores ordinary expiry. |
+| Hide or restore | Suppress the thread in this reader’s feed or reverse that choice. Neither action deletes a public copy. |
+| Trust or revoke | Change this viewer’s ranking of a root author’s posts in one space only. No effect on membership, storage rights, other readers, private mail or voting. |
+
+**Feed.** The client groups replies by following parents in the same space. It ranks available roots using the age of the latest activity, recent replies from up to three distinct other authors, recent opens and returns, a modest bonus for participating, and a viewer’s explicit trust in this space. Each card explains a reason. An unfamiliar recent conversation outside the top five can take the fifth slot. New replies can bring a discussion back. This prototype makes no attempt to prove a distinct author key represents a distinct person. See [the reference implementation](src/memory.mjs) for weights.
+
+**Expiry and recall.** On startup and every minute a live peer removes expired bodies and signatures from its room journal after checkpointing a private index. Receipt times are local. Pre-v0.4 journal entries without receipt times remain protected. The index keeps IDs, authors, room, parent and timestamps so repeated inventories cannot silently restore expired copies. It also holds the local preferences. It contains no post text. The journal and index are rewritten separately. An interrupted compaction can leave extra verified copies until the next sweep.
+
+A request for an expired thread sends ordinary WANT batches to current room neighbours. A two-minute window permits incoming copies. A new reply asks for missing known ancestors. Later inventories can still repair the path to an existing reply or saved thread after a restart. A neighbour must have the relevant signed copy. Delivery and permanent availability are never guaranteed. A reader can keep a local copy even if others stop carrying it.
+
+**Privacy.** The local /api/memory endpoint requires a valid browser token and same-origin JSON POST. The server exposes the personal feed only with the session token. It stores preferences and metadata in memory.enc using a separate archive purpose and fresh nonces. There is no public trust score or transmitted list of opens. Room inventories, requests and the local exchange log can reveal which event IDs a device has or seeks. The optional browser copy is separate and may outlive a local journal entry until the next refresh or manual removal.
 
 ## Private messages
 
@@ -118,7 +140,7 @@ New LAN devices start with hosting off and no approved peers. The local demo sta
 3. The recipient accepts mail from the author or an approved relay. It verifies and decrypts the first copy, records the message and returns a signed receipt in `MAIL_ACK`. Duplicate copies receive the same receipt. **Delivered** means the recipient device acknowledged the message. Reading it is a separate action.
 4. A matching receipt stops retries. The sender forwards it to peers offered a copy. Relays remove matching envelopes and can forward receipts to a returning sender. A relay caches up to 256 receipts received from recipients. Reconnecting peers can exchange outstanding mail and receipts.
 
-A temporary connection request lasts 15 seconds. The mailbox limits new requests to four per second, with 5–60 second backoff for each absent contact. Returning recipients poll their approved mailboxes. Relays can contact recipients or senders directly to hand off pending envelopes and signed receipts. The sender echoes a verified receipt to a relay so it can stop retrying. Private envelopes always travel directly between the endpoints or through a recipient-approved mailbox.
+A temporary connection request lasts 15 seconds. Its first attempt may bypass a previous public probe’s backoff once. Retries still observe backoff. The mailbox limits new requests to four per second, with 5–60 second backoff for each absent contact. Returning recipients poll their approved mailboxes. Relays can contact recipients or senders directly to hand off pending envelopes and signed receipts. The sender echoes a verified receipt to a relay so it can stop retrying. Private envelopes always travel directly between the endpoints or through a recipient-approved mailbox.
 
 The `receipt` field in `MAIL_ACK` contains the original envelope’s `id`, `from`, `to` and `time` along with the recipient’s `signature` over the following array.
 
@@ -134,4 +156,4 @@ Use sample text on a trusted network. This experimental implementation has no in
 
 Private history and relay state are stored in `mail.enc` using NaCl `secretbox`. The local key lives in the same device directory. Protect the entire directory and its backups. The full local browser link grants access to messages and controls until restart. The standalone browser simulation covers public rooms only.
 
-The roster has no fixed upper count in the application. Roster distribution, frame limits, complete local histories and available resources constrain practical group size. The mailbox quota covers only held envelopes. Keep the TCP listener off the public internet.
+The roster has no fixed upper count in the application. Roster distribution, frame limits, growing local indexes and any protected histories and available resources constrain practical group size. The mailbox quota covers only held envelopes. Keep the TCP listener off the public internet.

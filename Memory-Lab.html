@@ -1,0 +1,1044 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Memory Lab · Common Room</title>
+<style>
+:root{--ink:#122f2b;--pine:#106353;--pale:#e5f3ea;--paper:#fffefa;--muted:#586e67;--line:#dce3da;--gold:#f7c468;--mint:#82e2bb;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--ink);background:#f4f4ed}
+*{box-sizing:border-box}
+body{margin:0}
+h1,h2,h3,p{margin:0}
+button,select,input{font:inherit;color:inherit}
+button,select,summary,input[type=range]{cursor:pointer}
+button,select{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+button:hover:not(:disabled),select:hover{background:var(--pale);color:var(--pine);border-color:#a9c6b7}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #34a48a;outline-offset:3px}
+svg{display:block;flex-shrink:0}
+[hidden]{display:none!important}
+.flex,.row,header,.metrics,.metric,.legend,.controls,.clock,.heading{display:flex;align-items:center;gap:9px}
+.row{justify-content:space-between}
+.spacer{flex:1}
+.eyebrow,small,.clock,.count,.badge,.unstamped{font:600 11px/1.45 var(--mono);text-transform:uppercase;letter-spacing:1.2px;color:var(--muted)}
+.shell{max-width:1550px;width:94%;margin:auto;padding-bottom:36px}
+header{gap:18px;height:clamp(74px,9vh,100px)}
+.brand{font:bold clamp(23px,2vw,30px) Georgia,"Times New Roman",serif;letter-spacing:-1.1px;color:#184f42;white-space:nowrap}
+h1{font-size:18px;letter-spacing:-.5px;border-left:1px solid #cfd6ca;padding:3px 0 3px 18px;font-weight:500}
+.tag{font-size:12px;color:var(--muted);display:flex;gap:7px;align-items:center}
+.tag::before{content:'';width:7px;height:7px;border-radius:50%;background:#cca153;display:block}
+.ghost{background:transparent}
+.board{display:grid;grid-template-columns:minmax(0,1fr) clamp(335px,27vw,390px);grid-template-areas:"sky side" "tape tape";background:var(--paper);border:1px solid #d4dbd1;border-radius:18px;overflow:hidden;box-shadow:0 4px 9px #1c42370a,0 12px 34px #1c423706}
+#sky{grid-area:sky;position:relative;display:flex;flex-direction:column;min-width:0;min-height:clamp(545px,65vh,718px);color:#f7f5e8;background:radial-gradient(ellipse 76% 92% at 48% 55%,#18463e,#0c302d 78%,#0b2d29);isolation:isolate;overflow:hidden}
+#sky::before{content:'';position:absolute;inset:0;background:radial-gradient(#afdccb24 .7px,transparent .9px);background-size:17px 17px;z-index:-1;mask-image:linear-gradient(transparent,#000 21%,#000 76%,transparent)}
+.metrics{padding:23px 27px 0;gap:25px;flex-wrap:wrap}
+.metric{gap:6px;align-items:baseline;color:#c5dad1;font-size:13px}
+.metric b{color:#fff;font-size:21px;letter-spacing:-.6px;font-weight:500;font-variant-numeric:tabular-nums}
+.metric:first-child::before{content:'';display:inline-block;background:var(--mint);width:7px;height:7px;align-self:center;border-radius:50%;box-shadow:0 0 0 3px #8aead017;margin-right:4px}
+#sky button{border-color:#ffffff35;background:#143e36;color:#fff;font-size:12px}
+#sky button:hover{background:#28534b}
+.mapbox{position:relative;flex:1;min-height:360px;margin:5px 13px 2px}
+#map{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.peer{cursor:pointer;outline:none}
+.peer:hover .target,.peer:focus-visible .target{stroke:#fff;stroke-width:2}
+.peer:hover .dot{filter:brightness(1.35)}
+#tip{pointer-events:none;position:absolute;z-index:1;font-size:12px;border:1px solid #679789;background:#0a2826f5;padding:7px 11px;border-radius:6px;white-space:nowrap;box-shadow:0 4px 15px #0003}
+#tip b{color:white;margin-right:7px}
+#tip span{color:#c3e2d7}
+.legend{padding:0 26px 20px;color:#d8e7df;gap:19px;flex-wrap:wrap;font-size:12px;justify-content:center}
+.legend span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.key{width:11px;height:11px;display:inline-block;border:1.5px solid #9fbfb7;border-radius:50%;background:#123b36}
+.key.kept{border-color:var(--gold);background:var(--gold);box-shadow:0 0 0 2px #123b36,0 0 0 3px #ebc989ad}
+.key.temp{border-color:var(--mint);background:var(--mint)}
+.key.fade{border-color:#acbde7;background:linear-gradient(to right,#acbde7 50%,transparent 50%)}
+.key.off{border:1px dashed #ccd3cb;background:transparent}
+.packet{animation:travel var(--d) ease-in-out var(--t) both}
+.ping{animation:ring 1.8s ease-out both;transform-box:fill-box;transform-origin:center}
+@keyframes travel{0%{transform:translate(0);opacity:.1}16%,82%{opacity:1}100%{transform:translate(var(--x),var(--y));opacity:0}}
+@keyframes ring{from{opacity:.95;transform:scale(.7)}to{opacity:0;transform:scale(2.5)}}
+aside{grid-area:side;display:flex;flex-direction:column;min-width:0}
+section{padding:20px 23px}
+section+section{border-top:1px solid var(--line)}
+#inspector{background:#fafaf4;flex:1}
+.heading{justify-content:space-between;gap:8px}
+.picker{color:var(--ink);position:relative;min-width:0;max-width:100%;display:inline-flex;align-items:center;gap:10px;cursor:pointer;vertical-align:middle}
+.picker select{appearance:none;opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.picker:focus-within{outline:2px solid var(--pine);outline-offset:4px;border-radius:3px}
+.picker:hover{color:var(--pine)}
+.picker>svg{color:var(--pine)}
+.picker strong{font-size:21px;letter-spacing:-.6px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#threadName{font-family:Georgia,"Times New Roman",serif;font-size:25px;letter-spacing:-.65px;line-height:1.35}
+.sub{font-size:12px;color:var(--muted);line-height:1.5}
+#byline{margin-top:1px;margin-bottom:13px}
+.txt{padding:4px 0;border:none;background:none;color:var(--pine);font-size:12px}
+.txt:hover:not(:disabled){background:none;text-decoration:underline}
+.figures{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-top:8px}
+.figures div{display:flex;flex-direction:column;font-size:12px;color:var(--muted)}
+.figures div+div{border-left:1px solid var(--line);padding-left:15px}
+.figures b{font-weight:500;color:var(--ink);font-size:24px;line-height:1.2;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+#history{width:100%;height:44px;cursor:crosshair;overflow:visible}
+.chartlabels{margin:1px 0 0;font-size:11px;display:flex;align-items:center;justify-content:space-between;color:var(--muted)}
+#switch{color:var(--pine);font-size:12px;padding:5px 9px}
+#peerLine{margin:6px 0 9px}
+.pill{font-size:11px;font-weight:500;border-radius:12px;padding:3px 7px;color:#1b6755;background:#dff1e7}
+.pill.off{background:#e5e9e4;color:#53645e}
+#reason{font-size:13px;line-height:1.45;color:#4c625b;min-height:38px;margin-bottom:10px}
+#reason b{color:#123a32}
+.actions{display:flex;gap:6px;margin-bottom:15px;flex-wrap:wrap}
+.actions button{font-size:12px;padding:7px 10px;flex:1;gap:4px}
+button.primary,.actions .primary{background:var(--pine);border-color:var(--pine);color:white}
+button.primary:hover:not(:disabled){background:#124c42;border-color:#124c42;color:#fff}
+.feedhead{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:4px}
+#list{list-style:none;margin:0;padding:0;min-height:56px}
+#list button{display:flex;justify-content:flex-start;font-weight:500;text-align:left;gap:7px;font-size:13px;padding:5px 6px;border:none;background:transparent;width:100%;border-radius:6px}
+#list button:hover{background:#e5ece4}
+#list .chosen{background:#e1f0e7;color:#114f42;font-weight:600}
+#list button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#list i{font:normal 11px var(--mono);color:#658473}
+#list em{font:normal 11px Arial,sans-serif;margin-left:auto;color:#49675e}
+#tape{grid-area:tape;border-top:1px solid var(--line)}
+.controls{padding:18px 24px 16px;gap:12px}
+#play{width:42px;height:42px;border-radius:50%;padding:0;flex-shrink:0}
+#prev,#next{padding:5px;border:0}
+#speed{font-size:13px;background:#fafbf6;padding:6px 3px 6px 9px}
+.clock{font-weight:600;text-transform:none;font-size:13px;letter-spacing:0;white-space:nowrap;gap:4px}
+.clock b{font-size:15px;color:var(--ink)}
+.track{flex:1;position:relative;padding:0 0 11px;margin:0 13px;min-width:0}
+#scrub{appearance:none;background:linear-gradient(to right,var(--pine) 0 var(--fill),#dce5dc var(--fill) 100%);width:100%;border-radius:4px;height:5px;display:block;margin:10px 0}
+#scrub::-webkit-slider-thumb{appearance:none;border:2px solid var(--paper);background:var(--pine);box-shadow:0 0 0 1px #106353;border-radius:50%;width:15px;height:15px}
+#scrub::-moz-range-thumb{border:2px solid var(--paper);background:var(--pine);box-shadow:0 0 0 1px #106353;border-radius:50%;width:12px;height:12px}
+#marks button{position:absolute;top:21px;font-size:11px;border:0;padding:0;color:var(--muted);font-weight:500;transform:translateX(-50%)}
+#mobileTitle{display:none}
+@media(max-width:965px){
+ #mobileTitle{display:flex;justify-content:center;margin-top:12px;font-size:12px;min-width:0;color:#f1f6ed;gap:6px;padding:0 13px}
+ #mobileTitle b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+#marks button:hover{color:var(--pine);background:none;text-decoration:underline}
+.note{padding:12px 24px;background:#eef2e9;min-height:50px;border-top:1px solid var(--line);font-size:14px;gap:13px}
+.note svg{color:#1e725e}
+#caption{flex:1}
+#reset{padding:8px 10px}
+#log{padding:15px 24px;border-top:1px solid var(--line)}
+.entry{display:flex;align-items:baseline;gap:18px;font-size:13px;padding:7px 0;border-bottom:1px solid var(--line)}
+.entry:last-child{border:0}
+.entry button{font:12px var(--mono);color:var(--pine);padding:3px 4px;border:none}
+footer{margin-top:13px;display:flex;justify-content:space-between;align-items:flex-start;gap:15px;line-height:1.5;color:var(--muted);font-size:12px}
+dialog{color:var(--ink);padding:25px;border:1px solid var(--line);border-radius:16px;background:var(--paper);width:min(520px,90vw);max-height:90dvh;box-shadow:0 15px 70px #0003}
+dialog::backdrop{background:#09261fcc}
+dialog h2{font:700 26px Georgia,serif;letter-spacing:-.7px}
+dialog h3{font-size:15px;margin-top:16px;margin-bottom:4px}
+dialog p{color:#445e56;line-height:1.5;font-size:14px}
+dialog form{display:grid;gap:14px}
+dialog input{padding:9px;width:100%;border:1px solid #a9bbaf;border-radius:6px;background:white}
+dialog form .flex{justify-content:flex-end}
+#newKind{margin-top:8px}
+@media(max-width:1110px){
+ .shell{width:96%}.metrics{gap:15px;padding:18px 18px 0}.metric{font-size:12px;gap:5px}.metric b{font-size:18px}.legend{padding:0 15px 20px;gap:12px;font-size:11px}.controls{padding:15px 18px}.mapbox{margin:0 4px}
+}
+@media(max-width:965px){
+ .board{grid-template-columns:minmax(0,1fr);grid-template-areas:"sky" "tape" "side"}
+ #sky{min-height:clamp(410px,65vw,545px)}.metrics{padding:18px 24px 0;gap:20px}.mapbox{min-height:300px}.legend{font-size:12px;gap:17px}
+ aside{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}section+section{border-top:0;border-left:1px solid var(--line)}.track{margin:0 8px}.controls{gap:8px}
+ .note{padding:12px 18px;font-size:13px}#reset{font-size:0;gap:0}.tag{display:none}
+}
+@media(max-width:680px){
+ .shell{width:100%;padding-bottom:20px}.board{border-radius:0;border-left:0;border-right:0}header{height:62px;gap:11px;padding:0 14px}.brand{font-size:22px;gap:6px}header .logo{width:32px}h1{padding:2px 0 2px 11px;font-size:15px}
+ #guide{font-size:0;gap:0;padding:7px}
+ #sky{min-height:0}.mapbox{min-height:0;aspect-ratio:1.27}.legend{font-size:11px;gap:10px 15px;padding:5px 12px 15px}.legend span{gap:6px}.key{width:9px;height:9px}
+ .metrics{gap:10px;padding:13px 14px 0}.metric{font-size:11px;gap:3px}.metric b{font-size:16px}.metrics .spacer{display:none}#sky button{margin-left:auto;padding:6px 8px;gap:4px;font-size:11px}.metric:nth-child(3){display:none}
+ .controls{display:grid;grid-template-columns:auto auto auto 1fr auto auto;gap:7px;padding:11px 14px 9px}.track{grid-row:2;grid-column:1/-1;margin:0;padding-bottom:12px}.clock{justify-content:center}.clock b{font-size:14px}#play{width:36px;height:36px}
+ .note{gap:10px;padding:9px 14px;min-height:64px;align-items:center}.note svg{display:none}
+ aside{display:block}section{padding:14px 18px}section+section{border-top:1px solid var(--line);border-left:0}
+ #history{height:35px}.figures{margin-top:5px}.figures div{font-size:12px}.figures b{font-size:21px}#byline{margin-bottom:9px}#reason{min-height:0}
+ footer{padding:0 14px}footer .unstamped{display:none}#log{padding:9px 14px}
+}
+@media(max-width:560px){#marks button{font-size:10px}}
+@media(max-width:385px){.metrics{gap:6px}#sky button{padding:5px}.legend{gap:8px 11px}.brand{font-size:20px}}
+@media(prefers-reduced-motion:reduce){.packet,.ping{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header>
+  <div class="brand flex">
+    <svg width="42" height="42" class="logo" viewBox="0 0 42 42" aria-hidden="true">
+      <clipPath id="round"><circle cx="21" cy="21" r="20"/></clipPath>
+      <g clip-path="url(#round)">
+        <path fill="#e5e8d6" d="M0 0h42v42H0z"/><circle cx="28" cy="16" r="9" fill="#edb763"/>
+        <path fill="#98bdad" d="M0 26l12-3 5 1 14-4 11 2v20H0Z"/>
+        <path stroke="#164f43" stroke-width="1.2" fill="none" d="m3 26 11-19 2 19M7 26l7-19 13 19M14 7l21 19M0 26h42M9 26v4m14-4v2m8-2v5M16 33h13m-9 3h5"/>
+        <path fill="#164f43" d="M0 22l12 8L0 36m42-13L31 34l11-1"/>
+      </g>
+    </svg>Common Room
+  </div>
+  <h1>Memory Lab</h1>
+  <div class="spacer"></div>
+  <div class="tag">Illustrative simulation · v0.4</div>
+  <button class="ghost" id="guide" aria-label="How it works"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8.5"/><path d="M7 7.4c.4-3.4 6-3.4 6 0 0 2.2-3 1.9-3 4.2M10 13.6V15"/></svg>How it works</button>
+</header>
+<main class="board">
+  <div id="sky">
+    <div class="metrics">
+      <div class="metric"><b id="online"></b> online</div>
+      <div class="metric"><b id="total"></b> peers</div>
+      <div class="metric"><b id="links"></b> links</div>
+      <div class="metric"><b id="threads"></b> threads</div>
+      <div class="spacer"></div>
+      <button id="join"><svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6"><path d="M8 1v14M1 8h14"/></svg>Add peer</button>
+    </div>
+    <div id="mobileTitle">Copies of <b id="mobileTopic"></b></div>
+    <div class="mapbox">
+      <svg id="map" aria-label="All peers in the simulated group. Select a peer to inspect its memory and feed."></svg>
+      <div id="tip" hidden></div>
+    </div>
+    <div class="legend">
+      <span><i class="key kept"></i>Kept</span>
+      <span><i class="key temp"></i>Temporary</span>
+      <span><i class="key fade"></i>Fading</span>
+      <span><i class="key"></i>No copy</span>
+      <span><i class="key off"></i>Offline</span>
+    </div>
+  </div>
+  <aside>
+    <section>
+      <div class="heading"><h2 class="eyebrow">Follow a thread</h2><button class="txt" id="newPost">+ New thread</button></div>
+      <label class="picker"><strong id="threadName"></strong><svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="2"><path d="m2 3 6 6 6-6"/></svg><select id="threadPick" aria-label="Follow a thread"></select></label>
+      <div class="sub" id="byline"></div>
+      <svg id="history" preserveAspectRatio="none" viewBox="0 0 300 44" role="img" aria-label="Copy count by day"></svg>
+      <div class="chartlabels"><span>Day 1</span><span>Copies · dotted line shows future</span><span>Day 42</span></div>
+      <div class="figures">
+        <div><b id="copies"></b>Total copies</div>
+        <div><b id="kept"></b>Kept</div>
+        <div><b id="available"></b>Online now</div>
+      </div>
+    </section>
+    <section id="inspector">
+      <div class="eyebrow">Inspect a peer</div>
+      <div class="row" id="peerLine">
+        <div class="flex">
+          <label class="picker"><strong id="peerName"></strong><svg width="15" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="2"><path d="m2 3 6 6 6-6"/></svg><select id="peerPick" aria-label="Inspect a peer"></select></label>
+          <span class="pill" id="status"></span>
+        </div>
+        <button id="switch"></button>
+      </div>
+      <p id="reason"></p>
+      <div class="actions"><button id="open" class="primary">Open</button><button id="save">Save</button><button id="hide">Hide</button><button id="reply">Reply</button></div>
+      <div class="feedhead"><h3 class="eyebrow" id="feedTitle">Local feed</h3><button id="trust" class="txt"></button></div>
+      <ol id="list"></ol>
+    </section>
+  </aside>
+  <div id="tape">
+    <div class="controls">
+      <button id="prev" aria-label="Previous day"><svg width="16" height="18" viewBox="0 0 16 18" fill="currentColor"><path d="M1 2h2v14H1zM15 2 4 9l11 7Z"/></svg></button>
+      <button id="play" class="primary"></button>
+      <button id="next" aria-label="Next day"><svg width="16" height="18" viewBox="0 0 16 18" fill="currentColor"><path d="M13 2h2v14h-2zM1 2l11 7-11 7Z"/></svg></button>
+      <div class="clock"><b id="day"></b>/ 42</div>
+      <div class="track">
+        <input type="range" step="1" min="1" max="42" id="scrub" aria-label="Simulation day">
+        <div id="marks"></div>
+      </div>
+      <select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <button id="reset" title="Restore the original story and rewind" aria-label="Reset simulation"><svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M3 3v5h5M3.5 8A7.1 7.1 0 1 1 4 14"/></svg>Reset</button>
+    </div>
+    <div class="note row">
+      <svg width="19" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"><path d="M0 11h5l3-8 4 14 3-8 2 2h3"/></svg>
+      <p id="caption"></p>
+      <button id="toggleLog" class="txt" aria-controls="log" aria-expanded="false">Event log ↓</button>
+    </div>
+    <div id="log" hidden></div>
+  </div>
+</main>
+<footer>
+  <p>Select a peer to see its local feed. Inspecting a thread leaves memory unchanged. Use <b>Open</b> to model a deliberate visit.</p>
+  <span class="unstamped">Simulated data only</span>
+</footer>
+</div>
+<dialog id="help">
+  <div class="row"><h2>How it works</h2><button onclick="this.closest('dialog').close()" autofocus>Close</button></div>
+  <h3>A community over 42 days</h3>
+  <p>Each circle is one person’s device. Lines connect online neighbours. Moving dots trace a public post or retrieval through those links. Disconnected peers keep local copies. Creating a node is free. This community requires an invitation to join. A peer that leaves disappears from this group’s count.</p>
+  <h3>Follow one thread</h3>
+  <p>Colour shows who holds the original post. A new copy lasts seven days. A cached reply keeps its parent post available. An intentional open gives it 14 days, plus seven for each return on a later day, up to 42. Purple means at most two days remain. Authors, people who reply and people who save keep a copy. Hiding a thread affects only one feed.</p>
+  <h3>Compare two feeds</h3>
+  <p>Each peer ranks its available threads using recent activity, visits and trust in the author for that space. Trust is personal and reversible. Each feed shows up to three examples. A new reply may bring back a quiet conversation. Recall requires someone online with a copy.</p>
+  <h3>Change the story</h3>
+  <p>Use the controls to add a peer, publish, go offline or change someone’s memory. Your changes pause playback and stay in the timeline until you reset or reload. Scrub back to see the difference. The dotted part of the chart previews later days in this scenario. The event log shows recent changes.</p>
+  <h3>What this model simplifies</h3>
+  <p>This is an illustration, independent of the measured stress tests. Membership changes are conceptual. Live groups currently use a fixed roster. We model one connected group, nearby links, immediate delivery and simplified activity. Individual feeds use the v0.4 memory engine. No live peer data, private messages or external services are involved.</p>
+</dialog>
+<dialog id="composer">
+  <form id="composeForm">
+    <h2>New thread</h2>
+    <p id="newKind"></p>
+    <input id="subject" aria-label="Thread title" required maxlength="42" placeholder="Thread title" autocomplete="off">
+    <div class="flex"><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="primary" type="submit">Publish</button></div>
+  </form>
+</dialog>
+<dialog id="invite">
+  <h2 id="joinTitle">Create a peer</h2>
+  <p id="joinText" style="margin:14px 0"></p>
+  <div class="flex" style="justify-content:flex-end">
+    <button onclick="this.closest('dialog').close()">Cancel</button>
+    <button id="advance" class="primary"></button>
+  </div>
+</dialog>
+<dialog id="restart">
+  <h2>Reset the story?</h2>
+  <p style="margin:14px 0">This removes the actions you added to the simulation.</p>
+  <div class="flex" style="justify-content:flex-end"><button onclick="this.closest('dialog').close()">Cancel</button><button id="clear" class="primary">Reset</button></div>
+</dialog>
+<script>
+'use strict';
+// BEGIN MEMORY ENGINE
+// A private index for one reader. Only verified public events enter this module.
+// The journal owns the signed bodies. Checkpoints exclude both text and signatures.
+const DAY = 86_400_000;
+
+function createMemory({ me, now = Date.now, initial = null }) {
+  if (initial && (initial.version !== 1 || initial.me !== me)) throw Error('Wrong local memory archive.');
+  const index = new Map((initial?.index ?? []).map(row => [row.id, row]));
+  const bodies = new Map();
+  const choices = new Map(initial?.choices ?? []);
+  const relations = new Map((initial?.trusted ?? []).map(edge => [edge.room + '/' + edge.author, edge]));
+  const requests = new Map();
+  let groups, needed;
+
+  function checkpoint() {
+    return {version:1, me, index:[...index.values()], choices:[...choices], trusted:[...relations.values()]};
+  }
+  function parentOf(e) {
+    const p = index.get(e.parent);
+    return p && p.room === e.room ? p : null;
+  }
+  function rootOf(e) {
+    while (parentOf(e)) e = parentOf(e);
+    return e;
+  }
+
+  function track(event, received = now(), legacy = false) {
+    const { id, author, room, time, parent } = event;
+    if (bodies.has(id)) return;
+    // Never let the author's clock set cache lifetime.
+    if (!Number.isSafeInteger(received) || received < 0) throw Error('Invalid receipt time.');
+    index.set(id, {id, room, author, time, parent, received, ...(legacy ? {legacy} : {})});
+    requests.delete(id);
+    bodies.set(id, event);
+    groups = needed = undefined;
+  }
+
+  // Replies can arrive out of order. Resolve chains once per change. Choices on
+  // provisional roots follow them when the rest of their ancestry arrives.
+  function threads() {
+    if (groups) return groups;
+    groups = new Map();
+    const roots = new Map();
+    for (const row of index.values()) {
+      let e = row;
+      const path = [];
+      while (!roots.has(e.id) && parentOf(e)) { path.push(e.id); e = parentOf(e); }
+      const root = roots.get(e.id) ?? e;
+      roots.set(root.id,root);
+      for (const id of path) roots.set(id,root);
+      let t = groups.get(root.id);
+      if (!t) {
+        t = { root, rows:[], authors:new Map(), last:0, own:false, saved:false, hidden:false, returns:0 };
+        groups.set(root.id,t);
+      }
+      t.rows.push(row);
+      t.own ||= row.author === me;
+      const when = Math.min(row.received, row.time);
+      t.last = Math.max(t.last,when);
+      if (row.parent && row.author !== root.author)
+        t.authors.set(row.author, Math.max(t.authors.get(row.author) ?? 0, when));
+      const pref = choices.get(row.id);
+      if (pref) {
+        t.saved ||= !!pref.saved;
+        t.hidden ||= !!pref.hidden;
+        t.returns = Math.max(t.returns, pref.returns ?? 0);
+        if (pref.opened != null) t.opened = Math.max(t.opened ?? 0,pref.opened);
+      }
+    }
+    return groups;
+  }
+
+  function until(t, row) {
+    if (row.author === me || row.legacy || t.saved) return Infinity;
+    const interest = t.opened == null ? 0 : t.opened + (14 + 7 * t.returns) * DAY;
+    return Math.max(row.received + 7 * DAY, interest);
+  }
+
+  function expiring() {
+    const keep = new Set(), current = now();
+    for (const t of threads().values()) {
+      for (const row of t.rows) {
+        if (!bodies.has(row.id) || until(t,row) <= current) continue;
+        // Preserve the path of a surviving reply, even a deeply nested one.
+        for (let e = row; e && !keep.has(e.id); e = parentOf(e)) keep.add(e.id);
+      }
+    }
+    return [...bodies.keys()].filter(id => !keep.has(id));
+  }
+
+  // Call after the inventory and reduced journal have safely reached disk.
+  function drop(ids) {
+    for (const id of ids) bodies.delete(id);
+    needed = undefined;
+  }
+  function wants(id) {
+    if (!index.has(id)) return true;
+    if (bodies.has(id)) return false;
+    if ((requests.get(id) ?? 0) > now()) return true;
+    requests.delete(id);
+    // Reconnect may happen long after the short-lived request, or after
+    // restarting. A surviving reply and a save both give us a reason to ask.
+    if (!needed) {
+      needed = new Set();
+      for (const t of threads().values()) {
+        for (const row of t.rows) {
+          if (t.saved) needed.add(row.id);
+          else if (bodies.has(row.id)) {
+            for (let p = parentOf(row); p && !needed.has(p.id); p = parentOf(p)) needed.add(p.id);
+          }
+        }
+      }
+    }
+    return needed.has(id);
+  }
+  function request(rows) {
+    const ids = [];
+    for (const row of rows) {
+      if (!bodies.has(row.id)) {
+        requests.set(row.id,now() + 120_000);
+        ids.push(row.id);
+      }
+    }
+    return ids;
+  }
+  function context(id) {
+    const rows = [];
+    for (let e = parentOf(index.get(id)); e; e = parentOf(e))
+      if (!bodies.has(e.id) && (requests.get(e.id) ?? 0) <= now()) rows.push(e);
+    return request(rows);
+  }
+
+  function act({action,id,room,author} = {}) {
+    const row = index.get(id);
+    if (action === 'untrust' && !row && typeof room === 'string' && typeof author === 'string') {
+      if (!relations.delete(room + '/' + author)) throw Error('Unknown trust relationship.');
+      return [];
+    }
+    if (!row) throw Error('Unknown public post.');
+    const key = row.room + '/' + row.author;
+    if (action === 'trust' || action === 'untrust') {
+      if (row.author === me) throw Error('Choose another participant.');
+      if (action === 'trust') relations.set(key,{room:row.room,author:row.author});
+      else relations.delete(key);
+      return [];
+    }
+    const root = rootOf(row);
+    const t = threads().get(root.id);
+    if (action === 'recall') return request(t.rows);
+    if (!['open','save','unsave','hide','restore'].includes(action)) throw Error('Unknown memory action.');
+    const pref = {saved:t.saved, hidden:t.hidden, opened:t.opened, returns:t.returns};
+    if (action === 'open') {
+      if (!bodies.has(id)) throw Error('Request a copy first.');
+      const when = now();
+      if (pref.opened == null) pref.opened = when;
+      else if (when - pref.opened >= DAY) {
+        pref.returns = Math.min(4,pref.returns + 1);
+        pref.opened = when;
+      }
+    }
+    if (action === 'save' || action === 'unsave') pref.saved = action === 'save';
+    if (action === 'hide' || action === 'restore') pref.hidden = action === 'hide';
+    for (const e of t.rows) choices.delete(e.id);
+    choices.set(root.id,pref);
+    groups = needed = undefined;
+    return action === 'save' || action === 'open' ? request(t.rows) : [];
+  }
+
+  function view() {
+    const current = now();
+    const feed = [], saved = [], hidden = [], expired = [];
+    let discovery;
+    for (const t of threads().values()) {
+      const {id,room,author,time} = t.root;
+      const trusted = relations.has(room + '/' + author);
+      const available = bodies.has(id);
+      const age = Math.max(0,current - t.last) / DAY;
+      const interest = t.opened == null ? 0 : Math.max(0,1 - (current - t.opened)/(14 * DAY));
+      const active = [...t.authors.values()].filter(at => current - at < 3 * DAY).length;
+      const score = 6 / (1 + age) + Math.min(3,active) * 0.6 +
+        interest * (1.5 + t.returns * 0.4) + (trusted ? 1.5 : 0) + (t.own ? 0.5 : 0);
+      const reason = interest && t.returns ? 'You returned to this thread' :
+        trusted ? 'You trust this author here' : active ? 'Recent replies' :
+        interest ? 'You opened this thread' : t.own ? 'You contributed' : 'Recent activity';
+      const remaining = Math.ceil((until(t,t.root) - current)/DAY);
+      const retention = !available ? 'Local copy expired' : t.saved ? 'Saved on this device' :
+        t.own ? 'Your post or reply context' : t.root.legacy ? 'Kept from earlier version' :
+        remaining <= 0 ? 'Kept with a reply' : remaining + (remaining === 1 ? ' day' : ' days') + ' in cache';
+      const card = {id,room,author,time,content:bodies.get(id)?.content ?? '',reason,
+        saved:t.saved, trusted, hidden:t.hidden, available, replies:t.rows.length-1,
+        retention,last:t.last};
+      if (t.saved) saved.push(card);
+      if (t.hidden) hidden.push(card);
+      if (!available) expired.push(card);
+      if (t.hidden || !available) continue;
+      const item = {card,score};
+      feed.push(item);
+      if (!trusted && !t.own && !t.saved && t.opened == null && age < 3 &&
+          (!discovery || card.last > discovery.card.last)) discovery = item;
+    }
+    feed.sort((a,b) => b.score - a.score || b.card.last - a.card.last || (a.card.id < b.card.id ? -1 : 1));
+    // Give an unfamiliar thread one slot near the top without requiring endorsements.
+    if (discovery && feed.indexOf(discovery) >= 5) {
+      feed.splice(feed.indexOf(discovery),1);
+      discovery.card.reason = 'Explore a new conversation';
+      feed.splice(4,0,discovery);
+    }
+    return {feed:feed.map(i => i.card),saved,hidden,expired,trusted:[...relations.values()]};
+  }
+
+  return {track, view, act, checkpoint, wants, expiring, drop, context,
+    get:id => index.get(id), has:id => bodies.has(id)};
+}
+// END MEMORY ENGINE
+
+const $ = id => document.getElementById(id);
+const text = (id,value) => $(id).textContent = value;
+const names = ('Alice Sam Bob Niko Mira Theo Nora Ezra Cam Kai Lina Eli Maya Finn Bea Noa Ari Jo Luis Leo Ren Bea2 Kira Sol Dawn Ana Ava Jia Oona Ivan Cal Zoe Ade Jen Rory Mae Tia Gus Min Luca Yuki Hugo Pia Otto Jade Lin Bo Leo2 Ben Iris Amit Skye Sid Kit Fran Rae Gabe Rosa Omar Liv Ty Ina Neve Paz Elena Jess Mei Cora Mo Ash Quinn Jay Vic Tali Ivo Max').split(' ');
+names[21]='Neel'; names[47]='Ezri';
+const first = {id:'trail',author:0,title:'River trail map',room:'Trails'};
+const schedule = new Map();
+const add = (day,...event) => { if (!schedule.has(day)) schedule.set(day,[]); schedule.get(day).push(event); };
+const post = (day,id,author,title,room) => add(day,'post',author,{id,author,title,room});
+const visit = (day,ids,thread='trail') => ids.forEach(id => add(day,'open',id,thread));
+for (let i=0;i<29;i++) add(1,'join',i);
+add(1,'post',0,first);
+visit(1,[1,5,12,13,24]);
+for (let i=29;i<56;i++) add([2,2,2,2,2,3,3,3,3,4,4,4,5,5,6,7,8,10,12,14,18,20,23,27,32,35,39][i-29],'join',i);
+post(2,'lights',3,'Headlamp repairs','Gear');
+add(2,'trust',1,'trail');add(2,'save',4,'trail');add(2,'off',16);add(2,'off',26);
+visit(2,[7,11,23,27,32]);visit(2,[4,9,14,20,21],'lights');
+add(3,'reply',2,'trail');add(3,'save',9,'trail');add(3,'trust',6,'lights');add(3,'off',22);
+post(3,'meet',5,'Sunday meet-up','Trails');
+visit(3,[1,5,6,32,36]);
+add(4,'off',0);add(4,'off',14);add(4,'save',36,'trail');add(4,'hide',5,'trail');
+add(5,'on',26);add(5,'reply',18,'lights');visit(5,[7,13,24,39]);
+add(6,'off',9);add(6,'on',16);add(6,'save',17,'lights');add(6,'open',2,'meet');
+post(7,'shoes',10,'Shoe swap','Gear');visit(7,[1,15,19,24]);
+add(8,'off',3);add(8,'reply',28,'meet');add(8,'save',6,'meet');
+add(9,'off',34);add(9,'on',14);add(9,'leave',27);add(9,'trust',17,'trail');
+add(10,'on',9);add(10,'on',22);
+add(11,'off',33);add(11,'off',39);visit(11,[1,6]);
+add(12,'reply',14,'shoes');add(12,'off',36);
+add(13,'on',3);add(13,'leave',10);add(13,'off',28);
+post(14,'coffee',4,'Coffee after the run','Trails');
+add(15,'off',11);add(15,'on',28);
+add(16,'recall',20,'trail');add(16,'open',20,'trail');
+add(17,'save',20,'trail');add(17,'on',39);
+add(18,'off',6);add(18,'on',33);
+add(19,'on',34);add(19,'off',20);
+post(20,'poles',24,'Spare poles','Gear');add(20,'off',1);
+add(21,'off',2);add(21,'on',11);add(21,'on',36);
+add(22,'off',4);add(22,'off',9);
+add(23,'on',1);add(23,'on',20);
+add(24,'reply',1,'trail');
+add(25,'on',2);add(25,'save',23,'trail');visit(25,[7,13,26,41,42,47,49,52]);
+add(26,'on',0);add(26,'on',6);add(26,'off',17);
+post(27,'run',0,'First spring run','Trails');
+add(28,'on',4);add(28,'on',9);add(28,'untrust',1,'trail');
+add(29,'off',7);add(29,'leave',12);add(29,'save',41,'trail');
+add(30,'reply',21,'run');add(30,'off',5);
+add(31,'on',17);add(31,'off',42);
+add(32,'on',7);add(32,'open',13,'trail');
+add(33,'off',0);add(33,'on',5);
+add(34,'off',1);add(34,'on',42);
+add(35,'recall',8,'trail');add(35,'open',8,'trail');
+add(36,'save',8,'trail');add(36,'off',2);
+add(37,'off',8);add(37,'off',41);
+add(38,'reply',26,'trail');
+add(39,'on',8);add(39,'off',23);
+add(40,'on',1);add(40,'on',2);add(40,'on',41);
+add(41,'on',0);add(41,'on',23);
+add(42,'off',0);add(42,'off',1);add(42,'off',2);
+
+// Place each device once. A new arrival never pushes familiar people off the map.
+let seed=1018;
+function random() { seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296; }
+const points=[[292,147],[476,238],[650,119],[152,284],[396,80],[587,340],[717,223],[418,332]];
+const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+while (points.length < names.length) {
+  let best=-1,point;
+  for (let n=0;n<80;n++) {
+    const sample = [46+random()*728,40+random()*353];
+    const spacing = Math.min(...points.map(p => distance(p,sample)));
+    const offset = Math.hypot((sample[0]-410)/410,(sample[1]-218)/218);
+    const quality = spacing * (1-Math.max(0,offset-.8)*.8);
+    if (quality > best) {best=quality;point=sample;}
+  }
+  points.push(point);
+}
+const pairs=[];
+points.forEach((p,i) => points.slice(i+1).forEach((q,k)=>pairs.push([i,i+k+1,distance(p,q)])));
+pairs.sort((a,b)=>a[2]-b[2]);
+
+// The drawing uses a spanning tree plus short extra links. It deliberately
+// abstracts the real transport and assumes a single connected online component.
+function graph(peers) {
+  const neighbors = new Map(), zones = new Map(), edges=[];
+  for (const p of peers.values()) if (p.online) {
+    neighbors.set(p.id,[]);zones.set(p.id,p.id);
+  }
+  function connect(a,b) {
+    neighbors.get(a).push(b);neighbors.get(b).push(a);edges.push([a,b]);
+  }
+  for (const [a,b] of pairs) {
+    if (!neighbors.has(a) || !neighbors.has(b) || zones.get(a)===zones.get(b)) continue;
+    const old=zones.get(b);
+    for (const [id,zone] of zones) if (zone===old) zones.set(id,zones.get(a));
+    connect(a,b);
+  }
+  for (const [a,b,length] of pairs) {
+    const x=neighbors.get(a), y=neighbors.get(b);
+    if (!x || !y || x.includes(b) || Math.max(x.length,y.length)>=5) continue;
+    if (length<175 && (Math.min(x.length,y.length)<3 || x.length+y.length<7)) connect(a,b);
+  }
+  return {neighbors,edges};
+}
+function route(network,from,targets) {
+  const queue=[from], visited=new Map([[from,[]]]), result=new Map();
+  for (const current of queue) {
+    const path=visited.get(current);
+    if (targets.has(current)) for (const edge of path) result.set(edge[1],edge);
+    for (const next of network.neighbors.get(current)??[]) {
+      if (visited.has(next)) continue;
+      queue.push(next);
+      visited.set(next,[...path,[current,next,path.length]]);
+    }
+  }
+  return [...result.values()];
+}
+
+let forecast;
+let day=3,selectedPeer=1,selectedThread='trail',changes=[],playing=false,timer,model,network,sequence=0;
+function simulate(end,latestOnly=false) {
+  const peers = new Map(), topics = new Map(), log = [], trend = new Map();
+  let activeDay=1, packets, pulses;
+  const now = () => (100+activeDay)*DAY;
+  const online = () => [...peers.values()].filter(p=>p.online);
+  const note = (message,who=null,topic=null,weight=1) => log.push({day:activeDay,message,who,topic,weight});
+  const pulse = (id,type) => { if (activeDay===end) pulses.set(id,type); };
+  function count(t) {
+    const holders=[...peers.values()].filter(p=>p.mem.has(t.id));
+    return {total:holders.length,kept:holders.filter(p=>p.mem.view().saved.some(c=>c.id===t.id) ||
+      t.events.some(e=>e.author===p.id && p.mem.has(e.id))).length,available:holders.filter(p=>p.online).length};
+  }
+  function expire() {
+    const removed=new Map();
+    for(const p of peers.values()) {
+      const old=p.mem.expiring();
+      for (const id of old) if (topics.has(id)) {
+        pulse(p.id,'fade');removed.set(id,(removed.get(id)||0)+1);
+      }
+      p.mem.drop(old);
+    }
+    for (const [id,n] of removed) note(n+' temporary '+(n===1?'copy':'copies')+' of “'+topics.get(id).title+'” expired.',null,id,n>=5?6:2);
+  }
+  function sender(e,receiver) {
+    return online().find(q=>q.id!==receiver.id&&q.mem.has(e.id));
+  }
+  function retrieve(p,t,ids) {
+    if (!p.online) return false;
+    let found=false;
+    for(const id of ids) {
+      const event=t.events.find(e=>e.id===id);
+      const source=event&&sender(event,p);
+      if (!source) continue;
+      p.mem.track(event);found=true;
+      if (activeDay===end) packets.push({source:source.id,targets:[p.id],topic:t.id});
+    }
+    return found;
+  }
+  function accept(p,t,e) {
+    p.mem.track(e);
+    if (e.parent) retrieve(p,t,p.mem.context(e.id));
+  }
+  function sync(p) {
+    for(const t of topics.values()) {
+      const via=new Set();
+      for(const e of t.events) {
+        if (!p.mem.wants(e.id)) continue;
+        const source=sender(e,p);
+        if (!source) continue;
+        accept(p,t,e);via.add(source.id);
+      }
+      if (activeDay===end && via.size) packets.push({source:[...via][0],targets:[p.id],topic:t.id});
+    }
+  }
+  function action([kind,id,ref],custom=false) {
+    const p=peers.get(id), name=names[id], weight=custom?100:0;
+    if (kind==='join') {
+      const newcomer={id,name,online:true,mem:createMemory({me:id,now})};
+      peers.set(id,newcomer);sync(newcomer);pulse(id,'join');
+      if (custom) note(name+' joined as a new peer and requested available threads.',id,null,100);
+      return;
+    }
+    if (!p) return;
+    if (kind==='leave') {
+      peers.delete(id);note(name+' left the group. Their device no longer serves this group.',id,null,5);return;
+    }
+    if (kind==='off'||kind==='on') {
+      if (p.online===(kind==='on')) return;
+      p.online=kind==='on';
+      if (p.online) sync(p);
+      pulse(id,kind);
+      note(name+(p.online?' came back online and synchronized with neighbours.':' went offline. Local copies remain on the device.'),id,null,weight||(id===0?10:2));
+      return;
+    }
+    if (kind==='post') {
+      if (!p.online) return;
+      topics.set(ref.id,{...ref,day:activeDay,events:[]});trend.set(ref.id,[]);
+    }
+    const t=topics.get(kind==='post'?ref.id:ref);
+    if (!t) return;
+    const subject='“'+t.title+'”';
+    if (kind==='post'||kind==='reply') {
+      if (!p.online || (kind==='reply'&&!p.mem.has(t.id))) return;
+      const event={id:kind==='post'?t.id:t.id+'/'+t.events.length,parent:kind==='post'?null:t.id,
+        time:now(),room:t.room,author:id,content:t.title};
+      t.events.push(event);
+      const recipients=online();
+      for (const peer of recipients) accept(peer,t,event);
+      if (activeDay===end) packets.push({source:id,targets:recipients.map(q=>q.id),topic:t.id});
+      pulse(id,'write');
+      note(name+(kind==='post'?' created ':' replied to ')+subject+'. '+(recipients.length-1)+' other peers received the '+(kind==='post'?'post.':'reply.'),id,t.id,weight||(t.id==='trail'?9:5));return;
+    }
+    if (kind==='open' && !p.mem.has(t.id)) return;
+    if ((kind==='untrust'||kind==='trust') && t.author===id) return;
+    if (!p.mem.get(t.id)) return;
+    const lastOpen=p.mem.checkpoint().choices.find(([tid])=>tid===t.id)?.[1]?.opened;
+    const returned=lastOpen!=null;
+    const requests=p.mem.act({action:kind,id:t.id});
+    const success=retrieve(p,t,requests);
+    const descriptions={
+      open:lastOpen===now()?' already visited '+subject+' today. Only a return on a later day extends memory.':(returned?' returned to ':' opened ')+subject+'.',
+      recall:success?' retrieved '+subject+' from an online peer.':' could not find an online copy of '+subject+'.',
+      save:' saved '+subject+' on this device.',unsave:' stopped saving '+subject+'. Ordinary retention rules apply.',
+      hide:' hid '+subject+' from this feed. Other feeds are unchanged.',restore:' restored '+subject+' to this feed.',
+      trust:' now trusts '+names[t.author]+' in '+t.room+'. Only this feed is affected.',
+      untrust:' withdrew trust in '+names[t.author]+' in '+t.room+'.'
+    };
+    if (kind==='unsave') expire();
+    pulse(id,kind);
+    note(name+descriptions[kind],id,t.id,weight||({recall:8,open:returned?3:1,trust:4,save:4,hide:5,untrust:6}[kind]??1));
+  }
+  for (activeDay=1;activeDay<=end;activeDay++) {
+    packets=[];pulses=new Map();
+    expire();
+    const events=schedule.get(activeDay)??[];
+    const arrivals=events.filter(e=>e[0]==='join');
+    if (arrivals.length) note(arrivals.length+(arrivals.length===1?' new peer joined.':' new peers joined.'),arrivals[0][1],null,3);
+    for (const e of events) action(e);
+    for (const c of changes) if(c.day===activeDay) action(c.event,true);
+    for (const t of topics.values()) trend.get(t.id).push({day:activeDay,...count(t)});
+  }
+  activeDay=end;
+  return {peers,topics,log,trend,packets,pulses};
+}
+
+const tone={kept:'#f7c468',temp:'#82e2bb',fade:'#acbde7',empty:'#87aaa0'};
+const labels={kept:'Kept',temp:'Temporary',fade:'Fading',empty:'No copy'};
+function inspect(p,t) {
+  const view=p.mem.view();
+  const card=[...view.feed,...view.hidden,...view.expired].find(c=>c.id===t.id);
+  const kept=card?.saved || t.events.some(e=>e.author===p.id && p.mem.has(e.id));
+  let remaining=parseInt(card?.retention,10);
+  if (card?.available && !kept) {
+    const expiry=Math.max(...t.events.filter(e=>p.mem.has(e.id)).map(e=>p.mem.get(e.id).received / DAY+7-100-day));
+    remaining=Math.max(expiry,remaining||0);
+  }
+  const state=!card?.available?'empty':kept?'kept':remaining<=2?'fade':'temp';
+  return {state,view,card,remaining};
+}
+function drawMap() {
+  const t=model.topics.get(selectedThread), svg=$('map');
+  const width=svg.clientWidth,height=svg.clientHeight;
+  if (!width||!height) return;
+  const size=Math.min(1.08,Math.max(.65,width/815)), r=8.6*size;
+  const coords=points.map(([x,y]) => [x*width/820,y*height/432]);
+  const peers=[...model.peers.values()];
+  const status=new Map(peers.map(p=>[p.id,inspect(p,t).state]));
+  const visible=model.packets.filter(e=>e.topic===t.id);
+  const paths=visible.flatMap(packet=>route(network,packet.source,new Set(packet.targets)));
+  const moving=new Set(paths.map(([a,b])=>Math.min(a,b)+'-'+Math.max(a,b)));
+  const source=new Set(visible.map(p=>p.source));
+  const rings=[],strokes=[],packets=[],nodes=[],tags=[];
+  for (const [a,b] of network.edges) {
+    const [x,y]=coords[a], [u,v]=coords[b];
+    const hot=moving.has(a+'-'+b);
+    const both=status.get(a)!=='empty' && status.get(b)!=='empty';
+    const color=hot?'#b3e5c8':both?'#75c4a7':'#74a69d';
+    strokes.push('<path d="M'+x+' '+y+'L'+u+' '+v+'" stroke="'+color+'" stroke-width="'+(hot?1.5:1.1)+'" opacity="'+(hot?.61:both?.4:.24)+'"/>');
+  }
+  const layers=Math.max(...paths.map(e=>e[2]),1);
+  const speed=Number($('speed').value);
+  for (const [a,b,layer] of paths) {
+    const [x,y]=coords[a], [u,v]=coords[b];
+    const duration=Math.round(480/speed), delay=Math.round((layer*1450/layers)/speed);
+    packets.push('<circle cx="'+x+'" cy="'+y+'" r="'+(3.3*size)+'" fill="#fff0b5" class="packet" style="--x:'+(u-x)+'px;--y:'+(v-y)+'px;--d:'+duration+'ms;--t:'+delay+'ms"/>');
+  }
+  const occupied=[];
+  const named=[selectedPeer,t.author,...source,...model.pulses.keys(),4,2,1];
+  for (const id of new Set(named)) {
+    const p=model.peers.get(id);
+    if (!p || tags.length>=(width<500?3:5)) continue;
+    const [x,y]=coords[id], font=width<500?11:13;
+    const w=p.name.length*font*.62+16, h=font+10;
+    const spotlight=id===selectedPeer;
+    let pos;
+    for(const [dx,dy] of [[-w/2,2*r+4],[-w/2,-2*r-4-h],[2*r+5,-h/2],[-2*r-5-w,-h/2]]){
+      const l=x+dx,top=y+dy;
+      if(l<0||l+w>width||top<-3||top+h>height+2) continue;
+      if(occupied.some(box=>box.x<l+w+3&&box.y<top+h+2&&box.x+box.w>l-3&&box.y+box.h>top-2))continue;
+      if(peers.some(q=>q.id!==id&&coords[q.id][0]>l-r-3&&coords[q.id][0]<l+w+r+3&&coords[q.id][1]>top-r-3&&coords[q.id][1]<top+h+r+3))continue;
+      pos={x:l,y:top,w,h};break;
+    }
+    if (!pos) continue;
+    occupied.push(pos);
+    tags.push('<g transform="translate('+pos.x+' '+pos.y+')" pointer-events="none"><rect width="'+w+'" height="'+h+'" rx="6" fill="'+(spotlight?'#f5f5e9':'#0b2d29')+'" fill-opacity=".97"/><text x="'+w/2+'" y="'+(h*.5+font*.34)+'" font-weight="'+(spotlight?'700':'500')+'" fill="'+(spotlight?'#153931':p.online?'#f1f6ee':'#bbcec5')+'" text-anchor="middle" font-size="'+font+'">'+p.name+'</text></g>');
+  }
+  for (const p of peers) {
+    const id=p.id,[x,y]=coords[id],state=status.get(id),c=tone[state];
+    const kept=state==='kept',selected=id===selectedPeer,focus=source.has(id)||selected||kept;
+    const radius=kept?r*1.16:r;
+    const current=model.pulses.get(id);
+    if (focus&&p.online) rings.push('<circle cx="'+x+'" cy="'+y+'" r="'+(r*2.25)+'" fill="'+c+'" opacity=".09"/>');
+    if (current) {
+      const pulse=current==='fade'?tone.fade:current==='join'?'#fff':current==='write'?tone.kept:c;
+      rings.push('<g transform="translate('+x+' '+y+')"><circle r="'+(r*1.35)+'" fill="none" stroke="'+pulse+'" stroke-width="2" class="ping"/></g>');
+    }
+    let node='<g class="peer" data-id="'+id+'" tabindex="0" role="button" aria-label="'+p.name+', '+(p.online?'online':'offline')+', '+labels[state]+'" transform="translate('+x+' '+y+')">';
+    node+='<circle r="'+(radius+2)+'" fill="#103631"/>';
+    if (!p.online) node+='<circle r="'+(radius+2)+'" stroke="#cbdcd2" stroke-width="1.6" stroke-dasharray="3.5 3.5" fill="none"/>';
+    else if (kept) node+='<circle r="'+(radius+3)+'" fill="none" stroke="'+c+'" stroke-width="1.3"/>';
+    const inner=p.online?radius:radius*.62;
+    if(state!=='empty') node+='<circle class="dot" r="'+inner+'" fill="'+(state==='fade'?'#143b36':c)+'" stroke="'+c+'" opacity="'+(p.online?1:.58)+'" />';
+    else if(p.online) node+='<circle r="'+(inner*.8)+'" fill="#123a34" stroke="'+c+'" stroke-width="1.45"/>';
+    if (state==='fade') node+='<path d="M0 '+(-inner)+'a'+inner+' '+inner+' 0 0 0 0 '+(2*inner)+'Z" fill="'+c+'"/>';
+    if(kept) node+='<path d="m0 '+(-inner*.55)+' '+(inner*.45)+' '+(inner*.55)+' '+(-inner*.45)+' '+(inner*.55)+' '+(-inner*.45)+' '+(-inner*.55)+'Z" fill="#513b13"/>';
+    if(selected) node+='<circle r="'+(radius+7)+'" fill="none" stroke="#fff" stroke-width="2"/>';
+    node+='<circle class="target" r="'+Math.max(13,radius+6)+'" fill="transparent"/></g>';
+    nodes.push(node);
+  }
+  svg.setAttribute('viewBox','0 0 '+width+' '+height);
+  svg.innerHTML=rings.join('')+strokes.join('')+packets.join('')+nodes.join('')+tags.join('');
+  $('tip').hidden=true;
+}
+function drawHistory(t) {
+  const points=model.trend.get(t.id), full=forecast.get(t.id)??points;
+  const height=41, yMax=Math.max(10,...full.map(p=>p.total));
+  const x=d=>(d-1)*300/41;
+  function path(samples) {
+    let line='',prev;
+    for(const p of samples) {
+      const y=height-38*p.total/yMax;
+      line+=(prev?' H'+x(p.day)+' V'+y:'M'+x(p.day)+' '+y);
+      prev=p;
+    }
+    return line;
+  }
+  const d=path(points), last=points.at(-1), y=height-38*last.total/yMax;
+  $('history').innerHTML='<path d="M0 41h300M0 21h300M0 1h300" stroke="#dfe6dc" stroke-dasharray="3 3"/>'+
+    '<path d="'+path(full.filter(p=>p.day>=day))+'" stroke="#8aa79b" fill="none" stroke-width="1.6" stroke-dasharray="3 3"/>'+
+    '<path d="'+d+' L'+x(day)+' 41 H'+x(t.day)+'Z" fill="#def1e7"/>'+
+    '<path d="'+d+'" stroke="#13735d" fill="none" stroke-width="2"/>'+
+    '<circle cx="'+x(day)+'" cy="'+y+'" r="3.7" fill="#13735d"/>';
+  $('history').setAttribute('aria-label',points.map(p=>'Day '+p.day+', '+p.total+' copies').join('. '));
+  text('copies',last.total);text('kept',last.kept);text('available',last.available);
+}
+function selectOptions(el,items,value) {
+  const choices=items.map(([id,name])=>new Option(name,id));
+  el.replaceChildren(...choices);el.value=value;
+}
+function inspector() {
+  const t=model.topics.get(selectedThread),p=model.peers.get(selectedPeer);
+  const {view,card,state,remaining}=inspect(p,t);
+  text('mobileTopic',t.title);text('threadName',t.title);$('threadName').title=t.title;
+  const replies=t.events.length-1;
+  text('byline',t.room+' board · '+names[t.author]+' · Day '+t.day+' · '+replies+(replies===1?' reply':' replies'));
+  text('peerName',p.name);text('status',p.online?'Online':'Offline');
+  $('status').classList.toggle('off',!p.online);
+  text('switch',p.online?'Go offline':'Reconnect');
+  const description=card?.saved?'Saved on this device.':t.author===p.id?'The author keeps the original.':
+    state==='kept'?'A reply protects its original post.':!card?'This peer has never received the post.':
+    state==='empty'?'This copy expired. A reference remains.':remaining+(remaining===1?' day':' days')+' in cache.';
+  const extra=card?.hidden?' Hidden from this feed.':'';
+  $('reason').replaceChildren();
+  const b=document.createElement('b');b.textContent=labels[state]+'. ';
+  $('reason').append(b,description+extra);
+  text('open',state==='empty'?'Recall':'Open');
+  text('save',card?.saved?'Unsave':'Save');text('hide',card?.hidden?'Restore':'Hide');
+  const canFetch=p.online && model.trend.get(t.id).at(-1).available>0;
+  $('open').disabled=state==='empty'&&(!card||!canFetch);
+  $('open').title=state==='empty'?(canFetch?'Retrieve a copy from an online peer':'An online source and a connection are needed'):'Model an intentional visit';
+  $('save').disabled=state==='empty';$('hide').disabled=!card;$('reply').disabled=state==='empty'||!p.online;$('newPost').disabled=!p.online;
+  $('trust').hidden=p.id===t.author||!card;
+  text('trust',(card?.trusted?'Untrust ':'Trust ')+names[t.author]);
+  $('trust').title='Change personal trust in '+t.room+' only';
+  text('feedTitle',p.name+'’s feed');
+  const list=$('list');list.replaceChildren();
+  if (!view.feed.length) {
+    const empty=document.createElement('li');empty.className='sub';empty.textContent='No available threads in this feed.';list.append(empty);
+  }
+  view.feed.slice(0,3).forEach((c,i)=>{
+    const item=document.createElement('li'), btn=document.createElement('button');
+    const idx=document.createElement('i'),label=document.createElement('span'),hint=document.createElement('em');
+    idx.textContent=String(i+1).padStart(2,'0');label.textContent=c.content;
+    hint.textContent=({'You returned to this thread':'Revisited','You trust this author here':'Trusted here','Recent replies':'Replies',
+      'You opened this thread':'Opened','You contributed':'Contributed','Recent activity':'Recent'})[c.reason]??'New';
+    btn.title=c.reason;btn.append(idx,label,hint);
+    if(c.id===t.id) btn.classList.add('chosen');
+    btn.onclick=()=>chooseThread(c.id);
+    item.append(btn);list.append(item);
+  });
+  drawHistory(t);
+}
+function renderLog() {
+  const log=$('log');log.replaceChildren();
+  if (log.hidden) return;
+  for(const e of model.log.slice(-18).reverse()) {
+    const line=document.createElement('div'), link=document.createElement('button');
+    line.className='entry';link.textContent='Day '+e.day;
+    link.onclick=()=>{
+      if(e.topic)selectedThread=e.topic;
+      if(e.who!=null)selectedPeer=e.who;
+      go(e.day);
+    };
+    line.append(link,e.message);log.append(line);
+  }
+}
+function update(latestOnly=false) {
+  model=simulate(day,latestOnly);
+  forecast??=simulate(42).trend;
+  if (!model.peers.has(selectedPeer)) selectedPeer=1;
+  if (!model.topics.has(selectedThread)) selectedThread='trail';
+  network=graph(model.peers);
+  text('online',network.neighbors.size);text('total',model.peers.size);text('links',network.edges.length);text('threads',model.topics.size);
+  text('day','Day '+String(day).padStart(2,'0'));
+  $('scrub').value=day;$('scrub').style.setProperty('--fill',100*(day-1)/41+'%');
+  $('prev').disabled=day===1;$('next').disabled=day===42;
+  $('join').disabled=56+changes.filter(c=>c.event[0]==='join').length>=names.length;
+  selectOptions($('threadPick'),[...model.topics.values()].map(t=>[t.id,t.title]),selectedThread);
+  selectOptions($('peerPick'),[...model.peers.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[p.id,p.name+(p.online?'':' (offline)')]),selectedPeer);
+  const recent=model.log.filter(e=>e.day===day).reverse();
+  const priority=e=>e.weight+(e.topic===selectedThread&&e.weight<100?3:0);
+  const lead=recent.sort((a,b)=>priority(b)-priority(a))[0];
+  text('caption',lead?.message??'No new activity. Temporary copies age by one day.');
+  drawMap();inspector();renderLog();
+}
+function play(value) {
+  clearTimeout(timer);playing=value;
+  $('play').setAttribute('aria-label',playing?'Pause':day===42?'Replay':'Play');
+  $('play').innerHTML='<svg width="19" height="19" viewBox="0 0 20 20" fill="currentColor"><path d="'+(playing?'M4 3h4v14H4zM12 3h4v14h-4z':'M5 2 18 10 5 18Z')+'"/></svg>';
+  if (playing) timer=setTimeout(()=>{
+    day++;update();play(day<42);
+  },2700/Number($('speed').value));
+}
+function go(to) { day=Math.max(1,Math.min(42,to));play(false);update(); }
+function chooseThread(id) {selectedThread=id;go(day);}
+function choosePeer(id) {selectedPeer=id;go(day);}
+function change(kind,who=selectedPeer,target=selectedThread) {
+  changes.push({day,event:[kind,who,target]});forecast=null;play(false);update(true);
+}
+$('map').addEventListener('click',e=>{
+  const peer=e.target.closest('.peer');
+  if (peer) choosePeer(Number(peer.dataset.id));
+});
+$('map').addEventListener('keydown',e=>{
+  if (e.key==='Enter'||e.key===' ') {
+    e.preventDefault();choosePeer(Number(e.target.dataset.id));$('peerPick').focus();
+  }
+});
+$('map').addEventListener('pointermove',e=>{
+  const node=e.target.closest('.peer'),tip=$('tip');
+  tip.hidden=!node;
+  if (!node) return;
+  const p=model.peers.get(Number(node.dataset.id)),t=model.topics.get(selectedThread);
+  tip.innerHTML='<b>'+p.name+'</b><span>'+(p.online?'Online':'Offline')+' · '+labels[inspect(p,t).state]+'</span>';
+  const box=$('map').getBoundingClientRect();
+  tip.style.left=Math.max(0,Math.min(box.width-tip.offsetWidth,e.clientX-box.left+10))+'px';
+  tip.style.top=Math.max(0,e.clientY-box.top-tip.offsetHeight-15)+'px';
+});
+$('map').onpointerleave=()=>$('tip').hidden=true;
+$('scrub').oninput=e=>go(Number(e.target.value));
+$('history').onclick=e=>{
+  const box=$('history').getBoundingClientRect();
+  go(Math.max(model.topics.get(selectedThread).day,1+Math.round(41*(e.clientX-box.left)/box.width)));
+};
+$('prev').onclick=()=>go(day-1);$('next').onclick=()=>go(day+1);
+$('play').onclick=()=>{if(!playing&&day===42)go(1);play(!playing);};
+$('speed').onchange=()=>play(playing);
+$('peerPick').onchange=e=>choosePeer(Number(e.target.value));
+$('threadPick').onchange=e=>chooseThread(e.target.value);
+$('switch').onclick=()=>change(model.peers.get(selectedPeer).online?'off':'on');
+$('reply').onclick=()=>change('reply');
+$('open').onclick=()=>change(model.peers.get(selectedPeer).mem.has(selectedThread)?'open':'recall');
+for (const [key,prop,undo] of [['save','saved','unsave'],['hide','hidden','restore'],['trust','trusted','untrust']]) {
+  $(key).onclick=()=>change(inspect(model.peers.get(selectedPeer),model.topics.get(selectedThread)).card[prop]?undo:key);
+}
+$('toggleLog').onclick=()=>{
+  play(false);$('log').hidden=!$('log').hidden;
+  $('toggleLog').setAttribute('aria-expanded',!$('log').hidden);
+  text('toggleLog',$('log').hidden?'Event log ↓':'Close log ↑');renderLog();
+};
+$('guide').onclick=()=>{play(false);$('help').showModal();};
+$('newPost').onclick=()=>{
+  play(false);text('newKind',names[selectedPeer]+' will publish a public topic in '+model.topics.get(selectedThread).room+'.');
+  $('subject').value='';$('composer').showModal();$('subject').focus();
+};
+$('composeForm').onsubmit=e=>{
+  e.preventDefault();
+  const title=$('subject').value.trim();
+  if(!title)return;
+  const room=model.topics.get(selectedThread).room;
+  $('composer').close();selectedThread='custom'+(++sequence);
+  change('post',selectedPeer,{id:selectedThread,title,room,author:selectedPeer});
+};
+function reset() {changes=[];forecast=null;selectedPeer=1;selectedThread='trail';go(1);}
+$('reset').onclick=()=>{play(false);if(changes.length)$('restart').showModal();else reset();};
+$('clear').onclick=()=>{$('restart').close();reset();};
+for(const [d,title] of [[4,'Offline'],[10,'Fading'],[16,'Recall'],[24,'New reply'],[31,'Expiry'],[38,'Revival']]) {
+  const button=document.createElement('button');
+  button.textContent=title;button.style.left=100*(d-1)/41+'%';
+  button.title='Go to day '+d;button.onclick=()=>chooseChapter(d);$('marks').append(button);
+}
+function chooseChapter(d) {
+  selectedThread='trail';selectedPeer=({4:0,10:3,16:20,31:3,38:26})[d]??1;go(d);
+}
+
+$('join').onclick=()=>{
+  play(false);
+  const next=56+changes.filter(c=>c.event[0]==='join').length, name=names[next];
+  let stage=0;
+  const prompts=[
+    ['Create a node',name+' can create a free node. Joining this community takes an invitation.','Create free node'],
+    [name+' has a node','This new device is outside the community. Request an invitation from an online member.','Request invitation'],
+    ['Invitation received',name+' received a simulated invitation. Joining makes this peer visible to the group.','Accept and join']
+  ];
+  function show() {
+    const [title,info,label]=prompts[stage];
+    text('joinTitle',title);text('joinText',info);text('advance',label);
+  }
+  $('advance').onclick=()=>{
+    if(++stage<prompts.length) return show();
+    $('invite').close();selectedPeer=next;change('join',next);
+  };
+  show();$('invite').showModal();
+};
+new ResizeObserver(()=>{ if (model) drawMap(); }).observe($('map'));
+update();play(false);
+</script>
+</body>
+</html>
