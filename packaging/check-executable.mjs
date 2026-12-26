@@ -81,7 +81,7 @@ try {
   assert.equal(new Set(first.map(s => s.me)).size, 3);
   for (const p of peers) {
     const html = await p.html();
-    assert(html.includes('Common Room') && html.includes('id="composer"'), 'Missing desktop client.');
+    assert(html.includes('The Forum') && html.includes('id="composer"'), 'Missing desktop client.');
     assert(/const DESKTOP\s*=\s*true/.test(html), 'Desktop did not start in local peer mode.');
   }
   const advanced = await sam.html('/advanced.html');

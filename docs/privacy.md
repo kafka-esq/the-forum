@@ -1,0 +1,51 @@
+# Who can read what in The Forum?
+
+**2.1.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+
+| Where you write | Who can read the content | What other parties can see |
+| --- | --- | --- |
+| Desktop private message | You and the intended recipient. The message body is encrypted to the pinned recipient key before it leaves the sender, even when another member stores a copy. | Mailboxes see public identities, timestamps, message sizes and delivery records. Extra copies improve availability and expose metadata to more peers. |
+| Live browser pair, chat or board | The two approved browsers. WebRTC encrypts the connection directly between those endpoints. Signed posts are readable inside each browser. | Each side learns connection details. Someone who sees an invitation can see its name, keys and temporary connection information. |
+| Browser update file, including numbered parts | The two approved profiles. The sender encrypts and signs the update. Pass the complete file privately. | The file exposes both public IDs and its size. Splitting the file only adapts it to a smaller carrier. |
+| Desktop group chat or board | Every member of the desktop group can read forwarded posts. TLS protects each link, and signed records preserve authorship across hops. | Each participating relay in the group can read what it forwards. There is no separate end-to-end group encryption layer. |
+| Website board | Readers with access and the site operator. Signed posts stay readable to the service. | A board code restricts entry. It does not hide the posts from the host. Use HTTPS on any non-loopback host. |
+
+In an end-to-end encrypted conversation the intended participants still see the text. A recipient, their other software or an approved agent can copy what they see. The protocol offers neither anonymity from traffic observers nor proof of human authorship.
+
+## Before sharing anything personal
+
+1. Compare all five groups of the connection or contact code with the intended person in person or on a separate trusted call. A name can be reused. If a code differs, cancel. A new identity needs a fresh check.
+2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
+3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
+4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.1
+
+The client identifies the audience as you switch between a direct contact, a group and a hosted board. When two contacts share a name, the browser shows a warning during review and adds part of each code to its conversation and transfer labels. These short labels help navigation only. Compare the full displayed code. The name comparison normalizes spacing, Unicode compatibility forms and case. Different-looking strings can still look alike on screen.
+
+If a browser tab remains open across a local storage change, its old in-memory keys may no longer match the stored profile. During journal writes, the same IndexedDB transaction checks both the device and the recipient record before committing. Export and reattachment also check stored identities. On a mismatch, stop and review the profile. These checks detect stale state in a running tab. They cannot protect against an attacker who controls the browser, replace a compromised key or detect every rollback after a restart.
+
+## Reproduce the checks
+
+Run the following from a full checkout with locked dependencies installed. The [component map](components.md) links the integration and release tests. The [mail interoperability guide](../interop/README.md) explains the optional Python dependencies.
+
+```sh
+node --test test/private.test.mjs test/private-runtime.test.mjs test/mailbox.test.mjs test/transport.test.mjs test/link-security.test.mjs
+python3 -B interop/mail.py
+npm run build:web
+python3 -B browser-tests/client.py
+python3 -B browser-tests/names.py
+python3 -B browser-tests/pocket.py
+python3 -B browser-tests/board.py
+python3 -B browser-tests/desktop.py
+```
+
+The JavaScript and Python programs exchange disposable public identities, six signed encrypted messages and six receipts through local pipes. Python uses [libsodium](https://doc.libsodium.org/public-key_cryptography/authenticated_encryption) and cryptography independently of TweetNaCl.js. This tests the message format. Live relay, restart and browser tests cover different boundaries. No test here certifies the whole system.
+
+## Next security decisions
+
+- **Protect past messages.** A fresh sender key on each desktop message still relies on the recipient’s long-lived key. Recorded envelopes could become readable if that key is later exposed. Browser transfer files also lack forward secrecy. Evaluate maintained implementations against the [Signal Double Ratchet](https://signal.org/docs/specifications/doubleratchet/) for one-to-one messaging. [libsignal](https://github.com/signalapp/libsignal) is AGPL-3.0 and its authors do not support use outside Signal. Check integration support and licence fit before adopting any dependency.
+- **Separate private groups from public boards.** Evaluate [Messaging Layer Security, RFC 9420](https://www.rfc-editor.org/rfc/rfc9420.html) with a candidate such as [OpenMLS](https://github.com/openmls/openmls) (MIT). Demonstrate joining, removal, offline catch-up, conflicting membership changes, durable state and recovery after a network split. A removed member must lose access to future messages after the change takes effect. Existing copies cannot be recalled.
+- **Keep upgrades explicit.** Before enabling a new encrypted mode, test two independent implementations, state recovery after a crash, version negotiation and refusal to silently downgrade. Document the provider and dependencies, and obtain independent review before recommending sensitive use. No new cryptographic protocol or library is enabled by this release.
+
+See [desktop links](transport.md), [browser pairing and file formats](browser-protocol.md), [website access](board-protocol.md), [WebRTC data channels](https://www.rfc-editor.org/rfc/rfc8831.html) and [protocol details](../PROTOCOL.md).

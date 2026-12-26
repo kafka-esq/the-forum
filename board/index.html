@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>Discussion · Common Room</title>
+<title>Discussion · The Forum</title>
 <link rel="stylesheet" href="/board.css">
 <script type="module" src="/board.js"></script>
 </head>
@@ -40,8 +40,9 @@
     <div id="top">
       <form id="composer" autocomplete="off">
         <div id="replying" hidden><span id="target"></span><button type="button" id="cancel">Cancel</button></div>
+        <p id="audience" role="status"></p>
         <label for="message" class="sr">Message</label>
-        <textarea id="message" rows="2" required maxlength="2000" placeholder="Start a conversation…" autocomplete="off" spellcheck="false"></textarea>
+        <textarea id="message" aria-describedby="audience" rows="2" required maxlength="2000" placeholder="Start a conversation…" autocomplete="off" spellcheck="false"></textarea>
         <div class="send">
           <div class="byline" id="first">
             <label class="sr" for="name">Display name</label>
@@ -62,7 +63,7 @@
     <div id="threads"></div>
     <button type="button" id="more" hidden>Show older conversations</button>
     <footer>
-      <button type="button" id="info">About this Common Room board</button>
+      <button type="button" id="info">About this Forum board</button>
       <button type="button" id="leave" hidden>Leave board</button>
     </footer>
   </section>

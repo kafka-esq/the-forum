@@ -33,11 +33,11 @@ def run():
         process = None
         data = Path(root)
 
-        def launch(port='0'):
+        def launch(port='0', public=False):
             nonlocal process
             process = subprocess.Popen(['node', 'board/server.mjs'], stdout=subprocess.PIPE, text=True,
                                        env={**os.environ, 'BOARD_DATA': root, 'PORT': port, 'BOARD_SITE': origin,
-                                            'BOARD_KEYS': '', 'BOARD_OPEN': '', 'BOARD_ORIGIN': '', 'BOARD_TITLE': 'The river'})
+                                            'BOARD_KEYS': '', 'BOARD_OPEN': 'yes' if public else '', 'BOARD_ORIGIN': '', 'BOARD_TITLE': 'The river'})
             url = process.stdout.readline().strip()
             assert url.startswith('Open http://127.0.0.1:')
             return url[5:].removesuffix('/example')
@@ -57,6 +57,8 @@ def run():
             t.locator('#access button').click()
             expect(t.locator('#room')).to_be_visible()
             expect(t.locator('#title')).to_have_text('The river')
+            expect(t.locator('#message')).to_have_attribute('aria-describedby', 'audience')
+            expect(t.locator('#composer #audience')).to_contain_text('site operator and anyone with the board code')
 
         def post(t, text, name=''):
             if name:
@@ -88,6 +90,8 @@ def run():
             expect(phone.locator('.badge')).not_to_have_text('You')
             phone.locator('#message').fill('Secret unfinished draft')
             phone.locator('.reply').first.click()
+            expect(phone.locator('#composer #audience')).to_be_visible()
+            expect(phone.locator('#composer #audience')).to_contain_text('site operator')
             post(phone, 'The west picnic tables.', 'Willow')
             expect(phone.locator('#message')).to_have_value('Secret unfinished draft')
             example.locator('#refresh').click()
@@ -137,6 +141,22 @@ def run():
             expect(reader.locator('article')).to_have_count(0)
             assert not errors
             print('PASS client refuses a modified author name before display')
+
+            # A policy change can expose a board even if nobody adds a post.
+            viewer = new(390)
+            viewer.goto(server)
+            unlock(viewer)
+            viewer.fill('#message', 'Draft across a change in audience')
+            process.terminate()
+            process.wait(timeout=5)
+            assert launch(server.rsplit(':', 1)[1], public=True) == server
+            viewer.click('#refresh')
+            expect(viewer.locator('#summary')).to_contain_text('Public')
+            expect(viewer.locator('#audience')).to_contain_text('Anyone can read your post')
+            expect(viewer.locator('#audience')).to_contain_text('site operator')
+            expect(viewer.locator('#message')).to_have_value('Draft across a change in audience')
+            assert not errors
+            print('PASS audience follows the reply and updates when a board becomes public')
         finally:
             browser.close()
             if process and process.poll() is None:

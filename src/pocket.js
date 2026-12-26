@@ -3,7 +3,7 @@
 // desktop peer. The caller explicitly approves a contact before attaching it.
 async function openPocket({onChange=()=>{}}={}) {
   const api=relayCrypto();
-  if(!globalThis.indexedDB)throw Error('Allow this browser to save data before setting up Common Room.');
+  if(!globalThis.indexedDB)throw Error('Allow this browser to save data before setting up The Forum.');
   const database='common-room-pocket-v2';
   function connect(initial){return new Promise((resolve,reject)=>{
     const req=indexedDB.open(database,1);
@@ -34,17 +34,21 @@ async function openPocket({onChange=()=>{}}={}) {
         tx.onabort=()=>reject(tx.error||Error('Could not check the saved profile.'));
         tx.oncomplete=()=>resolve(req.result);
       });
-      if(closed||device?.profile?.id!==own.id||device.archive!==relayEncode(archive))
-        throw Error('This browser profile changed. Reopen Common Room.');
+      if(closed)throw Error('Reopen this profile.');
+      checkDevice(device);
       db.close();
       db=candidate;
     }catch(e){candidate.close();throw e;}
   }
   // Keep all read/modify/write steps inside IndexedDB callbacks so neither
   // backgrounding a tab nor awaiting cryptography can split a transaction.
-  async function transact(stores,write,body) {
+  async function transact(stores,write,body,contact) {
     if(closed)throw Error('Reopen this profile.');
     const mode=write?'readwrite':'readonly';
+    // Guard both the clock reservation and final journal transaction. A
+    // successful check before signing cannot protect a write made afterwards.
+    const guarded=write&&!!own;
+    if(guarded)stores=[...new Set([...stores,'device',...(contact?['contacts']:[])])];
     let tx;
     try{tx=db.transaction(stores,mode);}
     catch(e){
@@ -56,8 +60,22 @@ async function openPocket({onChange=()=>{}}={}) {
       let result;
       tx.onabort=()=>reject(tx.error||Error('The browser could not save the change.'));
       tx.oncomplete=()=>resolve(result);
-      try {body(key=>tx.objectStore(key),v=>{result=v;});}
-      catch(e){tx.abort();reject(e);}
+      const get=key=>tx.objectStore(key);
+      const apply=()=>body(get,v=>{result=v;});
+      function guard(fn){
+        try{fn();}catch(e){reject(e);try{tx.abort();}catch{}}
+      }
+      guard(()=>{
+        if(!guarded)return apply();
+        get('device').get('self').onsuccess=e=>guard(()=>{
+          checkDevice(e.target.result);
+          if(!contact)return apply();
+          get('contacts').get(contact.id).onsuccess=r=>guard(()=>{
+            checkPin(contact,r.target.result);
+            apply();
+          });
+        });
+      });
     });
   }
   const utf8=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
@@ -78,7 +96,7 @@ async function openPocket({onChange=()=>{}}={}) {
   }
   function readText(code,prefix,limit){
     if(typeof code!=='string'||code.length>limit||!code.trim().startsWith(prefix))
-      throw Error('Choose a complete Common Room '+(prefix==='CRC2.'?'contact card.':'message file.'));
+      throw Error('Choose a complete Forum '+(prefix==='CRC2.'?'contact card.':'message file.'));
     try{return decode(fromText(code.replace(/\s/g,'').slice(prefix.length)));}
     catch{throw Error('This file is damaged or incomplete. Ask for a new copy.');}
   }
@@ -122,6 +140,16 @@ async function openPocket({onChange=()=>{}}={}) {
       throw Error('This contact has changed. Check their original key and name before continuing.');
     return {profile,key};
   }
+  const sameProfile=(a,b)=>!!b&&a.id===b.id&&a.name===b.name&&a.box===b.box&&a.proof===b.proof;
+  function checkDevice(d){
+    if(!sameProfile(own,d?.profile)||d.identity?.id!==identity.id||
+       d.identity.secret!==identity.secret||d.archive!==relayEncode(archive)||d.secret!==relayEncode(boxSecret))
+      throw Error('This browser profile changed. Reopen the app and check your identity.');
+  }
+  function checkPin(expected,stored){
+    if(!sameProfile(expected,stored))
+      throw Error('This saved contact changed. Reopen the app and compare contact cards before continuing.');
+  }
   async function installDevice(d){
     const {profile}=await directWire.checkProfile(d.profile);
     if(d.identity.id!==profile.id)throw Error('The saved signing identity has changed.');
@@ -163,9 +191,12 @@ async function openPocket({onChange=()=>{}}={}) {
       finish(snapshot);
     });
     if(!rows.device&&!own&&!rows.contacts.length&&!rows.events.length)return;
-    if(!rows.device||(own&&own.id!==rows.device.profile.id))throw Error('This browser profile changed. Reopen Common Room.');
+    if(!rows.device)throw Error('This browser profile changed. Reopen the app.');
     let changed=!own;
     if(!own)await installDevice(rows.device);
+    else checkDevice(rows.device);
+    const stored=new Map(rows.contacts.map(c=>[c.id,c]));
+    for(const {profile} of peers.values())checkPin(profile,stored.get(profile.id));
     for(const profile of rows.contacts)if(!peers.has(profile.id)){
       await installContact(profile);changed=true;
     }
@@ -207,7 +238,8 @@ async function openPocket({onChange=()=>{}}={}) {
   }
   async function add(input){
     const {profile}=await checkContact(input);
-    if(!peers.has(profile.id)){
+    if(peers.has(profile.id))await refresh();
+    else{
       try{await transact(['contacts'],true,get=>get('contacts').add(profile));}
       catch(e){if(e.name!=='ConstraintError')throw e;}
       await refresh();broadcast();
@@ -227,7 +259,7 @@ async function openPocket({onChange=()=>{}}={}) {
       for(const row of rows)log.index('id').getKey(row.id).onsuccess=e=>{
         if(e.target.result===undefined){log.add(row);added++;}
       };
-    });
+    },peer(id).profile);
     await refresh();
     if(added)broadcast();
     return added;
@@ -243,7 +275,7 @@ async function openPocket({onChange=()=>{}}={}) {
         const time=Math.max(Date.now(),(e.target.result||0)+1);
         device.put(time,'time');finish(time);
       };
-    });
+    },peer(id).profile);
     const event=await signPost(identity,room.id,text,parent,timestamp);
     await store(id,[event]);
     return event;
@@ -304,7 +336,7 @@ async function openPocket({onChange=()=>{}}={}) {
   async function readCard(code){
     const t=readText(code,'CRC2.',4096);
     if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==card)
-      throw Error('Choose a Common Room contact card.');
+      throw Error('Choose a Forum contact card.');
     const [,id,name,box,proof]=t[0];
     const {profile,key}=await checkContact({id,name,box,proof});
     await verify(key,t[1],t[0]);
@@ -337,7 +369,7 @@ async function openPocket({onChange=()=>{}}={}) {
   async function unpack(code,save){
     const t=readText(code,'CRP2.',maxCode);
     if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==packet)
-      throw Error('Choose a Common Room message file.');
+      throw Error('Choose a Forum message file.');
     const [,from,to,nonce,cipher]=t[0];
     if(to!==requireMe().id)throw Error('This exchange belongs to a different profile.');
     const {profile,key,pair}=peer(from);

@@ -257,12 +257,12 @@ $('unlock-peer').onclick=()=>{
   $('modal').addEventListener('close',()=>{field.value='';},{once:true});
 };
 function about(){
-  const install='<h3>Install Common Room</h3><p>Open this page from a secure web address or localhost. Use Install app in your browser menu or Add to Home Screen in the share menu. Wait for the first visit to finish loading before going offline.</p>';
-  if(!state)return show('Common Room · 2.0',install);
+  const install='<h3>Install The Forum</h3><p>Open this page from a secure web address or localhost. Use Install app in your browser menu or Add to Home Screen in the share menu. Wait for the first visit to finish loading before going offline.</p>';
+  if(!state)return show('The Forum · 2.1',install);
   const controls=DEMO?'':'<div class="settings local-copy"><label class="check-line"><input type="checkbox" id="keep-offline" '+(keepOffline?'checked':readOnly()?'disabled':'')+'>Keep public rooms offline</label>'+
     '<p class="minor">Store up to 200 recent public posts across rooms, member names, public IDs and unsent public drafts in this browser. Anyone with access to this browser profile can read them. Turning this off removes this peer’s browser copies. Private messages and feed choices stay with your peer.</p>'+
     '<p class="minor">When your peer is unavailable, you can draft here. Reopen your full link and send manually once the peer returns.</p></div>';
-  show('Common Room · 2.0',controls+install+
+  show('The Forum · 2.1',controls+install+
     (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
     '<h3>My feed</h3><p>This device ranks public threads across spaces. Opening a thread from My feed tells the device you want to return. Scrolling past it has no effect. Trust gives someone’s posts more weight in one space. You can revoke it under Trust.</p><p>Your own posts and their context stay here. Other posts have a seven-day starting window. Opening a thread extends the window, and spaced visits can extend it again. Save keeps a thread until you unsave it. Hiding changes your feed only. Expired threads can be requested again if a peer still has a copy.</p>'+
     '<h3>Governance</h3><p>Create a community and choose its first voting rules. Each proposal names the decision and the voters who can make it. Votes are signed and visible to this group. A trusted author gets the same vote as anyone else. <a href="./Governance-Lab.html" target="_blank" rel="noopener noreferrer">Explore voting thresholds</a>.</p>'+
@@ -626,7 +626,7 @@ function paint(jump=false){
   else if(feedView)renderMemory(jump);
   else{renderFeed(jump);compose();}
   $('activity').innerHTML=renderLog();
-  document.title=getName(state.me)+' · '+(dm?'Private':governingNow?'Governance':feedView?'My feed':spaceLabel(space()))+' · Common Room';
+  document.title=getName(state.me)+' · '+(dm?'Private':governingNow?'Governance':feedView?'My feed':spaceLabel(space()))+' · The Forum';
 }
 async function remote(path,data){
   const headers={};
@@ -662,7 +662,7 @@ async function refresh(jump=false){
       $('loading').textContent='This peer is locked. Choose Unlock and paste the private link printed by your peer.';
       $('unlock-peer').hidden=false;
       $('mailbox').hidden=true;
-      document.title='Common Room · Locked';
+      document.title='The Forum · Locked';
       state=undefined;peerDown=keepOffline=false;lastSnapshot='locked';warn();
     }
     return;
@@ -1055,12 +1055,12 @@ $('modal').onclick=e=>{if(e.target===$('modal')){const r=e.target.getBoundingCli
 $('dm-send').innerHTML=icon('up',18);
 $('about').innerHTML=icon('help',18)+'<span>How it works</span>';
 $('simple').hidden=DEMO;
-$('edition').textContent=DEMO?'Public simulation':'Advanced · 2.0';
+$('edition').textContent=DEMO?'Public simulation':'Advanced · 2.1';
 $('governance').innerHTML=icon('ballot')+'<b>Governance</b><span id="ballot-count"></span>';
 $('my-feed').innerHTML=icon('feed')+'<b>My feed</b>';
 $('lab').innerHTML=icon('lab',18)+'<span>Network lab</span>';
 if(!DEMO)$('lab').href='/Memory-Lab.html';
-$('community-name').textContent=DEMO?'Winnipeg Runners':'Common Room';
+$('community-name').textContent=DEMO?'Running Club':'The Forum';
 
 $('devices-title').textContent=DEMO?'Switch device':'Members';
 function runLabel(){

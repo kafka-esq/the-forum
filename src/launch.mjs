@@ -61,8 +61,8 @@ export function desktop(home,{manual=false,run=spawn,print=console.log}={}) {
       cleanups.add(cleanup);
       const path=join(dir,'Open.html');
       const page='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer">'+
-        '<meta http-equiv="refresh" content="0;url='+current+'"><title>Common Room</title>'+
-        '<a rel="noreferrer" href="'+current+'">Open Common Room</a></html>';
+        '<meta http-equiv="refresh" content="0;url='+current+'"><title>The Forum</title>'+
+        '<a rel="noreferrer" href="'+current+'">Open The Forum</a></html>';
       writeFileSync(path,page,{flag:'wx',mode:0o600});
       timer=setTimeout(cleanup,30000);
       timer.unref();
@@ -71,7 +71,7 @@ export function desktop(home,{manual=false,run=spawn,print=console.log}={}) {
       child.once('error',failed);
       child.once('exit',code=>{ if (code!==0) failed(); });
       child.unref();
-      print('Opening Common Room in your browser. Leave this window open.');
+      print('Opening The Forum in your browser. Leave this window open.');
     } catch {
       if (dir) failed();
       else fallback();
@@ -79,7 +79,7 @@ export function desktop(home,{manual=false,run=spawn,print=console.log}={}) {
   }
   function present(link) {
     if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/#(?:key|setup)=[\w-]{43}$/.test(link) || Number(new URL(link).port)>65535)
-      throw Error('Expected a private Common Room link.');
+      throw Error('Expected a private Forum link.');
     const first=!url;
     url=link;
     if (first) {

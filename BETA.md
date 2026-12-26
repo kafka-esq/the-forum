@@ -1,8 +1,8 @@
-# Common Room 2.0.0 · Private beta
+# The Forum 2.1.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
-**In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside Common Room. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
+**In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside The Forum. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
 
 **Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
 
@@ -38,7 +38,7 @@ If you have a source checkout, first install the locked dependency with `npm ci 
 
 1. Choose a name and check **Network options** if more than one address is available. An address such as `127.0.0.1` stays on its own computer.
 2. One person chooses **Start a group**. Everyone else chooses **Join a group** and sends their signed contact card privately. The organizer pastes the cards or opens the files, then sends the same invitation to everyone.
-3. Paste or import the invitation. On a trusted call or in person, each participant checks every name and all five blocks of the group code. Stop if a block differs or someone is missing or duplicated. You can also compare full keys and addresses. Everyone, including the organizer, confirms and selects **Join this group**, then **Open Common Room**. Keep each app running.
+3. Paste or import the invitation. On a trusted call or in person, each participant checks every name and all five blocks of the group code. Stop if a block differs or someone is missing or duplicated. You can also compare full keys and addresses. Everyone, including the organizer, confirms and selects **Join this group**, then **Open The Forum**. Keep each app running.
 
 Cards and invitations contain addresses and public keys. Every member can read group posts and signed votes. Each member gets one vote in new communities. A signature cannot tell whether two accounts belong to the same person.
 

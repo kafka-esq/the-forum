@@ -137,6 +137,43 @@ def exercise(browser,origin):
     assert e.evaluate('id=>p.events(id)',A['id'])==[]
     print('PASS stale IndexedDB connection restored once, aborted write, deliberate close and changed profile respected')
 
+    # A second writer may restore a different profile or contact while a tab
+    # still holds a valid connection. Queue the changed record immediately
+    # before the final journal transaction, after clock reservation.
+    for field,error in [('archive','profile changed'),('name','contact changed')]:
+        w=page()
+        w.evaluate("p.register('Emi')")
+        w.evaluate("s=>p.readCard(s).then(p.add)",cards[0])
+        w.evaluate("""([field,id])=>{
+          const start=IDBDatabase.prototype.transaction;
+          const area=field==='archive'?'device':'contacts';
+          IDBDatabase.prototype.transaction=function(...args){
+            if(args[0].includes('journal')&&args[1]==='readwrite'){
+              IDBDatabase.prototype.transaction=start;
+              const st=start.call(this,area,'readwrite').objectStore(area);
+              st.get(area==='device'?'self':id).onsuccess=e=>{
+                const row=e.target.result;
+                if(area==='device'){
+                  row.archive=window.btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+                    .replaceAll('+','-').replaceAll('/','_').slice(0,-1);
+                  st.put(row,'self');
+                }else{row.name='Different';st.put(row);}
+              };
+            }
+            return start.apply(this,args);
+          };
+        }""",[field,A['id']])
+        rejected(w,"p.post(arg,'chat','Keep as a draft')",A['id'],error)
+        assert w.evaluate("""async()=>{
+          const db=await new Promise(ok=>indexedDB.open('common-room-pocket-v2').onsuccess=e=>ok(e.target.result));
+          const count=await new Promise(ok=>db.transaction('journal').objectStore('journal').count().onsuccess=e=>ok(e.target.result));
+          db.close();return count;
+        }""")==0
+        rejected(w,"p.pack(arg)",A['id'],error)
+        rejected(w,"p.attach(arg,()=>{})",A,error)
+        w.context.close()
+    print('PASS active tabs refuse journal commits, export and reattachment after profile or contact drift')
+
     topic=a.evaluate("p.post(friend,'board','Travel plans')")
     a.evaluate("id=>p.post(friend,'board','Sunday',id)",topic['id'])
     rejected(a,"p.post(friend,'chat','Bad reply',arg)",topic['id'],'conversation')

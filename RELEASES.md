@@ -1,5 +1,34 @@
 # Release record
 
+## The Forum 2.1.0 · Private beta · 2026-12-26
+
+Common Room is now **The Forum** in the client. Keep the original application origin, browser profile and desktop data directory. The desktop executable, launch scripts, internal filenames, protocol identifiers and database keys keep their old names. Back up a stopped desktop peer before upgrading. A new standalone HTML file can have separate browser storage.
+
+- [Check the audience](docs/privacy.md) before writing. The main conversation view and website composer explain who can read the text. Mailbox relays still see delivery metadata. Group posts and hosted boards have no end-to-end group encryption.
+- Separate same-name browser contacts by a short visible label. Confirm the full code with the person. A stale tab refuses a journal write if the profile or relevant contact has changed.
+- The [component map](docs/components.md) connects 26 parts of the implementation to reference projects, local checks and limitations. [Independent mail checks](interop/README.md) exercise six signed envelopes and six receipts using JavaScript and Python.
+
+### Checks
+
+| Exercise | Observed on Linux x64 |
+| --- | --- |
+| Extracted portable build on Node 24.24.0 and source on Node 26.15.1 | 111 tests passed on each. |
+| Packaged executable and website kit | 19 integration tests passed on the Linux executable and eight Node tests passed on the extracted website kit. |
+| Upgrade from 2.0.0 using both extracted executables | Identity, saved board post, trust and private history survived. Queued mail reached its recipient and the relay cleared the copy. |
+| 11 Chromium scripts | Passed for browser profiles, chat, board, file exchange, contact names, setup, UI, offline use and updates. Camera and mobile layouts used fixtures. |
+| 60 local peers from the portable build | After 15 peers disconnected and rejoined, 1,593 of 1,593 expected remote copies arrived with zero duplicate stores. Both direct and relayed private messages received receipts. |
+
+These checks use disposable identities and a single Linux host. Physical phone, macOS and Windows trials and independent security review remain open. Use sample messages.
+
+### SHA-256 of release downloads
+
+```text
+f9c95c559741a6fef2950e330d5ec83e9cd6ff456e4442717bc5844b9e97cec9  The-Forum-2.1.0-linux-x64.tar.xz
+2eec39ff790155945748d65f70406ce2de7375cbfb103314998a6d63660468da  The-Forum-2.1.0-portable.zip
+ba08b034038eb2ae9cc1aead6fa041c9ae0a415b0f89d2f9aa487967a174d6c1  The-Forum-2.1.0-website.zip
+e5ec795bfa86e6f03b9a776dd6a2bcd31c9cf9803c56c66f97f6bbb23109038b  The-Forum-Client-2.1.0.html
+```
+
 ## 2.0.0 · Private beta · 2026-12-26
 
 Start with [one friend](BETA.md). The browser app offers a practice conversation, signed pairing over local Wi-Fi, separate chat and board views, encrypted offline transfers, theme and type options, and a readable export of your own posts. The desktop app opens in the conversation view with the previous controls under Advanced view. Its groups still work when a founder goes offline.

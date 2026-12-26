@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Common Room",
-  "short_name": "Common Room",
+  "name": "The Forum",
+  "short_name": "The Forum",
   "description": "Chat, post on a shared board, and catch up when you reconnect.",
   "lang": "en",
   "dir": "ltr",
@@ -9,7 +9,7 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#f6f6f1",
-  "theme_color": "#145d4f",
+  "theme_color": "#2e609f",
   "categories": ["social", "communication"],
   "icons": [
     {

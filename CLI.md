@@ -1,4 +1,4 @@
-# Run Common Room 2.0.0
+# Run The Forum 2.1.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -112,7 +112,7 @@ Use this for people you already know. Each person runs their own local peer. The
 
 **2. Exchange one invitation.** The organizer chooses **Start a group**. Each other participant chooses **Join a group** and sends their signed address card privately. The organizer pastes or loads all cards, checks the names and shares the same invitation with everyone. Cards and invitations contain private network addresses. Do not share the terminal link, private profile or keys.
 
-**3. Compare and join.** Paste or open the invitation and review the complete list. Check every name and all five blocks of the group code with everyone in person or by a trusted call. Stop if the list, count or any block differs. **Check full keys and addresses** offers an extra check. The browser can compare the full organizer key if supplied. The command-line `join` still requires that key. Every member, including the organizer, confirms and chooses **Join this group**, then **Open Common Room**. The roster is fixed. Each member may read group posts and vote. Use **Advanced view** for the following mailbox settings.
+**3. Compare and join.** Paste or open the invitation and review the complete list. Check every name and all five blocks of the group code with everyone in person or by a trusted call. Stop if the list, count or any block differs. **Check full keys and addresses** offers an extra check. The browser can compare the full organizer key if supplied. The command-line `join` still requires that key. Every member, including the organizer, confirms and chooses **Join this group**, then **Open The Forum**. The roster is fixed. Each member may read group posts and vote. Use **Advanced view** for the following mailbox settings.
 
 **4. Opt into mailboxes.** On Bob’s device, open **Mailbox**, enable **Hold encrypted copies for others**, set a storage budget and save. On Alice’s device, open **Mailbox**, approve Bob to hold incoming mail, and save. Let those settings reach the other devices before going offline. Both permissions are required. Direct delivery also works without any mailboxes.
 

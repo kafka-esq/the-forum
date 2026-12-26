@@ -1,4 +1,4 @@
-// Common Room's everyday client. The local API and browser peers expose a
+// The Forum's everyday client. The local API and browser peers expose a
 // common room list here. No account or event is shared across the two stores.
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -21,7 +21,7 @@ const symbols={
 };
 function ic(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:1.8)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+symbols[k]+'"/></svg>';}
 const logo='<svg class="logo" viewBox="0 0 44 44" fill="currentColor" aria-hidden="true"><path d="M21 21C8 21 3 15 3 4c13 0 18 6 18 17Zm2 0C23 9 30 3 41 3c0 12-6 18-18 18ZM3 41c0-12 6-18 18-18 0 12-6 18-18 18Zm20-18c12 0 18 6 18 18-12 0-18-6-18-18Z"/></svg>';
-const brand='<span class="brand">'+logo+'Common Room</span>';
+const brand='<span class="brand">'+logo+'The Forum</span>';
 const landscape=() => '<div class="scenery" aria-hidden="true">'+$('art').innerHTML+'</div>';
 function button(action,caption,style='',icon='',key=''){
   return '<button type="button" data-act="'+action+'"'+(key?' data-key="'+esc(key)+'"':'')+' class="'+style+'">'+(icon?ic(icon):'')+esc(caption)+'</button>';
@@ -35,7 +35,7 @@ function tab(action,title,hint,symbol,key='',custom=''){
 function storeGet(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}}
 function storeSet(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));return true;}catch{return false;}}
 const scheme=matchMedia('(prefers-color-scheme: dark)'),narrow=matchMedia('(max-width:790px)');
-const defaults={scheme:'system',accent:'forest',scale:'1',density:'relaxed',appearance:'scenic'};
+const defaults={scheme:'system',accent:'lake',scale:'1',density:'relaxed',appearance:'plain'};
 let prefs={...defaults,...storeGet('cr-appearance')};
 function styleNow(){
   const el=document.documentElement;
@@ -88,7 +88,7 @@ document.addEventListener('change',e=>{if(e.target.dataset.pref)setPref(e.target
 let installEvent;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
 function installHelp(){
-  sheet('Keep Common Room handy',
+  sheet('Keep The Forum handy',
     (installEvent?button('install','Install on this device','primary','add'):'')+
     '<p><b>iPhone or iPad</b><br>Open this site in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if offered.</p>'+
     '<p><b>Android</b><br>Open the browser menu and choose Install app or Add to Home screen.</p>'+

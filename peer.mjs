@@ -161,14 +161,14 @@ async function launch() {
       release=await lockDevice(home,['mesh','demo'].includes(action)?action:'device');
     } catch (e) {
       if (!app || e.code!=='ERR_DEVICE_BUSY') throw e;
-      if (args.length || !await requestWindow(home)) throw Error('Common Room is already running. Stop it before changing how it starts.');
-      console.log('Opening the running copy of Common Room.');
+      if (args.length || !await requestWindow(home)) throw Error('The Forum is already running. Stop it before changing how it starts.');
+      console.log('Opening the running copy of The Forum.');
       return;
     }
   }
   await main();
   if (running.length) {
-    console.log(app ? 'Use Quit in Common Room or press Ctrl+C here to stop.' : 'Press Ctrl+C to stop. History and keys stay in ' + home);
+    console.log(app ? 'Use Quit in The Forum or press Ctrl+C here to stop.' : 'Press Ctrl+C to stop. History and keys stay in ' + home);
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
   } else await stop();
@@ -178,7 +178,7 @@ try {
   await launch();
 } catch (e) {
   console.error(app && e.code==='EADDRINUSE' ?
-    'The connection is already in use. Close any other copy of Common Room and try again.' : e.message);
+    'The connection is already in use. Close any other copy of The Forum and try again.' : e.message);
   await stop();
   process.exitCode = 1;
 }

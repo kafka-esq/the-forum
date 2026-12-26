@@ -62,7 +62,7 @@ function start(){
   $('close').onclick=()=>$('dialog').close();
   $('info').onclick=()=>dialog('About this discussion',
     node('p',open?'Anyone who can reach this website can read this board.':'Anyone with the board code can read and copy its contents.'),
-    node('p','This site stores posts in readable form. Nothing from your private Common Room groups is connected here.'),
+    node('p','This site stores posts in readable form. Nothing from your private groups is connected here.'),
     node('p','Your name and a signing key for this board stay in this browser if storage is available. On shared devices, use a private window. Clearing browser data loses your identity.'),
     node('p','Your browser checks the signature on every post and name. Select a name to compare public keys. Different people can use the same name.'));
   function publicKey(key){
@@ -196,6 +196,12 @@ function start(){
       $('welcome').hidden=$('retry').hidden=true;
       $('room').hidden=false;
       error();
+      // Reading permissions can change without a new post. Keep the notice
+      // attached to the composer even when it moves under a reply.
+      $('summary').textContent=(open?'Public':'Invitation only')+' · '+count+' '+(count===1?'post':'posts');
+      const audience=open?'Public board. Anyone can read your post, including the site operator.':
+        'The site operator and anyone with the board code can read your post.';
+      if($('audience').textContent!==audience)$('audience').textContent=audience;
       if(opening||before!==count||!count)render();
       if(manual)$('updates').textContent=before===count?'Up to date.':'New posts loaded.';
     }catch(e){
@@ -287,7 +293,6 @@ function start(){
       $('reply-'+replyTo).append($('composer'));
       if($('composer').contains(focus))focus.focus({preventScroll:true});
     }
-    $('summary').textContent=(open?'Public':'Invitation only')+' · '+count+' '+(count===1?'post':'posts');
     $('empty').hidden=!!count;
     $('more').hidden=all.length<=visible;
   }

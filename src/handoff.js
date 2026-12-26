@@ -52,7 +52,7 @@ window.handoff=(()=>{
     return Array.from({length:total},(_,i)=>'CRQ2.'+id+'.'+(i+1)+'.'+total+'.'+encoded.slice(i*size,(i+1)*size));
   }
   async function show(text,kind){
-    const view=open('Share QR code','<p>On the other device, choose <b>Scan QR code</b> in Common Room. Show this only to the people you trust.</p>'+
+    const view=open('Share QR code','<p>On the other device, choose <b>Scan QR code</b> in The Forum. Show this only to the people you trust.</p>'+
       '<canvas hidden role="img" aria-label="Private QR code"></canvas>'+
       '<div class="qh-row" id="handoff-pager" hidden><button type="button" id="handoff-prev">Previous</button><span id="handoff-count" role="status"></span><button type="button" id="handoff-next">Next</button></div>'+
       '<p>Prefer text? Close this window to copy, email or save the '+(kind==='card'?'card':kind==='reply'?'reply':'invitation')+'.</p>');
@@ -82,14 +82,14 @@ window.handoff=(()=>{
     }catch{view.say('This invitation is too large for a QR code. Close and share the file instead.');}
   }
   function email(text,kind){
-    const title='Common Room '+(kind==='card'?'card':kind==='reply'?'reply':'invitation');
+    const title='Forum '+(kind==='card'?'card':kind==='reply'?'reply':'invitation');
     const url=body=>'mailto:?subject='+encodeURIComponent(title)+'&body='+encodeURIComponent(body);
-    const direct=url('Open Common Room and review this '+title+'. Compare the code with me before accepting.\r\n\r\n'+text);
+    const direct=url('Open The Forum and review this '+title+'. Compare the code with me before accepting.\r\n\r\n'+text);
     const attach=direct.length>1800;
     const view=open('Email privately','<p>This may share names and local network details with your email provider and recipient. Choose the address carefully. You review and send the draft yourself.</p>'+
       (attach?'<p>This is too long for an email link. Save the file, then attach it to the draft yourself.</p><a id="handoff-save">Save file</a><br>':'')+
       '<a id="handoff-email">Open email draft</a><p>If your mail app does not open, go back and use Copy or Save.</p>');
-    by('email').href=attach?url('Open the attached '+title+' file in Common Room. Compare the code with me before accepting.'):direct;
+    by('email').href=attach?url('Open the attached '+title+' file in The Forum. Compare the code with me before accepting.'):direct;
     if(attach){
       const file=by('save'),json=text.startsWith('{');
       const raw=json?text:text.split('#join=').at(-1);
@@ -99,7 +99,7 @@ window.handoff=(()=>{
     }
   }
   function scan(accept){
-    const view=open('Scan QR code','<p>Read a Common Room invitation, reply or contact card. Images stay on this device.</p>'+
+    const view=open('Scan QR code','<p>Read a Forum invitation, reply or contact card. Images stay on this device.</p>'+
       '<video muted playsinline hidden></video>'+
       '<div class="qh-row"><button type="button" id="handoff-camera">Use camera</button>'+
       '<button type="button" id="handoff-photo">Choose image</button></div>'+
@@ -139,7 +139,7 @@ window.handoff=(()=>{
         if(!/^(?:CRC?2\.|https:\/\/[^\s#]+#join=CR2\.|\{)/.test(code))throw Error();
         view.end();
         await accept(code);
-      }catch{view.say('This code could not be read. Try a Common Room code or use the file.');}
+      }catch{view.say('This code could not be read. Try a Forum code or use the file.');}
       finally{busy=false;}
     }
     function decode(image,w,h){

@@ -1,8 +1,8 @@
-# Put a Common Room discussion on a website
+# Put a Forum discussion on a website
 
 The board lets visitors start topics and reply without an account. It runs as a separate website service, with its own identities and storage. The browser signs each post. The server and every reader check the signatures before displaying the discussion.
 
-**The operator can read and retain every post.** Choose this board for a conversation shared with your site or invited group. Keep private messages in your independent Common Room peer. There is no automatic link to a desktop group, mailbox, voting roster or contact list.
+**The operator can read and retain every post.** Choose this board for a conversation shared with your site or invited group. Keep private messages in your independent Forum peer. There is no automatic link to a desktop group, mailbox, voting roster or contact list.
 
 ## Try it locally
 

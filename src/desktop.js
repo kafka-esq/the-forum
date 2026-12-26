@@ -44,7 +44,7 @@ async function api(path,body){
   return result;
 }
 function unlock(){
-  welcome('<div class="stack tight"><h1>Open your group</h1><p class="sub">Open Common Room on this computer to return. It will open a fresh window for you.</p></div>'+
+  welcome('<div class="stack tight"><h1>Open your group</h1><p class="sub">Open The Forum on this computer to return. It will open a fresh window for you.</p></div>'+
     '<form class="stack" id="unlock-form"><label>Or paste this device’s private link<input id="terminal" type="password" placeholder="Link from the desktop app" required autocomplete="off"></label><button class="primary" id="unlock-peer">Unlock</button></form>'+
     (savedSnapshot()?button('offline-copy','Read saved rooms','secondary'):''));
   $('unlock-form').onsubmit=e=>{e.preventDefault();handle(async()=>{
@@ -133,11 +133,11 @@ function info(){
   const r=current();
   if(!r)return settings();
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('reconnect','Connect live','primary','refresh'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. A live connection encrypts traffic between browsers. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('reconnect','Connect live','primary','refresh'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
-    mode==='desktop'&&!r.dm?'<div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
-    r.dm?'<p class="sub">Private messages are encrypted for the recipient. Approved mailboxes can hold copies while they’re away. Delivered means their device acknowledged it.</p>':'')+
+    mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
+    r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>':'')+
     button('settings','Settings','link','settings'));
 }
 function messageMenu(id){

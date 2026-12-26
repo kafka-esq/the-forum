@@ -1,10 +1,12 @@
-<img src="docs/bridge.svg" width="238" align="right" alt="A footbridge over the river at sunrise">
+# The Forum
 
-# Common Room
+A peer-to-peer social protocol and client for conversations that can outlive their host. Formerly Common Room. Pick the version that fits the people you want to reach.
 
-A social protocol for conversations that can outlive their host. Pick the version that fits the people you want to reach.
+**Private beta.** Use sample conversations. [Who can read what](docs/privacy.md) · [Technology choices and checks](docs/components.md) · [Independent mail exchange](interop/README.md)
 
-## Start with Common Room 2.0.0
+## Start with The Forum 2.1.0
+
+Keep the same browser origin and profile or desktop data directory to keep your identity. Existing file names, CLI commands, wire identifiers and storage keys retain the Common Room spelling for compatibility. A new host or a separate download can have different browser storage.
 
 | I want to… | Start here | Where it lives |
 | --- | --- | --- |
@@ -31,7 +33,7 @@ The original project code has no open-source licence grant yet. The [licence pro
 
 Choose a name. On the same private Wi-Fi, one person selects **Invite someone**, the other **Use an invitation**. Exchange the invitation and reply within 15 minutes. Compare the safety code in person or on a trusted call. Both approve only if it matches. You get a chat for quick messages and a board for topics and replies.
 
-**In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside Common Room. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
+**In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside The Forum. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
 
 **Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
 

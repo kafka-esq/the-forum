@@ -1,4 +1,4 @@
-# Common Room 2 · Browser peer protocol
+# The Forum 2 · Browser peer protocol
 
 Two people can exchange signed messages without running desktop software. Each pair has a chat and a board. They can connect directly on a private network, or exchange encrypted files with both devices offline. A file can carry the pair’s history or just the sender’s most recent messages. Neither path needs a shared account, directory, signaling server or relay.
 

@@ -1,4 +1,6 @@
-# Common Room · Text protocol 2.0.0
+# The Forum · Text protocol 2.0.0
+
+Client 2.1.0 keeps the existing protocol bytes and membership rules. See [privacy boundaries](docs/privacy.md).
 
 ## Choosing a client
 

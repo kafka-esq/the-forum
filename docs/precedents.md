@@ -11,6 +11,8 @@ These are design tests for the [constitution](../CONSTITUTION.md).
 
 ## How we choose what to build
 
+Start with the [component map](components.md) to find the implementation, reference, test and remaining gap for each part of the protocol and clients. Run `node --test test/components.test.mjs` after adding a module.
+
 For each new function, describe the human need, identify a working open-source analogue and a failure worth preventing, check the exact dependency and its licence, and write a small test for the boundary we own. Prefer the existing implementation when its scope fits. Wrap it when only the interface differs. Keep changes isolated and offer generally useful fixes upstream. If a new component is warranted, record why. For work affecting identity, privacy, durability or governance, also test rejection, interruption and recovery.
 
 The following are design comparisons. Only the dependencies listed below were incorporated. A problem in the third column is a risk for Common Room or an observed local result, not a claim that the reference project has that defect.

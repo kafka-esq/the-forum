@@ -34,8 +34,8 @@ async function dispatch(action,key){
       await api('memory',{action,id:key});closeSheet();await refreshDesktop();return toast(action==='save'?'Saved on this device.':'Removed from saved.');
     case 'online':await api('online',{online:!data.online});closeSheet();return refreshDesktop();
     case 'offline-copy':{const cache=savedSnapshot();if(cache)displayDesktop(cache,true);return;}
-    case 'quit':return sheet('Quit Common Room?','<p>Other members can keep talking. Open the desktop app again to receive updates.</p>'+button('quit-confirm','Quit','primary')+button('close','Stay here'));
-    case 'quit-confirm':await api('quit',{confirm:true});hideDesktop();return welcome('<h1>See you soon.</h1><p>Common Room has stopped. You can close this window.</p>');
+    case 'quit':return sheet('Quit The Forum?','<p>Other members can keep talking. Open the desktop app again to receive updates.</p>'+button('quit-confirm','Quit','primary')+button('close','Stay here'));
+    case 'quit-confirm':await api('quit',{confirm:true});hideDesktop();return welcome('<h1>See you soon.</h1><p>The Forum has stopped. You can close this window.</p>');
     case 'paste-invite':case 'receive':return pasteSheet();
     case 'choose-file':return $('pick-code').click();
     case 'scan-qr':return window.handoff.scan(inspectScan);
@@ -71,14 +71,14 @@ async function dispatch(action,key){
     }
     case 'add-card':{
       const c=await book.add(review.peer);showBook();showThread(book.room(c.id,'chat').id);
-      sheet('Connected with '+c.name,'<p>They’ll need your card too. After that, share an encrypted update whenever you want to send your messages.</p>'+button('card','Share my card','primary','share')+button('close','Done','link'));return;
+      sheet('Connected with '+person(c.id),'<p>They’ll need your card too. After that, share an encrypted update whenever you want to send your messages.</p>'+button('card','Share my card','primary','share')+button('close','Done','link'));return;
     }
     case 'pack':{
       let code;
       try{code=await book.pack(key);}catch(e){
         sheet('Smaller update','<p>'+esc(e.message)+'</p>'+narrowOptions(key,true));return;
       }
-      return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. Only their matching profile can open it. Anyone with the file can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
+      return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
     case 'import':{
       const result=await book.importPack(review.code);showBook();showThread(book.room(result.profile.id,'chat').id);toast(result.added+' new messages.');return;
@@ -88,7 +88,7 @@ async function dispatch(action,key){
       const n=Number($('howmany').value);
       const code=await book.pack(key,{latest:n});
       const lines=await splitForCarrier(code,Number($('line-size').value));
-      sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. Send the file through your usual service or pass the parts to a compatible adapter.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
+      sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. The messages are encrypted between your two profiles. The complete file shows both public IDs.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
     }
     case 'download':{
       const link=document.createElement('a');

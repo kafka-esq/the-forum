@@ -116,7 +116,8 @@ def pair(a,b):
     click(b,'approve')
     for t in [a,b]:
         t.wait_for_selector('#write')
-        expect(t.locator('#title')).to_contain_text('Connected')
+        expect(t.locator('#audience')).to_have_text('Connected · Encrypted between your two browsers')
+        expect(t.locator('#write')).to_have_attribute('aria-describedby','conversation-name audience')
         fits(t)
     print('PASS two private browser profiles, signed offer and answer, matching safety code and two approvals')
 
@@ -192,6 +193,7 @@ def check():
             expect(a.locator('#messages')).to_contain_text('See you at ten.')
             for t in pages:
                 room(t,'Board')
+                expect(t.locator('#audience')).to_contain_text('Encrypted between your two browsers')
             post(a,'Route for Saturday')
             expect(b.locator('.topic')).to_contain_text('Route for Saturday')
             click(b,'reply','.topic')
@@ -204,6 +206,8 @@ def check():
                 t.reload()
                 t.wait_for_selector('#layout')
                 room(t,'Board')
+                expect(t.locator('#audience')).to_have_text('Offline · Saved on this device')
+                expect(t.locator('#ribbon')).to_contain_text('encrypted file')
                 expect(t.locator('.topic .response')).to_contain_text('The short trail.')
                 room(t,'River' if t==b else 'Robin')
                 expect(t.locator('#messages')).to_contain_text('See you at ten.')
@@ -213,7 +217,9 @@ def check():
             print('PASS offline service-worker reload of both apps, histories restored, no private chat in localStorage')
             post(a,'A message without Wi-Fi')
             click(a,'info','#title')
+            expect(a.locator('#sheet-body')).to_contain_text('show both public IDs')
             click(a,'pack','#sheet')
+            expect(a.locator('#sheet-body')).to_contain_text('encrypted between your two profiles')
             expect(a.locator('#outgoing')).to_be_attached()
             assert not a.locator('#sheet [data-act="email"],#sheet [data-act="show-qr"]').count()
             with tempfile.TemporaryDirectory() as tmp:
@@ -236,6 +242,7 @@ def check():
             a.click('#narrow-options summary')
             click(a,'small-update','#sheet')
             expect(a.locator('#sheet-title')).to_have_text('Small update')
+            expect(a.locator('#sheet-body')).to_contain_text('both public IDs')
             assert not a.locator('#sheet [data-act="email"],#sheet [data-act="show-qr"]').count()
             parts=a.locator('#outgoing').input_value().splitlines()
             assert all(p.startswith('R2.') and len(p)<=160 for p in parts)

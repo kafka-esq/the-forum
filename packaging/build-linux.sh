@@ -20,7 +20,7 @@ for (const [name, version] of Object.entries(pins)) {
 }
 NODE
 
-name=Common-Room-2.0.0-linux-x64
+name=The-Forum-2.1.0-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -37,6 +37,8 @@ sed 's|(bench/Governance.md)|(Governance-Trial.md)|g' GOVERNANCE.md > "$out/GOVE
 sed 's|(src/invitations.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/invitations.mjs)|g; s|(src/governance.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
 mkdir "$out/docs"
 cp docs/*.md "$out/docs/"
+# These two guides reference the full checkout, including non-shipped tests.
+sed -i 's|(../|(https://github.com/kafka-esq/common-room/blob/main/|g' "$out/docs/components.md" "$out/docs/privacy.md"
 # Compiled Linux distribution omits the source tree and optional web service.
 sed -i 's|(../board/|(https://github.com/kafka-esq/common-room/blob/main/board/|g; s|(../src/|(https://github.com/kafka-esq/common-room/blob/main/src/|g' "$out"/docs/*.md
 sed 's|(bench/Live.md)|(Live.md)|g' BETA.md > "$out/BETA.md"

@@ -85,7 +85,7 @@ async function device(t,root,name) {
     const response=await fetch(setup.origin,{signal:AbortSignal.timeout(5000)});
     assert.equal(response.status,200);
     const page=await response.text();
-    assert(page.includes('Common Room')&&!page.includes(setup.key));
+    assert(page.includes('The Forum')&&!page.includes(setup.key));
     if(old)await wizard('status',{},403,{authorization:'Bearer '+old.key});
   }
   function wizard(action,fields={},status=200,headers={}) {

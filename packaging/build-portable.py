@@ -58,7 +58,7 @@ def portable():
             raise SystemExit(f"Expected {name}@{pin}. Run npm ci --ignore-scripts.")
         runtime.update(prefix + asset for asset in ["package.json", *assets])
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    names = TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
+    names = {"interop/README.md","interop/desktop.mjs","interop/mail.py"} | TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
     if (ROOT / "BETA.md").exists():
         names.add("BETA.md")
     missing = set(json.loads(read("packaging/sea.json"))["assets"].values()) - names
@@ -68,7 +68,7 @@ def portable():
     for name in LAUNCHERS:
         files[name] = files["packaging/" + name]
     guide = "BETA.md" if "BETA.md" in files else "CLI.md"
-    files["START-HERE.txt"] = f"""COMMON ROOM  /  {version}                                     Portable
+    files["START-HERE.txt"] = f"""THE FORUM  /  {version}                                     Portable
 
 Extract the whole folder. Choose one of the following ways to start.
 
@@ -122,7 +122,7 @@ Open Common-Room.html for a separate browser simulation.
 SHA256SUMS lists the SHA-256 digest of each extracted file.
 https://github.com/kafka-esq/common-room
 """.encode()
-    archive_folder(files, f"Common-Room-{version}-portable")
+    archive_folder(files, f"The-Forum-{version}-portable")
     kit_files = BOARD | {
         "docs/board-protocol.md", "docs/reader.md", "src/core.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "browser-tests/board.py", "docs/carriers.md",
@@ -142,7 +142,7 @@ https://github.com/kafka-esq/common-room
     if site["web/index.html"] != files["Common-Room-Client.html"]:
         raise SystemExit("Rebuild the portable client before packaging.")
     site["TWEETNACL-LICENSE.txt"] = files["node_modules/tweetnacl/LICENSE"]
-    site["START-HERE.txt"] = f"""COMMON ROOM  /  {version}                         Website kit
+    site["START-HERE.txt"] = f"""THE FORUM  /  {version}                         Website kit
 
 Choose either component independently. Use sample data in this beta.
 
@@ -175,7 +175,7 @@ See docs/qr-notices.md for QR library credits and licences.
 The original code has no project-wide open-source licence grant yet.
 Development notes and full tests are at https://github.com/kafka-esq/common-room
 """.encode()
-    archive_folder(site, f"Common-Room-{version}-website")
+    archive_folder(site, f"The-Forum-{version}-website")
 
 
 def archive_folder(files, folder):

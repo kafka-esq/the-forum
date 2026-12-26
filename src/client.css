@@ -79,6 +79,7 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .topline{padding:1rem 1.4rem;min-height:5rem;border-bottom:1px solid var(--line);gap:.5rem}
 .topline h2{font-size:1.24rem;letter-spacing:-.035em}
 .topline .sub{font-size:.82rem;display:flex;align-items:center;gap:.33rem;margin-top:.22rem}
+#audience{overflow-wrap:anywhere;text-wrap:pretty}
 .topline .sub svg{width:1em;height:1em}.topline .pic{margin-right:.16rem}.topline .actions{display:flex}
 .chatlog{padding:1.32rem clamp(.9rem,3.8vw,3.26rem) 1rem;scroll-padding:1rem;position:relative}
 .chatlog>.wrap{display:flex;flex-direction:column;max-width:48rem;margin:auto;gap:var(--gap)}

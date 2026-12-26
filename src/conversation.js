@@ -21,7 +21,7 @@ function endDemo(){
   if(profile)showBook();else home();
 }
 function showBook(){
-  profile=book.self();members=[profile,...book.contacts()];spaces=[];all=[];
+  profile=book.self();members=[profile,...withContactLabels(book.contacts())];spaces=[];all=[];
   for(const c of members.slice(1)){
     for(const format of ['chat','board']){
       const r=book.room(c.id,format);
@@ -39,7 +39,7 @@ function openShell(){
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
    '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
-   '<form id="composer"><div id="replying" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
+   '<form id="composer"><div id="replying" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
   $('search').oninput=()=>{search=$('search').value;renderList();};
   $('write').oninput=()=>{drafts.set(here,{text:$('write').value,parent:reply});if(mode==='desktop')cacheDraft();sizeComposer();};
@@ -56,9 +56,10 @@ function emptyInvite(){
 }
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
-  if(r.dm)return 'Private · Only you and '+person(r.dm);
-  if(r.peer)return links.has(r.peer)?'Connected · Just you two':'Offline · Saved on this device';
-  return 'Shared with all '+members.length+' members'+(r.format==='board'?' · Board':'');
+  if(r.dm)return 'Private · End-to-end encrypted';
+  if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'Offline · Saved on this device';
+  if(localOnly)return 'Saved group copy · Drafts stay here';
+  return 'All '+members.length+' group members can read this';
 }
 function renderList(){
   $('search').closest('label').hidden=spaces.length===0;
@@ -154,14 +155,14 @@ function paint(focus=false){
   const status=mode==='preview'?'Practice':mode==='web'?(links.size?'Connected':'On this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
   const footer='<button class="tab" data-act="settings">'+avatar(profile.id)+'<span class="fill"><span class="cut">'+esc(profile.name)+'</span><span class="sub">'+status+'</span></span></button>'+iconBtn('appearance','Appearance','paint')+iconBtn('settings','Settings','settings');
   if($('me').innerHTML!==footer)$('me').innerHTML=footer;
-  const head=iconBtn('back','Conversations','back','','back')+(r?img(r):'')+'<div class="fill"><h2 class="cut">'+esc(r?.name||'Conversations')+'</h2><div class="sub">'+(r?.dm||r?.peer?ic('lock'):'')+'<span class="cut">'+esc(r?blurb(r):'Private by invitation')+'</span></div></div><div class="actions">'+iconBtn('appearance','Appearance','paint')+iconBtn('info','Conversation details','info')+'</div>';
+  const head=iconBtn('back','Conversations','back','','back')+(r?img(r):'')+'<div class="fill"><h2 id="conversation-name" class="cut">'+esc(r?.name||'Conversations')+'</h2><div class="sub">'+(r?.dm||r?.peer&&links.has(r.peer)?ic('lock'):'')+'<span id="audience">'+esc(r?blurb(r):'Private by invitation')+'</span></div></div><div class="actions">'+iconBtn('appearance','Appearance','paint')+iconBtn('info','Conversation details','info')+'</div>';
   if($('title').innerHTML!==head)$('title').innerHTML=head;
   let ribbon='';
   if(mode==='preview')ribbon='Try a message. Only you can see this example.'+button('end-demo','Leave example');
   else if(mode==='desktop'&&localOnly)ribbon='Saved copy. Draft here and reopen the desktop app to send.';
   else if(mode==='desktop'&&!data.online)ribbon='Working offline. Posts will sync when you reconnect.'+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
-  else if(r?.peer&&!links.has(r.peer))ribbon='Messages stay here until you reconnect or share an update.'+button('reconnect','Connect');
+  else if(r?.peer&&!links.has(r.peer))ribbon='To send, reconnect or share an encrypted file with your contact.'+button('reconnect','Connect');
   $('ribbon').hidden=!ribbon;
   if($('ribbon').innerHTML!==ribbon)$('ribbon').innerHTML=ribbon;
   $('composer').hidden=!r;

@@ -7,7 +7,7 @@ const directWire = (() => {
   const bytes = x => utf8.encode(JSON.stringify(x));
   const encode = b => btoa(String.fromCharCode(...new Uint8Array(b)))
     .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-  const invalid = () => Error('This is not a complete Common Room invitation or reply.');
+  const invalid = () => Error('This is not a complete Forum invitation or reply.');
   function decode(s,length) {
     if(typeof s!=='string'||!s.length||s.length>limit*2||!/^[\w-]+$/.test(s))throw invalid();
     let b;

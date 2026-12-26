@@ -43,6 +43,7 @@ svg{display:block;width:20px;height:20px}
 .notice{padding:.6rem .9rem;background:var(--soft);border-radius:10px;margin:0 0 .8rem}
 #composer{border:1px solid var(--line);border-radius:17px;background:var(--paper);padding:.8rem;box-shadow:0 3px 14px #0c312209}
 #composer:focus-within{border-color:var(--muted)}
+#audience{margin:0 .24rem .5rem;font-size:.875rem}
 #message{line-height:1.45;border:0;resize:vertical;min-height:4rem;max-height:18rem;padding:.2rem .24rem .4rem .24rem}
 #message:focus{outline:0}
 #message::placeholder,input::placeholder{color:var(--muted);opacity:1}

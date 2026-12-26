@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#f6f8f5">
-<title>Set up Common Room</title>
+<title>Set up The Forum</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#192d2a;--quiet:#50625e;--forest:#146755;--line:#dbe4df;--wash:#edf6f1}
@@ -141,7 +141,7 @@ body[data-page=review] .block{margin-top:15px}
    <path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2"/>
    <g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g>
   </svg>
-  Common Room
+  The Forum
  </div>
  <span id="step">Getting ready</span>
 </header>
@@ -208,7 +208,7 @@ async function run(action){
   const buttons=document.querySelectorAll('button:enabled');
   for(const b of buttons)b.disabled=true;
   try{await action();}
-  catch(e){fail(e.message==='Failed to fetch'?'Setup closed. Open Common Room on this computer again.':e.message);}
+  catch(e){fail(e.message==='Failed to fetch'?'Setup closed. Open The Forum on this computer again.':e.message);}
   finally{active=false;for(const b of buttons)b.disabled=false;}
 }
 function page(kind,step,title,content){
@@ -280,7 +280,7 @@ function fileOrPaste(id,box){
 }
 function parse(text,kind,limit){
   if(bytes(text).length>limit)throw Error('This '+kind+' is too large. Please select a smaller file.');
-  const raw=text.trim().replace(/^Common Room (card|invitation)\s+/,'');
+  const raw=text.trim().replace(/^(?:Common Room|The Forum) (card|invitation)\s+/,'');
   let data;
   try{data=JSON.parse(raw);}
   catch{throw Error('Copy the whole '+kind+' again or ask for the saved file.');}
@@ -505,8 +505,8 @@ function ready(notice=''){
     (notice?'<div class="wash" role="status">'+esc(notice)+'</div>':'')+
     '<p>Your group is saved on this device. You can start writing even while everyone else is offline.</p>'+
     (device.addresses.includes(device.self.host)?'':'<div class="callout">Your saved address is unavailable. Open offline or update it under “My network address”.</div>')+
-    '<button class="main" id="open">Open Common Room</button>'+
-    (device.canQuit?'<p class="hint small-gap">Next time, launch Common Room to go straight to your group.</p>':'<p class="hint small-gap">Keep your terminal open. To return after quitting, use the start command and open the new private link.</p>')+
+    '<button class="main" id="open">Open The Forum</button>'+
+    (device.canQuit?'<p class="hint small-gap">Next time, launch The Forum to go straight to your group.</p>':'<p class="hint small-gap">Keep your terminal open. To return after quitting, use the start command and open the new private link.</p>')+
     '<details class="secondary"><summary>'+count+' other member'+(count===1?'':'s')+'</summary>'+keys(device.contacts)+'</details>'+
     myAddress()+'<details id="update" class="secondary"><summary>Update a member’s address</summary><form id="read-address">'+
     '<label for="address-text">Paste their new card</label><textarea autocomplete="off" id="address-text" spellcheck="false"></textarea>'+
@@ -533,10 +533,10 @@ function render(){
   else exchange();
 }
 $('quit').onclick=()=>run(async()=>{
-  if(!confirm('Quit Common Room on this computer? Your saved profile will stay here.'))return;
+  if(!confirm('Quit The Forum on this computer? Your saved profile will stay here.'))return;
   await api('quit',{confirm:true});
   $('quit').hidden=true;
-  page('done','Closed','Common Room has stopped','<p>You can close this tab and open the app again whenever you’re ready.</p>');
+  page('done','Closed','The Forum has stopped','<p>You can close this tab and open the app again whenever you’re ready.</p>');
 });
 run(async()=>{device=await api('status');render();});
 </script>
