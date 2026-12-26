@@ -161,7 +161,12 @@ test('three independent processes exchange only public cards and relay while fou
   const source = await alice.state();
   const copy = await bob.until(v => v.events.length === 1);
   await a.stop();
-  await sam.launch('start');
+  await sam.launch('start','--offline');
+  const local=await sam.state();
+  assert.equal(local.online,false);
+  assert.deepEqual(local.connected,[]);
+  assert.deepEqual(local.events,[]);
+  assert.equal(await sam.post({online:true},'/api/online'),200);
   const result = await sam.until(v => v.events.length === 1);
   assert.deepEqual(result.events, source.events);
   assert.equal(result.events[0].author, source.me);

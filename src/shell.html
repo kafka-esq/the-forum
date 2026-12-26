@@ -17,7 +17,7 @@
 <body>
 <header class="top">
  <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room</div>
- <span class="tag" id="edition">v0.6</span><div class="spacer"></div>
+ <span class="tag" id="edition">v0.7</span><div class="spacer"></div>
  <a class="text-btn" id="lab" href="Memory-Lab.html" target="_blank" rel="noopener noreferrer" aria-label="Network lab" title="Explore the simulated network"></a>
  <button class="soft" id="unlock-peer" hidden>Unlock</button>
  <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
@@ -60,7 +60,7 @@
    <span id="space-format" class="meta"></span>
    <button type="button" id="demo-week" class="soft" hidden aria-label="Advance demo by 7 days" title="Advance all three simulated devices by a week">+7 days</button>
    <button type="button" id="create-community" class="soft" hidden>+ Create community</button>
-   <span id="private-label" hidden>Private</span>
+   <button class="soft" type="button" id="private-label" hidden>Pause mail</button>
   </header>
   <nav id="feed-nav" aria-label="My feed" hidden>
    <button type="button" data-view="feed">For me</button>
@@ -68,6 +68,7 @@
    <button type="button" data-view="hidden">Hidden</button>
    <button type="button" data-view="expired">Expired</button>
    <button type="button" data-view="trusted">Trust</button>
+   <button type="button" data-view="muted">Muted</button>
   </nav>
   <div class="offline" id="offline" hidden></div>
   <button id="community-notice" type="button" hidden></button>

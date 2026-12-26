@@ -10,7 +10,7 @@ fi
 license=$("$node_bin" -p 'require("node:path").resolve(process.execPath, "../../LICENSE")')
 test -s "$license" || { echo "Missing Node distribution license at $license" >&2; exit 1; }
 
-name=Common-Room-0.6.0-linux-x64
+name=Common-Room-0.7.0-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -26,25 +26,27 @@ cp dist/common-room Common-Room.html Memory-Lab.html Governance-Lab.html packagi
 sed 's|(bench/Governance.md)|(Governance-Trial.md)|g' GOVERNANCE.md > "$out/GOVERNANCE.md"
 sed 's|(src/governance.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/governance.mjs)|g; s|(src/memory.mjs)|(https://github.com/kafka-esq/common-room/blob/main/src/memory.mjs)|g' PROTOCOL.md > "$out/PROTOCOL.md"
 mkdir "$out/docs"
-cp docs/invites.md docs/transport.md "$out/docs/"
+cp docs/*.md "$out/docs/"
+cp bench/Live.md "$out/Live.md"
+sed -i 's|../bench/results/|../results/|g' "$out/docs/recall.md"
 cp bench/README.md "$out/Propagation.md"
 cp bench/memory.svg "$out/"
 sed 's|(README.md)|(Propagation.md)|g' bench/Memory.md > "$out/Memory.md"
 mkdir "$out/results"
-cp bench/results/memory-*.json bench/results/system-*.json bench/results/governance-*.json bench/results/mesh-v05-*.json "$out/results/"
+cp bench/results/recall-*.json bench/results/memory-*.json bench/results/system-*.json bench/results/governance-*.json bench/results/mesh-v05-*.json "$out/results/"
 sed 's|(README.md)|(Propagation.md)|g; s|(Governance.md)|(Governance-Trial.md)|g' bench/System.md > "$out/System-Trial.md"
 sed 's|(System.md)|(System-Trial.md)|g; s|(../GOVERNANCE.md)|(GOVERNANCE.md)|g; s|(../Governance-Lab.html)|(Governance-Lab.html)|g' bench/Governance.md > "$out/Governance-Trial.md"
 cp bench/propagation.svg "$out/"
 cp node_modules/tweetnacl/LICENSE "$out/TWEETNACL-LICENSE.txt"
 cp "$license" "$out/NODE-LICENSE.txt"
-(cd "$out" && sha256sum common-room docs/*.md Common-Room.html Memory-Lab.html Governance-Lab.html Memory.md memory.svg System-Trial.md Governance-Trial.md results/*.json START-HERE.txt CLI.md PROTOCOL.md GOVERNANCE.md CONSTITUTION.md Common-Room-Overview.pdf Founding-Constitution.pdf Propagation.md propagation.svg NODE-LICENSE.txt TWEETNACL-LICENSE.txt > SHA256SUMS)
+(cd "$out" && sha256sum common-room docs/*.md Live.md Common-Room.html Memory-Lab.html Governance-Lab.html Memory.md memory.svg System-Trial.md Governance-Trial.md results/*.json START-HERE.txt CLI.md PROTOCOL.md GOVERNANCE.md CONSTITUTION.md Common-Room-Overview.pdf Founding-Constitution.pdf Propagation.md propagation.svg NODE-LICENSE.txt TWEETNACL-LICENSE.txt > SHA256SUMS)
 XZ_OPT="-T2 -3" tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cJf "$tmp/$name.tar.xz" -C "$tmp" "$name"
 
 tar -xJf "$tmp/$name.tar.xz" -C "$tmp/check"
 check="$tmp/check/$name"
 (cd "$check" && sha256sum -c SHA256SUMS && ./common-room --version)
 "$node_bin" packaging/check-executable.mjs "$check/common-room"
-COMMON_ROOM_TEST_EXECUTABLE="$check/common-room" "$node_bin" --test test/runtime.test.mjs test/private-runtime.test.mjs test/mesh-runtime.test.mjs test/setup.test.mjs test/invitations.test.mjs
+COMMON_ROOM_TEST_EXECUTABLE="$check/common-room" "$node_bin" --test test/runtime.test.mjs test/private-runtime.test.mjs test/mesh-runtime.test.mjs test/setup.test.mjs test/invitations.test.mjs test/backup.test.mjs
 
 mv "$tmp/$name.tar.xz" dist/
 (cd dist && sha256sum "$name.tar.xz" > "$name.tar.xz.sha256" && cat "$name.tar.xz.sha256")

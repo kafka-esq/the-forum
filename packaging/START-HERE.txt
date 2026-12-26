@@ -1,4 +1,4 @@
-COMMON ROOM  /  0.6.0                                     Linux x64
+COMMON ROOM  /  0.7.0                                     Linux x64
 
 JOIN A GROUP
 
@@ -9,6 +9,13 @@ In a terminal in this extracted folder, run
 Open the private setup link on this computer. Collect signed cards,
 review the group invitation and confirm the full list over a separate
 channel. Use ./common-room start on later visits. See CLI.md for details.
+
+RECOVERY
+
+Use ./common-room start --offline to work with a joined device away
+from its usual network. The switch beside your name connects it later.
+Stop the peer before saving a private backup. See docs/backup.md.
+Never run a restored profile and the original at the same time.
 
 TRY THE LOCAL DEMO
 

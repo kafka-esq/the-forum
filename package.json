@@ -1,9 +1,9 @@
 {
   "name": "common-room",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": { "node": "^22.13.0 || >=24" },
   "scripts": {
     "build": "node build.mjs",
     "build:web": "node packaging/build-web.mjs",
@@ -11,8 +11,10 @@
     "start": "node peer.mjs demo",
     "mesh": "node peer.mjs mesh",
     "stress": "node bench/propagation.mjs",
+    "stress:recall": "node bench/recall.mjs",
     "stress:memory": "node bench/memory.mjs",
     "stress:governance": "node --max-old-space-size=4500 bench/governance.mjs",
+    "stress:live": "node bench/live.mjs",
     "stress:system": "node bench/system.mjs"
   },
   "dependencies": { "tweetnacl": "1.0.3" }

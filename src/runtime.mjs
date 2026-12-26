@@ -10,6 +10,7 @@ import { createSpaces } from './spaces.mjs';
 import { createMailbox } from './mailbox.mjs';
 import { archive, groupId } from './private.mjs';
 import { createGovernance } from './governance.mjs';
+import { createRecall } from './recall.mjs';
 import { createMemory } from './memory.mjs';
 
 const html = 'text/html; charset=utf-8';
@@ -19,7 +20,7 @@ const assets = new Map([
   ['/icon-192.png','image/png'], ['/icon-512.png','image/png'], ['/apple-touch-icon.png','image/png']
 ]);
 
-export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, now = Date.now }) {
+export async function runPeer({ dir, identity, keys, roster, webPort, demo = false, offline=false, now = Date.now, transport=createTransport }) {
   const token = randomBytes(32).toString('base64url');
   const me = identity.id;
   const members = roster.map(({ id, name }) => ({ id, name, box:true }));
@@ -33,7 +34,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   const warn = e => console.error('[' + label + ']', e.message);
   const origin = 'http://127.0.0.1:' + webPort;
   const host = '127.0.0.1:' + webPort;
-  let network, online = false, transitioning = false, storageFailure;
+  let network, online = false, transitioning = false, storageFailure, offlineReason='';
 
   function trace(dir, peer, frame) {
     const { type, room, ids, event } = frame;
@@ -137,6 +138,9 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   sweepMemory();
 
   const send = (id,frame) => online && connected.has(id) && network.send(id,frame);
+  const group = 'common-room-v6/' + groupId(roster);
+  const recall = createRecall({me, members:rooms[0].members, group, neighbours, send, now,
+    lookup:memory.get, get:peer.get, deliver:peer.receive});
   const mail = createMailbox({dir,identity,keys,roster,demo,connected,send,
     request(id) { if (online) network.request(id); }
   });
@@ -186,9 +190,9 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       peer.sync(id,descriptor.id).catch(warn);
     }
   }
-  network = createTransport({
+  network = transport({
     // A different set of pinned keys is a different conversation.
-    id: me, group: 'common-room-v6/' + groupId(roster), peers: roster,
+    id: me, group, peers: roster,
     privateKey: createPrivateKey({
       key: Buffer.from(identity.secret, 'base64url'), format: 'der', type: 'pkcs8'
     }),
@@ -213,6 +217,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       if (frame?.type === 'MAIL' || (typeof frame?.type === 'string' && frame.type.startsWith('MAIL_')))
         return mail.receive(id,frame);
       if (!neighbours.has(id)) return;
+      if (frame?.type==='RECALL' || frame?.type==='RECALL_REPLY') return recall.receive(id,frame);
       if (typeof frame?.type==='string' && frame.type.startsWith('GOV_')) return govern(id,frame).catch(warn);
       if (frame?.type === 'ROOM') return publish(spaces.accept(frame.descriptor),id);
       if (frame && rooms.some(r => r.id === frame.room)) {
@@ -235,13 +240,23 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     transitioning = true;
     online = next;
     try {
-      if (next) { await network.start(); mail.resume(); }
+      if (next) {
+        await network.start();
+        offlineReason='';
+        mail.resume();
+      }
       else {
-        connected.clear(); neighbours.clear();
+        connected.clear(); neighbours.clear(); recall.clear();
         await network.stop();
       }
     } catch (e) {
       online = false;
+      connected.clear(); neighbours.clear(); recall.clear();
+      if (next) await network.stop();
+      if(e.code==='EADDRNOTAVAIL'){
+        offlineReason='Saved network address unavailable. Rejoin your network and use the switch beside your name.';
+        throw Object.assign(Error(offlineReason),{code:e.code});
+      }
       throw e;
     } finally { transitioning = false; }
   }
@@ -273,11 +288,11 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       if (method === 'GET' && url === '/api/state' && !authorized) return json(200,{locked:true});
       if (storageFailure) return fail(507, storageFailure.message);
       if (method === 'GET' && url === '/api/state') {
-        return json(200, { me, members, rooms, online, connected: [...connected], neighbours: [...neighbours], events: peer.events(), via, log,
+        return json(200, { me, members, rooms, online, offlineReason, connected: [...connected], neighbours: [...neighbours], events: peer.events(), via, log,
           ...(authorized ? {private:mail.view(),memory:memory.view(),governance:government.view().map(c=>({...c,
             proposals:c.proposals.map(({voters,...p})=>p)}))} : {}) });
       }
-      if (method !== 'POST' || !['/api/governance','/api/memory','/api/dm','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
+      if (method !== 'POST' || !['/api/governance','/api/memory','/api/dm','/api/seen','/api/pause','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
         return fail(404, 'Unknown endpoint.');
       if (!authorized) return fail(403, 'Open the full private link from the terminal.');
       if (headers.origin !== origin) return fail(403, 'Expected a same-origin request.');
@@ -298,8 +313,14 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       if (url === '/api/memory') {
         const ids = memory.act(body);
         if (body.action !== 'recall') persistMemory();
-        if (ids.length) peer.request(memory.get(body.id).room,ids);
-        return json(200,{ok:true,requested:ids.length,neighbours:neighbours.size});
+        let lookups=0;
+        if (ids.length) {
+          const room=memory.get(body.id).room;
+          peer.request(room,ids);
+          if (body.action==='recall' && online)
+            lookups=recall.request(room,[body.id,...ids]);
+        }
+        return json(200,{ok:true,requested:ids.length,lookups,neighbours:neighbours.size});
       }
       if (url === '/api/rooms') {
         const descriptor = spaces.create(body?.name,body?.format);
@@ -308,7 +329,9 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         return json(200,{id:descriptor.id});
       }
       if (url === '/api/dm') return json(200,{id:mail.post(body?.to,body?.content)});
-      if (url === '/api/mailbox') mail.configure(body);
+      if (url === '/api/seen') mail.seen(body?.sender,body?.through);
+      else if (url === '/api/pause') mail.pause(body?.sender,body?.paused);
+      else if (url === '/api/mailbox') mail.configure(body);
       else if (url === '/api/online') {
         if (typeof body?.online !== 'boolean') return fail(400, 'Expected an online flag.');
         await switchNetwork(body.online);
@@ -325,13 +348,20 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     web.once('error', fail);
     web.listen(webPort, '127.0.0.1', ok);
   });
-  try { await switchNetwork(true); }
-  catch (error) { web.close(); throw error; }
+  // Keep the local signing and storage process usable away from a saved LAN.
+  // Never fall back to a wildcard bind or silently change an advertised card.
+  if (!offline) {
+    try { await switchNetwork(true); }
+    catch (error) {
+      if(error.code!=='EADDRNOTAVAIL'){web.close();throw error;}
+      warn(error);
+    }
+  }
 
   let maintenance = 0;
   const cleanup = setInterval(() => {
     try {
-      if (online) mail.tick();
+      if (online) { mail.tick(); recall.tick(); }
       if (++maintenance % 10 === 0) online ? mail.retry() : mail.sweep();
       if (maintenance % 120 === 0 && !storageFailure) sweepMemory();
     } catch (error) { clearInterval(cleanup); warn(error); }

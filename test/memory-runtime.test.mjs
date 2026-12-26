@@ -98,3 +98,49 @@ test('real peers prune signed bodies, suppress replay, request copies and preser
   assert.equal(resumed.memory.trusted.length,0);
   assert.equal(resumed.events.length,5);
 });
+
+test('an unavailable LAN on startup leaves the independent device usable without binding elsewhere',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'room-roaming-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const roster=[];
+  for(const name of ['Rowan','Skye']){
+    const dir=join(root,name);
+    mkdirSync(dir);
+    const identity=await newIdentity(),keys=loadKeys(dir,identity);
+    roster.push({name,dir,identity,keys,id:identity.id,box:keys.box,proof:keys.proof});
+  }
+  const {dir,identity,keys}=roster[0];
+  const reserved=createServer();
+  await new Promise(resolve=>reserved.listen(0,'127.0.0.1',resolve));
+  const webPort=reserved.address().port;
+  await new Promise(resolve=>reserved.close(resolve));
+  let attempts=0;
+  const transport=()=>({
+    async start(){if(!attempts++)throw Object.assign(Error('no saved address'),{code:'EADDRNOTAVAIL'});},
+    async stop(){}, request(){}, send(){throw Error('No connection expected');}
+  });
+  const peer=await runPeer({dir,identity,keys,roster,webPort,transport});
+  t.after(()=>peer.close());
+  const api=async(route='state',body)=>{
+    const r=await fetch(peer.origin+'/api/'+route,{
+      headers:{origin:peer.origin,'content-type':'application/json',authorization:'Bearer '+peer.url.split('#key=')[1]},
+      method:body?'POST':'GET', body:body&&JSON.stringify(body)
+    });
+    assert.equal(r.status,200);
+    return r.json();
+  };
+  assert.equal((await api()).online,false);
+  assert.match((await api()).offlineReason,/unavailable/);
+  await api('post',{room:'runs',content:'Store while disconnected'});
+  await api('dm',{to:roster[1].id,content:'Send when back'});
+  const offline=await api();
+  assert(offline.events[0].signature);
+  assert.equal(offline.private.messages[0].status,'queued');
+  assert.equal(attempts,1);
+  await api('online',{online:true});
+  const back=await api();
+  assert.equal(back.online,true);
+  assert.equal(back.offlineReason,'');
+  assert.deepEqual(back.events,offline.events);
+  assert.equal(attempts,2);
+});

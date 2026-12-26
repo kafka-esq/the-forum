@@ -1,0 +1,171 @@
+{
+  "count": 3000,
+  "seed": 17,
+  "attemptsPerRow": 500,
+  "limits": {
+    "grace": 750,
+    "lifetime": 30000,
+    "hops": 20,
+    "local": 4,
+    "inbound": 16,
+    "routes": 128
+  },
+  "results": [
+    {
+      "scenario": "healthy",
+      "online": 3000,
+      "copies": 1,
+      "directHits": 1,
+      "recovered": 500,
+      "directFrames": 2000,
+      "queries": 3309,
+      "replies": 3309,
+      "maxQuery": 9,
+      "meanExtraFrames": 13.24
+    },
+    {
+      "scenario": "healthy",
+      "online": 3000,
+      "copies": 30,
+      "directHits": 25,
+      "recovered": 500,
+      "directFrames": 2025,
+      "queries": 3039,
+      "replies": 3039,
+      "maxQuery": 9,
+      "meanExtraFrames": 12.16
+    },
+    {
+      "scenario": "healthy",
+      "online": 3000,
+      "copies": 300,
+      "directHits": 161,
+      "recovered": 500,
+      "directFrames": 2190,
+      "queries": 1857,
+      "replies": 1857,
+      "maxQuery": 8,
+      "meanExtraFrames": 7.43
+    },
+    {
+      "scenario": "settled outage",
+      "online": 2400,
+      "copies": 1,
+      "directHits": 0,
+      "recovered": 452,
+      "directFrames": 1998,
+      "queries": 4753,
+      "replies": 3929,
+      "maxQuery": 20,
+      "meanExtraFrames": 17.36
+    },
+    {
+      "scenario": "settled outage",
+      "online": 2400,
+      "copies": 30,
+      "directHits": 21,
+      "recovered": 466,
+      "directFrames": 2018,
+      "queries": 4283,
+      "replies": 3712,
+      "maxQuery": 20,
+      "meanExtraFrames": 15.99
+    },
+    {
+      "scenario": "settled outage",
+      "online": 2400,
+      "copies": 300,
+      "directHits": 194,
+      "recovered": 496,
+      "directFrames": 2228,
+      "queries": 1808,
+      "replies": 1747,
+      "maxQuery": 20,
+      "meanExtraFrames": 7.11
+    },
+    {
+      "scenario": "partial index",
+      "online": 2400,
+      "copies": 1,
+      "directHits": 0,
+      "recovered": 117,
+      "directFrames": 2000,
+      "queries": 8812,
+      "replies": 1225,
+      "maxQuery": 20,
+      "meanExtraFrames": 20.07
+    },
+    {
+      "scenario": "partial index",
+      "online": 2400,
+      "copies": 30,
+      "directHits": 18,
+      "recovered": 212,
+      "directFrames": 2019,
+      "queries": 7634,
+      "replies": 1984,
+      "maxQuery": 20,
+      "meanExtraFrames": 19.24
+    },
+    {
+      "scenario": "partial index",
+      "online": 2400,
+      "copies": 300,
+      "directHits": 223,
+      "recovered": 483,
+      "directFrames": 2272,
+      "queries": 2091,
+      "replies": 1758,
+      "maxQuery": 20,
+      "meanExtraFrames": 7.7
+    },
+    {
+      "scenario": "absent author",
+      "online": 2400,
+      "copies": 0,
+      "directHits": 0,
+      "recovered": 0,
+      "directFrames": 1999,
+      "queries": 9998,
+      "replies": 0,
+      "maxQuery": 20,
+      "meanExtraFrames": 20
+    },
+    {
+      "scenario": "absent author",
+      "online": 2400,
+      "copies": 1,
+      "directHits": 0,
+      "recovered": 1,
+      "directFrames": 1998,
+      "queries": 9998,
+      "replies": 19,
+      "maxQuery": 20,
+      "meanExtraFrames": 20.03
+    },
+    {
+      "scenario": "absent author",
+      "online": 2400,
+      "copies": 30,
+      "directHits": 26,
+      "recovered": 140,
+      "directFrames": 2026,
+      "queries": 8442,
+      "replies": 1244,
+      "maxQuery": 20,
+      "meanExtraFrames": 19.37
+    },
+    {
+      "scenario": "absent author",
+      "online": 2400,
+      "copies": 300,
+      "directHits": 194,
+      "recovered": 476,
+      "directFrames": 2233,
+      "queries": 2570,
+      "replies": 2090,
+      "maxQuery": 20,
+      "meanExtraFrames": 9.32
+    }
+  ]
+}

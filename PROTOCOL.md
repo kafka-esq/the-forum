@@ -1,4 +1,4 @@
-# Common Room · Text protocol 0.6
+# Common Room · Text protocol 0.7
 
 A space belongs to a group of peers. Its creator chooses how the conversation works. Any member holding a post can help a neighbour recover it. The first client is an installable web app. Other clients can interoperate by implementing the documented wire formats. Ranking and storage are local choices.
 
@@ -151,7 +151,7 @@ Offline peers merge the posts they choose to retain. Missing IDs never signal de
 
 ## Local memory and feed
 
-The following defaults are part of the reference client. Version 0.6 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
+The following defaults are part of the reference client. Version 0.7 retains the public event format. A participant can write another client with a different feed without asking a community to change its rules.
 
 | Input | Effect on the receiving device |
 | --- | --- |
@@ -167,7 +167,9 @@ The following defaults are part of the reference client. Version 0.6 retains the
 
 **Expiry and recall.** On startup and every minute a live peer removes expired bodies and signatures from its room journal after checkpointing a private index. Receipt times are local. Pre-v0.4 journal entries without receipt times remain protected. The index keeps IDs, authors, room, parent and timestamps so repeated inventories cannot silently restore expired copies. It also holds the local preferences. It contains no post text. The journal and index are rewritten separately. An interrupted compaction can leave extra verified copies until the next sweep.
 
-A request for an expired thread sends ordinary WANT batches to current room neighbours. A two-minute window permits incoming copies. A new reply asks for missing known ancestors. Later inventories can still repair the path to an existing reply or saved thread after a restart. A neighbour must have the relevant signed copy. Delivery and permanent availability are never guaranteed. A reader can keep a local copy even if others stop carrying it.
+A request for an expired thread sends ordinary WANT batches to current room neighbours. Only explicit **Request copy** actions can launch the bounded, one-path [RECALL exchange](docs/recall.md) in addition to the usual requests. Incoming copies require normal post verification. A two-minute window permits requested copies. A new reply asks for missing known ancestors. Later inventories may also repair the path to an existing reply or saved thread after a restart.
+
+The local memory action `mute` takes a post ID. `unmute` takes the original author and room. Muting hides an author in one space, preserves their signed records under normal retention rules, and leaves trust and voting independent.
 
 **Privacy.** The local /api/memory endpoint requires a valid browser token and same-origin JSON POST. The server exposes the personal feed only with the session token. It stores preferences and metadata in memory.enc using a separate archive purpose and fresh nonces. There is no public trust score or transmitted list of opens. Room inventories, requests and the local exchange log can reveal which event IDs a device has or seeks. The optional browser copy is separate and may outlive a local journal entry until the next refresh or manual removal.
 
@@ -183,7 +185,7 @@ A `MAIL` frame carries an `envelope` with `id`, `from`, `to`, `time`, `ephemeral
 
 ### Mailbox consent
 
-Each peer publishes a signed `policy` in a `MAIL_POLICY` frame. It contains `owner`, `version`, `enabled`, `approved`, `copies` and `signature`. Peers accept increasing versions for each owner. New, signed policy revisions propagate among roster members. Link establishment exchanges `MAIL_HAVE` lists of up to 128 owner and version pairs. A peer requests missing revisions with `MAIL_WANT`. Untouched LAN defaults are omitted. Updates that revoke approval still propagate. This makes approvals visible within the group. The public exchange never includes a private message body or receipt.
+Each peer publishes a signed `policy` in a `MAIL_POLICY` frame. It contains `owner`, `version`, `enabled`, `approved`, `copies` and `signature`. Peers accept increasing versions for each owner. New, signed policy revisions propagate among roster members. Link establishment exchanges `MAIL_HAVE` lists of up to 128 owner and version pairs. A page containing the recipient’s own entry may also carry its policy signature in `ownerSignature`. This is a hint to request the signed record. See [restoring mailbox permissions](docs/backup-policy.md). A peer requests missing revisions with `MAIL_WANT`. Untouched LAN defaults are omitted. Updates that revoke approval still propagate. This makes approvals visible within the group. The public exchange never includes a private message body or receipt.
 
 ```js
 ['common-room.policy.v1', group, owner, version, enabled, approved, copies]
@@ -194,6 +196,14 @@ Each peer publishes a signed `policy` in a `MAIL_POLICY` frame. It contains `own
 - **copies** is the owner’s requested number of relay copies for each incoming message. It defaults to three and accepts any positive safe integer. Actual redundancy depends on eligible, reachable peers with space.
 
 New LAN devices start with hosting off and no approved peers. The local demo starts with hosting on and all other demo peers approved. Each host sets a local storage limit from 0 to 10,240 KiB, initially 1,024 KiB. It covers serialized held envelopes. Policy changes take effect at other peers when they learn the new version. Disabling hosting, withdrawing approval or reducing available space can evict held messages.
+
+### Local unread markers
+
+Opening a visible conversation submits the last incoming ID to the local authenticated `POST /api/seen` with fields `sender` and `through`. The peer advances only through an existing message in the named conversation. It ignores attempts to move the marker backwards. The local count persists in the private archive and never goes on the peer network. A delivery receipt only acknowledges storage.
+
+### Pause and resume
+
+An authenticated local `POST /api/pause` takes a `sender` ID and boolean `paused`. A paused recipient silently declines incoming envelopes from that sender, including mailbox copies. This setting persists in the encrypted local mail archive. No read receipt is generated. On resume the recipient sends `{"type":"MAIL_FETCH"}` to each connected approved host. The host coalesces requests until its next retry and delivers only still-permitted pending envelopes addressed to the authenticated requester. The poll does not name the paused sender. Previous versions ignore this optional frame. A reconnect also retries delivery.
 
 ### Delivery and expiry
 

@@ -21,3 +21,5 @@ events.jsonl.new
 governance.jsonl*
 *.invite.json
 *.address.json
+.common-room-*.lock*
+*.crbackup

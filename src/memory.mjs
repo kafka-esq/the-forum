@@ -8,11 +8,12 @@ export function createMemory({ me, now = Date.now, initial = null }) {
   const bodies = new Map();
   const choices = new Map(initial?.choices ?? []);
   const relations = new Map((initial?.trusted ?? []).map(edge => [edge.room + '/' + edge.author, edge]));
+  const muted = new Map((initial?.muted ?? []).map(edge=>[edge.room+'/'+edge.author,edge]));
   const requests = new Map();
   let groups, needed;
 
   function checkpoint() {
-    return {version:1, me, index:[...index.values()], choices:[...choices], trusted:[...relations.values()]};
+    return {version:1, me, index:[...index.values()], choices:[...choices], trusted:[...relations.values()],muted:[...muted.values()]};
   }
   function parentOf(e) {
     const p = index.get(e.parent);
@@ -131,6 +132,15 @@ export function createMemory({ me, now = Date.now, initial = null }) {
 
   function act({action,id,room,author} = {}) {
     const row = index.get(id);
+    if (action === 'mute' && row && row.author!==me) {
+      const {room,author}=row;
+      muted.set(room+'/'+author,{room,author});
+      return [];
+    }
+    if (action === 'unmute' && typeof room==='string' && typeof author==='string') {
+      if (!muted.delete(room+'/'+author)) throw Error('Unknown mute preference.');
+      return [];
+    }
     if (action === 'untrust' && !row && typeof room === 'string' && typeof author === 'string') {
       if (!relations.delete(room + '/' + author)) throw Error('Unknown trust relationship.');
       return [];
@@ -171,6 +181,9 @@ export function createMemory({ me, now = Date.now, initial = null }) {
     let discovery;
     for (const t of threads().values()) {
       const {id,room,author,time} = t.root;
+      // Muting changes presentation only. Keep relaying the signed originals
+      // and honour pre-existing saves until the reader chooses to remove them.
+      if (muted.has(room+'/'+author)) continue;
       const trusted = relations.has(room + '/' + author);
       const available = bodies.has(id);
       const age = Math.max(0,current - t.last) / DAY;
@@ -204,7 +217,7 @@ export function createMemory({ me, now = Date.now, initial = null }) {
       discovery.card.reason = 'Explore a new conversation';
       feed.splice(4,0,discovery);
     }
-    return {feed:feed.map(i => i.card),saved,hidden,expired,trusted:[...relations.values()]};
+    return {feed:feed.map(i => i.card),saved,hidden,expired,trusted:[...relations.values()],muted:[...muted.values()]};
   }
 
   return {track, view, act, checkpoint, wants, expiring, drop, context,

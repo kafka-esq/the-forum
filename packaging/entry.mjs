@@ -8,9 +8,9 @@ const root = data && isAbsolute(data) ? data : join(homedir(), '.local', 'share'
 process.env.RELAY_HOME ||= join(root, 'common-room', 'v0.2');
 const cmd = process.argv[2];
 if (cmd === '--version' || cmd === '-v') {
-  console.log('Common Room 0.6.0  |  ' + process.platform + ' ' + process.arch + '  |  Node ' + process.version);
+  console.log('Common Room 0.7.0  |  ' + process.platform + ' ' + process.arch + '  |  Node ' + process.version);
 } else if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
-  console.log(`Common Room 0.6.0
+  console.log(`Common Room 0.7.0
 
   common-room setup                   Set up your device in a local browser
   common-room demo                    Start three peers on this computer
@@ -21,6 +21,9 @@ if (cmd === '--version' || cmd === '-v') {
   common-room join FILE ORGANIZER_ID  Pin a verified group on this device
   common-room address FILE            Apply a signed change of address
   common-room start                   Open this device’s saved group
+  common-room start --offline         Sign locally without contacting peers
+  common-room backup FILE             Encrypt a stopped device profile
+  common-room restore FILE            Restore into a fresh profile
   common-room --version               Show build information
 
 Running with no arguments starts the local demo. Use Ctrl+C to stop.
@@ -31,7 +34,7 @@ ${process.env.RELAY_HOME}`);
 } else {
   if (!cmd) process.argv.push('demo');
   if (process.argv[2] === 'demo') {
-    console.log('Common Room 0.6.0  |  Local demo');
+    console.log('Common Room 0.7.0  |  Local demo');
     console.log('Open the three URLs below in separate browser tabs. Use sample text only.');
   }
   await import('./peer.mjs');

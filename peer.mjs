@@ -3,6 +3,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { checkCard, checkEndpoint, checkRoster, createSetup, loadDevice, publicCard, save } from './src/invitations.mjs';
 import { runPeer } from './src/runtime.mjs';
+import { runBackup } from './src/backup.mjs';
+import { lockDevice } from './src/device-lock.mjs';
 import { runSetup } from './src/setup.mjs';
 
 const home = resolve(process.env.RELAY_HOME || join(import.meta.dirname, '.relay'));
@@ -25,7 +27,7 @@ function show({organizer,cards}) {
 
 const running = [];
 async function serve(device, roster, webPort) {
-  const instance = await runPeer({ ...device, roster, webPort, demo: action === 'demo' });
+  const instance = await runPeer({ ...device, roster, webPort, demo: action === 'demo', offline:action==='start' && args[0]==='--offline' });
   running.push(instance);
   const self = roster.find(p => p.id === device.identity.id);
   console.log(self.name + '  ' + instance.url + '  (peer ' + self.host + ':' + self.port + ')');
@@ -33,7 +35,8 @@ async function serve(device, roster, webPort) {
 }
 
 async function main() {
-  if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Use Node.js 22 or newer.');
+  if (['backup','restore'].includes(action) && args.length===1)
+    return runBackup({action,home,file:args[0]});
   if (!Number.isInteger(ui) || ui < 1 || ui + (action === 'mesh' ? 11 : action === 'demo' ? 2 : 0) > 65535) throw Error('Invalid RELAY_WEB_PORT.');
   if (action==='setup' && !args.length) {
     return runSetup({setup,tcp,webPort:ui,open:async()=>{
@@ -91,7 +94,8 @@ async function main() {
     return;
   }
   if (action === 'start') {
-    const {device,roster} = await setup.start(args.map(path=>read(path)));
+    const cards=args[0]==='--offline'?args.slice(1):args;
+    const {device,roster} = await setup.start(cards.map(path=>read(path)));
     console.log('Trusted networks only. Keep the full browser link private.');
     await serve(device,roster,ui);
     return;
@@ -100,23 +104,31 @@ async function main() {
   node peer.mjs demo
   node peer.mjs mesh
   node peer.mjs setup
+  node peer.mjs backup FILE
+  node peer.mjs restore FILE
   node peer.mjs init NAME LOCAL_IPV4
   node peer.mjs invite FILE OTHER.address.json ...
   node peer.mjs inspect FILE
   node peer.mjs join FILE ORGANIZER_PUBLIC_KEY
   node peer.mjs address OTHER.address.json
-  node peer.mjs start [OTHER.peer.json ...]`);
+  node peer.mjs start [--offline] [OTHER.peer.json ...]`);
   if (action && !['--help', '-h', 'help'].includes(action)) process.exitCode = 1;
 }
 
-async function stop() { await Promise.allSettled(running.map(peer => peer.close())); }
+let release;
+async function stop() {
+  await Promise.allSettled(running.map(peer => peer.close()));
+  await release?.();
+}
 try {
+  if (['init','start','setup','invite','inspect','join','address','backup','restore','mesh','demo'].includes(action))
+    release=await lockDevice(home,['mesh','demo'].includes(action)?action:'device');
   await main();
   if (running.length) {
     console.log('Press Ctrl+C to stop. History and keys stay in ' + home);
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
-  }
+  } else await release?.();
 } catch (e) {
   console.error(e.message);
   await stop();

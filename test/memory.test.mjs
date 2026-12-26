@@ -111,3 +111,23 @@ test('a later reply or save repairs missing context on a subsequent sync, even a
   at(11); assert(copy.wants('second'));
   assert.throws(()=>createMemory({me:'someone',initial:m.checkpoint()}));
 });
+
+test('muting follows the reader and space across restarts without erasing saves or votes',()=>{
+  const {m,push,now}=make();
+  push('root');push('chat','Alex',null,'runs');
+  m.act({action:'save',id:'root'});
+  m.act({action:'trust',id:'root'});
+  assert.throws(()=>m.act({action:'mute',id:'unknown'}));
+  m.act({action:'mute',id:'root'});
+  push('next');
+  assert.deepEqual(m.view().feed.map(c=>c.id),['chat']);
+  assert(m.has('root') && m.has('next'));
+  const restart=createMemory({me:'me',now,initial:JSON.parse(JSON.stringify(m.checkpoint()))});
+  assert.deepEqual(restart.view().muted,[{room:'gear',author:'Alex'}]);
+  restart.track({id:'root',author:'Alex',parent:null,room:'gear',time:0,content:'original'});
+  assert.deepEqual(restart.view().saved,[]);
+  assert.throws(()=>restart.act({action:'unmute',room:'runs',author:'Alex'}));
+  restart.act({action:'unmute',room:'gear',author:'Alex'});
+  assert.equal(restart.view().saved[0].content,'original');
+  assert(restart.view().feed[0].trusted);
+});

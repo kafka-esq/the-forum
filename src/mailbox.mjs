@@ -11,7 +11,49 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     limit: 1024, policies: {[me]:codec.policy(1,demo,defaults)}, history:[], held:[], receipts:[]
   };
   const {policies,history,held,receipts} = state;
+  // Only this device knows which inbound messages have been displayed.
+  // An older archive has no read markers. Start its existing history at zero
+  // unread instead of announcing every previous conversation as new.
+  if (!state.seen) {
+    state.seen=Object.create(null);
+    for (const m of history) if(m.to===me)
+      state.seen[m.from]=(state.seen[m.from]??0)+1;
+  }
+  function seen(sender,through) {
+    healthy();
+    if (!members.has(sender) || sender===me) throw Error('Unknown sender.');
+    let count=0;
+    for(const m of history) if(m.from===sender && m.to===me) {
+      count++;
+      if(m.id===through){
+        // A second tab can mark an older message but cannot move us back.
+        if(count>(state.seen[sender]??0)){state.seen[sender]=count;commit();}
+        return;
+      }
+    }
+    throw Error('Unknown incoming message.');
+  }
   const mine = () => policies[me];
+  // Private local preference. Never send it in a signed hosting policy.
+  const paused = new Set(state.paused ?? []);
+  const refreshAt = new Map();
+  function pause(sender,value) {
+    healthy();
+    if (!members.has(sender) || sender===me || typeof value!=='boolean')
+      throw Error('Select a different member and a private delivery preference.');
+    if (value) paused.add(sender); else paused.delete(sender);
+    state.paused=[...paused];
+    commit();
+    if (!value) {
+      // A connected relay may already have tried to deliver while paused.
+      // Request pending mail without disclosing which sender was paused.
+      for (const id of mine().approved) {
+        if (connected.has(id)) send(id,{type:'MAIL_FETCH'});
+        else dial(id);
+      }
+      drain();
+    }
+  }
   let failure;
   function healthy() { if (failure) throw failure; }
   function commit() {
@@ -140,6 +182,10 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
       for (const id of m.offered) if (!m.holders.includes(id)) dial(id);
     }
     for (const e of held) dial(e.to);
+    for (const [id,due] of refreshAt) if (now()>=due) {
+      refreshAt.delete(id);
+      if (connected.has(id)) deliverHeld(id);
+    }
     for (const r of receipts) dial(r.from);
     route();
   }
@@ -147,9 +193,32 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
   // A later empty list MUST propagate because it can revoke an earlier grant.
   const share = p => p.version > 1 || p.enabled || p.approved.length;
   function apply(p,limit = state.limit,source = null) {
-    if (p?.version <= (policies[p?.owner]?.version ?? 0)) return;
+    const previous = policies[p?.owner];
+    const equal = previous && p.version===previous.version;
+    if (previous && (p.version<previous.version ||
+        (equal && (p.owner!==me || p.signature===previous.signature)))) return;
     codec.verifyPolicy(p);
     if (!share(p)) return;
+    if (p.owner===me) {
+      const restored = source!==null;
+      if (restored) {
+        // Another member retained my more recent signed settings. Accept
+        // withdrawals immediately, never resurrect a grant on their word.
+        const oldHosts = new Set(previous.approved);
+        const approved = p.approved.filter(id=>oldHosts.has(id));
+        const enabled = p.enabled && previous.enabled;
+        const copies = Math.min(p.copies,previous.copies);
+        if (equal || enabled!==p.enabled || copies!==p.copies || approved.length!==p.approved.length) {
+          // Resolve equal-version forks deterministically. Send this stricter
+          // revision back to the supplier too. Otherwise reuse the signed
+          // incoming revision and avoid an endless sequence of increments.
+          p = codec.policy(p.version+1,enabled,approved.sort(),copies);
+          codec.verifyPolicy(p);
+          source = null;
+        }
+      }
+      state.reconciled = restored;
+    }
     state.limit = limit;
     policies[p.owner] = p;
     // Withdraw consent immediately on learning a newer policy. A smaller quota
@@ -168,13 +237,15 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
       probing.get(m.id)?.delete(p.owner);
     }
     commit();
-    for (const id of connected) if (id !== source && id !== p.owner)
+    for (const id of connected) if (id !== source)
       send(id,{type:'MAIL_POLICY',policy:p});
     for (const e of evicted) send(e.from,{type:'MAIL_REFUSED',id:e.id});
     route();
   }
-  function configure({enabled,limit,approved,copies = 3}) {
+  function configure({enabled,limit,approved,copies = 3,version}) {
     sweep();
+    if (version!==undefined && version!==mine().version)
+      throw Error('Mailbox permissions changed. Reopen the mailbox and review the current settings.');
     if (!Number.isSafeInteger(limit) || limit < 0 || limit > 10240 ||
         typeof enabled !== 'boolean' || !Array.isArray(approved) || !Number.isSafeInteger(copies) || copies < 1)
       throw Error('Check the mailbox limit, copy count and approved peers.');
@@ -194,6 +265,7 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     codec.verifyEnvelope(e);
     if (e.time > now()+120000 || !live(e) || e.from === me) return;
     if (e.to === me) {
+      if (paused.has(e.from)) return;
       if (source !== e.from && !mine().approved.includes(source)) return;
       let m = history.find(m=>m.id===e.id);
       if (!m) {
@@ -254,19 +326,29 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
       if (source === r.to && !sendAck(r.from,r)) dial(r.from);
     }
   }
+  function deliverHeld(id) {
+    for (const e of held) if (e.to===id && permits(e)) send(id,{type:'MAIL',envelope:e});
+  }
   function receive(id,f) {
     if (!members.has(id) || id===me || !connected.has(id)) return;
     sweep();
-    if (f.type==='MAIL_POLICY') {
-      if (f.policy.owner !== me) apply(f.policy,state.limit,id);
+    if (f.type==='MAIL_FETCH') {
+      // Coalesce repeated polls from a given contact in one retry interval.
+      if (Object.keys(f).length===1 && !refreshAt.has(id)) refreshAt.set(id,now());
+    } else if (f.type==='MAIL_POLICY') {
+      apply(f.policy,state.limit,id);
     } else if (f.type==='MAIL_HAVE') {
       if (!Array.isArray(f.versions) || f.versions.length > 128) return;
       const owners = new Set();
       for (const pair of f.versions) {
         if (!Array.isArray(pair) || pair.length !== 2) return;
         const [owner,version] = pair;
-        if (owner !== me && members.has(owner) && Number.isSafeInteger(version) &&
-            version > (policies[owner]?.version ?? 0)) owners.add(owner);
+        if (!members.has(owner) || !Number.isSafeInteger(version)) continue;
+        // Only the owner can reconcile divergent grants issued at the same
+        // revision after an offline edit. The hint can trigger a request only.
+        const conflict = owner===me && version===mine().version &&
+          typeof f.ownerSignature==='string' && f.ownerSignature!==mine().signature;
+        if (conflict || version>(policies[owner]?.version??0)) owners.add(owner);
       }
       if (owners.size) send(id,{type:'MAIL_WANT',owners:[...owners]});
     } else if (f.type==='MAIL_WANT') {
@@ -298,11 +380,18 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     // New links exchange bounded revision inventories. A returning sender can
     // learn the recipient's latest signed settings from any reachable member.
     const versions = [];
-    for (const policy of Object.values(policies)) if (policy.owner !== id && share(policy)) {
-      versions.push([policy.owner,policy.version]);
-      if (versions.length === 128) send(id,{type:'MAIL_HAVE',versions:versions.splice(0)});
+    function inventory() {
+      const frame = {type:'MAIL_HAVE',versions:versions.splice(0)};
+      // Preserve v0.6 inventory pairs. Only include a signature hint for
+      // the peer's own record and only on the page containing that record.
+      if (frame.versions.some(([owner])=>owner===id)) frame.ownerSignature=policies[id].signature;
+      send(id,frame);
     }
-    if (versions.length) send(id,{type:'MAIL_HAVE',versions});
+    for (const policy of Object.values(policies)) if (share(policy)) {
+      versions.push([policy.owner,policy.version]);
+      if (versions.length===128) inventory();
+    }
+    if (versions.length) inventory();
     for (const r of receipts) if (r.from===id) sendAck(id,r);
     for (const m of history) {
       if (m.receipt && live(m) && (m.from===id || m.offered?.includes(id))) sendAck(id,m.receipt);
@@ -316,14 +405,17 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
         dispatch(m);
       }
     }
-    for (const e of held) if (e.to===id) send(id,{type:'MAIL',envelope:e});
+    refreshAt.delete(id);
+    deliverHeld(id);
     drain();
   }
   function view() {
     sweep();
-    const {enabled,approved,copies} = mine();
+    const {enabled,approved,copies,version} = mine();
     return {
-      mailbox:{enabled,limit:state.limit,used:used(),count:held.length,approved,copies},
+      paused:[...paused],seen:{...state.seen},
+      mailbox:{enabled,limit:state.limit,used:used(),count:held.length,approved:[...approved],copies,
+        version,reconciled:!!state.reconciled},
       messages:history.map(({id,from,to,time,content,via,holders,receipt,envelope})=>({
         id,from,to,time,content,via,copies:holders?.length??0,
         status:to===me?'received':receipt?'delivered':!envelope?'expired':holders.length?'stored':'queued'
@@ -332,5 +424,5 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
   }
   sweep();
   commit();
-  return {post,configure,receive,sync,view,sweep,route,retry,tick,resume};
+  return {post,configure,seen,pause,receive,sync,view,sweep,route,retry,tick,resume};
 }

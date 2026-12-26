@@ -206,5 +206,5 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
   function evict(ids) {
     for (const id of ids) if (log.get(id)?.author !== me) log.delete(id);
   }
-  return { post, sync, receive, events, addRoom, request, evict };
+  return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict };
 }

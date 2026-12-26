@@ -20,13 +20,22 @@ Start an existing group with `./common-room start` or `node peer.mjs start`. Kee
 
 [First setup and upgrade notes](CLI.md#separate-computers-on-a-trusted-private-lan) · [Invitation format](docs/invites.md) · [Encrypted links](docs/transport.md)
 
-## Explore v0.6
+## Keep control of your copy
+
+- **Away from your usual network?** Use `./common-room start --offline`. Read, sign and queue from the same device. Switch online when you are ready.
+- **Missing a post?** Choose **My feed → Expired → Request copy**. A live peer looks for the signed original along a single bounded path if immediate neighbours cannot help. A post can still be lost. [Measurements from 3,000 peers](docs/recall.md)
+- **Need a break?** Open the check mark on a post to mute its author in that space. Undo via **My feed → Muted**. Open a private conversation to pause incoming private mail. Pausing preserves the history and pending messages may arrive after resuming.
+- **Changing computers?** Stop the independent peer first. [Make an encrypted backup](docs/backup.md) and restore into a fresh data directory. Only run one copy of your keys. The [profile lock](docs/device-lock.md) protects a single local data folder.
+
+## Explore v0.7
 
 **Try a change of leadership.** Start the three-peer demo or open the downloaded `Common-Room.html`. In Sam’s view go to **Governance → Create community**, choose the initial rules. Switch Sam offline. Alice can propose a change of leadership and Bob can vote yes. When Sam reconnects, his device verifies the result. Each community gets a home chat or board.
 
 The founder chooses the first government. A majority of eligible members can replace it. The same rule applies to representative, direct, council and founder-led communities. Trust and server capacity never give extra votes. [How decisions work](GOVERNANCE.md) · [Article XI](CONSTITUTION.md#xi-consent-of-the-governed)
 
 **Test the limits.** The [3,000-voter trial](bench/Governance.md) measures the effect of collusion, repeated votes, conflicting ballots, offline voters and a restricted founding roster. The [combined trials](bench/System.md) exercise 100 communities per run through 16 simulated days of messaging, voting, outages and memory loss. Open `Governance-Lab.html` from the downloaded source to explore how the voting threshold works.
+
+The [live trial](bench/Live.md) runs 60 separately stored peers over real encrypted loopback sockets on a single machine. The browser checks in [browser-tests](browser-tests) use Python with Playwright and Chromium. Run `python browser-tests/invitation.py` and `python browser-tests/offline.py` from the project root. Set `CHROMIUM` to your browser executable.
 
 **Follow a conversation across a network.** Open [Memory-Lab.html](Memory-Lab.html) from a downloaded copy of this repository. Press Play, follow the river trail map, then select a device. Save a thread, take its author offline, add a peer or reply to a fading conversation. This 42-day illustration uses the live memory engine. Its changing membership and simplified links are simulated.
 
@@ -36,11 +45,11 @@ The founder chooses the first government. A majority of eligible members can rep
 
 [Three 3,000-user memory trials](bench/Memory.md) · [Governance and evidence](GOVERNANCE.md) · [Feed and retention rules](PROTOCOL.md#local-memory-and-feed)
 
-## Run v0.6.0
+## Run v0.7.0
 
 **Linux x64 executable.** Extract the build, open a terminal in the extracted folder and run `./common-room`. The executable includes its runtime and dependencies.
 
-**From source.** Use Node.js 22 or newer and npm. Run these commands in the project directory.
+**From source.** Use Node.js 22.13+ on the 22.x line, or Node.js 24+ and npm. Run these commands in the project directory.
 
 ```sh
 npm ci --ignore-scripts

@@ -158,3 +158,68 @@ test('a full mailbox refuses additional deposits without losing the existing one
   assert.equal(bob.view().mailbox.used,0);
   assert.equal(alice.view().messages.length,2);
 });
+
+test('pausing an inbox is private and reversible for direct and relayed delivery',async t=>{
+  const {peers:[sam,alice,bob],wire,flush,advance}=await network(t);
+  bob.configure();alice.configure([bob]);
+  const before=wire.length;
+  assert.throws(()=>alice.box.pause(alice.id,true));
+  assert.throws(()=>alice.box.pause(sam.id,'yes'));
+  alice.box.pause(sam.id,true);
+  assert.equal(wire.length,before);
+  sam.send(alice,'still waiting');
+  assert.equal(alice.view().messages.length,0);
+  assert.deepEqual(alice.view().paused,[sam.id]);
+  assert(!wire.some(w=>w.from===alice.id&&w.frame.type==='MAIL_ACK'));
+  alice.off();sam.send(alice,'via mailbox');sam.off();alice.on();
+  assert.equal(alice.view().messages.length,0);
+  assert(bob.view().mailbox.count>0);
+  bob.send(alice,'another person');
+  assert.deepEqual(alice.view().messages.map(m=>m.content),['another person']);
+  alice.box.pause(sam.id,false);
+  alice.off();alice.on();sam.on();advance(100);flush();
+  assert.equal(alice.view().messages.length,3);
+  assert.equal(bob.view().mailbox.count,0);
+  assert(!JSON.stringify(wire).includes('paused'));
+});
+
+test('resuming fetches waiting relay copies while the original sender stays offline',async t=>{
+  const {peers:[sam,alice,bob],wire,flush,advance}=await network(t);
+  bob.configure(); alice.configure([bob]); alice.box.pause(sam.id,true);
+  alice.off(); sam.send(alice,'deliver me later'); sam.off(); alice.on();
+  assert.equal(bob.view().mailbox.count,1);
+  assert.equal(alice.view().messages.length,0);
+  alice.box.pause(sam.id,false);
+  flush();
+  const requests=wire.filter(w=>w.frame.type==='MAIL_FETCH');
+  assert.equal(requests.length,1);
+  assert.deepEqual(requests[0].frame,{type:'MAIL_FETCH'});
+  for(let i=0;i<10;i++)bob.box.receive(alice.id,requests[0].frame);
+  const n=wire.length;
+  advance(5000);
+  bob.box.retry();flush();
+  assert.equal(wire.slice(n).filter(w=>w.frame.type==='MAIL').length,1);
+  assert.equal(alice.view().messages[0].content,'deliver me later');
+  assert.equal(bob.view().mailbox.count,0);
+  sam.on();
+  assert.equal(sam.view().messages[0].status,'delivered');
+});
+
+test('conversation markers are local and monotonic even when another message arrives',async t=>{
+  const {peers:[sam,alice,bob],wire}=await network(t);
+  sam.send(alice,'a');sam.send(alice,'b');
+  const [a,b]=alice.view().messages;
+  const old=wire.length;
+  assert.deepEqual(alice.view().seen,{});
+  assert.throws(()=>alice.box.seen(bob.id,a.id));
+  alice.box.seen(sam.id,a.id);
+  assert.equal(alice.view().seen[sam.id],1);
+  alice.box.seen(sam.id,b.id);
+  alice.box.seen(sam.id,a.id);
+  assert.equal(wire.length,old);
+  assert.equal(alice.view().seen[sam.id],2);
+  assert.deepEqual(sam.view().seen,{});
+  const roster=[sam,alice,bob].map(n=>({id:n.id,proof:n.keys.proof,box:n.keys.box}));
+  const restarted=createMailbox({...alice,roster,send:()=>false,now:()=>a.time});
+  assert.equal(restarted.view().seen[sam.id],2);
+});

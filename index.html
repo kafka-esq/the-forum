@@ -360,7 +360,7 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
 <body>
 <header class="top">
  <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room</div>
- <span class="tag" id="edition">v0.6</span><div class="spacer"></div>
+ <span class="tag" id="edition">v0.7</span><div class="spacer"></div>
  <a class="text-btn" id="lab" href="Memory-Lab.html" target="_blank" rel="noopener noreferrer" aria-label="Network lab" title="Explore the simulated network"></a>
  <button class="soft" id="unlock-peer" hidden>Unlock</button>
  <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
@@ -403,7 +403,7 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
    <span id="space-format" class="meta"></span>
    <button type="button" id="demo-week" class="soft" hidden aria-label="Advance demo by 7 days" title="Advance all three simulated devices by a week">+7 days</button>
    <button type="button" id="create-community" class="soft" hidden>+ Create community</button>
-   <span id="private-label" hidden>Private</span>
+   <button class="soft" type="button" id="private-label" hidden>Pause mail</button>
   </header>
   <nav id="feed-nav" aria-label="My feed" hidden>
    <button type="button" data-view="feed">For me</button>
@@ -411,6 +411,7 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
    <button type="button" data-view="hidden">Hidden</button>
    <button type="button" data-view="expired">Expired</button>
    <button type="button" data-view="trusted">Trust</button>
+   <button type="button" data-view="muted">Muted</button>
   </nav>
   <div class="offline" id="offline" hidden></div>
   <button id="community-notice" type="button" hidden></button>
@@ -472,7 +473,7 @@ const storageKey='commonroom-v1';
 let box=null, state, room='runs', savedMain, tourResult, activeTour=false, running=false, busy=false;
 let newestRequest=0, inMemory=false, lastSnapshot='',toastTimer,polling=false;
 const drafts=new Map(),unfolded=new Map();
-const dmDrafts=new Map(),lastSeen=new Map();
+const dmDrafts=new Map(),marking=new Set();
 let dm=null, access='', feedView=null, governing='';
 const accessKey='common-room-private-v2';
 const offlineKey='common-room-public-v1';
@@ -484,11 +485,16 @@ const canDraft=()=>!readOnly()||(peerDown&&keepOffline);
 
 // Keep a separate, opt-in browser copy. Explicit field lists prevent a future
 // change in the authenticated API response from silently persisting private data.
-function publicCopy({me,members,rooms,events}){
+function visiblePosts(events,memory){
+  if(!memory?.muted?.length)return events;
+  const skip=new Set(memory.muted.map(({room,author})=>room+'/'+author));
+  return events.filter(e=>!skip.has(e.room+'/'+e.author));
+}
+function publicCopy({me,members,rooms,events,memory}){
   return {me,
     members:members.map(({id,name})=>({id,name})),
     rooms:rooms.map(({id,name,format,creator})=>({id,name,format,creator})),
-    events:events.slice(-200).map(({id,room,author,time,parent,content})=>({id,room,author,time,parent,content}))
+    events:visiblePosts(events,memory).slice(-200).map(({id,room,author,time,parent,content})=>({id,room,author,time,parent,content}))
   };
 }
 function rememberPublic(){
@@ -501,18 +507,32 @@ function rememberPublic(){
     localStorage.setItem(offlineKey,state.me);
   }catch{toast(cacheFailure);}
 }
-function saveDrafts(){
+// A tab writing in one room must never replace another room's draft.
+const roomDraftKey=id=>draftKey()+':'+id;
+const validDraft=d=>typeof d?.content==='string'&&d.content.length<=2000&&
+  (d.parent===null||(typeof d.parent==='string'&&/^[\w-]{43}$/.test(d.parent)));
+function clearDrafts(){
+  const base=draftKey();
+  for(const key of Object.keys(localStorage)){
+    if(key===base||key.startsWith(base+':'))localStorage.removeItem(key);
+  }
+}
+function saveDrafts(all=false){
   if(!keepOffline||DEMO||!canDraft())return;
   try{
     if(localStorage.getItem(publicCopyKey(state.me))===null){keepOffline=false;return;}
-    const rows=[];
-    for(const {id} of state.rooms){
+    for(const {id} of all?state.rooms:[{id:room}]){
       const d=drafts.get(state.me+':'+id);
-      if(d&&(d.content||d.parent))rows.push({id,content:d.content,parent:d.parent});
+      if(d&&(d.content||d.parent))localStorage.setItem(roomDraftKey(id),JSON.stringify({content:d.content,parent:d.parent}));
+      else if(!all)localStorage.removeItem(roomDraftKey(id));
     }
-    if(rows.length)localStorage.setItem(draftKey(),JSON.stringify(rows));
-    else localStorage.removeItem(draftKey());
   }catch{toast(cacheFailure);}
+}
+function loadRoomDraft(id){
+  const key=state.me+':'+id;
+  const d=JSON.parse(localStorage.getItem(roomDraftKey(id))||'null');
+  if(d===null)drafts.delete(key);
+  else if(validDraft(d))drafts.set(key,{content:d.content,parent:d.parent});
 }
 function selectCopy(){
   keepOffline=false;
@@ -522,11 +542,20 @@ function selectCopy(){
     keepOffline=localStorage.getItem(publicCopyKey(state.me))!==null;
     if(!keepOffline){localStorage.removeItem(offlineKey);return;}
     if(!canDraft())return;
-    for(const {id,content,parent} of JSON.parse(localStorage.getItem(draftKey())||'[]')){
-      if(state.rooms.some(r=>r.id===id)&&typeof content==='string'&&content.length<=2000&&
-        (parent===null||/^[\w-]{43}$/.test(parent)))
-        drafts.set(state.me+':'+id,{content,parent});
+    // Move v0.6 draft arrays once. An interrupted migration must not replace
+    // a newer per-room draft or delete the old array before all writes finish.
+    const previous=localStorage.getItem(draftKey());
+    if(previous!==null){
+      for(const row of JSON.parse(previous)){
+        if(!validDraft(row)||!state.rooms.some(r=>r.id===row.id))continue;
+        const key=roomDraftKey(row.id);
+        if(localStorage.getItem(key)===null){
+          localStorage.setItem(key,JSON.stringify({content:row.content,parent:row.parent}));
+        }
+      }
+      localStorage.removeItem(draftKey());
     }
+    for(const {id} of state.rooms)loadRoomDraft(id);
   }catch{toast(cacheFailure);}
 }
 function readCopy(){
@@ -581,9 +610,9 @@ function lockPrivate(){
   access='';
   try{sessionStorage.removeItem(accessKey);}catch{}
   ++newestRequest;
-  dm=feedView=null;governing='';dmDrafts.clear();lastSeen.clear();drafts.clear();
+  dm=feedView=null;governing='';dmDrafts.clear();marking.clear();drafts.clear();
   $('dm-message').value='';
-  if($('mail-form')||$('space-form')||$('governance-form')||$('modbody').querySelector('[data-memory]')){
+  if($('pause-form')||$('mail-form')||$('space-form')||$('governance-form')||$('modbody').querySelector('[data-memory]')){
     $('modal').close();
     $('modbody').replaceChildren();
   }
@@ -615,7 +644,7 @@ const keyFor=()=>state.me+':'+room;
 const space=()=>state.rooms.find(r=>r.id===room);
 const format=()=>space().format;
 const spaceLabel=r=>(r.format==='board'?'':'#')+r.name;
-const currentPosts=()=>state.events.filter(e=>e.room===room);
+const currentPosts=()=>visiblePosts(state.events.filter(e=>e.room===room),state.memory);
 
 function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
 function warn(msg=''){$('notice').textContent=msg;$('notice').hidden=!msg;}
@@ -642,6 +671,13 @@ function eventDetails(e){
     button.textContent=(trusted?'Revoke trust in ':'Trust ')+getName(e.author)+' in this space';
     button.onclick=()=>{$('modal').close();memoryAction(button.dataset);};
     $('modbody').append(button);
+    const mute=document.createElement('button');
+    mute.className='soft';
+    mute.dataset.memory='mute';
+    mute.dataset.id=e.id;mute.dataset.author=e.author;
+    mute.textContent='Mute '+getName(e.author)+' in this space';
+    mute.onclick=()=>{$('modal').close();memoryAction(mute.dataset);};
+    $('modbody').append(mute);
   }
 }
 // An installed shortcut starts on the bare URL, possibly outside the tab
@@ -671,11 +707,11 @@ $('unlock-peer').onclick=()=>{
 };
 function about(){
   const install='<h3>Install Common Room</h3><p>Open this page from a secure web address or localhost. Use Install app in your browser menu or Add to Home Screen in the share menu. Wait for the first visit to finish loading before going offline.</p>';
-  if(!state)return show('Common Room · 0.6',install);
+  if(!state)return show('Common Room · 0.7',install);
   const controls=DEMO?'':'<div class="settings local-copy"><label class="check-line"><input type="checkbox" id="keep-offline" '+(keepOffline?'checked':readOnly()?'disabled':'')+'>Keep public rooms offline</label>'+
     '<p class="minor">Store up to 200 recent public posts across rooms, member names, public IDs and unsent public drafts in this browser. Anyone with access to this browser profile can read them. Turning this off removes this peer’s browser copies. Private messages and feed choices stay with your peer.</p>'+
     '<p class="minor">When your peer is unavailable, you can draft here. Reopen your full link and send manually once the peer returns.</p></div>';
-  show('Common Room · 0.6',controls+install+
+  show('Common Room · 0.7',controls+install+
     (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
     '<h3>My feed</h3><p>This device ranks public threads across spaces. Opening a thread from My feed tells the device you want to return. Scrolling past it has no effect. Trust gives someone’s posts more weight in one space. You can revoke it under Trust.</p><p>Your own posts and their context stay here. Other posts have a seven-day starting window. Opening a thread extends the window, and spaced visits can extend it again. Save keeps a thread until you unsave it. Hiding changes your feed only. Expired threads can be requested again if a peer still has a copy.</p>'+
     '<h3>Governance</h3><p>Create a community and choose its first voting rules. Each proposal names the decision and the voters who can make it. Votes are signed and visible to this group. A trusted author gets the same vote as anyone else. <a href="./Governance-Lab.html" target="_blank" rel="noopener noreferrer">Explore voting thresholds</a>.</p>'+
@@ -690,9 +726,9 @@ function about(){
         localStorage.setItem(publicCopyKey(state.me),JSON.stringify(publicCopy(state)));
         localStorage.setItem(offlineKey,state.me);
         keepOffline=true;
-        saveDrafts();
+        saveDrafts(true);
       }else{
-        localStorage.removeItem(draftKey());
+        clearDrafts();
         localStorage.removeItem(publicCopyKey(state.me));
         localStorage.removeItem(offlineKey);
         keepOffline=false;
@@ -705,7 +741,7 @@ function about(){
 }
 function renderMembers(){
   const totals=new Map(),received=new Map();
-  for(const e of state.events)totals.set(e.room,(totals.get(e.room)||0)+1);
+  for(const e of visiblePosts(state.events,state.memory))totals.set(e.room,(totals.get(e.room)||0)+1);
   for(const m of state.private?.messages||[])received.set(m.from,(received.get(m.from)||0)+1);
   $('my-feed').hidden=!state.memory;
   const governingNow=feedView==='governance';
@@ -740,8 +776,7 @@ function renderMembers(){
     const choice=avatar(id)+'<span class="name">'+label(id)+(mine?'<span class="me">You</span>':'')+'</span>';
     if(personal&&!mine){
       const count=received.get(id)||0;
-      if(!lastSeen.has(id)||id===dm)lastSeen.set(id,count);
-      const unseen=count-lastSeen.get(id);
+      const unseen=count-(personal.seen?.[id]??0);
       const title='Private message '+label(id);
       return '<button class="member contact '+(id===dm?'selected':'')+'" data-dm="'+id+'" aria-pressed="'+(dm===id)+'" title="'+title+'" aria-label="'+title+'"><span class="choose">'+choice+'</span>'+
         (unseen>0?'<b class="badge">'+unseen+'</b>':icon('lock',15))+
@@ -800,7 +835,8 @@ const memoryText={
   feed:['Opening a thread keeps it longer on this device. Trust applies to one space.', 'New public threads will appear here.'],
   saved:['You keep these threads on this device until you unsave them.', 'Save a thread to keep a local copy.'],
   hidden:['Hidden threads stay out of your feed. You can still open available copies in their spaces.', 'No hidden threads.'],
-  expired:['This device kept a reference after the text expired. Ask for a copy when online.', 'No expired threads.'],
+  expired:['Request a signed copy from the group. The author is often the best source. Recovery can fail if they are offline.', 'No expired threads.'],
+  muted:['Muted posts disappear from this space and your feed. Other members and votes are unaffected. Existing saves remain on this device.', 'You haven’t muted anyone. Select a post’s verification icon to mute its author in that space.'],
   trusted:['Your feed gives these authors more weight in the spaces shown. Only you see this list.', 'You haven’t trusted an author in any space.']
 };
 function renderMemory(jump){
@@ -817,6 +853,9 @@ function renderMemory(jump){
     const {id,author,room:roomId,available,saved,hidden,trusted}=card;
     const where=esc(names.get(roomId)||'Space');
     const byline='<div class="memory-byline">'+avatar(author)+'<b class="name">'+label(author)+'</b><span>'+where+'</span></div>';
+    if(feedView==='muted'){
+      return '<article class="trust-row">'+byline+'<button class="soft" data-memory="unmute" data-room-id="'+esc(roomId)+'" data-author="'+esc(author)+'">Unmute</button></article>';
+    }
     if(feedView==='trusted'){
       return '<article class="trust-row">'+byline+'<button class="soft" data-memory="untrust" data-room-id="'+esc(roomId)+'" data-author="'+esc(author)+'">Revoke trust</button></article>';
     }
@@ -854,8 +893,10 @@ function memoryAction({memory:action,id,author,roomId}){
   act(async()=>{
     const key=access;
     const choice=id?{action,id}:{action,room:roomId,author};
-    if(DEMO)await box.remember(state.me,choice);
-    else await remote('memory',choice);
+    if(action==='mute'&&draft().parent&&state.events.some(e=>e.id===draft().parent&&e.author===author)){
+      draft().parent=null;saveDrafts();
+    }
+    const result=DEMO?await box.remember(state.me,choice):await remote('memory',choice);
     await refresh();
     if(!state.memory||key!==access)return;
     if(action==='open'){
@@ -869,7 +910,8 @@ function memoryAction({memory:action,id,author,roomId}){
     }else{
       const notes={save:'Saved on this device.',unsave:'Removed from Saved.',hide:'Hidden from your feed.',
         restore:'Removed from Hidden.',trust:'Trusted in this space only.',untrust:'Trust revoked in this space.',
-        recall:'Requested a copy. A peer must still have it.'};
+        mute:'Muted here. Undo in My feed → Muted.',unmute:'Posts visible again in this space.',
+        recall:result?.lookups?'Looking for a signed copy through nearby peers.':result?.neighbours?'Asked connected peers for a copy.':'No connected neighbours. Try again when a peer returns.'};
       if(DEMO&&action==='recall')notes.recall=state.events.some(e=>e.id===id)?
         'Copy restored from a peer.':'No online peer had this post. Reconnect another device and try again.';
       toast(notes[action]);
@@ -944,7 +986,7 @@ function resize(){
   $(dm?'dm-send':'send').disabled=m.disabled||peerDown||!m.value.trim()||busy||running;
 }
 function compose(){
-  const data=draft(),p=state.events.find(e=>e.id===data.parent);
+  const data=draft(),p=currentPosts().find(e=>e.id===data.parent);
   const board=format()==='board';
   const m=$('message');m.disabled=running||!canDraft();if(m.value!==data.content)m.value=data.content;
   m.placeholder=p?'Reply to '+getName(p.author)+'…':board?'New topic…':'Message #'+space().name+'…';
@@ -963,10 +1005,23 @@ function delivery(m){
   if(m.status==='expired')return 'Expired · Delivery unconfirmed';
   return 'Queued · Retries automatically';
 }
+function markDisplayed(){
+  if(!dm||!state?.private||document.visibilityState!=='visible')return;
+  const incoming=state.private.messages.filter(m=>m.from===dm);
+  if(incoming.length<=(state.private.seen?.[dm]??0))return;
+  const through=incoming.at(-1).id;
+  if(marking.has(through))return;
+  marking.add(through);
+  remote('seen',{sender:dm,through}).catch(()=>toast('Could not save the unread count.'))
+    .finally(()=>marking.delete(through));
+}
+document.addEventListener('visibilitychange',markDisplayed);
 function renderPrivate(jump){
   const feed=$('feed'),m=$('dm-message'),name=getName(dm);
   const anchor=feed.scrollTop,atEnd=feed.scrollHeight-anchor-feed.clientHeight<75;
   const canSend=state.private&&state.members.find(peer=>peer.id===dm)?.box;
+  const paused=state.private?.paused?.includes(dm);
+  $('private-label').textContent=paused?'Resume mail':'Pause mail';
   $('roomname').innerHTML=icon('lock',19)+'<span>'+label(dm)+'</span>';
   $('roomname').title=name;
   const history=(state.private?.messages||[]).filter(item=>item.from===dm||item.to===dm);
@@ -981,11 +1036,12 @@ function renderPrivate(jump){
   }).join('')||'<div class="empty">'+icon('lock',29)+'<h2>Private conversation</h2>'+
     (state.private?'Messages are encrypted for '+label(dm)+'. Approved peers can hold a sealed copy for up to seven days.':unlockHint)+'</div>';
   feed.scrollTop=jump||atEnd?feed.scrollHeight:anchor;
+  markDisplayed();
   m.disabled=!canSend;
   const value=dmDrafts.get(dm)||'';
   if(m.value!==value)m.value=value;
   m.placeholder=canSend?'Private message to '+name+'…':'Private messaging unavailable';
-  $('dm-as').textContent=canSend?'End-to-end encrypted · Only you and '+name:
+  $('dm-as').textContent=paused?'Incoming mail paused · You can still send':canSend?'End-to-end encrypted · Only you and '+name:
     state.private?'Waiting for '+name+'’s encryption key. Check that both peers have exchanged updated cards.':unlockHint;
   resize();
 }
@@ -995,7 +1051,7 @@ function paint(jump=false){
   $('community-meta').textContent=state.members.length+' members · '+state.rooms.length+' spaces';
   $('loading').hidden=true;$('app').hidden=false;
   $('offline').hidden=state.online;
-  $('offline').textContent=peerDown?'Local peer unavailable. '+(keepOffline?'Offline copy · Drafts stay in this browser.':'Read-only · Waiting for reconnection.'):'You’re offline. New messages stay here until you reconnect.';
+  $('offline').textContent=peerDown?'Local peer unavailable. '+(keepOffline?'Offline copy · Drafts stay in this browser.':'Read-only · Waiting for reconnection.'):state.offlineReason||'You’re offline. New messages stay here until you reconnect.';
   $('private-label').hidden=$('dm-composer').hidden=!dm;
   $('space-format').hidden=!!dm||governingNow;
   $('create-community').hidden=!governingNow;
@@ -1064,7 +1120,7 @@ async function refresh(jump=false){
   const changed=state?.me!==view.me||peerDown||!!state?.private!==!!view.private;
   peerDown=false;
   if(access&&!view.private)lockPrivate();
-  if(state&&state.me!==view.me){dm=feedView=null;governing='';drafts.clear();dmDrafts.clear();lastSeen.clear();}
+  if(state&&state.me!==view.me){dm=feedView=null;governing='';drafts.clear();dmDrafts.clear();marking.clear();}
   if(!view.memory)feedView=null;
   if(!view.rooms.some(r=>r.id===room))room=view.rooms[0].id;
   if(snapshot!==lastSnapshot||jump){
@@ -1405,12 +1461,25 @@ $('create-space').onclick=()=>{
     }
   });
 };
+$('private-label').onclick=()=>{
+  if(!dm||!state.private||busy)return;
+  const sender=dm, target=!state.private.paused.includes(dm);
+  show(target?'Pause incoming mail?':'Resume incoming mail?',
+    '<form class="settings" id="pause-form"><p>'+(target?'Your device will stop accepting new private messages from '+label(sender)+'. You will keep your history. They may notice missing delivery receipts. Group posts, votes and mailbox hosting are unaffected.':'Your device will accept private messages from '+label(sender)+' again. Pending mail from the last seven days may still arrive.')+
+    '</p><div role="alert"></div><button class="action" type="submit" id="pause-submit">'+(target?'Pause incoming mail':'Resume incoming mail')+'</button></form>');
+  bindSettings('pause-form',async()=>{
+    await remote('pause',{sender,paused:target});
+    $('modal').close();
+    await refresh();
+  });
+};
 $('mailbox').onclick=()=>{
   if(!state.private||busy)return;
-  const {count,used,limit,approved,enabled,copies=3}=state.private.mailbox;
+  const {count,used,limit,approved,enabled,copies=3,version,reconciled}=state.private.mailbox;
   const choices=state.members.filter(p=>p.id!==state.me).map(p=>
     '<label class="check-line"><input name="approved" type="checkbox" value="'+p.id+'" '+(approved.includes(p.id)?'checked':'')+'>'+label(p.id)+'</label>').join('');
   show('Mailbox settings','<form id="mail-form" class="settings">'+
+    (reconciled?'<p role="status">This device recovered newer mailbox settings. Check the permissions below before saving.</p>':'')+
     '<fieldset><legend>While I’m offline</legend>'+
     '<p class="minor">Choose who may hold incoming encrypted messages for you. Pick several for better availability. Leave all unchecked for direct delivery only.</p>'+
     '<div class="contacts">'+choices+'</div>'+
@@ -1423,7 +1492,7 @@ $('mailbox').onclick=()=>{
     '<p class="minor">Mailboxes hold copies for up to seven days. Hosts can see who’s exchanging messages. Keep your terminal link private.</p>'+
     '<div role="alert"></div><button class="action" type="submit" id="mail-save">Save settings</button></form>');
   bindSettings('mail-form',async fields=>{
-    await remote('mailbox',{enabled:fields.has('enabled'),limit:Number(fields.get('limit')),approved:fields.getAll('approved'),copies:Number(fields.get('copies'))});
+    await remote('mailbox',{version,enabled:fields.has('enabled'),limit:Number(fields.get('limit')),approved:fields.getAll('approved'),copies:Number(fields.get('copies'))});
     $('modal').close();
     await refresh();toast('Mailbox settings saved.');
   });
@@ -1434,7 +1503,7 @@ $('close').innerHTML=icon('close',19);$('close').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)e.target.close();}};
 $('dm-send').innerHTML=icon('up',18);
 $('about').innerHTML=icon('help',18)+'<span>How it works</span>';
-$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.6';
+$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.7';
 $('governance').innerHTML=icon('ballot')+'<b>Governance</b><span id="ballot-count"></span>';
 $('my-feed').innerHTML=icon('feed')+'<b>My feed</b>';
 $('lab').innerHTML=icon('lab',18)+'<span>Network lab</span>';
@@ -1498,12 +1567,20 @@ async function boot(){
     if(location.protocol==='file:'){ $('loading').textContent='Open Common-Room.html for the offline demo, or run node peer.mjs demo and open the addresses it prints.';return; }
     readAccess();
     window.addEventListener('storage',e=>{
-      if(!state||!keepOffline||e.newValue!==null)return;
-      if(e.key===null||e.key===publicCopyKey(state.me)){
+      if(!state||!keepOffline||e.storageArea!==localStorage)return;
+      if(e.newValue===null&&(e.key===null||e.key===publicCopyKey(state.me))){
         keepOffline=false;
         const control=$('keep-offline');
         if(control)control.checked=false;
         paint();
+      }else if(e.key?.startsWith(draftKey()+':')&&canDraft()){
+        const id=e.key.slice(draftKey().length+1);
+        if(!state.rooms.some(r=>r.id===id))return;
+        try{
+          // Events can arrive late. Read the latest value, including removal.
+          loadRoomDraft(id);
+          if(id===room&&!dm&&!feedView)compose();
+        }catch{toast(cacheFailure);}
       }
     });
     window.addEventListener('hashchange',()=>{

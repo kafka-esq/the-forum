@@ -9,6 +9,9 @@
   "execArgvExtension": "none",
   "assets": {
     "peer.mjs": "peer.mjs",
+    "src/recall.mjs": "src/recall.mjs",
+    "src/device-lock.mjs": "src/device-lock.mjs",
+    "src/backup.mjs": "src/backup.mjs",
     "src/invitations.mjs": "src/invitations.mjs",
     "src/setup.mjs": "src/setup.mjs",
     "src/setup.html": "src/setup.html",
