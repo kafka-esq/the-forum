@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.3.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.4.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -21,6 +21,10 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.4
+
+[Personal controls](personal-controls.md) let you mute someone in a space or pause their incoming mail. Copies can still exist on your device and elsewhere. A downloaded signed post is readable. The public key in it can link posts across contexts. Treat these files as sensitive. The browser checks a selected file locally. It sends no report or vote. A single signed statement does not establish the surrounding circumstances.
 
 ## What changed in 2.3
 
@@ -49,6 +53,9 @@ npm run build:web
 python3 -B browser-tests/client.py
 python3 -B browser-tests/names.py
 python3 -B browser-tests/recovery.py
+python3 -B browser-tests/protection.py
+python3 -B browser-tests/advanced-protection.py
+python3 -B browser-tests/record.py
 python3 -B browser-tests/pocket.py
 python3 -B browser-tests/board.py
 python3 -B browser-tests/desktop.py

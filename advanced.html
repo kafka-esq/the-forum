@@ -360,7 +360,7 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
 <body>
 <header class="top">
  <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>The Forum</div>
- <a class="soft" id="simple" href="/" hidden>Simple view</a><span class="tag" id="edition">v2.3</span><div class="spacer"></div>
+ <a class="soft" id="simple" href="/" hidden>Simple view</a><span class="tag" id="edition">v2.4</span><div class="spacer"></div>
  <a class="text-btn" id="lab" href="Memory-Lab.html" target="_blank" rel="noopener noreferrer" aria-label="Network lab" title="Explore the simulated network"></a>
  <button class="soft" id="unlock-peer" hidden>Unlock</button>
  <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
@@ -558,9 +558,9 @@ function selectCopy(){
     for(const {id} of state.rooms)loadRoomDraft(id);
   }catch{toast(cacheFailure);}
 }
-function readCopy(){
+function readCopy(owner){
   try{
-    const me=localStorage.getItem(offlineKey);
+    const me=owner||localStorage.getItem(offlineKey);
     if(!me)return;
     const copy=publicCopy(JSON.parse(localStorage.getItem(publicCopyKey(me))));
     const valid=id=>typeof id==='string'&&/^[\w-]{43}$/.test(id);
@@ -575,7 +575,7 @@ function readCopy(){
 }
 function hideConversation(message){
   if($('modal').open)$('modal').close();
-  for(const id of ['modbody','rooms','members','graph','activity','feed','community-notice','community-meta','roomname','replying','as','dm-as','mailbox','toast','offline','space-format'])$(id).replaceChildren();
+  for(const id of ['modtitle','modbody','rooms','members','graph','netcaption','private-label','activity','feed','community-notice','community-meta','roomname','replying','as','dm-as','mailbox','toast','offline','space-format'])$(id).replaceChildren();
   $('roomname').title=$('space-format').title='';
   $('message').value=$('dm-message').value=$('dm-message').placeholder='';
   $('app').hidden=$('mailbox').hidden=$('toast').hidden=true;
@@ -597,7 +597,7 @@ function peerUnavailable(error){
       saved.textContent='Read saved group rooms';
       saved.className='soft';
       saved.onclick=()=>{
-        const copy=readCopy();
+        const copy=readCopy(owner);
         if(!peerDown||state||copy?.me!==owner)return;
         saved.remove();
         showOffline(copy);
@@ -606,7 +606,8 @@ function peerUnavailable(error){
     }
     return;
   }
-  showOffline(state?publicCopy(state):readCopy());
+  // If another screen updated the shared copy first, honour its filters.
+  showOffline(state&&!keepOffline?publicCopy(state):readCopy(state?.me));
   if(error.name!=='TypeError')warn(error.message);
 }
 function showOffline(copy){
@@ -615,7 +616,9 @@ function showOffline(copy){
   $('modbody').replaceChildren();
   $('toast').hidden=true;
   if(!copy){
-    $('loading').textContent='Waiting for your local peer. No offline copy is available in this browser.';
+    hideConversation('Waiting for your local peer. No offline copy is available in this browser.');
+    state=undefined;keepOffline=false;
+    document.title='The Forum · Offline';
     return;
   }
   state={...copy,online:false,connected:[],neighbours:[],via:{},log:[]};
@@ -644,20 +647,12 @@ function lockPrivate(){
   try{sessionStorage.removeItem(accessKey);}catch{}
   ++newestRequest;
   dm=feedView=null;governing='';dmDrafts.clear();marking.clear();drafts.clear();
-  $('dm-message').value='';
-  if($('pause-form')||$('mail-form')||$('space-form')||$('governance-form')||$('modbody').querySelector('[data-memory]')){
-    $('modal').close();
-    $('modbody').replaceChildren();
-  }
-  if(state?.private){
-    delete state.private;
-    delete state.memory;
-    delete state.governance;
-    $('toast').replaceChildren();
-    $('toast').hidden=true;
-    lastSnapshot='';
-    paint(true);
-  }
+  // Never repaint a private snapshot without its visibility filters, even
+  // for a single frame while a new session or locked response is pending.
+  state=undefined;keepOffline=peerDown=false;lastSnapshot='';
+  hideConversation(linkedScreen?unlockHint:'This peer is locked. Choose Unlock and paste the private link printed by your peer.');
+  document.title='The Forum · Locked';
+  $('unlock-peer').hidden=linkedScreen;
 }
 // The same members appear in the sidebar, slates and vote records.
 let indexedMembers,memberPositions;
@@ -695,6 +690,7 @@ function eventDetails(e){
   const via=state.via[e.id];
   const route=via==null?'Created on this device':via===e.author?'Delivered directly by '+label(via):'Delivered by '+label(via)+' on behalf of '+label(e.author);
   show('Signed message','<p class="verified">'+icon('check')+' Signature verified · '+label(e.author)+'</p><div class="eventtext">'+esc(e.content)+'</div><p>'+route+'</p><p class="minor">The signature matches the author’s public key. It cannot establish who was operating that key.</p><details><summary>Original signed event</summary><pre>'+esc(JSON.stringify(e,null,2))+'</pre></details>');
+  $('modbody').querySelector('.eventtext').dataset.inspected=e.id;
   if(!activeTour&&state.memory&&e.author!==state.me){
     const trusted=state.memory.trusted.some(t=>t.author===e.author&&t.room===e.room);
     const button=document.createElement('button');
@@ -926,12 +922,9 @@ function memoryAction({memory:action,id,author,roomId}){
   act(async()=>{
     const key=access;
     const choice=id?{action,id}:{action,room:roomId,author};
-    if(action==='mute'&&draft().parent&&state.events.some(e=>e.id===draft().parent&&e.author===author)){
-      draft().parent=null;saveDrafts();
-    }
     const result=DEMO?await box.remember(state.me,choice):await remote('memory',choice);
     await refresh();
-    if(!state.memory||key!==access)return;
+    if(!state?.memory||key!==access)return;
     if(action==='open'){
       const post=state.events.find(e=>e.id===id);
       if(!post)return toast('This copy is unavailable. Check Expired to request it again.');
@@ -1014,20 +1007,27 @@ function draft(){
   if(!drafts.has(keyFor()))drafts.set(keyFor(),{content:'',parent:null});
   return drafts.get(keyFor());
 }
+let replyUnavailable=false;
 function resize(){
   const m=$(dm?'dm-message':'message');m.style.height='auto';m.style.height=Math.min(135,m.scrollHeight)+'px';
-  $(dm?'dm-send':'send').disabled=m.disabled||peerDown||!m.value.trim()||busy||running;
+  $(dm?'dm-send':'send').disabled=m.disabled||peerDown||!m.value.trim()||busy||running||(!dm&&replyUnavailable);
 }
 function compose(){
-  const data=draft(),p=currentPosts().find(e=>e.id===data.parent);
+  const data=draft(),p=data.parent&&currentPosts().find(e=>e.id===data.parent);
+  // If another screen mutes the author or a post expires, keep the draft
+  // attached. Only the writer can turn a reply into a new group topic.
+  replyUnavailable=!!data.parent&&!p;
   const board=format()==='board';
   const m=$('message');m.disabled=running||!canDraft();if(m.value!==data.content)m.value=data.content;
-  m.placeholder=p?'Reply to '+getName(p.author)+'…':board?'New topic…':'Message #'+space().name+'…';
-  const action=board?(p?'Post reply':'Post topic'):'Send message';
+  m.placeholder=replyUnavailable?'Reply unavailable':p?'Reply to '+getName(p.author)+'…':board?'New topic…':'Message #'+space().name+'…';
+  const action=board?(data.parent?'Post reply':'Post topic'):'Send message';
   $('send').innerHTML=board?action:icon('up',18);
   $('send').title=action;$('send').setAttribute('aria-label',action);
   $('replying').hidden=!data.parent;
-  if(data.parent)$('replying').innerHTML=icon('reply',15)+'<span>'+(p?'Reply to '+label(p.author)+' · '+esc(p.content.slice(0,90)):'Reply target unavailable')+'</span><button class="square" type="button" id="cancel" aria-label="Cancel reply">'+icon('close',16)+'</button>';
+  m.setAttribute('aria-describedby',data.parent?'replying as':'as');
+  $('replying').innerHTML=data.parent?icon('reply',15)+'<span>'+(p?'Reply to '+label(p.author)+' · '+esc(p.content.slice(0,90)):'Reply unavailable')+'</span>'+
+    (p?'<button class="square" type="button" id="cancel" aria-label="Cancel reply">'+icon('close',16)+'</button>':
+      '<button class="soft" type="button" id="cancel">Cancel reply</button>'):'';
   $('as').innerHTML=peerDown?'Public draft · Send manually when reconnected':icon('check',14)+' Signing as '+label(state.me)+' · Public'+(board?' · Ctrl/⌘ + Enter to publish':'')+(DEMO?'':' · Group members can read');
   resize();
 }
@@ -1080,6 +1080,16 @@ function renderPrivate(jump){
 }
 function paint(jump=false){
   if(!space())room=state.rooms[0].id;
+  // A dialog may outlive the visible post or a pause setting changed
+  // from another screen. Discard stale details and confirmation buttons.
+  const inspected=$('modbody').querySelector('[data-inspected]')?.dataset.inspected;
+  const pause=$('pause-form');
+  if((inspected&&!currentPosts().some(e=>e.id===inspected))||
+     (pause&&(dm!==pause.dataset.sender||String(state.private?.paused.includes(dm))!==pause.dataset.paused))){
+    if($('modal').open)$('modal').close();
+    $('modbody').replaceChildren();
+    $('modtitle').textContent='';
+  }
   const governingNow=feedView==='governance';
   $('community-meta').textContent=state.members.length+' members · '+state.rooms.length+' spaces';
   $('loading').hidden=true;$('app').hidden=false;
@@ -1092,6 +1102,11 @@ function paint(jump=false){
   $('community-notice').hidden=!c;
   $('community-notice').innerHTML=c?icon('ballot',16)+'<span>'+esc((c.proposals.some(p=>p.provisional)?'Provisional · ':'')+(c.notice||modelNames[c.model]))+'</span><strong>Governance</strong>':'';
   $('composer').hidden=!!dm||!!feedView||!canDraft();
+  if(dm||feedView){
+    $('replying').replaceChildren();
+    $('message').value=$('message').placeholder='';
+    $('message').disabled=$('send').disabled=true;
+  }
   $('feed-nav').hidden=!feedView||governingNow;
   $('demo-week').hidden=!DEMO||activeTour||!feedView||governingNow;
   if(!dm){
@@ -1192,19 +1207,25 @@ $('feed').onclick=e=>{
   if(d.reply){draft().parent=d.reply;saveDrafts();compose();$('message').focus();}
   if(d.ref)focusPost(d.ref);
 };
-$('replying').onclick=()=>{draft().parent=null;saveDrafts();compose();$('message').focus();};
+$('replying').onclick=e=>{
+  if(!e.target.closest('#cancel')||dm||feedView||!canDraft())return;
+  draft().parent=null;saveDrafts();compose();$('message').focus();
+};
 $('message').oninput=()=>{if(!dm&&!feedView&&canDraft()){draft().content=$('message').value;saveDrafts();resize();}};
 $('message').onkeydown=e=>{
   if(dm||feedView)return;
   if(!peerDown&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&(format()==='chat'||e.ctrlKey||e.metaKey)){e.preventDefault();if(!$('send').disabled)$('composer').requestSubmit();}
-  if(e.key==='Escape'){draft().parent=null;saveDrafts();compose();}
+  if(e.key==='Escape'&&!replyUnavailable){draft().parent=null;saveDrafts();compose();}
 };
 $('composer').onsubmit=e=>{
   e.preventDefault();if(dm||feedView||readOnly())return;const data=draft(),content=data.content.trim(),parent=data.parent;if(!content)return;
+  if(parent&&!currentPosts().some(e=>e.id===parent))return toast('Choose another reply or cancel this reply first.');
   act(async()=>{
     if(DEMO)await box.post(state.me,room,content,parent);
     else await remote('post',{room,content,parent});
-    if(data.content.trim()===content){data.content='';data.parent=null;saveDrafts();}
+    // A storage event can replace the draft while the send is pending.
+    if(!state||readOnly())return;
+    if(draft()===data&&data.content.trim()===content&&data.parent===parent){data.content='';data.parent=null;saveDrafts();}
     if(parent){let root=state.events.find(it=>it.id===parent);while(root?.parent&&state.events.some(it=>it.room===room&&it.id===root.parent))root=state.events.find(it=>it.id===root.parent);if(root)unfolded.set(state.me+root.id,true);}
     await refresh(true);$('message').focus();
   });
@@ -1488,12 +1509,15 @@ $('create-space').onclick=()=>{
   });
 };
 $('private-label').onclick=()=>{
-  if(!dm||!state.private||busy)return;
+  if(!dm||!state?.private||busy)return;
   const sender=dm, target=!state.private.paused.includes(dm);
   show(target?'Pause incoming mail?':'Resume incoming mail?',
     '<form class="settings" id="pause-form"><p>'+(target?'Your device will stop accepting new private messages from '+label(sender)+'. You will keep your history. They may notice missing delivery receipts. Group posts, votes and mailbox hosting are unaffected.':'Your device will accept private messages from '+label(sender)+' again. Pending mail from the last seven days may still arrive.')+
     '</p><div role="alert"></div><button class="action" type="submit" id="pause-submit">'+(target?'Pause incoming mail':'Resume incoming mail')+'</button></form>');
+  $('pause-form').dataset.sender=sender;
+  $('pause-form').dataset.paused=String(!target);
   bindSettings('pause-form',async()=>{
+    if(sender!==dm||state.private.paused.includes(sender)===target)throw Error('Mail settings changed. Review this conversation again.');
     await remote('pause',{sender,paused:target});
     $('modal').close();
     await refresh();
@@ -1594,13 +1618,20 @@ async function boot(){
     if(location.protocol==='file:'){ $('loading').textContent='Open Common-Room.html for the offline demo, or run node peer.mjs demo and open the addresses it prints.';return; }
     readAccess();
     window.addEventListener('storage',e=>{
-      if(!state||!keepOffline||e.storageArea!==localStorage)return;
-      if(e.newValue===null&&(e.key===null||e.key===publicCopyKey(state.me))){
-        keepOffline=false;
+      if(!state||e.storageArea!==localStorage)return;
+      if(e.key===null||e.key===publicCopyKey(state.me)){
+        const wasEnabled=keepOffline;
+        keepOffline=localStorage.getItem(publicCopyKey(state.me))!==null;
         const control=$('keep-offline');
-        if(control)control.checked=false;
-        paint();
-      }else if(e.key?.startsWith(draftKey()+':')&&canDraft()){
+        if(control)control.checked=keepOffline;
+        if(peerDown&&(wasEnabled||keepOffline)){
+          const copy=readCopy(state.me);
+          if(!copy)return showOffline();
+          // Do not write back, replace an active draft or reopen a DM.
+          state={...state,...copy};
+          paint();
+        }else if(wasEnabled!==keepOffline)paint();
+      }else if(keepOffline&&e.key?.startsWith(draftKey()+':')&&canDraft()){
         const id=e.key.slice(draftKey().length+1);
         if(!state.rooms.some(r=>r.id===id))return;
         try{

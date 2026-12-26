@@ -121,8 +121,9 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 dialog{width:min(28rem,calc(100% - 1.35rem));border:0;border-radius:1.6rem;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);max-height:90vh;max-height:92dvh;padding:0;overscroll-behavior:contain}
 dialog::backdrop{background:#0e242250;backdrop-filter:blur(4px)}
 dialog>header{display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.85rem 1rem .82rem 1.5rem;background:var(--panel);position:sticky;top:0;z-index:1}
-dialog>header h2{font-size:1.32rem}
+dialog>header h2{font-size:1.32rem;min-width:0;overflow-wrap:anywhere}#dismiss{flex-shrink:0}
 #sheet-body{padding:0 1.45rem 1.42rem}#sheet-body .tab{border:1px solid var(--line)}
+#sheet-body .tab .cut{white-space:normal;overflow-wrap:anywhere}
 #problem{margin:.15rem 1.35rem 1.32rem}
 #toast{position:fixed;bottom:calc(1rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:5;padding:.78rem 1.08rem;width:max-content;max-width:90%;border-radius:1.25rem;background:var(--ink);color:var(--panel);box-shadow:var(--shadow);line-height:1.5;font-size:.92rem}
 .code{font:500 .84rem/1.5 ui-monospace,monospace;word-break:break-all;overflow-wrap:anywhere;max-height:8rem}.pair-code{font:600 1.16rem/1.75 ui-monospace,monospace;letter-spacing:.05em;text-align:center;background:var(--tint);padding:.85rem;border-radius:1rem;overflow-wrap:anywhere;color:var(--high)}
@@ -15560,7 +15561,7 @@ async function signedPost(fields,key) {
   return Object.freeze({ id, ...fields, signature });
 }
 
-async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, wants = () => true, onError = () => {}, initial = [], now = Date.now }) {
+async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, wants = () => true, canReply = () => true, onError = () => {}, initial = [], now = Date.now }) {
   const api = relayCrypto();
   const me = identity.id;
   const key = await api.importKey('pkcs8', relayDecode(identity.secret), 'Ed25519', false, ['sign']);
@@ -15640,13 +15641,21 @@ async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {
 
   async function post(room, content, parent = null) {
     requireMember(room, me);
-    if (parent !== null && log.get(parent)?.room !== room)
-      throw new Error('Choose a reply target in this room.');
+    function checkTarget(){
+      if(parent===null)return;
+      const target=log.get(parent);
+      if(target?.room!==room||!canReply(target))
+        throw new Error('The reply target is unavailable. Review your draft before sending.');
+    }
+    checkTarget();
     const fields = { room, author: me, time: Math.max(now(), lastTime + 1), parent, content };
     // Reserve a timestamp before yielding to other writers.
     postBytes(fields);
     lastTime = fields.time;
     const event = await signedPost(fields,key);
+    // Another screen may have muted the author or pruned the parent while
+    // signing. Never silently turn a local reply into an unrelated post.
+    checkTarget();
     store(event, null);
     return event;
   }
@@ -15707,6 +15716,44 @@ async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {
     for (const id of ids) if (log.get(id)?.author !== me) log.delete(id);
   }
   return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict };
+}
+
+// A signed post is a statement by one key. It carries no byline, roster,
+// admission proof or claim about delivery. Never import it into history.
+
+
+const recordLimit=16384;
+const recordFormat='the-forum.record.v1';
+
+function recordText({id,room,author,time,parent,content,signature},pretty){
+  const event={id,room,author,time,parent,content,signature};
+  return JSON.stringify({format:recordFormat,event},null,pretty?2:0);
+}
+
+async function writeRecord(event){
+  const verified=await verifyPost(event);
+  const text=recordText(verified,true)+'\n';
+  if(new TextEncoder().encode(text).length>recordLimit)throw Error('This post exceeds the file limit.');
+  return text;
+}
+
+async function readRecord(bytes){
+  if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>recordLimit)
+    throw Error('Choose a signed post file up to 16 KiB.');
+  try{
+    const input=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
+      .decode(bytes).replaceAll('\r\n','\n').replace(/\n$/,'');
+    const {format,event}=JSON.parse(input);
+    // Require an unambiguous representation, including field order. Reject
+    // repeated keys, unverified labels and trailing data before display.
+    if(format!==recordFormat||
+       (input!==recordText(event,true)&&input!==recordText(event,false)))throw Error();
+    return await verifyPost(event);
+  }catch(error){
+    if(error.name==='NotSupportedError'||!globalThis.crypto?.subtle)
+      throw Error('Use a current browser with support for Ed25519 to check this file.');
+    throw Error('Couldn’t verify this file. Choose an original signed post from The Forum.');
+  }
 }
 
 // One browser pair. Signed, expiring descriptions are exchanged out of band.
@@ -16633,7 +16680,7 @@ function home(){
   welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Choose a name for one-to-one conversations, or link to your computer to open an existing group.')+'</p></div>'+
     '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
     (invited?'':button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr'))+
-    button('demo','Show me around','link','help'));
+    button('demo','Show me around','link','help')+(invited?'':button('check-record','Check a signed post','link','check')));
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
     const name=$('nickname').value.trim();if(!name)throw Error('Please enter a name.');
@@ -16682,7 +16729,7 @@ function openShell(){
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
    '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
-   '<form id="composer"><div id="replying" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
+   '<form id="composer"><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
   $('search').oninput=()=>{search=$('search').value;renderList();};
   $('write').oninput=()=>{drafts.set(here,{text:$('write').value,parent:reply});if(mode==='desktop')cacheDraft();sizeComposer();};
@@ -16699,7 +16746,7 @@ function emptyInvite(){
 }
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
-  if(r.dm)return 'Private · End-to-end encrypted';
+  if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
   if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'Offline · Saved on this device';
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
@@ -16723,7 +16770,7 @@ function renderList(){
     for(const r of list){
       const last=latest.get(r.id);
       const unread=r.dm&&data?.private?Math.max(0,(incomingById.get(r.dm)||0)-(data.private.seen?.[r.dm]||0)):0;
-      const hint=unread?unread+' unread':last?(last.author===profile.id?'You · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
+      const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
       html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
     }
   }
@@ -16810,27 +16857,41 @@ function paint(focus=false){
   if($('ribbon').innerHTML!==ribbon)$('ribbon').innerHTML=ribbon;
   $('composer').hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
-  renderPosts(r,focus);sizeComposer();
+  renderPosts(r,focus);
+  if(mode==='desktop'&&r)renderReply();
+  sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
 }
 function sizeComposer(){
   const el=$('write');if(!el)return;
   el.style.height='auto';el.style.height=el.scrollHeight+'px';
-  $('deliver').disabled=!el.value.trim()||saving||localOnly;
+  $('deliver').disabled=!el.value.trim()||saving||localOnly||unavailableReply();
 }
 function loadDraft(){
   const r=current();if(!r||!$('write'))return;
   const d=drafts.get(here)||(mode==='desktop'&&cacheEnabled&&!r.dm?storeGet(draftId()):null);
   reply=d?.parent||null;$('write').value=d?.text??d?.content??'';
-  const e=all.find(e=>e.id===reply&&e.room===here);
-  if(!e)reply=null;
-  $('replying').hidden=!e;
-  $('replying').innerHTML=e?'<div class="fill"><b>Reply to '+esc(person(e.author))+'</b><span class="cut">'+esc(e.content)+'</span></div>'+iconBtn('cancel-reply','Cancel reply','close'):'';
+  renderReply();
   $('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
   sizeComposer();
 }
+// A missing parent can mean a mute on another screen, expiry, or an
+// incomplete offline copy. Keep the draft attached until its writer decides.
+function replyTarget(){return reply&&all.find(e=>e.id===reply&&e.room===here&&!e.private);}
+function unavailableReply(){return !!reply&&!replyTarget();}
+function renderReply(){
+  const el=$('replying'),e=replyTarget();
+  el.hidden=!reply;
+  const marker=reply?(e?'shown:':'missing:')+reply:'';
+  if(el.dataset.target===marker)return;
+  el.dataset.target=marker;
+  el.innerHTML=!reply?'':'<div class="fill">'+(e?
+    '<b>Reply to '+esc(person(e.author))+'</b><span class="cut">'+esc(e.content)+'</span>':
+    '<b>Reply unavailable</b><span class="sub"> Cancel the reply to send your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
+    '</div>'+iconBtn('cancel-reply','Cancel reply','close');
+}
 async function sendMessage(){
-  if(saving||localOnly||!current())return;
+  if(saving||localOnly||!current()||unavailableReply())return;
   const text=$('write').value.trim();if(!text)return;
   const r=current(),parent=reply,author=profile.id,startedIn=mode;
   saving=true;sizeComposer();
@@ -16853,6 +16914,92 @@ async function sendMessage(){
   }finally{saving=false;sizeComposer();}
 }
 
+// Records are a user-selected file transfer. Never fetch a name, expand a
+// missing parent or pass the selected file to a peer or group.
+function recordOption(e){
+  return !e.private&&e.signature&&DESKTOP&&!localOnly?
+    button('record','Keep a signed copy','secondary','folder',e.id):'';
+}
+function selectedRecord(id){
+  const e=all.find(e=>e.id===id&&e.room===here);
+  if(!e||!recordOption(e)||mode!=='desktop'||current()?.dm)
+    throw Error('Open this group post again.');
+  return e;
+}
+function recordReview(id){
+  const e=selectedRecord(id);
+  sheet('Keep a signed copy?', '<p id="record-preview" tabindex="-1" data-message-preview="'+esc(e.id)+'" class="break">Save just this post by <b>'+esc(person(e.author))+'</b> in a readable file. Nothing will be sent or reported.</p>'+
+    '<p class="notice">Anyone with the file can read the text and see the author’s public key, time, space ID and any reply ID. Keep it private.</p>'+
+    '<p class="sub">The file leaves out names, other messages and private keys. Check a copy later in Settings.</p>'+
+    button('record-download','Download signed post','primary','folder',e.id)+button('close','Cancel','link'));
+  $('record-preview').focus({preventScroll:true});
+}
+async function downloadRecord(id){
+  const e=selectedRecord(id), panel=$('record-preview'), owner=profile.id;
+  if(!dialog.open||!panel)return;
+  const file=await writeRecord(e);
+  if(!dialog.open||panel!==$('record-preview')||owner!==profile?.id)return;
+  if(selectedRecord(id).signature!==e.signature)throw Error('Reopen this post before saving it.');
+  const url=URL.createObjectURL(new Blob([file],{type:'application/json'}));
+  const a=document.createElement('a');
+  a.href=url;a.download='The-Forum-Post.json';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
+  closeSheet();
+  toast('Look for the signed post in your downloads.');
+}
+function checkRecord(){
+  sheet('Check a signed post',
+    '<p>This browser checks one downloaded post here. It won’t send the file or add it to your conversations.</p>'+
+    '<label>Signed post file<input id="record-file" type="file" accept=".json,application/json"></label>'+
+    '<p id="record-status" role="status" class="sub">Choose a JSON file up to 16 KiB.</p>'+
+    button('close','Cancel','link'));
+  const input=$('record-file');
+  input.onchange=()=>handle(async()=>{
+    const file=input.files[0];
+    if(!file)return;
+    const active=()=>dialog.open&&input===$('record-file');
+    $('problem').hidden=true;
+    input.disabled=true;
+    $('record-status').textContent='Checking on this device…';
+    try{
+      if(!file.size||file.size>recordLimit)throw Error('Choose a signed post file up to 16 KiB.');
+      const verified=await readRecord(new Uint8Array(await file.arrayBuffer()));
+      if(active())showRecord(verified);
+    }catch(error){
+      if(!active())return;
+      input.value='';input.disabled=false;
+      $('record-status').textContent='No post was opened.';
+      throw error;
+    }
+  });
+  input.focus();
+}
+function readableRecord(text){
+  // Preserve the signed bytes. Make invisible direction overrides and
+  // control characters explicit only in the reviewer's display.
+  return esc(text.replace(/[\p{Bidi_Control}\p{Cc}\p{Cs}]/gu,c=>
+    c==='\n'||c==='\t'?c:'⟦U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')+'⟧'));
+}
+function showRecord(e){
+  const match=mode==='desktop'&&!localOnly&&all.some(p=>!p.private&&p.id===e.id&&p.signature===e.signature);
+  sheet('Signature checked','<div id="record-result" class="stack tight">'+
+    '<p role="status" tabindex="-1" id="record-valid">The signing key below matches the signed post.</p>'+
+    '<p class="sub">'+(match?'This post also appears in your current group history.':'This file alone cannot establish who used the key or where the post appeared.')+'</p>'+
+    '<p class="notice">The author supplies the time. Check the original conversation for context before acting.</p>'+
+    '<details><summary>Show signed text</summary><pre dir="auto" class="break" id="record-text"><span>'+readableRecord(e.content)+'</span></pre>'+
+    '<p class="sub">Direction controls and some invisible characters appear as character codes.</p></details>'+
+    '<p>Signing key</p><code class="code" id="record-key">'+esc(e.author)+'</code>'+
+    '<details><summary>Post details</summary><div class="stack tight"><p>Time supplied by the author</p><small class="break">'+esc(new Date(e.time).toISOString())+'</small>'+
+    '<p>Space ID</p><code class="code" dir="auto">'+readableRecord(e.room)+'</code>'+
+    '<p>Post ID</p><code class="code">'+esc(e.id)+'</code>'+
+    (e.parent?'<p>Reply to</p><code class="code">'+esc(e.parent)+'</code>':'')+'</div></details></div>'+
+    button('close','Done','primary')+button('check-record','Check another file','link'));
+  $('record-valid').focus({preventScroll:true});
+}
+dialog.addEventListener('close',()=>{
+  if(!dialog.open&&($('record-result')||$('record-file')||$('record-preview')))$('sheet-body').replaceChildren();
+});
+
 // Keep desktop capabilities in this tab. Offline caches are restricted to
 // the same explicit public fields used by the advanced client.
 const authKey='common-room-private-v2',snapshotKey='common-room-public-v1';
@@ -16867,6 +17014,17 @@ if(DESKTOP)window.addEventListener('storage',e=>{
   if(e.key===null||e.key===base){
     cacheEnabled=localStorage.getItem(base)!==null;
     if($('cache'))$('cache').checked=cacheEnabled;
+    if(localOnly){
+      const latest=savedSnapshot(profile.id);
+      if(latest)displayDesktop(latest,true);
+      else{
+        // The other tab removed this profile’s offline copy. Drop its
+        // rendered history, retaining drafts only for a same-account retry.
+        retryIdentity=profile.id;
+        hideDesktop(true);
+        welcome('<h1>Offline copy removed</h1><p>Reopen The Forum on your computer to see your group.</p>');
+      }
+    }
     return;
   }
   if(!cacheEnabled||!e.key.startsWith(base+':drafts:'))return;
@@ -16900,9 +17058,9 @@ function cacheDesktop(save){
     localStorage.setItem(publicKey(),JSON.stringify(cache));localStorage.setItem(snapshotKey,profile.id);cacheEnabled=true;
   }catch{toast('Room storage unavailable. Your browser may be full.');}
 }
-function savedSnapshot(){
+function savedSnapshot(expected=''){
   try{
-    const id=localStorage.getItem(snapshotKey);
+    const id=expected||localStorage.getItem(snapshotKey);
     const saved=storeGet(snapshotKey+':'+id);
     if(id&&saved?.me===id&&saved.rooms.length&&saved.members.some(m=>m.id===id)&&Array.isArray(saved.events))
       return saved;
@@ -16940,6 +17098,7 @@ function displayDesktop(next,cached=false){
     for(const m of next.private.messages)all.push({...m,private:true,author:m.from,room:'dm:'+(m.from===profile.id?m.to:m.from)});
   }
   data=next;
+  clearHiddenPreviews();
   if(!current())here=spaces[0]?.id||'';
   try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);
@@ -16957,8 +17116,8 @@ async function fetchDesktop(){
   try{next=await api('state');if(lock!==keyAtStart)return;}
   catch{
     if(localOnly||lock!==keyAtStart)return;
-    const snapshot=savedSnapshot();
     retryIdentity=profile?.id||retryIdentity;
+    const snapshot=savedSnapshot(retryIdentity);
     const same=retryIdentity?snapshot?.me===retryIdentity:!companion;
     // Never quietly replace a private conversation with a group composer.
     const privateChat=here.startsWith('dm:');
@@ -17009,6 +17168,7 @@ function newSpace(){
 function liveSettings(){
   return (localOnly?'<p class="help">This saved copy has no access to the live peer. Open the desktop app to send your drafts.</p>':
     '<label class="row"><input type="checkbox" id="cache" '+(cacheEnabled?'checked':'')+'>Keep shared rooms offline</label><p class="sub">This browser can remember up to 200 group posts and your shared drafts. Anyone using this profile can read them. Private mail stays with the desktop app.</p>'+
+    tab('protections','Muted and paused','Manage what reaches you','people')+
     button('online',data.online?'Disconnect from group':'Connect to group','secondary','refresh')+
     (data.linking||data.linked?'<p class="sub">Disconnecting from the group leaves linked screens connected to this computer.</p>':''))+
     '<a href="./advanced.html" class="button secondary">'+ic('settings')+'Advanced view</a><p class="sub">Find your feed, votes, mailbox and connection details.</p>'+
@@ -17023,10 +17183,103 @@ function settings(){
   sheet('Settings','<div class="row">'+avatar(profile.id)+'<div class="fill break"><b>'+esc(profile.name)+'</b><p class="sub">'+(mode==='desktop'?'Private group':mode==='preview'?'Practice room':'This browser')+'</p></div></div>'+
     tab('appearance','Appearance','Colour, type and spacing','paint')+tab('install-help','Install','Add to this device','add')+
     (mode!=='preview'&&!localOnly?tab('export','Take my posts','Save only what you wrote','folder'):'')+
+    (mode!=='preview'?tab('check-record','Check a signed post','Verify a file on this device','check'):'')+
     (mode==='desktop'?liveSettings():mode==='web'?tab('link-peer','Link to my computer','Open my existing group','qr')+tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
     '<p class="sub">Your profile and messages live in this browser. Clearing site data removes them. Anyone with this browser profile can use the account.</p>'+button('demo','Show me around','link','help'):button('end-demo','Leave example','primary')));
   if($('cache'))$('cache').onchange=e=>{cacheDesktop(e.target.checked);e.target.checked=cacheEnabled;if(cacheEnabled)cacheDraft();};
 }
+function showSaved(){
+  const items=(data?.memory?.saved||[]).map(e=>tab('jump',e.content.slice(0,65),person(e.author),'save',e.id)).join('');
+  sheet('Saved posts','<div class="stack" id="saved-posts">'+(items||'<p>Open the options beside a group post to save it here.</p>')+'</div>');
+}
+function clearHiddenPreviews(){
+  // Dialogs stay in the DOM after closing. Remove stale quotes and previews
+  // even if a different screen changed the preference.
+  const preview=$('sheet-body').querySelector('[data-message-preview]');
+  const saved=$('saved-posts');
+  const record=dialog.querySelector('[data-act=record-download]');
+  if((preview&&!all.some(e=>e.id===preview.dataset.messagePreview))||
+     (record&&!all.some(e=>e.id===record.dataset.key))||
+     (saved&&[...saved.querySelectorAll('[data-act=jump]')].some(b=>!data.memory?.saved.some(e=>e.id===b.dataset.key)))){
+    closeSheet();$('sheet-body').replaceChildren();
+  }
+}
+function canProtect(){
+  return mode==='desktop'&&!localOnly&&!!lock&&!!data?.memory&&!!data.private&&profile?.id===data.me;
+}
+function mailOption(sender){
+  if(!sender||!canProtect())return '';
+  const paused=data.private.paused.includes(sender);
+  return button(paused?'resume-mail':'pause',paused?'Resume incoming mail':'Pause incoming mail','link','',sender);
+}
+function protectionSheet(title,content){
+  sheet(title,content);
+  const heading=$('sheet-title');
+  heading.tabIndex=-1;heading.focus({preventScroll:true});
+}
+function showProtections(){
+  if(!canProtect())return;
+  const muted=data.memory.muted.map(({room,author})=>{
+    const where=data.rooms.find(r=>r.id===room)?.name||'this space';
+    return button('unmute','Unmute '+person(author)+' in '+where,'secondary break','',room+'/'+author);
+  }).join('');
+  const paused=data.private.paused.map(id=>button('resume-mail','Resume mail from '+person(id),'secondary break','',id)).join('');
+  protectionSheet('Muted and paused',
+    '<p class="sub">These choices apply to your account and linked screens. Other members keep their own settings.</p>'+
+    '<h3>Muted in a space</h3>'+(muted||'<p class="sub">To hide someone’s posts in one space, open the options on their message.</p>')+
+    '<h3>Incoming mail paused</h3>'+(paused||'<p class="sub">To pause someone’s private messages, open their conversation details.</p>')+
+    button('close','Done','link'));
+}
+// Bind confirmation to the original account, member and room. Never target
+// a row by position or reinterpret a stale Pause button as a Resume.
+function protectionTarget(action,key){
+  if(!canProtect())return;
+  if(action==='mute'){
+    const e=all.find(e=>e.id===key&&e.room===here&&!e.private&&e.author!==profile.id);
+    if(e)return {author:e.author,room:e.room};
+  }else if(action==='unmute'){
+    return data.memory.muted.find(m=>m.room+'/'+m.author===key);
+  }else if(spaces.some(r=>r.dm===key)&&data.private.paused.includes(key)===(action==='resume-mail')){
+    return {author:key};
+  }
+}
+const protectionReviews=new WeakMap();
+function reviewProtection(action,key){
+  const target=protectionTarget(action,key);
+  if(!target)throw Error('This setting has changed. Close this window and check again.');
+  const {author,room}=target;
+  const name=esc(person(author)),space=esc(data.rooms.find(r=>r.id===room)?.name);
+  const [label,description]={
+    mute:['Mute in this space','Hide posts by <b>'+name+'</b> in <b>'+space+'</b> and your feed. They can still post, vote and send private messages. Your saved copies stay on this device.'],
+    unmute:['Unmute in this space','Show posts by <b>'+name+'</b> in <b>'+space+'</b> again, including any earlier posts you still have.'],
+    pause:['Pause incoming mail','Stop accepting new private messages from <b>'+name+'</b>. You can still send messages and read your history. Waiting messages may arrive when you resume.'],
+    'resume-mail':['Resume incoming mail','Accept private messages from <b>'+name+'</b> again. Waiting messages may arrive as soon as you resume.']
+  }[action];
+  protectionSheet(label+'?','<p class="break">'+description+'</p>'+
+    '<p class="sub">This also changes your linked screens. Manage this in Settings → Muted and paused.</p>'+
+    button('protect-confirm',label,'primary')+button('close','Cancel','link'));
+  protectionReviews.set(dialog.querySelector('[data-act=protect-confirm]'),{action,key,author,room,me:profile.id,access:lock});
+}
+async function applyProtection(){
+  const control=dialog.querySelector('[data-act=protect-confirm]');
+  const review=protectionReviews.get(control);
+  if(!review||!dialog.open)return;
+  const {action,key,author,room,me,access}=review;
+  await refreshDesktop();
+  if(!dialog.open||!control.isConnected)return;
+  const target=protectionTarget(action,key);
+  if(!target||me!==profile?.id||access!==lock||target.author!==author||target.room!==room)
+    throw Error('This setting has changed. Close this window and check again.');
+  if(room)await api('memory',action==='mute'?{action,id:key}:{action,room,author});
+  else await api('pause',{sender:author,paused:action==='pause'});
+  if(!control.isConnected||!dialog.open||access!==lock)return;
+  closeSheet();
+  await refreshDesktop();
+  if(!canProtect()||me!==profile?.id||access!==lock)return;
+  toast({mute:'Muted here. Undo in Settings → Muted and paused.',unmute:'Posts visible in this space again.',
+    pause:'Incoming mail paused. Resume in Settings → Muted and paused.','resume-mail':'Incoming mail resumed.'}[action]);
+}
+
 function info(){
   const r=current();
   if(!r)return settings();
@@ -17035,16 +17288,19 @@ function info(){
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
     mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
-    r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>':'')+
+    r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>'+mailOption(r.dm):'')+
     button('settings','Settings','link','settings'));
 }
 function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
   const saved=data?.memory?.saved.some(s=>s.id===id);
-  sheet('Message','<p class="break">'+esc(event.content.slice(0,300))+'</p>'+
+  sheet('Message','<p class="break" data-message-preview="'+esc(event.id)+'">'+esc(event.content.slice(0,300))+'</p>'+
    (!event.private?button('reply','Reply','secondary','chat',id):'')+
    (mode==='desktop'&&!event.private&&!localOnly&&!event.parent?button(saved?'unsave':'save',saved?'Remove from saved':'Save post','secondary','save',id):'')+
    button('copy-post','Copy text','secondary','copy',id)+
+   (DESKTOP&&!localOnly&&event.signature?recordOption(event):'')+
+   (event.private?mailOption(current()?.dm):
+     canProtect()&&event.author!==profile.id?button('mute','Mute '+person(event.author)+' in this space','link break','',id):'')+
    (event.signature&&!localOnly?'<details><summary>Signed message</summary><pre class="code">'+esc(JSON.stringify(event,null,2))+'</pre></details>':''));
 }
 
@@ -17316,6 +17572,9 @@ async function dispatch(action,key){
     case 'info':return info();
     case 'install-help':return installHelp();
     case 'install':if(installEvent){await installEvent.prompt();installEvent=null;}return closeSheet();
+    case 'check-record':return checkRecord();
+    case 'record':return recordReview(key);
+    case 'record-download':return downloadRecord(key);
     case 'export':return reviewExport();
     case 'export-now':return exportMine();
     case 'appearance':return appearance();
@@ -17332,12 +17591,21 @@ async function dispatch(action,key){
       if(!localOnly)return newSpace();
       return toast('Open the desktop app to create a space.');
     case 'post-actions':return messageMenu(key);
-    case 'copy-post':await navigator.clipboard.writeText(all.find(e=>e.id===key).content);closeSheet();toast('Message copied.');return;
+    case 'protections':return showProtections();
+    case 'mute':case 'unmute':case 'pause':case 'resume-mail':return reviewProtection(action,key);
+    case 'protect-confirm':return applyProtection();
+    case 'copy-post':{
+      const post=all.find(e=>e.id===key&&e.room===here);
+      if(!post)throw Error('That message is no longer available.');
+      await navigator.clipboard.writeText(post.content);closeSheet();toast('Message copied.');return;
+    }
     case 'reply':case 'cancel-reply':
+      if(action==='reply'&&!all.some(e=>e.id===key&&e.room===here&&!e.private))
+        throw Error('That message is no longer available.');
       closeSheet();reply=action==='reply'?key:null;drafts.set(here,{text:$('write').value,parent:reply});
       if(mode==='desktop')cacheDraft();
       loadDraft();$('write').focus();return;
-    case 'saved':return sheet('Saved posts',(data?.memory?.saved||[]).map(e=>tab('jump',e.content.slice(0,65),person(e.author),'save',e.id)).join('')||'<p>Open the options beside a group post to save it here.</p>');
+    case 'saved':return showSaved();
     case 'save':case 'unsave':
       await api('memory',{action,id:key});closeSheet();await refreshDesktop();return toast(action==='save'?'Saved on this device.':'Removed from saved.');
     case 'online':await api('online',{online:!data.online});closeSheet();return refreshDesktop();

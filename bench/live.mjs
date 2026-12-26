@@ -134,9 +134,29 @@ async function run(){
     }));
   }
   const topic=await post(founder,board);
-  await post(candidate,'runs');
+  const firstNote=await post(candidate,'runs');
   await converge(peers,planned);
   mark('charterAndFirstPosts');
+
+  // A coordinated majority controls its OWN attention only. Include the
+  // volunteer who will restart. No vote or group event is derived from mutes.
+  const quiet=active.slice(1,count/2+2);
+  assert.equal(quiet.length,count/2+1);
+  const mutedBy=new Set(quiet.map(p=>p.id));
+  await Promise.all(quiet.map(p=>p.api('memory',{action:'mute',id:firstNote})));
+  const checkMute=s=>{
+    const muted=mutedBy.has(s.me);
+    assert.deepEqual(s.memory.muted,muted?[{author:candidate.id,room:'runs'}]:[]);
+    assert.equal(s.memory.feed.some(e=>e.id===firstNote),!muted);
+    assert.equal(charter(s).voters.length,count);
+  };
+  const controlled=await states(peers);
+  for(const s of controlled){
+    checkMute(s);
+    assert.equal(charter(s).leaders[0],founder.id);
+    assert.equal(charter(s).proposals.length,0);
+  }
+  mark('coordinatedMute');
 
   const source=await candidate.api();
   const target=active.find(p=>p!==candidate&&!source.connected.includes(p.id));
@@ -217,6 +237,11 @@ async function run(){
       }else assert(!messages.length&&!JSON.stringify(s).includes(content),'Unexpected private text in a bystander view.');
     }
   }
+  for(const s of final)checkMute(s);
+  assert(final.every(s=>s.events.some(e=>e.author===candidate.id&&e.id!==firstNote)));
+  report.personal={mutedBy:quiet.length,eligibleAfterMute:charter(final[0]).voters.length,
+    visibleTo:final.filter(s=>s.memory.feed.some(e=>e.id===firstNote)).length,
+    journalsWithOriginal:peers.filter(p=>p.journal().some(e=>e.id===firstNote)).length};
   const logs=peers.map(p=>p.journal());
   const remoteCopies=logs.reduce((n,log,i)=>n+log.filter(e=>e.author!==peers[i].id).length,0);
   const duplicates=logs.reduce((n,log)=>n+log.length-new Set(log.map(e=>e.id)).size,0);

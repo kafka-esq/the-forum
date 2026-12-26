@@ -149,3 +149,25 @@ test('large rooms sync in bounded pages; rapid identical posts keep unique IDs',
   await connect(0, 2);
   assert.ok((await drain()).every(type => type === 'HAVE'));
 });
+
+test('a local reply stops if its parent becomes unavailable while the client is signing',async()=>{
+  const identity=await newIdentity(), other=await newIdentity();
+  const rooms=[{id:'runs',members:[identity.id,other.id]}];
+  let allowed=true;
+  const sent=[];
+  const peer=await createPeer({identity,rooms,canReply:()=>allowed,send:(_,f)=>sent.push(f)});
+  const author=await createPeer({identity:other,rooms,send(){}});
+  const root=await author.post('runs','Question');
+  await peer.receive(other.id,{type:'EVENT',room:'runs',event:root});
+  sent.length=0;
+  const attempt=peer.post('runs','Pending reply',root.id);
+  allowed=false;
+  await assert.rejects(attempt,/unavailable/);
+  await assert.rejects(peer.post('runs','Still muted',root.id),/unavailable/);
+  allowed=true;
+  const second=peer.post('runs','Pending reply',root.id);
+  peer.evict([root.id]);
+  await assert.rejects(second,/unavailable/);
+  assert.deepEqual(peer.events(),[]);
+  assert.deepEqual(sent,[]);
+});

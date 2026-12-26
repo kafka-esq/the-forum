@@ -131,6 +131,79 @@ def verify_storage(phone, forbidden, active):
     }""", {'forbidden': forbidden, 'active': active})
 
 
+def confirm_protection(page, action):
+    page.click(f'#sheet [data-act={action}]')
+    expect(page.locator('#sheet-body')).to_contain_text('Rowan')
+    fits(page)
+    page.click('#sheet [data-act=protect-confirm]')
+    expect(page.locator('#sheet')).to_be_hidden()
+
+
+def linked_mute(host, phone, other, reply):
+    # A phone and the original computer share one account. Their composers
+    # are separate. The phone's choice must also reach a draft already open.
+    draft = 'Unfinished reply on the computer'
+    host.bring_to_front()
+    host.locator('.post').filter(has_text=reply).locator('[data-act=post-actions]').click()
+    host.click('#sheet [data-act=reply]')
+    host.fill('#write', draft)
+    expect(host.locator('#replying')).to_contain_text(reply)
+    phone.bring_to_front()
+    phone.locator('.post').filter(has_text=reply).locator('[data-act=post-actions]').click()
+    confirm_protection(phone, 'mute')
+    expect(phone.locator('#messages')).not_to_contain_text(reply)
+    host.bring_to_front()
+    expect(host.locator('#replying')).to_contain_text('Reply unavailable')
+    expect(host.locator('#replying')).not_to_contain_text(reply)
+    expect(host.locator('#messages')).not_to_contain_text(reply)
+    expect(host.locator('#write')).to_have_value(draft)
+    expect(host.locator('#deliver')).to_be_disabled()
+    host.press('#write', 'Enter')
+    expect(host.locator('#write')).to_have_value(draft)
+    other.bring_to_front()
+    expect(other.locator('#messages')).to_contain_text(reply)
+    expect(other.locator('#messages')).not_to_contain_text(draft)
+
+    host.bring_to_front()
+    host.click('#me [aria-label=Settings]')
+    host.click('#sheet [data-act=protections]')
+    confirm_protection(host, 'unmute')
+    expect(host.locator('#messages')).to_contain_text(reply)
+    expect(host.locator('#replying')).to_contain_text(reply)
+    expect(host.locator('#write')).to_have_value(draft)
+    expect(host.locator('#deliver')).to_be_enabled()
+    host.click('#replying [data-act=cancel-reply]')
+    host.fill('#write', '')
+    phone.bring_to_front()
+    expect(phone.locator('#messages')).to_contain_text(reply)
+    expect(phone.locator('#messages')).not_to_contain_text(draft)
+    print('PASS linked mute blocks a stale desktop reply and owner undo restores both views and the draft')
+
+
+def linked_pause(host, phone, other, dm):
+    pending = 'Private update while paused'
+    phone.click('#title [data-act=info]')
+    confirm_protection(phone, 'pause')
+    expect(phone.locator('#audience')).to_contain_text('Incoming mail paused')
+    other.bring_to_front()
+    send(other, pending)
+    host.bring_to_front()
+    private_to(host, 'Rowan')
+    expect(host.locator('#audience')).to_contain_text('Incoming mail paused')
+    expect(host.locator('#messages')).to_contain_text(dm)
+    expect(host.locator('#messages')).not_to_contain_text(pending)
+    host.click('#title [data-act=info]')
+    confirm_protection(host, 'resume-mail')
+    expect(host.locator('#messages')).to_contain_text(pending, timeout=15000)
+    expect(host.locator('.post').filter(has_text=pending)).to_have_count(1)
+    phone.bring_to_front()
+    expect(phone.locator('#audience')).not_to_contain_text('Incoming mail paused')
+    expect(phone.locator('#messages')).to_contain_text(pending)
+    expect(phone.locator('.post').filter(has_text=pending)).to_have_count(1)
+    print('PASS linked pause keeps older messages and desktop resume delivers pending mail on both screens')
+    return pending
+
+
 def run(browser, folder, cert, key):
     cmd, peers, origin, organizer = setup(folder, cert, key)
     errors = []
@@ -210,6 +283,7 @@ def run(browser, folder, cert, key):
         fits(phone)
         print('PASS two live peers and one linked client share a two-member room and one signing identity')
 
+        linked_mute(host, phone, other, reply)
         phone.fill('#write','Unsent during interruption')
         phone.context.set_offline(True)
         try:
@@ -231,6 +305,8 @@ def run(browser, folder, cert, key):
         phone.click('#title [data-act=back]')
         private_to(phone, 'Rowan')
         expect(phone.locator('#messages')).to_contain_text(dm, timeout=10000)
+        pending = linked_pause(host, phone, other, dm)
+        forbidden.append(pending)
         phone.click('#title [data-act=info]')
         phone.click('#sheet [data-act=settings]')
         phone.check('#cache')
@@ -284,7 +360,7 @@ def run(browser, folder, cert, key):
         expect(host.locator('[data-act=link-new]')).to_be_visible()
         phone.bring_to_front()
         expect(phone.locator('#locked-linked')).to_be_visible(timeout=10000)
-        assert dm not in phone.content() and mobile_text not in phone.content()
+        assert all(text not in phone.content() for text in [dm, pending, mobile_text])
         verify_storage(phone, [*forbidden, dm], False)
         expect(phone.locator('#layout')).to_have_count(0)
         phone.reload()

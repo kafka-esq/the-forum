@@ -87,7 +87,7 @@ async function signedPost(fields,key) {
   return Object.freeze({ id, ...fields, signature });
 }
 
-export async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, wants = () => true, onError = () => {}, initial = [], now = Date.now }) {
+export async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, wants = () => true, canReply = () => true, onError = () => {}, initial = [], now = Date.now }) {
   const api = relayCrypto();
   const me = identity.id;
   const key = await api.importKey('pkcs8', relayDecode(identity.secret), 'Ed25519', false, ['sign']);
@@ -167,13 +167,21 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
 
   async function post(room, content, parent = null) {
     requireMember(room, me);
-    if (parent !== null && log.get(parent)?.room !== room)
-      throw new Error('Choose a reply target in this room.');
+    function checkTarget(){
+      if(parent===null)return;
+      const target=log.get(parent);
+      if(target?.room!==room||!canReply(target))
+        throw new Error('The reply target is unavailable. Review your draft before sending.');
+    }
+    checkTarget();
     const fields = { room, author: me, time: Math.max(now(), lastTime + 1), parent, content };
     // Reserve a timestamp before yielding to other writers.
     postBytes(fields);
     lastTime = fields.time;
     const event = await signedPost(fields,key);
+    // Another screen may have muted the author or pruned the parent while
+    // signing. Never silently turn a local reply into an unrelated post.
+    checkTarget();
     store(event, null);
     return event;
   }

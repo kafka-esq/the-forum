@@ -246,3 +246,25 @@ test('a live community replaces its offline founder, persists the result and rep
   assert.equal(await sam.post({action:'propose',community,type:'notice',value:'Former founder'},url),200);
   assert.equal(group(await sam.state(true)).notice,'');
 });
+
+test('one person’s mute protects stale screens without changing a third member’s replies', {timeout:30000}, async t=>{
+  const [sam,alice,bob]=await setup(t);
+  const process=await sam.launch('demo');
+  await alice.until(s=>s.connected.length===2);
+  assert.equal(await alice.post({room:'runs',content:'Shared post'}),200);
+  const [post]=(await sam.until(s=>s.events.length===1)).events;
+  await bob.until(s=>s.events.length===1);
+  assert.equal(await sam.post({action:'mute',id:post.id},'/api/memory'),200);
+  const reply={room:post.room,content:'Draft',parent:post.id};
+  assert.equal(await sam.post(reply),400);
+  assert.equal(await bob.post(reply),200);
+  await sam.until(s=>s.events.length===2);
+  assert.deepEqual((await bob.state()).memory.muted,[]);
+  await process.stop();
+  await sam.launch('demo');
+  const rule={room:post.room,author:post.author};
+  assert.deepEqual((await sam.state()).memory.muted,[rule]);
+  assert.equal(await sam.post(reply),400);
+  assert.equal(await sam.post({...rule,action:'unmute'},'/api/memory'),200);
+  assert.equal(await sam.post(reply),200);
+});

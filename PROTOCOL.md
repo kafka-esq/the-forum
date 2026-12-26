@@ -1,5 +1,7 @@
 # The Forum · Text protocol 2.0.0
 
+Client 2.4.0 adds a [single signed post file](docs/personal-controls.md#for-other-clients) and personal controls in the everyday client. The file uses the existing post signature. No new peer messages, group sanctions or voting rights are introduced.
+
 Client 2.3.0 adds [local backup review and recovery](docs/backup.md) for a stopped peer. It reuses the version 1 encrypted file. Recovery copies the existing group identity. It introduces no new network message, account or vote.
 
 Client 2.2.0 adds an [optional device session](docs/linked-devices.md) to the existing peer. Group records, voting identities, contact cards and mailbox envelopes retain their wire formats. See [privacy boundaries](docs/privacy.md).

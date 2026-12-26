@@ -21,6 +21,9 @@ async function dispatch(action,key){
     case 'info':return info();
     case 'install-help':return installHelp();
     case 'install':if(installEvent){await installEvent.prompt();installEvent=null;}return closeSheet();
+    case 'check-record':return checkRecord();
+    case 'record':return recordReview(key);
+    case 'record-download':return downloadRecord(key);
     case 'export':return reviewExport();
     case 'export-now':return exportMine();
     case 'appearance':return appearance();
@@ -37,12 +40,21 @@ async function dispatch(action,key){
       if(!localOnly)return newSpace();
       return toast('Open the desktop app to create a space.');
     case 'post-actions':return messageMenu(key);
-    case 'copy-post':await navigator.clipboard.writeText(all.find(e=>e.id===key).content);closeSheet();toast('Message copied.');return;
+    case 'protections':return showProtections();
+    case 'mute':case 'unmute':case 'pause':case 'resume-mail':return reviewProtection(action,key);
+    case 'protect-confirm':return applyProtection();
+    case 'copy-post':{
+      const post=all.find(e=>e.id===key&&e.room===here);
+      if(!post)throw Error('That message is no longer available.');
+      await navigator.clipboard.writeText(post.content);closeSheet();toast('Message copied.');return;
+    }
     case 'reply':case 'cancel-reply':
+      if(action==='reply'&&!all.some(e=>e.id===key&&e.room===here&&!e.private))
+        throw Error('That message is no longer available.');
       closeSheet();reply=action==='reply'?key:null;drafts.set(here,{text:$('write').value,parent:reply});
       if(mode==='desktop')cacheDraft();
       loadDraft();$('write').focus();return;
-    case 'saved':return sheet('Saved posts',(data?.memory?.saved||[]).map(e=>tab('jump',e.content.slice(0,65),person(e.author),'save',e.id)).join('')||'<p>Open the options beside a group post to save it here.</p>');
+    case 'saved':return showSaved();
     case 'save':case 'unsave':
       await api('memory',{action,id:key});closeSheet();await refreshDesktop();return toast(action==='save'?'Saved on this device.':'Removed from saved.');
     case 'online':await api('online',{online:!data.online});closeSheet();return refreshDesktop();

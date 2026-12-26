@@ -1,4 +1,4 @@
-THE FORUM  /  2.3.0                                     Linux x64
+THE FORUM  /  2.4.0                                     Linux x64
 
 START HERE
 
@@ -29,6 +29,12 @@ backups and private session links to yourself. This beta has not had
 an independent security audit.
 
 See BETA.md for a three-person trial and CLI.md for advanced options.
+
+PERSONAL CONTROLS
+
+Open message options to mute someone in one space. Pause incoming
+private messages in Conversation details. In Settings, choose Muted
+and paused to undo either choice. See docs/personal-controls.md.
 
 MOVE A DESKTOP ACCOUNT
 

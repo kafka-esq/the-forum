@@ -46,6 +46,10 @@ Ravi can see the sender and recipient IDs, timing and message size. His mailbox 
 
 Without an available mailbox the message can wait on Maya’s computer. Delivery attempts expire after seven days. Group posts work differently. Members who forward them can read them. [Check who can read what](privacy.md) before writing.
 
+## When someone needs a break
+
+A member can [mute one space or pause incoming mail](personal-controls.md) without asking a group leader. These choices follow the account to its linked screens. Check the guide for a screenshot and instructions for undoing each choice.
+
 ## Try it with someone
 
 Use sample conversations on a trusted private network. Follow the [private beta walkthrough](../BETA.md) or see [what still needs testing](beta-checklist.md).

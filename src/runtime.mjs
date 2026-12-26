@@ -88,7 +88,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     via[event.id] = source;
   }
   const peer = await createPeer({
-    identity, rooms, initial, now, wants:memory.wants, neighbours: () => neighbours,
+    identity, rooms, initial, now, wants:memory.wants, canReply:memory.canReply, neighbours: () => neighbours,
     send(id, frame) {
       if (storageFailure || !online || !neighbours.has(id) || !network.send(id, frame)) return false;
       trace('out', id, frame);
@@ -374,7 +374,6 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
         await switchNetwork(body.online);
       } else {
         if (typeof body?.content !== 'string' || !rooms.some(r => r.id === body.room)) return fail(400, 'Invalid post.');
-        if (body.parent != null && !peer.events(body.room).some(e => e.id === body.parent)) return fail(400, 'Reply target not in this room.');
         await peer.post(body.room, body.content, body.parent ?? null);
       }
       if (storageFailure) return fail(507, storageFailure.message);

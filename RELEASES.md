@@ -1,5 +1,38 @@
 # Release record
 
+## The Forum 2.4.0 · Private beta · 2026-12-26
+
+[Personal controls with a screenshot](docs/personal-controls.md) · [60-peer trial](bench/Review-24.md) · [Remaining work](docs/beta-checklist.md)
+
+From a group post, choose **Message options → Mute** to hide one author in that space. In a private conversation, **Conversation details → Pause incoming mail** keeps the existing history and stops accepting new messages from that person. Pending mail may arrive when you resume. Undo either choice in **Settings → Muted and paused** on the desktop or an approved linked screen.
+
+- If a reply loses its original post while you type, your draft stays attached. Restore the original or explicitly cancel the reply before sending the text as a new post. This also applies to a mute on another linked screen.
+- **Keep a signed copy** saves one desktop group post as a readable file. Check it in Settings or in the standalone browser client before creating an account. The signature identifies the signing key. It cannot establish the human author, the context, delivery or the time. Anyone with the file can read it. No case is filed.
+- **Upgrade from 2.3.** Stop the peer, back up the data and reuse the same data root. Refresh the linked screens. Existing network, storage and backup formats are unchanged. The separate signed post file is optional. Other clients can [implement the reader](docs/personal-controls.md#for-other-clients).
+
+### Verification on one Linux x64 host
+
+| Exercise | Observed |
+| --- | --- |
+| Node 24.24.0 and 26.15.1 on source, Node 24.24.0 on the extracted portable kit | 149 checks passed in each run, zero skipped. |
+| Linux executable test run and extracted website kit | 32 and 14 checks passed respectively. All package checksums verified. |
+| 18 Chromium scripts | Passed with desktop, linked and standalone clients, including offline use, backup and recovery, narrow screens, board discussions and Python exchange. Device sizes and camera input used emulation or fixtures. |
+| [Personal](browser-tests/protection.py), [advanced](browser-tests/advanced-protection.py) and [linked](browser-tests/linked.py) checks | Repeated with the extracted executable. Mutes cleared cached previews and protected unfinished replies. Mail from another sender still arrived, and a paused delivery arrived once after resuming. |
+| [Signed post file](browser-tests/record.py) | Checked independently in Python and offline before signup. The browser rejected altered or ambiguous files. File review made no network requests or browser storage changes in the exercise. |
+| [Upgrade](browser-tests/upgrade.py) and [recovery](browser-tests/recovery.py) | The 2.3 to 2.4 executable upgrade preserved identity, posts, relationships, saved items, inbox history and delayed delivery. A restored account stayed offline until opened. |
+| [60 running peers](bench/Review-24.md) | 31 personal mutes hid a member’s post in 31 feeds. All 60 kept the post and voting rights. The member won a separate leadership vote. After 15 peers returned, all 1,593 expected remote post copies arrived without duplicates. |
+
+**Use sample data.** A mute can hide a post while your peer still stores or relays it. A pause can be inferred from a missing receipt. Personal preferences grant no group power. Private reports, appeals, independent device support, trials on physical devices and independent security and privacy review remain open. No public deployment.
+
+### SHA-256 of release downloads
+
+```text
+e653a8d2da6955abff36959478116337c9c1e289ab7c2abd944f45c05306d5ba  The-Forum-2.4.0-linux-x64.tar.xz
+9c09e19bae77bb25149191e03ba60111700e9618c1bae399e5c13e848332d1ba  The-Forum-2.4.0-portable.zip
+638c9a4e4ad4c81b19d4ab98d3093b3b753d3991da75b734ffd34b0e7f9f9525  The-Forum-2.4.0-website.zip
+118653267ffd8900100b535df44a920daf0c88bc5b70f3f6e567eaada2a8f7ac  The-Forum-Client-2.4.0.html
+```
+
 ## The Forum 2.3.0 · Private beta · 2026-12-26
 
 [Move an account with pictures](docs/backup.md) · [Exercise the clients](BETA.md) · [What still needs work](docs/beta-checklist.md)

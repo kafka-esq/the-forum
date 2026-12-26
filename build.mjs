@@ -30,8 +30,10 @@ const client=file('src/client.html').replace('/*css*/',()=>file('src/client.css'
 for(const desktop of [true,false]){
   const nacl=desktop?'/* '+file('docs/qr-notices.md').replaceAll('*/','* /')+' */\n'+file('node_modules/qrcode-generator/dist/qrcode.js'):handoffSource()+'\n;\n/* TweetNaCl.js 1.0.3 · '+file('node_modules/tweetnacl/LICENSE')+'*/\n'+file('node_modules/tweetnacl/nacl-fast.js');
   const logic=['const DESKTOP = '+desktop+';',
-    ...(desktop?[]:[file('src/core.mjs').replace(/^export\s+/gm,''),file('src/direct.js'),file('src/pocket.js'),file('src/courier.mjs').replace(/^export\s+/gm,'')]),
-    ...['screen','conversation','desktop','pair',...(desktop?['link-view']:[]),'client'].map(name=>file('src/'+name+'.js'))].join('\n');
+    file('src/core.mjs').replace(/^export\s+/gm,''),
+    file('src/record.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),
+    ...(desktop?[]:[file('src/direct.js'),file('src/pocket.js'),file('src/courier.mjs').replace(/^export\s+/gm,'')]),
+    ...['screen','conversation','record-view','desktop','pair',...(desktop?['link-view']:[]),'client'].map(name=>file('src/'+name+'.js'))].join('\n');
   if(/<\/script/i.test(logic+nacl))throw Error('Unexpected script delimiter');
   const page=client.replace('/*nacl*/',()=>nacl).replace('/*logic*/',()=>logic);
   write(new URL(desktop?'index.html':'Common-Room-Client.html',import.meta.url),page);

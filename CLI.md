@@ -1,4 +1,4 @@
-# Run The Forum 2.3.0
+# Run The Forum 2.4.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -119,6 +119,8 @@ Use this for people you already know. Each person runs their own local peer. The
 The recipient can choose any positive target copy count, initially three. Each eligible peer can hold one copy per message. The sender and recipient do not count. Set a host budget up to 10,240 KiB of pending envelopes. Disabling hosting or reducing the limit may remove pending copies. Policy updates reach disconnected peers on reconnection.
 
 ## Data, privacy and upgrades
+
+From 2.3, keep the same data directory. Personal mutes and pauses use the existing profile stores. Update the whole group and refresh installed clients before testing the new [personal controls](docs/personal-controls.md). An older offline copy may still show a post you muted elsewhere. Keep signed post files separate from encrypted profile backups.
 
 From the desktop app, choose **Settings → Back up or move → Quit for backup** and launch the app again. The next window can save a backup or check one. On an unused desktop profile choose **Restore a backup** before creating a name. The terminal commands use the same file format.
 

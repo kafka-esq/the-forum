@@ -1,6 +1,6 @@
 # What can a new member actually do?
 
-**The Forum 2.3 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
+**The Forum 2.4 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
 
 | Task | Available in this build | What still needs work |
 | --- | --- | --- |
@@ -10,7 +10,7 @@
 | Find conversations | Local text search, personal feed, saved posts, relationship-based trust and local mutes | Unread navigation for all rooms, private notification preferences, accessibility trials |
 | Chat and post | Text chat, boards, topic replies and private mail | Attachments, media controls, edit and removal policies that explain what peers can retain |
 | Handle an outage | Local text, drafts, opt-in offline copies, queued mail and encrypted pair updates | Longer interruptions, storage pressure, selective repair and disconnected groups |
-| Resolve abuse | Local muting and pausing inbound mail | [Provisional deputies](../bench/Deputies.md) remain experimental. Confidential evidence review, appeals, independent review and limits on provisional measures |
+| Resolve abuse | [Reversible mutes, paused mail and locally checked signed post files](personal-controls.md) | [Provisional deputies](../bench/Deputies.md) remain experimental. Confidential evidence review, appeals, independent review and limits on provisional measures |
 | Make decisions | Signed proposals, leadership replacement, one vote per eligible key | Unique participation without universal IDs, private ballots, community device rules and disclosed automation |
 | Recover | [Save, check and restore](backup.md) an encrypted desktop backup from setup | Audited replacement procedure for lost keys, independent factors and optional trusted peers |
 | Choose another client | [Independent Python file client](../interop/pocket.md), mail interoperability checks, website board reader | Full group-client compatibility tests, migration and open-source licence grant |

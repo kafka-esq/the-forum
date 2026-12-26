@@ -12,6 +12,17 @@ if(DESKTOP)window.addEventListener('storage',e=>{
   if(e.key===null||e.key===base){
     cacheEnabled=localStorage.getItem(base)!==null;
     if($('cache'))$('cache').checked=cacheEnabled;
+    if(localOnly){
+      const latest=savedSnapshot(profile.id);
+      if(latest)displayDesktop(latest,true);
+      else{
+        // The other tab removed this profile’s offline copy. Drop its
+        // rendered history, retaining drafts only for a same-account retry.
+        retryIdentity=profile.id;
+        hideDesktop(true);
+        welcome('<h1>Offline copy removed</h1><p>Reopen The Forum on your computer to see your group.</p>');
+      }
+    }
     return;
   }
   if(!cacheEnabled||!e.key.startsWith(base+':drafts:'))return;
@@ -45,9 +56,9 @@ function cacheDesktop(save){
     localStorage.setItem(publicKey(),JSON.stringify(cache));localStorage.setItem(snapshotKey,profile.id);cacheEnabled=true;
   }catch{toast('Room storage unavailable. Your browser may be full.');}
 }
-function savedSnapshot(){
+function savedSnapshot(expected=''){
   try{
-    const id=localStorage.getItem(snapshotKey);
+    const id=expected||localStorage.getItem(snapshotKey);
     const saved=storeGet(snapshotKey+':'+id);
     if(id&&saved?.me===id&&saved.rooms.length&&saved.members.some(m=>m.id===id)&&Array.isArray(saved.events))
       return saved;
@@ -85,6 +96,7 @@ function displayDesktop(next,cached=false){
     for(const m of next.private.messages)all.push({...m,private:true,author:m.from,room:'dm:'+(m.from===profile.id?m.to:m.from)});
   }
   data=next;
+  clearHiddenPreviews();
   if(!current())here=spaces[0]?.id||'';
   try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);
@@ -102,8 +114,8 @@ async function fetchDesktop(){
   try{next=await api('state');if(lock!==keyAtStart)return;}
   catch{
     if(localOnly||lock!==keyAtStart)return;
-    const snapshot=savedSnapshot();
     retryIdentity=profile?.id||retryIdentity;
+    const snapshot=savedSnapshot(retryIdentity);
     const same=retryIdentity?snapshot?.me===retryIdentity:!companion;
     // Never quietly replace a private conversation with a group composer.
     const privateChat=here.startsWith('dm:');
@@ -154,6 +166,7 @@ function newSpace(){
 function liveSettings(){
   return (localOnly?'<p class="help">This saved copy has no access to the live peer. Open the desktop app to send your drafts.</p>':
     '<label class="row"><input type="checkbox" id="cache" '+(cacheEnabled?'checked':'')+'>Keep shared rooms offline</label><p class="sub">This browser can remember up to 200 group posts and your shared drafts. Anyone using this profile can read them. Private mail stays with the desktop app.</p>'+
+    tab('protections','Muted and paused','Manage what reaches you','people')+
     button('online',data.online?'Disconnect from group':'Connect to group','secondary','refresh')+
     (data.linking||data.linked?'<p class="sub">Disconnecting from the group leaves linked screens connected to this computer.</p>':''))+
     '<a href="./advanced.html" class="button secondary">'+ic('settings')+'Advanced view</a><p class="sub">Find your feed, votes, mailbox and connection details.</p>'+
@@ -168,10 +181,103 @@ function settings(){
   sheet('Settings','<div class="row">'+avatar(profile.id)+'<div class="fill break"><b>'+esc(profile.name)+'</b><p class="sub">'+(mode==='desktop'?'Private group':mode==='preview'?'Practice room':'This browser')+'</p></div></div>'+
     tab('appearance','Appearance','Colour, type and spacing','paint')+tab('install-help','Install','Add to this device','add')+
     (mode!=='preview'&&!localOnly?tab('export','Take my posts','Save only what you wrote','folder'):'')+
+    (mode!=='preview'?tab('check-record','Check a signed post','Verify a file on this device','check'):'')+
     (mode==='desktop'?liveSettings():mode==='web'?tab('link-peer','Link to my computer','Open my existing group','qr')+tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
     '<p class="sub">Your profile and messages live in this browser. Clearing site data removes them. Anyone with this browser profile can use the account.</p>'+button('demo','Show me around','link','help'):button('end-demo','Leave example','primary')));
   if($('cache'))$('cache').onchange=e=>{cacheDesktop(e.target.checked);e.target.checked=cacheEnabled;if(cacheEnabled)cacheDraft();};
 }
+function showSaved(){
+  const items=(data?.memory?.saved||[]).map(e=>tab('jump',e.content.slice(0,65),person(e.author),'save',e.id)).join('');
+  sheet('Saved posts','<div class="stack" id="saved-posts">'+(items||'<p>Open the options beside a group post to save it here.</p>')+'</div>');
+}
+function clearHiddenPreviews(){
+  // Dialogs stay in the DOM after closing. Remove stale quotes and previews
+  // even if a different screen changed the preference.
+  const preview=$('sheet-body').querySelector('[data-message-preview]');
+  const saved=$('saved-posts');
+  const record=dialog.querySelector('[data-act=record-download]');
+  if((preview&&!all.some(e=>e.id===preview.dataset.messagePreview))||
+     (record&&!all.some(e=>e.id===record.dataset.key))||
+     (saved&&[...saved.querySelectorAll('[data-act=jump]')].some(b=>!data.memory?.saved.some(e=>e.id===b.dataset.key)))){
+    closeSheet();$('sheet-body').replaceChildren();
+  }
+}
+function canProtect(){
+  return mode==='desktop'&&!localOnly&&!!lock&&!!data?.memory&&!!data.private&&profile?.id===data.me;
+}
+function mailOption(sender){
+  if(!sender||!canProtect())return '';
+  const paused=data.private.paused.includes(sender);
+  return button(paused?'resume-mail':'pause',paused?'Resume incoming mail':'Pause incoming mail','link','',sender);
+}
+function protectionSheet(title,content){
+  sheet(title,content);
+  const heading=$('sheet-title');
+  heading.tabIndex=-1;heading.focus({preventScroll:true});
+}
+function showProtections(){
+  if(!canProtect())return;
+  const muted=data.memory.muted.map(({room,author})=>{
+    const where=data.rooms.find(r=>r.id===room)?.name||'this space';
+    return button('unmute','Unmute '+person(author)+' in '+where,'secondary break','',room+'/'+author);
+  }).join('');
+  const paused=data.private.paused.map(id=>button('resume-mail','Resume mail from '+person(id),'secondary break','',id)).join('');
+  protectionSheet('Muted and paused',
+    '<p class="sub">These choices apply to your account and linked screens. Other members keep their own settings.</p>'+
+    '<h3>Muted in a space</h3>'+(muted||'<p class="sub">To hide someone’s posts in one space, open the options on their message.</p>')+
+    '<h3>Incoming mail paused</h3>'+(paused||'<p class="sub">To pause someone’s private messages, open their conversation details.</p>')+
+    button('close','Done','link'));
+}
+// Bind confirmation to the original account, member and room. Never target
+// a row by position or reinterpret a stale Pause button as a Resume.
+function protectionTarget(action,key){
+  if(!canProtect())return;
+  if(action==='mute'){
+    const e=all.find(e=>e.id===key&&e.room===here&&!e.private&&e.author!==profile.id);
+    if(e)return {author:e.author,room:e.room};
+  }else if(action==='unmute'){
+    return data.memory.muted.find(m=>m.room+'/'+m.author===key);
+  }else if(spaces.some(r=>r.dm===key)&&data.private.paused.includes(key)===(action==='resume-mail')){
+    return {author:key};
+  }
+}
+const protectionReviews=new WeakMap();
+function reviewProtection(action,key){
+  const target=protectionTarget(action,key);
+  if(!target)throw Error('This setting has changed. Close this window and check again.');
+  const {author,room}=target;
+  const name=esc(person(author)),space=esc(data.rooms.find(r=>r.id===room)?.name);
+  const [label,description]={
+    mute:['Mute in this space','Hide posts by <b>'+name+'</b> in <b>'+space+'</b> and your feed. They can still post, vote and send private messages. Your saved copies stay on this device.'],
+    unmute:['Unmute in this space','Show posts by <b>'+name+'</b> in <b>'+space+'</b> again, including any earlier posts you still have.'],
+    pause:['Pause incoming mail','Stop accepting new private messages from <b>'+name+'</b>. You can still send messages and read your history. Waiting messages may arrive when you resume.'],
+    'resume-mail':['Resume incoming mail','Accept private messages from <b>'+name+'</b> again. Waiting messages may arrive as soon as you resume.']
+  }[action];
+  protectionSheet(label+'?','<p class="break">'+description+'</p>'+
+    '<p class="sub">This also changes your linked screens. Manage this in Settings → Muted and paused.</p>'+
+    button('protect-confirm',label,'primary')+button('close','Cancel','link'));
+  protectionReviews.set(dialog.querySelector('[data-act=protect-confirm]'),{action,key,author,room,me:profile.id,access:lock});
+}
+async function applyProtection(){
+  const control=dialog.querySelector('[data-act=protect-confirm]');
+  const review=protectionReviews.get(control);
+  if(!review||!dialog.open)return;
+  const {action,key,author,room,me,access}=review;
+  await refreshDesktop();
+  if(!dialog.open||!control.isConnected)return;
+  const target=protectionTarget(action,key);
+  if(!target||me!==profile?.id||access!==lock||target.author!==author||target.room!==room)
+    throw Error('This setting has changed. Close this window and check again.');
+  if(room)await api('memory',action==='mute'?{action,id:key}:{action,room,author});
+  else await api('pause',{sender:author,paused:action==='pause'});
+  if(!control.isConnected||!dialog.open||access!==lock)return;
+  closeSheet();
+  await refreshDesktop();
+  if(!canProtect()||me!==profile?.id||access!==lock)return;
+  toast({mute:'Muted here. Undo in Settings → Muted and paused.',unmute:'Posts visible in this space again.',
+    pause:'Incoming mail paused. Resume in Settings → Muted and paused.','resume-mail':'Incoming mail resumed.'}[action]);
+}
+
 function info(){
   const r=current();
   if(!r)return settings();
@@ -180,16 +286,19 @@ function info(){
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
     mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
-    r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>':'')+
+    r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>'+mailOption(r.dm):'')+
     button('settings','Settings','link','settings'));
 }
 function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
   const saved=data?.memory?.saved.some(s=>s.id===id);
-  sheet('Message','<p class="break">'+esc(event.content.slice(0,300))+'</p>'+
+  sheet('Message','<p class="break" data-message-preview="'+esc(event.id)+'">'+esc(event.content.slice(0,300))+'</p>'+
    (!event.private?button('reply','Reply','secondary','chat',id):'')+
    (mode==='desktop'&&!event.private&&!localOnly&&!event.parent?button(saved?'unsave':'save',saved?'Remove from saved':'Save post','secondary','save',id):'')+
    button('copy-post','Copy text','secondary','copy',id)+
+   (DESKTOP&&!localOnly&&event.signature?recordOption(event):'')+
+   (event.private?mailOption(current()?.dm):
+     canProtect()&&event.author!==profile.id?button('mute','Mute '+person(event.author)+' in this space','link break','',id):'')+
    (event.signature&&!localOnly?'<details><summary>Signed message</summary><pre class="code">'+esc(JSON.stringify(event,null,2))+'</pre></details>':''));
 }
 

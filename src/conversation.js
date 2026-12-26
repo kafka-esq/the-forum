@@ -39,7 +39,7 @@ function openShell(){
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
    '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
-   '<form id="composer"><div id="replying" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
+   '<form id="composer"><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
   $('search').oninput=()=>{search=$('search').value;renderList();};
   $('write').oninput=()=>{drafts.set(here,{text:$('write').value,parent:reply});if(mode==='desktop')cacheDraft();sizeComposer();};
@@ -56,7 +56,7 @@ function emptyInvite(){
 }
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
-  if(r.dm)return 'Private · End-to-end encrypted';
+  if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
   if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'Offline · Saved on this device';
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
@@ -80,7 +80,7 @@ function renderList(){
     for(const r of list){
       const last=latest.get(r.id);
       const unread=r.dm&&data?.private?Math.max(0,(incomingById.get(r.dm)||0)-(data.private.seen?.[r.dm]||0)):0;
-      const hint=unread?unread+' unread':last?(last.author===profile.id?'You · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
+      const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
       html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
     }
   }
@@ -167,27 +167,41 @@ function paint(focus=false){
   if($('ribbon').innerHTML!==ribbon)$('ribbon').innerHTML=ribbon;
   $('composer').hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
-  renderPosts(r,focus);sizeComposer();
+  renderPosts(r,focus);
+  if(mode==='desktop'&&r)renderReply();
+  sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
 }
 function sizeComposer(){
   const el=$('write');if(!el)return;
   el.style.height='auto';el.style.height=el.scrollHeight+'px';
-  $('deliver').disabled=!el.value.trim()||saving||localOnly;
+  $('deliver').disabled=!el.value.trim()||saving||localOnly||unavailableReply();
 }
 function loadDraft(){
   const r=current();if(!r||!$('write'))return;
   const d=drafts.get(here)||(mode==='desktop'&&cacheEnabled&&!r.dm?storeGet(draftId()):null);
   reply=d?.parent||null;$('write').value=d?.text??d?.content??'';
-  const e=all.find(e=>e.id===reply&&e.room===here);
-  if(!e)reply=null;
-  $('replying').hidden=!e;
-  $('replying').innerHTML=e?'<div class="fill"><b>Reply to '+esc(person(e.author))+'</b><span class="cut">'+esc(e.content)+'</span></div>'+iconBtn('cancel-reply','Cancel reply','close'):'';
+  renderReply();
   $('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
   sizeComposer();
 }
+// A missing parent can mean a mute on another screen, expiry, or an
+// incomplete offline copy. Keep the draft attached until its writer decides.
+function replyTarget(){return reply&&all.find(e=>e.id===reply&&e.room===here&&!e.private);}
+function unavailableReply(){return !!reply&&!replyTarget();}
+function renderReply(){
+  const el=$('replying'),e=replyTarget();
+  el.hidden=!reply;
+  const marker=reply?(e?'shown:':'missing:')+reply:'';
+  if(el.dataset.target===marker)return;
+  el.dataset.target=marker;
+  el.innerHTML=!reply?'':'<div class="fill">'+(e?
+    '<b>Reply to '+esc(person(e.author))+'</b><span class="cut">'+esc(e.content)+'</span>':
+    '<b>Reply unavailable</b><span class="sub"> Cancel the reply to send your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
+    '</div>'+iconBtn('cancel-reply','Cancel reply','close');
+}
 async function sendMessage(){
-  if(saving||localOnly||!current())return;
+  if(saving||localOnly||!current()||unavailableReply())return;
   const text=$('write').value.trim();if(!text)return;
   const r=current(),parent=reply,author=profile.id,startedIn=mode;
   saving=true;sizeComposer();

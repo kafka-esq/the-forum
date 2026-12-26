@@ -109,6 +109,9 @@ To move a desktop account choose Settings, Back up or move, then Quit
 for backup. Reopen the app to save and check an encrypted file. Keep
 the original stopped when restoring. See docs/backup.md for pictures.
 
+See docs/personal-controls.md to mute someone in one space, pause
+incoming private mail or check a signed post file.
+
 MORE OPTIONS
 
     node peer.mjs app --setup      Review setup or change your address
@@ -129,13 +132,14 @@ https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(files, f"The-Forum-{version}-portable")
     kit_files = BOARD | {
-        "docs/board-protocol.md", "docs/reader.md", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
+        "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
+        "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "browser-tests/board.py", "docs/carriers.md",
         "docs/browser-protocol.md", "test/courier.test.mjs", "docs/qr-notices.md"
     }
     site = {name: files[name] for name in kit_files}
     for name in list(site):
-        if name.startswith("docs/"):
+        if name.startswith("docs/") and name.endswith(".md"):
             site[name] = site[name].replace(
                 b"(../PROTOCOL.md", b"(https://github.com/kafka-esq/the-forum/blob/main/PROTOCOL.md")
     # Generate the PWA into the build directory, then copy only its public assets.

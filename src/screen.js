@@ -114,7 +114,7 @@ function home(){
   welcome('<div class="stack tight"><h1>'+(invited?'You’re invited.':'Who’s here?')+'</h1><p class="sub">'+(invited?'Choose the name the other person will see. You’ll review the invitation before connecting.':'Choose a name for one-to-one conversations, or link to your computer to open an existing group.')+'</p></div>'+
     '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname"></label><button class="primary">'+(invited?'Review invitation':'Continue')+ic('next')+'</button></form>'+
     (invited?'':button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr'))+
-    button('demo','Show me around','link','help'));
+    button('demo','Show me around','link','help')+(invited?'':button('check-record','Check a signed post','link','check')));
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
     const name=$('nickname').value.trim();if(!name)throw Error('Please enter a name.');

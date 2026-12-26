@@ -230,5 +230,6 @@ export function createMemory({ me, now = Date.now, initial = null }) {
   }
 
   return {track, view, act, checkpoint, wants, expiring, drop, context,
+    canReply:({room,author})=>!muted.has(room+'/'+author),
     get:id => index.get(id), has:id => bodies.has(id)};
 }

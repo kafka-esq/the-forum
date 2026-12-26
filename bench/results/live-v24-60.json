@@ -1,0 +1,61 @@
+{
+  "peers": 60,
+  "node": "v24.24.0",
+  "platform": "linux",
+  "ms": {
+    "prepareProfiles": 3511,
+    "startAndConnect": 5996,
+    "charterAndFirstPosts": 416,
+    "coordinatedMute": 109,
+    "directWithReceipt": 180,
+    "consentAndDisconnection": 1603,
+    "writeAndPropagateWhileSplit": 502,
+    "offlineFounderElection": 1837,
+    "depositRestartAndPickup": 1740,
+    "returnReceipt": 132,
+    "remainingRejoinsAndConvergence": 917,
+    "totalBeforeCleanup": 17055
+  },
+  "initial": {
+    "members": 60,
+    "links": 149,
+    "maximumNeighbours": 7
+  },
+  "outage": {
+    "members": 45,
+    "links": 82,
+    "maximumNeighbours": 4
+  },
+  "recovered": {
+    "members": 60,
+    "links": 113,
+    "maximumNeighbours": 7
+  },
+  "personal": {
+    "mutedBy": 31,
+    "eligibleAfterMute": 60,
+    "visibleTo": 29,
+    "journalsWithOriginal": 60
+  },
+  "posts": {
+    "chat": 14,
+    "board": 13,
+    "writtenOffline": 15,
+    "total": 27,
+    "remoteCopies": 1593,
+    "expectedRemoteCopies": 1593,
+    "duplicateStores": 0
+  },
+  "governance": {
+    "halfBlocked": 30,
+    "threshold": 31,
+    "agreed": 60
+  },
+  "mail": {
+    "directDelivered": 1,
+    "relayedDelivered": 1,
+    "receipts": 2,
+    "relayRestarts": 1,
+    "remainingCopies": 0
+  }
+}

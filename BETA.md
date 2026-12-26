@@ -1,4 +1,4 @@
-# The Forum 2.3.0 · Private beta
+# The Forum 2.4.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -57,6 +57,12 @@ Choose one person to be the founder, one the sender and one the mailbox host. Fi
 5. **Test a browser outage.** On a private browser profile enable **About → Keep public rooms offline**. Wait for the service worker to install. Stop the local peer, reload, and draft a reply to a shared post. Restart and unlock with the new link. Check the draft and send it manually. Clear the offline copy in **About** when finished.
 
 If the local peer is running, it can sign group posts and queue private messages without a network. Without that process the optional browser copy holds up to 200 recent group posts and public drafts. Anyone using that browser profile can read them. A browser may evict its copy. Private mail requires the local peer.
+
+## Try personal controls
+
+With sample text only, start replying to someone in a group. On a second linked screen save a signed copy of that person’s post, then mute them in that space. Check that the first screen hides the quoted text and keeps the unfinished reply. Try sending it. A different member should still be able to see and reply to the post. Undo the mute in **Settings → Muted and paused**.
+
+Pause incoming mail from the same person. Have them send a new private message. Check that your history stays visible and the waiting message arrives once when you resume. Open the signed file offline in a fresh standalone browser client and check what it includes. Never include signed files in a bug report. [Illustrated instructions](docs/personal-controls.md)
 
 ## Move a group account
 

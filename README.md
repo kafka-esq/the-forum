@@ -14,7 +14,7 @@ The Forum is a peer-to-peer social protocol and client for conversations that ca
 
 *The desktop client running with three test members.* [See the phone screens](docs/visual-guide.md#at-the-workshop) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.3.0
+## Start with The Forum 2.4.0
 
 Keep the same browser origin and profile or desktop data directory to keep your identity. Existing file names, CLI commands, wire identifiers and storage keys retain the Common Room spelling for compatibility. A new host or a separate download can have different browser storage.
 
@@ -24,6 +24,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 | Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
 | Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
 | Move a group account | [Save and check a backup](docs/backup.md) in desktop Settings, then restore it on a fresh computer | One active profile at a time. Keep the old computer stopped |
+| Take a break from someone | [Mute in one space, pause incoming mail or keep a signed post](docs/personal-controls.md) | Personal choices shared with your linked screens |
 | Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
 | Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
 
@@ -33,7 +34,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 
 The standalone app can also create an independent one-to-one profile without running a desktop peer. Choose **Link to my computer** to use an existing group instead. Pairing with another person never grants access to their account. Website boards still use separate identities. Full interoperability between all modes remains unfinished.
 
-[Review the 2.2 stress tests](bench/Review-22.md) · [What works and what needs testing](docs/beta-checklist.md) · [Exchange updates with a Python client](interop/pocket.md)
+[What if a majority mutes one member?](bench/Review-24.md) · [Earlier stress tests](bench/Review-22.md) · [What works and what needs testing](docs/beta-checklist.md) · [Exchange updates with a Python client](interop/pocket.md)
 
 ### A commons in practice
 
