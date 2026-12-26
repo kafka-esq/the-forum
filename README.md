@@ -8,7 +8,7 @@ A group can keep talking when its founder goes offline. Two people can exchange 
 
 [One-page overview](docs/Common-Room-Overview.pdf) · [Constitution](CONSTITUTION.md) · [Protocol](PROTOCOL.md) · [Setup](CLI.md)
 
-## Run v0.2.0
+## Run v0.3.0
 
 **Linux x64 executable.** Extract the build, open a terminal in the extracted folder and run `./common-room`. The executable includes its runtime and dependencies.
 
@@ -23,7 +23,17 @@ Open the **three full links** from the terminal in separate browser tabs. Keep t
 
 **Browser simulation.** To see the public handoff without installing anything, download the source ZIP, extract it, open `Common-Room.html` in a recent browser and select **Run handoff**. It uses local Web Crypto and three in-page identities. Private messaging, mailbox settings and space creation require live peers.
 
+## See selective routing in action
+
+Stop the three-peer demo and run `./common-room mesh` or `npm run mesh`. Twelve live peers start with separate local histories. Open Sam’s link and the link of someone outside his neighbour list. Post in **runs**. The other device can verify Sam’s signature and see which neighbour delivered the post.
+
+Each peer calls the next member on a stable ring and on a second ring that reshuffles every two minutes. Incoming links supply the other neighbours. When a call stalls, a peer can try a backup without waiting for the original timeout. Signed room posts travel through neighbours. Private delivery opens direct links as needed. Groups of up to five keep a direct connection per pair.
+
+Read the [3,000-peer propagation results](bench/README.md) for delivery measurements during outages, reconnects and a network split. The [routing rules](PROTOCOL.md#selective-routing) explain how peers choose contacts and recover.
+
 ## Try an offline private message
+
+Use the three-peer demo for this walkthrough.
 
 1. In Alice’s tab, open **Mailbox**. In the demo, Bob is already approved and has volunteered storage. Close the settings and switch Alice offline.
 2. In Sam’s tab, select **Alice** under **Private messages**. Send a sample message. Wait for **Stored in 1 encrypted mailbox**. Bob’s counter increases while his inbox stays empty.
@@ -46,11 +56,11 @@ The built-in **runs** chat and **gear** board are examples. Each space shares th
 - This is an experimental prototype. Use sample text on a trusted network. Keep it off the public internet. Private messages use end-to-end encryption. Group posts are signed and readable on the network.
 - Mailbox hosts can see who is exchanging messages, when and how much. An offline relay can delay cleanup. Expiry takes effect after seven days on cooperating peers. Endpoints keep their histories.
 - Protect the device directory. The local archive key is stored there alongside the encrypted archive. The design has no forward secrecy against compromise of the recipient’s long-term key and has had no independent security audit.
-- There is no hardcoded member count. Each device pins its roster at first setup and connects to every other peer. This version is intended for small groups. Dynamic membership, public discovery, proof of humanity, moderation, Bluetooth and SMS remain future work.
+- There is no hardcoded member count. Each device pins its roster at first setup and keeps the complete room history. Both still constrain group size. The large tests used simulated links. Dynamic membership, public discovery, proof of humanity, moderation, Bluetooth and SMS remain future work.
 
 ## Develop and test
 
-After installing dependencies, `npm run build` rebuilds both HTML files. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery and a six-process handoff on loopback. Tests use temporary data folders.
+After installing dependencies, `npm run build` rebuilds both HTML files. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery and a six-process handoff and a sixteen-peer TCP routing test on loopback. Tests use temporary data folders.
 
 To build the standalone Linux x64 archive, extract the [official Node.js v26.15.1 distribution](https://nodejs.org/dist/v26.15.1/) with its license. With GNU tar, xz and sha256sum installed, run
 
@@ -64,6 +74,8 @@ The script runs the source tests, packages the application and tests the extract
 | --- | --- |
 | src/core.mjs, src/spaces.mjs | Signed public posts, room declarations and synchronization |
 | src/private.mjs, src/mailbox.mjs | Card verification, authenticated encryption, storage, relay policies and receipts |
+| src/routing.mjs | Shared neighbour selection, failure recovery and rotating shortcuts |
+| bench/ | Virtual network, raw measurements and stress test report |
 | src/transport.mjs, src/runtime.mjs | Peer sessions, local API and browser access |
 | peer.mjs | Identity management, public cards and startup |
 | src/simulator.js | Public-only in-browser transport |

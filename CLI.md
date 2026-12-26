@@ -1,4 +1,4 @@
-# Run Common Room 0.2 with live peers
+# Run Common Room 0.3 with live peers
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -28,9 +28,17 @@ Choose **+ Create space** to start a chat or message board. The creator's choice
 
 Closing a browser tab leaves the peer running. Press Ctrl+C to stop. Restart to reload the saved conversations.
 
+## Twelve peers on one computer
+
+Run `node peer.mjs mesh` from source or `./common-room mesh` in the Linux package. Stop the three-peer demo first. The mesh uses twelve consecutive browser and peer ports, starting at 4101 and 4201 by default. Its data lives in a separate `mesh/` folder. Hosting and approvals begin disabled, as on a LAN.
+
+Open Sam’s full link and look under **Peer network**. Only some of the other eleven devices will be immediate neighbours. Open a second link for someone outside Sam’s neighbour list. Post in **runs** as Sam and inspect the delivery path on the other device. Switch a neighbour offline in its own tab to watch the group find a detour. A lack of direct connection tells you nothing about that person's availability elsewhere in the group.
+
+For a private handoff between two non-neighbours, open a private conversation while both devices are online. The sender can call the recipient without waiting for a shared neighbour. The temporary connection closes once both ends no longer need it.
+
 ## Separate computers on a trusted private LAN
 
-Use a matching version on each machine with a different private data directory for each participant. Allow the peer port only between the intended devices. The browser interface binds to loopback. Keep it there. Group posts are readable on the LAN.
+Upgrade all peers together. Version 0.3 uses a new handshake and retains the 0.2 data format. Use a matching version on each machine with a different private data directory for each participant. Allow the peer port only between the intended devices. The browser interface binds to loopback. Keep it there. Group posts are readable on the LAN.
 
 **1. Create an identity on each computer.** Use its own LAN IPv4 address. Each device runs only its own command.
 
@@ -62,8 +70,8 @@ The recipient can choose any positive target copy count, initially three. Each e
 ## Data, privacy and upgrades
 
 - Source runs use `.relay` beside `peer.mjs`. The packaged executable uses `$XDG_DATA_HOME/common-room/v0.2` if that variable is absolute, otherwise `~/.local/share/common-room/v0.2`. Override either root with `RELAY_HOME`.
-- Under that root, `demo/` and `device/` are separate. Never share these folders. Protect `identity.json` and `private-keys.json`, which include the signing key, encryption key and local archive key. Keep any backups private.
+- Under that root, `demo/`, `mesh/` and `device/` are separate. Never share these folders. Protect `identity.json` and `private-keys.json`, which include the signing key, encryption key and local archive key. Keep any backups private.
 - Room history lives in plaintext in `events.jsonl`. Private history, settings, outgoing envelopes, relay deposits and receipts live in `mail.enc`. Anyone who obtains the entire folder may read the archive. Losing the keys can make the archive unrecoverable.
-- The executable uses a separate v0.2 directory by default. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v0.2 start. Do not mix versions. Existing runs and gear posts appear in the built-in chat and board respectively.
+- Version 0.3 deliberately reuses the v0.2 data directory. Back up the directory before upgrading and never run both versions against it simultaneously. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v0.3 start. Do not mix versions. Existing runs and gear posts appear in the built-in chat and board respectively.
 - If a port is busy, stop other instances or set `RELAY_WEB_PORT` and `RELAY_PEER_PORT`. Demo mode needs three consecutive ports per range. LAN cards record the peer port at initialization.
 - **Queued** means the sender is still trying. **Stored** means a host confirmed a copy. **Delivered** means a signed receipt arrived from the recipient's device. **Expired** means no delivery was confirmed before the seven-day retry period ended. Endpoint history remains available. Keep clocks reasonably synchronized.

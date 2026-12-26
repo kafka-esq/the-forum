@@ -28,7 +28,18 @@ export async function newIdentity() {
   };
 }
 
-export async function createPeer({ identity, rooms, send, onEvent = () => {}, onError = () => {}, initial = [], now = Date.now }) {
+// An immutable roster can be shared by several rooms or simulated peers.
+// Only import a public verification key once an author actually posts.
+const relayRosters = new WeakMap();
+function relayRoster(ids) {
+  if (relayRosters.has(ids)) return relayRosters.get(ids);
+  const roster = new Set(ids);
+  for (const id of roster) relayDecode(id,32);
+  if (Object.isFrozen(ids)) relayRosters.set(ids,roster);
+  return roster;
+}
+
+export async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, onError = () => {}, initial = [], now = Date.now }) {
   const api = relayCrypto();
   const me = identity.id;
   const key = await api.importKey('pkcs8', relayDecode(identity.secret), 'Ed25519', false, ['sign']);
@@ -50,9 +61,8 @@ export async function createPeer({ identity, rooms, send, onEvent = () => {}, on
   for (const room of rooms) {
     if (typeof room.id !== 'string' || !room.id.trim() || room.id.length > 256 ||
         members.has(room.id) || !Array.isArray(room.members)) throw new Error('Invalid room definition.');
-    const roster = new Set(room.members);
+    const roster = relayRoster(room.members);
     if (!roster.has(me)) continue;
-    for (const id of roster) await addKey(id);
     members.set(room.id, roster);
   }
 
@@ -61,7 +71,7 @@ export async function createPeer({ identity, rooms, send, onEvent = () => {}, on
   function addRoom(room) {
     if (typeof room?.id !== 'string' || !room.id.trim() || room.id.length > 256 ||
         members.has(room.id) || !Array.isArray(room.members)) throw new Error('Invalid room definition.');
-    const roster = new Set(room.members);
+    const roster = relayRoster(room.members);
     if (roster.size !== room.members.length || ![...members.values()].some(existing =>
       existing.size === roster.size && room.members.every(id => existing.has(id))))
       throw new Error('Unknown room roster.');
@@ -92,6 +102,7 @@ export async function createPeer({ identity, rooms, send, onEvent = () => {}, on
     const bytes = body(event);
     const sig = relayDecode(signature, 64);
     if (id !== await digest(bytes)) throw new Error('Event ID mismatch.');
+    await addKey(author);
     if (!await api.verify('Ed25519', publicKeys.get(author), sig, bytes))
       throw new Error('Invalid event signature.');
     return event;
@@ -119,8 +130,9 @@ export async function createPeer({ identity, rooms, send, onEvent = () => {}, on
     if (log.has(event.id)) return;
     log.set(event.id, event);
     try { onEvent(event, via); } catch (err) { onError(err); }
-    for (const id of members.get(event.room)) {
-      if (id !== me && id !== via)
+    const roster = members.get(event.room);
+    for (const id of neighbours ? neighbours() : roster) {
+      if (id !== me && id !== via && roster.has(id))
         emit(id, { type: 'HAVE', room: event.room, ids: [event.id] });
     }
   }

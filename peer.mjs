@@ -55,11 +55,12 @@ async function serve(device, roster, webPort) {
 
 async function main() {
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Use Node.js 22 or newer.');
-  if (!Number.isInteger(ui) || ui < 1 || ui + (action === 'demo' ? 2 : 0) > 65535) throw Error('Invalid RELAY_WEB_PORT.');
-  if (action === 'demo' && !args.length) {
+  if (!Number.isInteger(ui) || ui < 1 || ui + (action === 'mesh' ? 11 : action === 'demo' ? 2 : 0) > 65535) throw Error('Invalid RELAY_WEB_PORT.');
+  if (['mesh','demo'].includes(action) && !args.length) {
     console.log('Keep the full links private. Each link opens one peer’s inbox.');
     const names = ['Sam', 'Alice', 'Bob'];
-    const devices = await Promise.all(names.map(n => loadDevice(join(home, 'demo', n))));
+    if (action === 'mesh') names.push('Cara','Dan','Eli','Fatima','Grace','Hugo','Iris','Jules','Kai');
+    const devices = await Promise.all(names.map(n => loadDevice(join(home, action, n))));
     const roster = devices.map(({ identity, keys }, i) => checkCard({
       id: identity.id, box: keys.box, proof: keys.proof, name: names[i], host: '127.0.0.1', port: tcp + i
     }));
@@ -101,7 +102,7 @@ async function main() {
     await serve(device, roster, ui);
     return;
   }
-  console.log('Usage\n  node peer.mjs demo\n  node peer.mjs init NAME LOCAL_IPV4\n  node peer.mjs start [OTHER.peer.json ...]');
+  console.log('Usage\n  node peer.mjs demo\n  node peer.mjs mesh\n  node peer.mjs init NAME LOCAL_IPV4\n  node peer.mjs start [OTHER.peer.json ...]');
   if (action && !['--help', '-h', 'help'].includes(action)) process.exitCode = 1;
 }
 

@@ -211,3 +211,6 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
  #as svg{display:inline;vertical-align:middle;margin-right:4px}
  .settings .contacts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.netcaption{overflow-wrap:anywhere;min-width:0}
+@media(max-width:1050px){.netcaption{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#activityhead{flex-shrink:0}}

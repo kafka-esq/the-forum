@@ -30,4 +30,8 @@ Every participant is a peer. People must be able to find one another without a c
 
 The creator of a space chooses its form. A chat flows in real time. A message board gathers replies around topics. The protocol shall remain open to new forms of interaction.
 
+## VIII. Proportional participation
+
+No participant shall be required to bear the weight of the entire network. Each shall contribute according to their capacity, maintaining only those connections necessary for the continuity of the whole.
+
 *Wherever two people can connect, a network can begin.*

@@ -11,6 +11,9 @@ const executable = process.env.COMMON_ROOM_TEST_EXECUTABLE;
 const command = executable ? resolve(executable) : process.execPath;
 const prefix = executable ? [] : [resolve(import.meta.dirname, '..', 'peer.mjs')];
 const host = '127.0.0.1';
+// Each peer needs one path into the overlay. We check end-to-end readiness by
+// waiting for Alice's board and Sam's post to arrive through those paths.
+const linked = s => s.online && s.connected.length > 0;
 
 async function setup(t) {
   const root = mkdtempSync(join(tmpdir(), 'common-room-private-'));
@@ -80,7 +83,8 @@ async function setup(t) {
       if (expected === 200) return JSON.parse(result);
     }
     async function until(check) {
-      const deadline = Date.now() + 10000;
+      // A newly returned peer can miss the first two mailbox retry ticks.
+      const deadline = Date.now() + 18000;
       do {
         const snapshot = await state();
         if (check(snapshot)) return snapshot;
@@ -94,7 +98,7 @@ async function setup(t) {
   const peers = await Promise.all(['Sam', 'Alice', 'Bob', 'Cara', 'Dan', 'Eli'].map(device));
   await Promise.all(reserved.map(server => new Promise(ok => server.close(ok))));
   await Promise.all(peers.map(p => p.start(...peers.filter(q => q !== p).map(q => q.card))));
-  await Promise.all(peers.map(p => p.until(s => s.connected.length === peers.length - 1)));
+  await Promise.all(peers.map(p => p.until(linked)));
   return peers;
 }
 
@@ -109,7 +113,7 @@ function checkFiles(dir, texts) {
   }
 }
 
-test('six CLI peers sync a board, exchange private messages and clear three persistent mailboxes', { timeout: 50000 }, async t => {
+test('six CLI peers sync a board, exchange private messages and clear three persistent mailboxes', { timeout: 70000 }, async t => {
   const peers = await setup(t);
   const [sam, alice, bob, cara, dan, eli] = peers;
   const relays = [bob, cara, dan];
@@ -123,8 +127,8 @@ test('six CLI peers sync a board, exchange private messages and clear three pers
 
   // Eli volunteers to host but Alice never authorizes him, even if an approved host drops out.
   async function checkUnapproved() {
-    const state = await eli.state();
-    assert(state.connected.includes(sam.id));
+    const state = await eli.until(linked);
+    assert(hasBoard(state));
     assert(state.private.mailbox.enabled);
     assert(copies(0)(state));
     assert.equal(state.private.mailbox.used, 0);
@@ -166,7 +170,7 @@ test('six CLI peers sync a board, exchange private messages and clear three pers
   const publicPost = { room, content: 'Saturday group ride?' };
   const hasPost = s => s.events.some(e => e.room === room && e.content === publicPost.content);
   await sam.post('post', publicPost);
-  await bob.until(hasPost);
+  await Promise.all([bob, eli].map(p => p.until(hasPost)));
   await sam.post('dm', dm(second));
   const stored = await sam.until(s => s.private.messages.some(m => m.status === 'stored' && m.copies === 3));
   const { id } = stored.private.messages.find(m => m.content === second);
@@ -194,7 +198,7 @@ test('six CLI peers sync a board, exchange private messages and clear three pers
   await sam.start();
   await sam.until(delivered(second));
   await Promise.all([alice, cara, dan, eli].map(p => p.start()));
-  await Promise.all(peers.map(p => p.until(s => s.connected.length === peers.length - 1)));
+  await Promise.all(peers.map(p => p.until(s => linked(s) && hasBoard(s) && hasPost(s))));
   await Promise.all(relays.map(p => p.until(copies(0))));
   assert.equal((await alice.state()).private.messages.filter(m => m.id === id).length, 1);
 

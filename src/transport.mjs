@@ -2,6 +2,7 @@
 // Frames provide authentication and integrity. Only the DM payload inside a
 // MAIL envelope is end-to-end encrypted. Keep this listener off the internet.
 import net from 'node:net';
+import { createPlan, createRoutes, DIRECT, STEP } from './routing.mjs';
 import { createPublicKey, randomBytes, sign, verify } from 'node:crypto';
 
 const MAX_LINE = 1024 * 1024;
@@ -16,7 +17,7 @@ function canonical(value, length) {
   return bytes.length === length && bytes.toString('base64url') === value;
 }
 
-export function createTransport({ id, group, privateKey, peers, onMessage, onStatus, onError }) {
+export function createTransport({ id, group, privateKey, peers, onMessage, onStatus, onNeighbour, onError }) {
   if (typeof group !== 'string' || !group || group.length > 4096) throw Error('Invalid group');
   if (privateKey?.asymmetricKeyType !== 'ed25519' || privateKey.type !== 'private' ||
       createPublicKey(privateKey).export({ format: 'jwk' }).x !== id) throw Error('Key mismatch');
@@ -31,6 +32,9 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
   const local = roster.get(id);
   if (!local) throw Error('Local member missing');
   const sockets = new Set(), dialing = new Set(), links = new Map();
+  const routes = createRoutes(createPlan(roster.keys(),group),id);
+  const requested = new Map();
+  let targets = new Set();
   let server, timer, lifecycle = Promise.resolve();
 
   function report(error) {
@@ -47,6 +51,23 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
     const deadline = setTimeout(() => socket.destroy(), HELLO_MS);
     let remote, tx, rx, link, partial = '', sent = 0, received = 0;
     let lastRx = Date.now(), lastTx = lastRx;
+    let localMode = -1, remoteMode = -1, neighbour = false;
+    function refreshRole() {
+      const active = localMode === 2 || remoteMode === 2;
+      if (neighbour !== active) {
+        neighbour = active;
+        notify(onNeighbour,remote,active);
+      }
+    }
+    function update(now) {
+      const mode = targets.has(remote) ? 2 : (requested.get(remote) ?? 0) > now ? 1 : 0;
+      if (mode !== localMode) {
+        if (!send('route',mode)) return socket.destroy();
+        localMode = mode;
+        refreshRole();
+      }
+      if (mode === 0 && remoteMode === 0) socket.end();
+    }
 
     function write(msg) {
       const line = JSON.stringify(msg) + '\n';
@@ -78,11 +99,11 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
       if (!remote) {
         const [kind, who, challenge] = msg;
         if (kind !== 'hello' || msg.length !== 3 || !roster.has(who) || links.has(who) ||
-            (expected ? who !== expected : who >= id) || !canonical(challenge, 32)) return false;
+            who === id || (expected ? who !== expected : dialing.has(who) && who > id) || !canonical(challenge, 32)) return false;
         remote = who;
         // Both nonces, direction, roster scope and protocol version are signed.
-        tx = ['relay/tcp/1', group, id, nonce, remote, challenge];
-        rx = ['relay/tcp/1', group, remote, challenge, id, nonce];
+        tx = ['relay/tcp/2', group, id, nonce, remote, challenge];
+        rx = ['relay/tcp/2', group, remote, challenge, id, nonce];
         if (!expected && !write(['hello', id, nonce])) return false;
         return write(['proof', sign(null, encode(tx), privateKey).toString('base64url')]);
       }
@@ -94,23 +115,31 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
         link = {
           send: frame => send('data', frame),
           tick(now) {
+            update(now);
             if (now - lastRx > 3 * PING_MS) socket.destroy();
             else if (now - lastTx >= PING_MS) send('ping', null);
           },
         };
         links.set(remote, link);
+        routes.up(remote);
         notify(onStatus, remote, true);
+        update(Date.now());
         return true;
       }
       const [kind, seq, body, signature] = msg;
-      if (msg.length !== 4 || (kind !== 'data' && kind !== 'ping') || seq !== received + 1 ||
+      if (msg.length !== 4 || !['data','ping','route'].includes(kind) || seq !== received + 1 ||
           !canonical(signature, 64) ||
           !verify(null, encode([...rx, kind, seq, body]), key, Buffer.from(signature, 'base64url'))) {
         return false;
       }
       received = seq;
       lastRx = Date.now();
-      if (kind === 'data') notify(onMessage, remote, body);
+      if (kind === 'route') {
+        if (![0,1,2].includes(body)) return false;
+        remoteMode = body;
+        refreshRole();
+        if (!localMode && !remoteMode) socket.end();
+      } else if (kind === 'data') notify(onMessage, remote, body);
       return true;
     }
 
@@ -136,23 +165,40 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
       clearTimeout(deadline);
       sockets.delete(socket);
       if (expected) dialing.delete(expected);
+      if (expected && !link && !links.has(expected) && server) routes.failed(expected,Date.now());
       if (link && links.get(remote) === link) {
+        if (neighbour) notify(onNeighbour,remote,false);
         links.delete(remote);
         notify(onStatus, remote, false);
       }
     });
   }
 
+  function dial(who, now) {
+    if (!server || dialing.has(who) || links.has(who) || !routes.ready(who,now)) return;
+    const {host,port} = roster.get(who);
+    const socket = new net.Socket();
+    routes.begin(who,now);
+    dialing.add(who);
+    attach(socket, who);
+    socket.connect({host,port});
+  }
+  function request(who) {
+    if (!server || who===id || !roster.has(who)) return;
+    const now = Date.now();
+    requested.set(who,now+DIRECT);
+    if (links.has(who)) links.get(who).tick(now);
+    else dial(who,now);
+  }
   function tick() {
     if (!server) return;
-    for (const link of links.values()) link.tick(Date.now());
-    // The lexicographically smaller identity always dials, including on rejoin.
-    for (const [who, { host, port }] of roster) {
-      if (id >= who || dialing.has(who) || links.has(who)) continue;
-      const socket = new net.Socket();
-      dialing.add(who);
-      attach(socket, who);
-      socket.connect({ host, port });
+    const now = Date.now();
+    targets = routes.targets(now,links);
+    for (const link of links.values()) link.tick(now);
+    for (const who of targets) dial(who,now);
+    for (const [who,until] of requested) {
+      if (until<=now) requested.delete(who);
+      else dial(who,now);
     }
   }
 
@@ -169,7 +215,7 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
       });
     });
     server = listener;
-    timer = setInterval(tick, 750);
+    timer = setInterval(tick, STEP);
     tick();
   }
 
@@ -178,6 +224,7 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
     clearInterval(timer);
     const listener = server;
     server = null;
+    routes.reset(); requested.clear(); targets.clear();
     await Promise.all([
       new Promise(resolve => listener.close(resolve)),
       ...Array.from(sockets, socket => new Promise(resolve => {
@@ -193,6 +240,7 @@ export function createTransport({ id, group, privateKey, peers, onMessage, onSta
     return task;
   }
   return {
+    request,
     start: () => enqueue(start),
     stop: () => enqueue(stop),
     send: (peerId, frame) => links.get(peerId)?.send(frame) ?? false,

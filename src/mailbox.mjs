@@ -3,7 +3,7 @@
 import { archive, privateCodec, WEEK } from './private.mjs';
 
 const size = e => Buffer.byteLength(JSON.stringify(e));
-export function createMailbox({dir, identity, keys, roster, demo = false, connected, send, now = Date.now}) {
+export function createMailbox({dir, identity, keys, roster, demo = false, connected, send, request, now = Date.now}) {
   const me = identity.id, members = new Set(roster.map(p => p.id));
   const codec = privateCodec({identity,keys,roster}), disk = archive(dir,keys,roster);
   const defaults = demo ? [...members].filter(id => id !== me) : [];
@@ -26,6 +26,39 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
   const used = () => held.reduce((n,e) => n + size(e),0);
   const permits = e => mine().enabled && policies[e.to]?.approved.includes(me);
   const attempts = new Map();
+  // Temporary private links are independent of the public routing neighbours.
+  // Coalesce requests for each destination. Reaching a busy or absent mailbox
+  // must not initiate a full-roster scan or a connection on every room update.
+  const nextDial = new Map(), queued = new Set(), polls = new Set();
+  const grace = new Map(), probing = new Map();
+  let refill = 0, budget = 4;
+  function dial(id) {
+    if (!request || connected.has(id) || now() < (nextDial.get(id)?.at ?? 0)) return false;
+    queued.add(id);
+    return true;
+  }
+  function drain() {
+    if (!request) return;
+    const time = now();
+    if (time >= refill) { refill = time + 1000; budget = 4; }
+    // First service actual messages and receipts, then one-shot startup polls.
+    for (const queue of [queued,polls]) for (const id of queue) {
+      if (!budget) return;
+      queue.delete(id);
+      const previous = nextDial.get(id);
+      if (connected.has(id) || time < (previous?.at ?? 0)) continue;
+      if (queue === polls && !mine().approved.includes(id)) continue;
+      const delay = Math.min(60000, (previous?.delay ?? 2500) * 2);
+      nextDial.set(id,{at:time+delay,delay});
+      budget--;
+      request(id);
+    }
+  }
+  function forget(id) {
+    attempts.delete(id);
+    probing.delete(id);
+    grace.delete(id);
+  }
   const sendAck = (id,receipt) => send(id,{type:'MAIL_ACK',receipt});
   const confirm = (id,stored) => send(id,{type:'MAIL_STORED',id:stored.id});
   function sweep() {
@@ -37,7 +70,7 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     for (const m of history) if (m.envelope && !live(m)) {
       delete m.envelope;
       m.holders = []; m.offered = [];
-      attempts.delete(m.id);
+      forget(m.id);
       changed = true;
     }
     if (changed) commit();
@@ -49,6 +82,12 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     if (!m.envelope) return;
     const frame = {type:'MAIL',envelope:m.envelope};
     if (connected.has(m.to) && send(m.to,frame)) return;
+    if (request) {
+      dial(m.to);
+      // Let a non-neighbour respond directly before offering any relay a copy.
+      if (!grace.has(m.id)) grace.set(m.id,{until:now()+750,message:m});
+      if (grace.get(m.id).until > now()) return;
+    }
     const target = policies[m.to];
     if (!target) return; // No grant has reached this sender yet.
     // Count offline custodians too. Don't spread a new copy on every reconnect.
@@ -57,22 +96,60 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     for (const id of target.approved) {
       if (m.offered.length >= target.copies) break;
       if (m.offered.includes(id) || tried.has(id) || !allowed(m,id) || !connected.has(id)) continue;
+      // Make the recipient's signed grant available before the deposit even
+      // when the sender and a new host have never shared a public link.
+      send(id,{type:'MAIL_POLICY',policy:target});
       if (send(id,frame)) { m.offered.push(id); commit(); }
     }
+    if (!request || m.offered.length >= target.copies) return;
+    const waiting = probing.get(m.id) ?? new Set();
+    probing.set(m.id,waiting);
+    for (const id of target.approved) {
+      if (m.offered.length + waiting.size >= target.copies) break;
+      if (!m.offered.includes(id) && !tried.has(id) && allowed(m,id) && dial(id)) waiting.add(id);
+    }
+  }
+  function tick() {
+    for (const pending of grace.values()) {
+      if (!pending.until || pending.until > now()) continue;
+      pending.until = 0;
+      if (live(pending.message)) dispatch(pending.message);
+    }
+    drain();
   }
   function route() {
     sweep();
     for (const m of history) if (m.envelope) dispatch(m);
+    drain();
+  }
+  function resume() {
+    if (!request) return;
+    nextDial.clear(); queued.clear(); polls.clear(); grace.clear();
+    for (const id of mine().approved) polls.add(id);
+    retry();
   }
   function retry() {
     // A full relay may have freed space since refusing a deposit. Limit
     // retries to the maintenance interval, never a tight request loop.
     attempts.clear();
+    probing.clear();
+    sweep();
+    // A link can disappear after accepting the write but before MAIL_STORED.
+    // Recontact that same host instead of assuming the reserved copy arrived.
+    for (const m of history) if (m.envelope && !connected.has(m.to)) {
+      for (const id of m.offered) if (!m.holders.includes(id)) dial(id);
+    }
+    for (const e of held) dial(e.to);
+    for (const r of receipts) dial(r.from);
     route();
   }
-  function apply(p,limit = state.limit) {
+  // Only share signed settings that differ from the untouched LAN default.
+  // A later empty list MUST propagate because it can revoke an earlier grant.
+  const share = p => p.version > 1 || p.enabled || p.approved.length;
+  function apply(p,limit = state.limit,source = null) {
+    if (p?.version <= (policies[p?.owner]?.version ?? 0)) return;
     codec.verifyPolicy(p);
-    if (p.version <= (policies[p.owner]?.version ?? 0)) return;
+    if (!share(p)) return;
     state.limit = limit;
     policies[p.owner] = p;
     // Withdraw consent immediately on learning a newer policy. A smaller quota
@@ -88,8 +165,11 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
       m.offered = m.offered.filter(id=>allowed(m,id));
       m.holders = m.holders.filter(id=>allowed(m,id));
       attempts.get(m.id)?.delete(p.owner);
+      probing.get(m.id)?.delete(p.owner);
     }
     commit();
+    for (const id of connected) if (id !== source && id !== p.owner)
+      send(id,{type:'MAIL_POLICY',policy:p});
     for (const e of evicted) send(e.from,{type:'MAIL_REFUSED',id:e.id});
     route();
   }
@@ -99,7 +179,6 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
         typeof enabled !== 'boolean' || !Array.isArray(approved) || !Number.isSafeInteger(copies) || copies < 1)
       throw Error('Check the mailbox limit, copy count and approved peers.');
     apply(codec.policy(mine().version+1,enabled,approved,copies),limit);
-    for (const id of connected) send(id,{type:'MAIL_POLICY',policy:mine()});
   }
   function post(to,content) {
     sweep();
@@ -108,6 +187,7 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     history.push(m);
     commit();
     dispatch(m);
+    drain();
     return m.id;
   }
   function accept(source,e) {
@@ -136,23 +216,33 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
     held.push(e);
     commit();
     confirm(source,e);
-    send(e.to,{type:'MAIL',envelope:e});
+    if (!send(e.to,{type:'MAIL',envelope:e})) dial(e.to);
   }
   function acknowledge(source,r) {
     codec.verifyReceipt(r);
     const matches = e => e.id===r.id && e.to===r.to && e.from===r.from && e.time===r.time;
     if (r.from === me) {
       const m = history.find(matches);
-      if (!m || m.receipt || (source !== r.to && !m.offered.includes(source))) return;
+      if (!m || (source !== r.to && !m.offered.includes(source))) return;
+      if (m.receipt) {
+        if (source !== r.to) sendAck(source,r);
+        return;
+      }
       m.receipt = r;
       delete m.envelope;
       m.holders = [];
-      attempts.delete(m.id);
+      forget(m.id);
       commit();
-      for (const id of m.offered) sendAck(id,r);
+      for (const id of m.offered) if (!sendAck(id,r)) dial(id);
     } else if (source === r.to || source === r.from) {
       const i = held.findIndex(matches);
-      if (i < 0) return;
+      if (i < 0) {
+        // The author echoed the recipient's signed receipt. Stop polling the
+        // author now that it has durably recorded the delivery.
+        const j = receipts.findIndex(matches);
+        if (source === r.from && j >= 0) { receipts.splice(j,1); commit(); }
+        return;
+      }
       held.splice(i,1);
       // Bounded receipt cache lets a relay confirm delivery while the sender
       // and recipient are never online together. No message body is retained.
@@ -161,14 +251,28 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
         if (receipts.length > 256) receipts.shift();
       }
       commit();
-      if (source === r.to) sendAck(r.from,r);
+      if (source === r.to && !sendAck(r.from,r)) dial(r.from);
     }
   }
   function receive(id,f) {
     if (!members.has(id) || id===me || !connected.has(id)) return;
     sweep();
     if (f.type==='MAIL_POLICY') {
-      if (f.policy.owner !== me) apply(f.policy);
+      if (f.policy.owner !== me) apply(f.policy,state.limit,id);
+    } else if (f.type==='MAIL_HAVE') {
+      if (!Array.isArray(f.versions) || f.versions.length > 128) return;
+      const owners = new Set();
+      for (const pair of f.versions) {
+        if (!Array.isArray(pair) || pair.length !== 2) return;
+        const [owner,version] = pair;
+        if (owner !== me && members.has(owner) && Number.isSafeInteger(version) &&
+            version > (policies[owner]?.version ?? 0)) owners.add(owner);
+      }
+      if (owners.size) send(id,{type:'MAIL_WANT',owners:[...owners]});
+    } else if (f.type==='MAIL_WANT') {
+      if (!Array.isArray(f.owners) || f.owners.length > 128) return;
+      for (const owner of new Set(f.owners)) if (members.has(owner) && policies[owner] && share(policies[owner]))
+        send(id,{type:'MAIL_POLICY',policy:policies[owner]});
     } else if (f.type==='MAIL') accept(id,f.envelope);
     else if (f.type==='MAIL_ACK') acknowledge(id,f.receipt);
     else if (f.type==='MAIL_STORED' || f.type==='MAIL_REFUSED') {
@@ -186,22 +290,34 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
       commit();
       dispatch(m);
     }
+    drain();
   }
   function sync(id) {
     sweep();
-    // Signed grants can be carried by an approved relay for an offline user.
-    for (const policy of Object.values(policies)) if (policy.owner===me || policy.approved.includes(me))
-      send(id,{type:'MAIL_POLICY',policy});
+    nextDial.delete(id); queued.delete(id); polls.delete(id);
+    // New links exchange bounded revision inventories. A returning sender can
+    // learn the recipient's latest signed settings from any reachable member.
+    const versions = [];
+    for (const policy of Object.values(policies)) if (policy.owner !== id && share(policy)) {
+      versions.push([policy.owner,policy.version]);
+      if (versions.length === 128) send(id,{type:'MAIL_HAVE',versions:versions.splice(0)});
+    }
+    if (versions.length) send(id,{type:'MAIL_HAVE',versions});
     for (const r of receipts) if (r.from===id) sendAck(id,r);
     for (const m of history) {
       if (m.receipt && live(m) && (m.from===id || m.offered?.includes(id))) sendAck(id,m.receipt);
       if (m.envelope) {
         attempts.get(m.id)?.delete(id);
-        if (m.offered.includes(id) && !connected.has(m.to)) send(id,{type:'MAIL',envelope:m.envelope});
+        probing.get(m.id)?.delete(id);
+        if (m.offered.includes(id) && !connected.has(m.to) && allowed(m,id)) {
+          send(id,{type:'MAIL_POLICY',policy:policies[m.to]});
+          send(id,{type:'MAIL',envelope:m.envelope});
+        }
         dispatch(m);
       }
     }
     for (const e of held) if (e.to===id) send(id,{type:'MAIL',envelope:e});
+    drain();
   }
   function view() {
     sweep();
@@ -216,5 +332,5 @@ export function createMailbox({dir, identity, keys, roster, demo = false, connec
   }
   sweep();
   commit();
-  return {post,configure,receive,sync,view,sweep,route,retry};
+  return {post,configure,receive,sync,view,sweep,route,retry,tick,resume};
 }

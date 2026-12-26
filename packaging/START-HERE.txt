@@ -1,4 +1,4 @@
-COMMON ROOM  /  0.2.0                                     Linux x64
+COMMON ROOM  /  0.3.0                                     Linux x64
 
 Open a terminal in this extracted folder and run
 
@@ -21,13 +21,21 @@ The three demo peers have already agreed to hold each other's mail.
 Open Mailbox to change your preferences. On a LAN, hosting and approvals
 start off. The recipient chooses a target number of copies, initially three.
 
+TRY SELECTIVE ROUTING
+
+Stop the demo with Ctrl+C. Run ./common-room mesh for twelve local peers.
+Open Sam’s full link and look under Peer network. Open a second link for
+someone outside that neighbour list. Post in runs as Sam. Look for the
+intermediate sender on the receiving device. All twelve members use the
+same room while each keeps just a few direct links.
+
 TRY A SHARED SPACE
 
 Choose + Create space. A chat is a running conversation. A message board
 groups replies under topics. Everyone uses the creator's chosen format.
 
 Use Ctrl+C to stop. Closing a browser tab leaves the peers running.
-Open CLI.md for LAN setup, private data locations and v0.1 upgrade notes.
+Open CLI.md for LAN setup, private data locations and upgrade notes.
 Common-Room.html is a separate public-only simulation.
 
 Use sample text on a trusted network. Only private message bodies are

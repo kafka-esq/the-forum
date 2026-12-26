@@ -1,4 +1,4 @@
-# Common Room · Text protocol 0.2
+# Common Room · Text protocol 0.3
 
 A space belongs to a group of peers. Its creator chooses how the conversation works. Every member keeps a copy of the room posts and can bring another member up to date.
 
@@ -22,7 +22,22 @@ Every device pins the same fixed membership. The group ID is the digest of the f
 ['common-room.group.v2', pairs]
 ```
 
-Each pair of peers can establish a TCP link. The smaller signing ID initiates. Fresh challenges and signed proofs bind the session to the group and direction. Peers then exchange signed, sequenced frames over newline-delimited JSON. The link carries room posts and routing information in cleartext.
+The TCP handshake uses the scope `common-room-v3/` followed by the group ID. Fresh challenges and signed proofs bind both parties to the session and direction using `relay/tcp/2`. The initiating peer can be on either side of the ID ordering. Simultaneous connection attempts prefer the call from the smaller signing ID. Peers exchange signed, sequenced frames over newline-delimited JSON. The link carries room posts and routing information in cleartext.
+
+## Selective routing
+
+Each peer starts with the same list of participants and addresses. Groups of up to five keep a direct link between every pair, initiated by the smaller ID. Larger groups use two circular orders.
+
+1. **Stable ring.** Sort signing IDs lexicographically. The last wraps around to the first.
+2. **Shortcut ring.** Shuffle the sorted list using the shared group scope and the two-minute epoch of the local clock. The exact permutation is defined in `src/routing.mjs`. Members with the same roster and epoch compute the same order independently. Clock differences can temporarily produce extra links.
+
+Every peer calls its successor once per ring. Both directions carry room posts. With all peers online, a peer ordinarily maintains up to two outgoing and two incoming neighbours. Duplicate choices share a connection. This is a target. Overlapping repairs, temporary calls and incoming connections can produce higher counts.
+
+Every 500 ms a peer checks its local connections. After a slow dial, it can try the next candidate in the ring while leaving the first call pending. It can try up to two backups per ring. Failed attempts back off from 1.5 to 30 seconds. A working detour stays open until the preferred replacement authenticates. No peer has a global view of who is online. The handshake times out after five seconds. Established connections send idle pings after 15 seconds and can take 45 seconds to detect a silent failure.
+
+A signed `route` frame declares local interest in a link. Mode 2 requests a public neighbour, 1 requests temporary contact, and 0 releases the local claim. Room sync starts when either endpoint requests mode 2. When both release the link, the socket closes. A temporary contact by itself never adds a room neighbour.
+
+A connected path suffices for forwarding while members are online. On reconnection the endpoints exchange inventories to repair missing history. An isolated post survives only if at least one copy survives and later reaches a path. The predictable rings give no protection against coordinated malicious neighbours. The project still assumes a trusted roster.
 
 ## Spaces
 
@@ -68,7 +83,7 @@ These examples use placeholders for keys, digests and signatures.
 
 1. **HAVE** announces known post IDs in batches of up to 128 per space. An empty space sends an empty list.
 2. **WANT** requests missing IDs. The other peer answers with one **EVENT** per available post.
-3. **EVENT** carries the signed post. The receiver checks the space, both memberships, fields, digest and signature. It stores each valid post once and advertises new arrivals to other members.
+3. **EVENT** carries the signed post. The receiver checks the space, both memberships, fields, digest and signature. It stores each valid post once and advertises new arrivals only to connected room neighbours other than the source.
 
 Offline histories merge by taking the union of valid posts. Missing IDs never delete posts. Startup rechecks the local journal. Private messages never enter these inventories or the room journal.
 
@@ -84,7 +99,7 @@ A `MAIL` frame carries an `envelope` with `id`, `from`, `to`, `time`, `ephemeral
 
 ### Mailbox consent
 
-Each peer publishes a signed `policy` in a `MAIL_POLICY` frame. It contains `owner`, `version`, `enabled`, `approved`, `copies` and `signature`. Peers accept increasing versions for each owner. An approved relay can pass along the owner’s signed policy while the owner is offline.
+Each peer publishes a signed `policy` in a `MAIL_POLICY` frame. It contains `owner`, `version`, `enabled`, `approved`, `copies` and `signature`. Peers accept increasing versions for each owner. New, signed policy revisions propagate among roster members. Link establishment exchanges `MAIL_HAVE` lists of up to 128 owner and version pairs. A peer requests missing revisions with `MAIL_WANT`. Untouched LAN defaults are omitted. Updates that revoke approval still propagate. This makes approvals visible within the group. The public exchange never includes a private message body or receipt.
 
 ```js
 ['common-room.policy.v1', group, owner, version, enabled, approved, copies]
@@ -98,10 +113,12 @@ New LAN devices start with hosting off and no approved peers. The local demo sta
 
 ### Delivery and expiry
 
-1. The sender saves the outgoing message and tries direct delivery first. Otherwise it offers copies to connected, approved volunteers, excluding sender and recipient. Outstanding offers count toward the target even if the relay disconnects. Without an eligible path the message stays queued.
+1. The sender saves the outgoing message and tries direct delivery first. If needed, it requests a temporary connection to the recipient and allows at least 750 ms before offering copies to approved volunteers. Sender and recipient are excluded as hosts. An approved mailbox can be reached by an on-demand connection too. Outstanding offers count toward the target even if the relay disconnects. Without an eligible path the message stays queued.
 2. A relay accepts deposits directly from the author. It verifies the envelope, checks permission and quota, and saves it before sending `MAIL_STORED` with the ID. A `MAIL_REFUSED` response lets the sender try another host. Each relay delivers directly to the recipient.
 3. The recipient accepts mail from the author or an approved relay. It verifies and decrypts the first copy, records the message and returns a signed receipt in `MAIL_ACK`. Duplicate copies receive the same receipt. **Delivered** means the recipient device acknowledged the message. Reading it is a separate action.
 4. A matching receipt stops retries. The sender forwards it to peers offered a copy. Relays remove matching envelopes and can forward receipts to a returning sender. A relay caches up to 256 receipts received from recipients. Reconnecting peers can exchange outstanding mail and receipts.
+
+A temporary connection request lasts 15 seconds. The mailbox limits new requests to four per second, with 5–60 second backoff for each absent contact. Returning recipients poll their approved mailboxes. Relays can contact recipients or senders directly to hand off pending envelopes and signed receipts. The sender echoes a verified receipt to a relay so it can stop retrying. Private envelopes always travel directly between the endpoints or through a recipient-approved mailbox.
 
 The `receipt` field in `MAIL_ACK` contains the original envelope’s `id`, `from`, `to` and `time` along with the recipient’s `signature` over the following array.
 
@@ -109,7 +126,7 @@ The `receipt` field in `MAIL_ACK` contains the original envelope’s `id`, `from
 ['common-room.received.v1', group, from, to, time, id]
 ```
 
-Delivery expires seven days after the author’s timestamp. Receivers ignore envelopes dated more than two minutes ahead of their clock. Cleanup runs on startup, during mailbox operations and every 30 seconds while running. It removes expired relay copies, cached relay receipts and pending delivery envelopes. The participants retain their personal histories. Unreachable devices, clock skew and lost receipts can affect delivery status. Cleanup cannot force a remote peer to erase its own copies.
+Delivery expires seven days after the author’s timestamp. Receivers ignore envelopes dated more than two minutes ahead of their clock. Cleanup runs on startup, during mailbox operations and every five seconds while running. It removes expired relay copies, cached relay receipts and pending delivery envelopes. The participants retain their personal histories. Unreachable devices, clock skew and lost receipts can affect delivery status. Cleanup cannot force a remote peer to erase its own copies.
 
 ## Privacy and limits
 
@@ -117,4 +134,4 @@ Use sample text on a trusted network. This experimental implementation has no in
 
 Private history and relay state are stored in `mail.enc` using NaCl `secretbox`. The local key lives in the same device directory. Protect the entire directory and its backups. The full local browser link grants access to messages and controls until restart. The standalone browser simulation covers public rooms only.
 
-The roster has no fixed upper count in the application. Pairwise connections, frame limits, complete local histories and available resources constrain practical group size. The mailbox quota covers only held envelopes. Keep the TCP listener off the public internet.
+The roster has no fixed upper count in the application. Roster distribution, frame limits, complete local histories and available resources constrain practical group size. The mailbox quota covers only held envelopes. Keep the TCP listener off the public internet.

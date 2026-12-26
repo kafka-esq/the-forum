@@ -18,7 +18,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   const {rooms} = spaces;
   const journal = join(dir, 'events.jsonl');
   const via = Object.create(null);
-  const connected = new Set();
+  const connected = new Set(), neighbours = new Set();
   const log = [];
   const label = members.find(m => m.id === me).name;
   const warn = e => console.error('[' + label + ']', e.message);
@@ -42,9 +42,9 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     }
   }
   const peer = await createPeer({
-    identity, rooms, initial,
+    identity, rooms, initial, neighbours: () => neighbours,
     send(id, frame) {
-      if (storageFailure || !online || !connected.has(id) || !network.send(id, frame)) return false;
+      if (storageFailure || !online || !neighbours.has(id) || !network.send(id, frame)) return false;
       trace('out', id, frame);
       return true;
     },
@@ -62,37 +62,44 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   });
 
   const send = (id,frame) => online && connected.has(id) && network.send(id,frame);
-  const mail = createMailbox({dir,identity,keys,roster,demo,connected,send});
+  const mail = createMailbox({dir,identity,keys,roster,demo,connected,send,
+    request(id) { if (online) network.request(id); }
+  });
   function publish(descriptor,source) {
     if (!descriptor) return;
     peer.addRoom(rooms.find(r=>r.id===descriptor.id));
-    for (const id of connected) {
+    for (const id of neighbours) {
       if (id !== source) send(id,{type:'ROOM',descriptor});
       peer.sync(id,descriptor.id).catch(warn);
     }
   }
   network = createTransport({
     // A different set of pinned keys is a different conversation.
-    id: me, group: 'common-room-v2/' + groupId(roster), peers: roster,
+    id: me, group: 'common-room-v3/' + groupId(roster), peers: roster,
     privateKey: createPrivateKey({
       key: Buffer.from(identity.secret, 'base64url'), format: 'der', type: 'pkcs8'
     }),
     onStatus(id, up) {
       if (up && online) {
         connected.add(id);
-        for (const descriptor of spaces.descriptors()) send(id,{type:'ROOM',descriptor});
-        peer.sync(id).catch(warn);
         mail.sync(id);
       } else {
         connected.delete(id);
         if (online) mail.route();
       }
     },
+    onNeighbour(id, active) {
+      if (!active || !online) return neighbours.delete(id);
+      neighbours.add(id);
+      for (const descriptor of spaces.descriptors()) send(id,{type:'ROOM',descriptor});
+      peer.sync(id).catch(warn);
+    },
     onMessage(id, frame) {
       if (!online || storageFailure || !connected.has(id)) return;
-      if (frame?.type === 'ROOM') return publish(spaces.accept(frame.descriptor),id);
       if (frame?.type === 'MAIL' || (typeof frame?.type === 'string' && frame.type.startsWith('MAIL_')))
         return mail.receive(id,frame);
+      if (!neighbours.has(id)) return;
+      if (frame?.type === 'ROOM') return publish(spaces.accept(frame.descriptor),id);
       if (frame && rooms.some(r => r.id === frame.room)) {
         const validId = x => typeof x === 'string' && /^[\w-]{43}$/.test(x);
         if (frame.type === 'EVENT' && validId(frame.event?.id)) trace('in', id, frame);
@@ -110,9 +117,9 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
     transitioning = true;
     online = next;
     try {
-      if (next) await network.start();
+      if (next) { await network.start(); mail.resume(); }
       else {
-        connected.clear();
+        connected.clear(); neighbours.clear();
         await network.stop();
       }
     } catch (e) {
@@ -145,7 +152,7 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
       }
       if (storageFailure) return fail(507, storageFailure.message);
       if (method === 'GET' && url === '/api/state') {
-        return json(200, { me, members, rooms, online, connected: [...connected], events: peer.events(), via, log,
+        return json(200, { me, members, rooms, online, connected: [...connected], neighbours: [...neighbours], events: peer.events(), via, log,
           ...(authorized ? {private:mail.view()} : {}) });
       }
       if (method !== 'POST' || !['/api/dm','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
@@ -188,9 +195,13 @@ export async function runPeer({ dir, identity, keys, roster, webPort, demo = fal
   try { await switchNetwork(true); }
   catch (error) { web.close(); throw error; }
 
+  let maintenance = 0;
   const cleanup = setInterval(() => {
-    try { mail.retry(); } catch (error) { clearInterval(cleanup); warn(error); }
-  }, 30000);
+    try {
+      if (online) mail.tick();
+      if (++maintenance % 10 === 0) online ? mail.retry() : mail.sweep();
+    } catch (error) { clearInterval(cleanup); warn(error); }
+  }, 500);
   cleanup.unref();
   return {
     origin, url:origin+'/#key='+token,

@@ -218,12 +218,15 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
  #as svg{display:inline;vertical-align:middle;margin-right:4px}
  .settings .contacts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.netcaption{overflow-wrap:anywhere;min-width:0}
+@media(max-width:1050px){.netcaption{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#activityhead{flex-shrink:0}}
 </style>
 </head>
 <body>
 <header class="top">
  <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room</div>
- <span class="tag" id="edition">v0.2</span><div class="spacer"></div>
+ <span class="tag" id="edition">v0.3</span><div class="spacer"></div>
  <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
  <button class="text-btn" id="about" aria-label="About this prototype" title="About this prototype"></button>
  <button id="run" class="action" hidden></button>
@@ -325,7 +328,18 @@ async function newIdentity() {
   };
 }
 
-async function createPeer({ identity, rooms, send, onEvent = () => {}, onError = () => {}, initial = [], now = Date.now }) {
+// An immutable roster can be shared by several rooms or simulated peers.
+// Only import a public verification key once an author actually posts.
+const relayRosters = new WeakMap();
+function relayRoster(ids) {
+  if (relayRosters.has(ids)) return relayRosters.get(ids);
+  const roster = new Set(ids);
+  for (const id of roster) relayDecode(id,32);
+  if (Object.isFrozen(ids)) relayRosters.set(ids,roster);
+  return roster;
+}
+
+async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {}, onError = () => {}, initial = [], now = Date.now }) {
   const api = relayCrypto();
   const me = identity.id;
   const key = await api.importKey('pkcs8', relayDecode(identity.secret), 'Ed25519', false, ['sign']);
@@ -347,9 +361,8 @@ async function createPeer({ identity, rooms, send, onEvent = () => {}, onError =
   for (const room of rooms) {
     if (typeof room.id !== 'string' || !room.id.trim() || room.id.length > 256 ||
         members.has(room.id) || !Array.isArray(room.members)) throw new Error('Invalid room definition.');
-    const roster = new Set(room.members);
+    const roster = relayRoster(room.members);
     if (!roster.has(me)) continue;
-    for (const id of roster) await addKey(id);
     members.set(room.id, roster);
   }
 
@@ -358,7 +371,7 @@ async function createPeer({ identity, rooms, send, onEvent = () => {}, onError =
   function addRoom(room) {
     if (typeof room?.id !== 'string' || !room.id.trim() || room.id.length > 256 ||
         members.has(room.id) || !Array.isArray(room.members)) throw new Error('Invalid room definition.');
-    const roster = new Set(room.members);
+    const roster = relayRoster(room.members);
     if (roster.size !== room.members.length || ![...members.values()].some(existing =>
       existing.size === roster.size && room.members.every(id => existing.has(id))))
       throw new Error('Unknown room roster.');
@@ -389,6 +402,7 @@ async function createPeer({ identity, rooms, send, onEvent = () => {}, onError =
     const bytes = body(event);
     const sig = relayDecode(signature, 64);
     if (id !== await digest(bytes)) throw new Error('Event ID mismatch.');
+    await addKey(author);
     if (!await api.verify('Ed25519', publicKeys.get(author), sig, bytes))
       throw new Error('Invalid event signature.');
     return event;
@@ -416,8 +430,9 @@ async function createPeer({ identity, rooms, send, onEvent = () => {}, onError =
     if (log.has(event.id)) return;
     log.set(event.id, event);
     try { onEvent(event, via); } catch (err) { onError(err); }
-    for (const id of members.get(event.room)) {
-      if (id !== me && id !== via)
+    const roster = members.get(event.room);
+    for (const id of neighbours ? neighbours() : roster) {
+      if (id !== me && id !== via && roster.has(id))
         emit(id, { type: 'HAVE', room: event.room, ids: [event.id] });
     }
   }
@@ -657,8 +672,8 @@ function eventDetails(e){
 }
 function about(){
   if(!state)return;
-  show('Common Room · 0.2',
-    (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
+  show('Common Room · 0.3',
+    (DEMO?'<p>This browser simulates three peers in public channels. Select a name to switch devices, or use a switch to disconnect one. No messages leave this page. Private messages require the live application.</p><p>Run handoff uses a temporary conversation. Returning restores your original demo.</p>':'<p>This browser controls one peer. In larger groups a few neighbours relay signed room posts. Private messages can open a temporary direct link. Use the switch beside your name to disconnect. You can write while offline and exchange messages on reconnect.</p><h3>Private messages</h3><p>Open your full terminal link and choose a peer’s name. Keep that link private. It grants access to your messages until you restart the peer.</p><p>Your peer encrypts messages for the recipient. If the recipient is offline, their approved peers can hold copies for up to seven days. The recipient chooses the target number of copies. Mailbox hosts can see routing information. Delivered means the recipient’s device confirmed delivery.</p>')+
     '<h3>Protocol</h3><p>HAVE announces message IDs. WANT requests missing ones. EVENT carries the original signed message. Each recipient checks its room roster, the event ID and the author’s signature.</p>'+
     '<h3>Spaces</h3><p>The creator chooses chat or a message board when creating a space. Everyone uses that format. Press Enter in a chat to send. On a board, Enter adds a line and Ctrl or ⌘ + Enter publishes. Unsent drafts stay in this tab.</p>'+
     '<h3>Prototype limits</h3><p>For test messages only. Channel posts are signed and readable on the network. Membership is fixed. '+(DEMO?'The three demo identities and histories share this browser’s local storage. Use one tab at a time.':'Use a trusted local network and protect your device. Private messaging is experimental.')+'</p><details><summary>Public keys</summary>'+state.members.map(m=>'<p>'+esc(m.name)+'<br><span class="mono">'+esc(m.id)+'</span></p>').join('')+'</details>');
@@ -694,13 +709,13 @@ function renderMembers(){
       const title='Private message '+label(id);
       return '<button class="member contact '+(id===dm?'selected':'')+'" data-dm="'+id+'" aria-pressed="'+(dm===id)+'" title="'+title+'" aria-label="'+title+'"><span class="choose">'+choice+'</span>'+
         (unseen>0?'<b class="badge">'+unseen+'</b>':icon('lock',15))+
-        '<span class="dot '+(on?'':'off')+'" title="'+(on?'Connected':'Disconnected')+'"></span></button>';
+        '<span class="dot '+(on?'':'off')+'" title="'+(on?'Direct link':'No direct link')+'"></span></button>';
     }
     return '<div class="member '+(mine?'current':'')+'">'+(DEMO?
       '<button class="choose" title="View as '+label(id)+'" aria-label="View as '+label(id)+'" aria-pressed="'+mine+'" data-peer="'+id+'">'+choice+'</button>':
       '<div class="choose">'+choice+'</div>')+
       (mine||DEMO?'<button role="switch" class="power" '+(readOnly()?'disabled ':'')+'aria-checked="'+on+'" data-switch="'+id+'" aria-label="'+label(id)+' online" title="'+(on?'Disconnect ':'Connect ')+label(id)+'"><span></span></button>':
-      '<span class="dot '+(on?'':'off')+'" aria-label="'+(on?'Connected':'Disconnected')+'" title="'+(on?'Connected':'Disconnected')+'"></span>')+'</div>';
+      '<span class="dot '+(on?'':'off')+'" aria-label="'+(on?'Direct link':'No direct link')+'" title="'+(on?'Direct link':'No direct link')+'"></span>')+'</div>';
   }).join('');
   $('rooms').scrollLeft=spaceScroll;$('members').scrollLeft=memberScroll;
   $('localnote').innerHTML='<div>'+icon('disk',15)+(activeTour?'Temporary demo':inMemory?'In memory only':DEMO?'Saved in this browser':'Saved on this device')+'</div>'+(DEMO?'Public channels · Switch peers to see their copies.':'Use a trusted network.');
@@ -711,7 +726,10 @@ function renderGraph(){
   $('netcaption').innerHTML='<span class="dot '+(!count?'off':'')+'"></span>'+(state.online?count+' of '+(ids.length-1)+' peers connected':'Offline · local history');
   if(ids.length>5){
     $('graph').className='summary';
-    $('graph').innerHTML='<strong>'+count+'</strong><span>Connected</span><strong>'+(ids.length-1-count)+'</strong><span>No link</span>';
+    const routes = state.neighbours.length;
+    $('graph').innerHTML='<strong>'+routes+'</strong><span>Neighbours</span><strong>'+(count-routes)+'</strong><span>On demand</span>';
+    $('netcaption').textContent=!state.online?'Offline · local history':routes?
+      'Via '+state.neighbours.map(getName).sort().join(', '):'Looking for neighbours…';
     return;
   }
   $('graph').className='';
@@ -1017,7 +1035,7 @@ $('close').innerHTML=icon('close',19);$('close').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=e.target.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)e.target.close();}};
 $('dm-send').innerHTML=icon('up',18);
 $('about').innerHTML=icon('help',18)+'<span>How it works</span>';
-$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.2';
+$('edition').textContent=DEMO?'Public simulation':'Peer mode · 0.3';
 $('community-name').textContent=DEMO?'Winnipeg Runners':'Common Room';
 
 $('devices-title').textContent=DEMO?'Switch device':'Members';

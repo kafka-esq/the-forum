@@ -1,0 +1,2057 @@
+{
+  "count": 3000,
+  "seed": 17,
+  "profile": "serial",
+  "seconds": 180,
+  "traffic": {
+    "HAVE": 305150,
+    "WANT": 138794,
+    "EVENT": 145725,
+    "staleFrames": 1564,
+    "opened": 37284,
+    "refused": 31987,
+    "offlineTransitions": 6389,
+    "returns": 6389
+  },
+  "expected": 89970,
+  "received": 89970,
+  "duplicateStores": 0,
+  "p50ms": 1950,
+  "p95ms": 17400,
+  "p99ms": 25550,
+  "cuts": [
+    {
+      "postAt": 112,
+      "reached": 1500,
+      "eligible": 1500
+    },
+    {
+      "postAt": 125,
+      "reached": 1500,
+      "eligible": 1500
+    }
+  ],
+  "posts": [
+    {
+      "phase": "steady",
+      "s": 3,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2250,
+      "lastMs": 2550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "steady",
+      "s": 7,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2250,
+      "lastMs": 2550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "steady",
+      "s": 11,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2249,
+      "by5s": 2249,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2250,
+      "lastMs": 2550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 18,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1956,
+      "by5s": 1953,
+      "by5sAll": 2415,
+      "p50ms": 2700,
+      "p95ms": 18400,
+      "lastMs": 78550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 25,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1838,
+      "by5s": 1837,
+      "by5sAll": 2389,
+      "p50ms": 2100,
+      "p95ms": 17550,
+      "lastMs": 71550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 32,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1965,
+      "by5s": 1962,
+      "by5sAll": 2414,
+      "p50ms": 2550,
+      "p95ms": 18400,
+      "lastMs": 64550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 39,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1828,
+      "by5s": 1825,
+      "by5sAll": 2380,
+      "p50ms": 2550,
+      "p95ms": 17550,
+      "lastMs": 57550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 46,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1958,
+      "by5s": 1953,
+      "by5sAll": 2425,
+      "p50ms": 2400,
+      "p95ms": 18400,
+      "lastMs": 50550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 53,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1825,
+      "by5s": 1825,
+      "by5sAll": 2392,
+      "p50ms": 2400,
+      "p95ms": 17550,
+      "lastMs": 43700,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 60,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1954,
+      "by5s": 1949,
+      "by5sAll": 2422,
+      "p50ms": 2400,
+      "p95ms": 16700,
+      "lastMs": 36700,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 67,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1823,
+      "by5s": 1822,
+      "by5sAll": 2391,
+      "p50ms": 2250,
+      "p95ms": 16550,
+      "lastMs": 29700,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "churn",
+      "s": 74,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1035,
+      "by5s": 1034,
+      "by5sAll": 2479,
+      "p50ms": 2250,
+      "p95ms": 22400,
+      "lastMs": 22700,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "half",
+      "s": 79,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1499,
+      "by5s": 1174,
+      "by5sAll": 1174,
+      "p50ms": 17400,
+      "p95ms": 17700,
+      "lastMs": 17700,
+      "afterRecoveryMs": 700
+    },
+    {
+      "phase": "offline writer",
+      "s": 85,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1500,
+      "by5s": 0,
+      "by5sAll": 0,
+      "p50ms": 13200,
+      "p95ms": 13500,
+      "lastMs": 13800,
+      "afterRecoveryMs": 2800
+    },
+    {
+      "phase": "half",
+      "s": 89,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 1499,
+      "by5s": 1499,
+      "by5sAll": 1499,
+      "p50ms": 7400,
+      "p95ms": 7700,
+      "lastMs": 7700,
+      "afterRecoveryMs": 700
+    },
+    {
+      "phase": "split",
+      "s": 112,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 1499,
+      "by5sAll": 1499,
+      "p50ms": 23900,
+      "p95ms": 25700,
+      "lastMs": 26000,
+      "afterRecoveryMs": 3000
+    },
+    {
+      "phase": "split",
+      "s": 125,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 1499,
+      "by5sAll": 1499,
+      "p50ms": 10900,
+      "p95ms": 12700,
+      "lastMs": 13000,
+      "afterRecoveryMs": 3000
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2100,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2250,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1650,
+      "p95ms": 2100,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2250,
+      "lastMs": 2550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1950,
+      "p95ms": 2400,
+      "lastMs": 2700,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2250,
+      "lastMs": 2550,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1650,
+      "p95ms": 1950,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2100,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1650,
+      "p95ms": 2100,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1650,
+      "p95ms": 2100,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2100,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "burst",
+      "s": 145,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 2999,
+      "by5sAll": 2999,
+      "p50ms": 1800,
+      "p95ms": 2100,
+      "lastMs": 2400,
+      "afterRecoveryMs": null
+    },
+    {
+      "phase": "immediate disconnect",
+      "s": 155,
+      "delivered": 2999,
+      "eligible": 2999,
+      "stayed": 2999,
+      "by5s": 0,
+      "by5sAll": 0,
+      "p50ms": 11200,
+      "p95ms": 11500,
+      "lastMs": 11800,
+      "afterRecoveryMs": 2800
+    }
+  ],
+  "readings": [
+    {
+      "s": 0,
+      "online": 3000,
+      "links": 0,
+      "isolated": 3000,
+      "maxDegree": 0,
+      "posts": 0,
+      "received": 0
+    },
+    {
+      "s": 1,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 0,
+      "received": 0
+    },
+    {
+      "s": 2,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 0,
+      "received": 0
+    },
+    {
+      "s": 3,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 1,
+      "received": 1
+    },
+    {
+      "s": 4,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 1,
+      "received": 56
+    },
+    {
+      "s": 5,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 1,
+      "received": 2181
+    },
+    {
+      "s": 6,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 1,
+      "received": 3000
+    },
+    {
+      "s": 7,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 2,
+      "received": 3001
+    },
+    {
+      "s": 8,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 2,
+      "received": 3055
+    },
+    {
+      "s": 9,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 2,
+      "received": 5195
+    },
+    {
+      "s": 10,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 2,
+      "received": 6000
+    },
+    {
+      "s": 11,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 3,
+      "received": 6001
+    },
+    {
+      "s": 12,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 3,
+      "received": 6053
+    },
+    {
+      "s": 13,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 3,
+      "received": 8135
+    },
+    {
+      "s": 14,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 3,
+      "received": 9000
+    },
+    {
+      "s": 15,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 3,
+      "received": 9000
+    },
+    {
+      "s": 16,
+      "online": 2250,
+      "links": 3359,
+      "isolated": 15,
+      "maxDegree": 4,
+      "posts": 3,
+      "received": 9000
+    },
+    {
+      "s": 17,
+      "online": 2250,
+      "links": 3359,
+      "isolated": 15,
+      "maxDegree": 4,
+      "posts": 3,
+      "received": 9000
+    },
+    {
+      "s": 18,
+      "online": 2250,
+      "links": 2943,
+      "isolated": 168,
+      "maxDegree": 4,
+      "posts": 4,
+      "received": 9001
+    },
+    {
+      "s": 19,
+      "online": 2250,
+      "links": 3171,
+      "isolated": 21,
+      "maxDegree": 4,
+      "posts": 4,
+      "received": 9027
+    },
+    {
+      "s": 20,
+      "online": 2250,
+      "links": 2772,
+      "isolated": 178,
+      "maxDegree": 4,
+      "posts": 4,
+      "received": 9486
+    },
+    {
+      "s": 21,
+      "online": 2250,
+      "links": 2990,
+      "isolated": 35,
+      "maxDegree": 4,
+      "posts": 4,
+      "received": 11020
+    },
+    {
+      "s": 22,
+      "online": 2250,
+      "links": 3221,
+      "isolated": 172,
+      "maxDegree": 6,
+      "posts": 4,
+      "received": 11273
+    },
+    {
+      "s": 23,
+      "online": 2250,
+      "links": 3585,
+      "isolated": 6,
+      "maxDegree": 4,
+      "posts": 4,
+      "received": 11416
+    },
+    {
+      "s": 24,
+      "online": 2250,
+      "links": 3278,
+      "isolated": 159,
+      "maxDegree": 5,
+      "posts": 4,
+      "received": 11427
+    },
+    {
+      "s": 25,
+      "online": 2250,
+      "links": 3528,
+      "isolated": 6,
+      "maxDegree": 6,
+      "posts": 5,
+      "received": 11530
+    },
+    {
+      "s": 26,
+      "online": 2250,
+      "links": 3212,
+      "isolated": 161,
+      "maxDegree": 6,
+      "posts": 5,
+      "received": 11622
+    },
+    {
+      "s": 27,
+      "online": 2250,
+      "links": 3481,
+      "isolated": 14,
+      "maxDegree": 6,
+      "posts": 5,
+      "received": 13044
+    },
+    {
+      "s": 28,
+      "online": 2250,
+      "links": 3219,
+      "isolated": 167,
+      "maxDegree": 6,
+      "posts": 5,
+      "received": 13860
+    },
+    {
+      "s": 29,
+      "online": 2250,
+      "links": 3480,
+      "isolated": 18,
+      "maxDegree": 6,
+      "posts": 5,
+      "received": 14090
+    },
+    {
+      "s": 30,
+      "online": 2250,
+      "links": 3228,
+      "isolated": 169,
+      "maxDegree": 6,
+      "posts": 5,
+      "received": 14094
+    },
+    {
+      "s": 31,
+      "online": 2250,
+      "links": 3542,
+      "isolated": 16,
+      "maxDegree": 5,
+      "posts": 5,
+      "received": 14270
+    },
+    {
+      "s": 32,
+      "online": 2250,
+      "links": 3240,
+      "isolated": 167,
+      "maxDegree": 5,
+      "posts": 6,
+      "received": 14278
+    },
+    {
+      "s": 33,
+      "online": 2250,
+      "links": 3534,
+      "isolated": 12,
+      "maxDegree": 5,
+      "posts": 6,
+      "received": 14449
+    },
+    {
+      "s": 34,
+      "online": 2250,
+      "links": 3270,
+      "isolated": 166,
+      "maxDegree": 6,
+      "posts": 6,
+      "received": 14977
+    },
+    {
+      "s": 35,
+      "online": 2250,
+      "links": 3538,
+      "isolated": 13,
+      "maxDegree": 6,
+      "posts": 6,
+      "received": 16751
+    },
+    {
+      "s": 36,
+      "online": 2250,
+      "links": 3285,
+      "isolated": 165,
+      "maxDegree": 6,
+      "posts": 6,
+      "received": 16797
+    },
+    {
+      "s": 37,
+      "online": 2250,
+      "links": 3557,
+      "isolated": 10,
+      "maxDegree": 6,
+      "posts": 6,
+      "received": 17051
+    },
+    {
+      "s": 38,
+      "online": 2250,
+      "links": 3271,
+      "isolated": 165,
+      "maxDegree": 6,
+      "posts": 6,
+      "received": 17061
+    },
+    {
+      "s": 39,
+      "online": 2250,
+      "links": 3533,
+      "isolated": 21,
+      "maxDegree": 6,
+      "posts": 7,
+      "received": 17240
+    },
+    {
+      "s": 40,
+      "online": 2250,
+      "links": 3216,
+      "isolated": 182,
+      "maxDegree": 6,
+      "posts": 7,
+      "received": 17267
+    },
+    {
+      "s": 41,
+      "online": 2250,
+      "links": 3515,
+      "isolated": 25,
+      "maxDegree": 6,
+      "posts": 7,
+      "received": 17892
+    },
+    {
+      "s": 42,
+      "online": 2250,
+      "links": 3281,
+      "isolated": 174,
+      "maxDegree": 6,
+      "posts": 7,
+      "received": 19589
+    },
+    {
+      "s": 43,
+      "online": 2250,
+      "links": 3556,
+      "isolated": 21,
+      "maxDegree": 6,
+      "posts": 7,
+      "received": 19845
+    },
+    {
+      "s": 44,
+      "online": 2250,
+      "links": 3267,
+      "isolated": 172,
+      "maxDegree": 6,
+      "posts": 7,
+      "received": 19859
+    },
+    {
+      "s": 45,
+      "online": 2250,
+      "links": 3542,
+      "isolated": 16,
+      "maxDegree": 5,
+      "posts": 7,
+      "received": 20069
+    },
+    {
+      "s": 46,
+      "online": 2250,
+      "links": 3280,
+      "isolated": 163,
+      "maxDegree": 6,
+      "posts": 8,
+      "received": 20079
+    },
+    {
+      "s": 47,
+      "online": 2250,
+      "links": 3570,
+      "isolated": 15,
+      "maxDegree": 6,
+      "posts": 8,
+      "received": 20273
+    },
+    {
+      "s": 48,
+      "online": 2250,
+      "links": 3286,
+      "isolated": 169,
+      "maxDegree": 6,
+      "posts": 8,
+      "received": 21029
+    },
+    {
+      "s": 49,
+      "online": 2250,
+      "links": 3568,
+      "isolated": 16,
+      "maxDegree": 6,
+      "posts": 8,
+      "received": 22678
+    },
+    {
+      "s": 50,
+      "online": 2250,
+      "links": 3275,
+      "isolated": 169,
+      "maxDegree": 6,
+      "posts": 8,
+      "received": 22703
+    },
+    {
+      "s": 51,
+      "online": 2250,
+      "links": 3538,
+      "isolated": 20,
+      "maxDegree": 5,
+      "posts": 8,
+      "received": 22942
+    },
+    {
+      "s": 52,
+      "online": 2250,
+      "links": 3240,
+      "isolated": 172,
+      "maxDegree": 6,
+      "posts": 8,
+      "received": 22951
+    },
+    {
+      "s": 53,
+      "online": 2250,
+      "links": 3507,
+      "isolated": 22,
+      "maxDegree": 5,
+      "posts": 9,
+      "received": 23152
+    },
+    {
+      "s": 54,
+      "online": 2250,
+      "links": 3235,
+      "isolated": 174,
+      "maxDegree": 6,
+      "posts": 9,
+      "received": 23202
+    },
+    {
+      "s": 55,
+      "online": 2250,
+      "links": 3500,
+      "isolated": 22,
+      "maxDegree": 5,
+      "posts": 9,
+      "received": 24129
+    },
+    {
+      "s": 56,
+      "online": 2250,
+      "links": 3229,
+      "isolated": 177,
+      "maxDegree": 6,
+      "posts": 9,
+      "received": 25564
+    },
+    {
+      "s": 57,
+      "online": 2250,
+      "links": 3503,
+      "isolated": 23,
+      "maxDegree": 6,
+      "posts": 9,
+      "received": 25822
+    },
+    {
+      "s": 58,
+      "online": 2250,
+      "links": 3241,
+      "isolated": 172,
+      "maxDegree": 6,
+      "posts": 9,
+      "received": 25847
+    },
+    {
+      "s": 59,
+      "online": 2250,
+      "links": 3513,
+      "isolated": 18,
+      "maxDegree": 5,
+      "posts": 9,
+      "received": 26091
+    },
+    {
+      "s": 60,
+      "online": 2250,
+      "links": 3257,
+      "isolated": 167,
+      "maxDegree": 6,
+      "posts": 10,
+      "received": 26108
+    },
+    {
+      "s": 61,
+      "online": 2250,
+      "links": 3534,
+      "isolated": 12,
+      "maxDegree": 6,
+      "posts": 10,
+      "received": 26291
+    },
+    {
+      "s": 62,
+      "online": 2250,
+      "links": 3248,
+      "isolated": 162,
+      "maxDegree": 6,
+      "posts": 10,
+      "received": 26963
+    },
+    {
+      "s": 63,
+      "online": 2250,
+      "links": 3539,
+      "isolated": 13,
+      "maxDegree": 6,
+      "posts": 10,
+      "received": 28674
+    },
+    {
+      "s": 64,
+      "online": 2250,
+      "links": 3265,
+      "isolated": 166,
+      "maxDegree": 6,
+      "posts": 10,
+      "received": 28700
+    },
+    {
+      "s": 65,
+      "online": 2250,
+      "links": 3535,
+      "isolated": 15,
+      "maxDegree": 6,
+      "posts": 10,
+      "received": 28943
+    },
+    {
+      "s": 66,
+      "online": 2250,
+      "links": 3262,
+      "isolated": 168,
+      "maxDegree": 6,
+      "posts": 10,
+      "received": 28954
+    },
+    {
+      "s": 67,
+      "online": 2250,
+      "links": 3528,
+      "isolated": 20,
+      "maxDegree": 6,
+      "posts": 11,
+      "received": 29150
+    },
+    {
+      "s": 68,
+      "online": 2250,
+      "links": 3212,
+      "isolated": 172,
+      "maxDegree": 6,
+      "posts": 11,
+      "received": 29197
+    },
+    {
+      "s": 69,
+      "online": 2250,
+      "links": 3508,
+      "isolated": 15,
+      "maxDegree": 6,
+      "posts": 11,
+      "received": 30304
+    },
+    {
+      "s": 70,
+      "online": 2250,
+      "links": 3261,
+      "isolated": 164,
+      "maxDegree": 5,
+      "posts": 11,
+      "received": 31558
+    },
+    {
+      "s": 71,
+      "online": 2250,
+      "links": 3531,
+      "isolated": 13,
+      "maxDegree": 5,
+      "posts": 11,
+      "received": 31852
+    },
+    {
+      "s": 72,
+      "online": 2250,
+      "links": 3252,
+      "isolated": 163,
+      "maxDegree": 6,
+      "posts": 11,
+      "received": 31862
+    },
+    {
+      "s": 73,
+      "online": 2250,
+      "links": 3536,
+      "isolated": 16,
+      "maxDegree": 5,
+      "posts": 11,
+      "received": 32064
+    },
+    {
+      "s": 74,
+      "online": 2250,
+      "links": 3261,
+      "isolated": 166,
+      "maxDegree": 6,
+      "posts": 12,
+      "received": 32074
+    },
+    {
+      "s": 75,
+      "online": 2250,
+      "links": 3556,
+      "isolated": 14,
+      "maxDegree": 5,
+      "posts": 12,
+      "received": 32296
+    },
+    {
+      "s": 76,
+      "online": 2250,
+      "links": 3280,
+      "isolated": 162,
+      "maxDegree": 6,
+      "posts": 12,
+      "received": 33355
+    },
+    {
+      "s": 77,
+      "online": 2250,
+      "links": 3549,
+      "isolated": 9,
+      "maxDegree": 6,
+      "posts": 12,
+      "received": 34731
+    },
+    {
+      "s": 78,
+      "online": 1500,
+      "links": 612,
+      "isolated": 712,
+      "maxDegree": 4,
+      "posts": 12,
+      "received": 34752
+    },
+    {
+      "s": 79,
+      "online": 1500,
+      "links": 858,
+      "isolated": 382,
+      "maxDegree": 5,
+      "posts": 13,
+      "received": 35100
+    },
+    {
+      "s": 80,
+      "online": 1500,
+      "links": 978,
+      "isolated": 327,
+      "maxDegree": 5,
+      "posts": 13,
+      "received": 35150
+    },
+    {
+      "s": 81,
+      "online": 1500,
+      "links": 1004,
+      "isolated": 300,
+      "maxDegree": 5,
+      "posts": 13,
+      "received": 35181
+    },
+    {
+      "s": 82,
+      "online": 1500,
+      "links": 1104,
+      "isolated": 247,
+      "maxDegree": 5,
+      "posts": 13,
+      "received": 35272
+    },
+    {
+      "s": 83,
+      "online": 1500,
+      "links": 1131,
+      "isolated": 215,
+      "maxDegree": 4,
+      "posts": 13,
+      "received": 35395
+    },
+    {
+      "s": 84,
+      "online": 1500,
+      "links": 2606,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 13,
+      "received": 36580
+    },
+    {
+      "s": 85,
+      "online": 1500,
+      "links": 2617,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 14,
+      "received": 36906
+    },
+    {
+      "s": 86,
+      "online": 1500,
+      "links": 2631,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 14,
+      "received": 36906
+    },
+    {
+      "s": 87,
+      "online": 1500,
+      "links": 2634,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 14,
+      "received": 36906
+    },
+    {
+      "s": 88,
+      "online": 1500,
+      "links": 2634,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 14,
+      "received": 36906
+    },
+    {
+      "s": 89,
+      "online": 1500,
+      "links": 2635,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 15,
+      "received": 36907
+    },
+    {
+      "s": 90,
+      "online": 1500,
+      "links": 2646,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 15,
+      "received": 36982
+    },
+    {
+      "s": 91,
+      "online": 1500,
+      "links": 2649,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 15,
+      "received": 38199
+    },
+    {
+      "s": 92,
+      "online": 1500,
+      "links": 2653,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 15,
+      "received": 38406
+    },
+    {
+      "s": 93,
+      "online": 1500,
+      "links": 2656,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 15,
+      "received": 38406
+    },
+    {
+      "s": 94,
+      "online": 1500,
+      "links": 2657,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 15,
+      "received": 38406
+    },
+    {
+      "s": 95,
+      "online": 1500,
+      "links": 2662,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 15,
+      "received": 38406
+    },
+    {
+      "s": 96,
+      "online": 3000,
+      "links": 2662,
+      "isolated": 1500,
+      "maxDegree": 4,
+      "posts": 15,
+      "received": 38406
+    },
+    {
+      "s": 97,
+      "online": 3000,
+      "links": 5671,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 42014
+    },
+    {
+      "s": 98,
+      "online": 3000,
+      "links": 5958,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 42778
+    },
+    {
+      "s": 99,
+      "online": 3000,
+      "links": 5976,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 100,
+      "online": 3000,
+      "links": 5978,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 101,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 102,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 103,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 104,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 105,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 106,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 107,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 108,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 109,
+      "online": 3000,
+      "links": 6000,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 110,
+      "online": 3000,
+      "links": 4475,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 111,
+      "online": 3000,
+      "links": 4479,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 15,
+      "received": 45000
+    },
+    {
+      "s": 112,
+      "online": 3000,
+      "links": 4479,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 45001
+    },
+    {
+      "s": 113,
+      "online": 3000,
+      "links": 4483,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 45013
+    },
+    {
+      "s": 114,
+      "online": 3000,
+      "links": 4483,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 45228
+    },
+    {
+      "s": 115,
+      "online": 3000,
+      "links": 4483,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 46350
+    },
+    {
+      "s": 116,
+      "online": 3000,
+      "links": 5246,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 117,
+      "online": 3000,
+      "links": 5246,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 118,
+      "online": 3000,
+      "links": 5246,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 119,
+      "online": 3000,
+      "links": 5246,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 120,
+      "online": 3000,
+      "links": 5244,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 121,
+      "online": 3000,
+      "links": 5612,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 122,
+      "online": 3000,
+      "links": 5612,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 123,
+      "online": 3000,
+      "links": 5612,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 124,
+      "online": 3000,
+      "links": 5612,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 16,
+      "received": 46500
+    },
+    {
+      "s": 125,
+      "online": 3000,
+      "links": 5612,
+      "isolated": 0,
+      "maxDegree": 6,
+      "posts": 17,
+      "received": 46501
+    },
+    {
+      "s": 126,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 46570
+    },
+    {
+      "s": 127,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 47880
+    },
+    {
+      "s": 128,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48000
+    },
+    {
+      "s": 129,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48000
+    },
+    {
+      "s": 130,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48000
+    },
+    {
+      "s": 131,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48000
+    },
+    {
+      "s": 132,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48000
+    },
+    {
+      "s": 133,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48000
+    },
+    {
+      "s": 134,
+      "online": 3000,
+      "links": 5808,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48000
+    },
+    {
+      "s": 135,
+      "online": 3000,
+      "links": 5809,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48000
+    },
+    {
+      "s": 136,
+      "online": 3000,
+      "links": 5811,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48004
+    },
+    {
+      "s": 137,
+      "online": 3000,
+      "links": 5811,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 48577
+    },
+    {
+      "s": 138,
+      "online": 3000,
+      "links": 5811,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 51000
+    },
+    {
+      "s": 139,
+      "online": 3000,
+      "links": 5811,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 51000
+    },
+    {
+      "s": 140,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 51000
+    },
+    {
+      "s": 141,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 51000
+    },
+    {
+      "s": 142,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 51000
+    },
+    {
+      "s": 143,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 51000
+    },
+    {
+      "s": 144,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 17,
+      "received": 51000
+    },
+    {
+      "s": 145,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 29,
+      "received": 51012
+    },
+    {
+      "s": 146,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 52145
+    },
+    {
+      "s": 147,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 81439
+    },
+    {
+      "s": 148,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 87000
+    },
+    {
+      "s": 149,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 87000
+    },
+    {
+      "s": 150,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 87000
+    },
+    {
+      "s": 151,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 87000
+    },
+    {
+      "s": 152,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 87000
+    },
+    {
+      "s": 153,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 87000
+    },
+    {
+      "s": 154,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 29,
+      "received": 87000
+    },
+    {
+      "s": 155,
+      "online": 2999,
+      "links": 5995,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 156,
+      "online": 2999,
+      "links": 5995,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 157,
+      "online": 2999,
+      "links": 5995,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 158,
+      "online": 2999,
+      "links": 5995,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 159,
+      "online": 2999,
+      "links": 5995,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 160,
+      "online": 2999,
+      "links": 5995,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 161,
+      "online": 2999,
+      "links": 5997,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 162,
+      "online": 2999,
+      "links": 5997,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 163,
+      "online": 2999,
+      "links": 5997,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 164,
+      "online": 3000,
+      "links": 5997,
+      "isolated": 1,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 87001
+    },
+    {
+      "s": 165,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 30,
+      "received": 87023
+    },
+    {
+      "s": 166,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 30,
+      "received": 87872
+    },
+    {
+      "s": 167,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 168,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 169,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 170,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 5,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 171,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 172,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 173,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 174,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 175,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 176,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 177,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 178,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 179,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    },
+    {
+      "s": 180,
+      "online": 3000,
+      "links": 5999,
+      "isolated": 0,
+      "maxDegree": 4,
+      "posts": 30,
+      "received": 90000
+    }
+  ]
+}

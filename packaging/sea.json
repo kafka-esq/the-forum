@@ -9,6 +9,7 @@
   "execArgvExtension": "none",
   "assets": {
     "peer.mjs": "peer.mjs",
+    "src/routing.mjs": "src/routing.mjs",
     "src/runtime.mjs": "src/runtime.mjs",
     "src/transport.mjs": "src/transport.mjs",
     "src/core.mjs": "src/core.mjs",
