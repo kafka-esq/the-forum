@@ -9,7 +9,10 @@ import { createServer } from 'node:net';
 import { get } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const cli = resolve(import.meta.dirname, '..', 'peer.mjs');
+// The release build runs these same scenarios against the unpacked binary.
+const executable = process.env.COMMON_ROOM_TEST_EXECUTABLE;
+const command = executable ? resolve(executable) : process.execPath;
+const prefix = executable ? [] : [resolve(import.meta.dirname, '..', 'peer.mjs')];
 const loop = '127.0.0.1';
 
 // Probe distinct ranges so a developer's running demo can stay open.
@@ -69,7 +72,7 @@ async function setup(t) {
       throw Error('Timed out waiting for peer ' + i);
     };
     async function launch(...args) {
-      const p = spawn(process.execPath, [cli, ...args], options);
+      const p = spawn(command, [...prefix, ...args], options);
       const done = new Promise(resolve => p.once('exit', resolve));
       const instance = {
         async stop() {
@@ -141,7 +144,7 @@ test('three independent processes exchange only public cards and relay while fou
   const users = await setup(t);
   const names = ['Sam','Alice','Bob'];
   const cards = users.map((user,i) => {
-    execFileSync(process.execPath, [cli, 'init', names[i], loop], user.options);
+    execFileSync(command, [...prefix, 'init', names[i], loop], user.options);
     const path = join(user.cwd, names[i] + '.peer.json');
     assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, 'utf8'))).sort(), ['host','id','name','port']);
     return path;

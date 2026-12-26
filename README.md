@@ -20,7 +20,9 @@ Sam starts a thread and disconnects. Alice replies, Bob receives the post, then 
 
 The simulation runs three independent copies of the same event engine inside one browser page. The page controls all three demo keys. It queues frames in memory and never contacts another machine. It uses local storage when available, so clearing site data can remove its history. If your browser restricts files, run `python3 -m http.server 8000 --bind 127.0.0.1` in a folder containing only the demo file and open [the local demo](http://127.0.0.1:8000/Common-Room.html).
 
-**Live local peers.** With Node.js 22+ installed, open a terminal in this folder and run
+**Live local peers.** If you have the Linux x64 build, extract it and run `./common-room` in that folder. The executable includes Node.js. See [the quick start](packaging/START-HERE.txt).
+
+To start from source, open a terminal in the project folder with Node.js 22+ installed and run
 
 ```sh
 node peer.mjs demo
@@ -47,6 +49,16 @@ In live mode a switch disconnects the local peer only. Closing a browser tab lea
 - Peers need a path to another authorized copy for catch-up. A post on a lost device that never shared it cannot be recovered. No delivery deadlines or emergency guarantees.
 - Signatures cover immutable text and its reply reference. Delivery metadata is the receiving device’s local observation. A missing parent can arrive later.
 - No dynamic membership, deletion, end-to-end encryption, human verification, moderation, discovery, Bluetooth or SMS. This prototype focuses on the exchange of text, on a trusted network.
+
+## Build the Linux x64 executable
+
+Use the [official Node.js v26.15.1 Linux x64 archive](https://nodejs.org/dist/v26.15.1/) on a compatible Linux x64 system. Extract it and point `NODE` at the absolute path of its `bin/node`. Keep the included `LICENSE` alongside the `bin` directory. The packaging script uses GNU tar, xz and sha256sum.
+
+```sh
+NODE=/absolute/path/to/node-v26.15.1-linux-x64/bin/node sh packaging/build-linux.sh
+```
+
+The script rebuilds both pages, runs the source tests, bundles the live interface and peer code, then extracts the archive into a temporary directory. It tests both the demo and three separate peer processes from that copy. On success, `dist/` contains the archive and its SHA-256 checksum. Only the packaging step needs this version of Node.
 
 ## Development
 

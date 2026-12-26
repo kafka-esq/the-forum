@@ -1,0 +1,17 @@
+{
+  "main": "packaging/entry.mjs",
+  "mainFormat": "module",
+  "output": "dist/common-room",
+  "useVfs": true,
+  "useSnapshot": false,
+  "useCodeCache": false,
+  "disableExperimentalSEAWarning": true,
+  "execArgvExtension": "none",
+  "assets": {
+    "peer.mjs": "peer.mjs",
+    "src/runtime.mjs": "src/runtime.mjs",
+    "src/transport.mjs": "src/transport.mjs",
+    "src/core.mjs": "src/core.mjs",
+    "index.html": "index.html"
+  }
+}
