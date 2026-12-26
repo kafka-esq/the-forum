@@ -1,5 +1,4 @@
 """Full v2 client trial. Build dist/web first with npm run build:web."""
-import base64
 from functools import partial
 from urllib.parse import parse_qs, urlsplit
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -54,15 +53,23 @@ def handoff_image(t,kind):
     keyboard_action(t,'show-qr')
     canvas=t.locator('#handoff canvas')
     expect(canvas).to_be_visible()
-    png=base64.b64decode(canvas.evaluate("el=>el.toDataURL('image/png').split(',')[1]"))
+    images=[]
+    for i in range(int(canvas.get_attribute('data-total'))):
+        if i:
+            t.click('#handoff-next')
+        images.append({'name':kind+str(i)+'.png','mimeType':'image/png',
+                       'buffer':canvas.screenshot(animations='disabled')})
     t.click('#handoff-close')
     expect(t.locator('#handoff')).to_be_hidden()
-    return {'name':kind+'.png','mimeType':'image/png','buffer':png}
+    return images
 
 
-def read_image(t,png):
+def read_image(t,images):
     keyboard_action(t,'scan-qr')
-    t.set_input_files('#handoff-file',png)
+    for i,png in enumerate(images):
+        t.set_input_files('#handoff-file',png)
+        if i+1<len(images):
+            expect(t.locator('#handoff-status')).to_contain_text(f'Read {i+1} of')
     expect(t.locator('#handoff')).to_be_hidden()
     fits(t)
 
@@ -206,8 +213,10 @@ def check():
                 t.reload()
                 t.wait_for_selector('#layout')
                 room(t,'Board')
-                expect(t.locator('#audience')).to_have_text('Offline · Saved on this device')
-                expect(t.locator('#ribbon')).to_contain_text('encrypted file')
+                expect(t.locator('#audience')).to_have_text('No link here · Other tabs may sync')
+                click(t,'more-ways','#ribbon')
+                expect(t.locator('#sheet')).to_contain_text('encrypted file')
+                t.click('#dismiss')
                 expect(t.locator('.topic .response')).to_contain_text('The short trail.')
                 room(t,'River' if t==b else 'Robin')
                 expect(t.locator('#messages')).to_contain_text('See you at ten.')

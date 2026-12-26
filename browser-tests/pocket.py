@@ -21,7 +21,7 @@ fixture=('''<!doctype html><meta charset="utf-8"><script>'''+read('node_modules/
  });
  window.makeLink=async ()=>{
    const id=link.info().remote.id;
-   window.detach=await p.attach(link.info().remote,f=>link.send(f));
+   window.detach=await p.attachSaved(friend,link.info().remote,f=>link.send(f));
    await p.sync(id);
  };
  window.valid=verifyPost;
@@ -78,10 +78,33 @@ def exercise(browser,origin):
     b.evaluate('id=>window.friend=id',A['id'])
     c.evaluate('id=>window.friend=id',A['id'])
     print('PASS independent IndexedDB identities, signed contacts, changed-card refusal and tab visibility')
-    # Dexie #613 / #1398. Invalidate a real browser connection at the point
-    # a write starts, as can happen after the browser suspends a tab.
+    # A saved-only handshake must never create a contact or replace a pin,
+    # even if the other profile is valid or has a familiar display name.
     d=page()
     D=d.evaluate("p.register('Noor')")
+    a.evaluate("""()=>{
+      const start=IDBDatabase.prototype.transaction;
+      window.writes=0;
+      IDBDatabase.prototype.transaction=function(...args){
+        if(args[1]==='readwrite')writes++;
+        return start.apply(this,args);
+      };
+      window.restoreTransactions=()=>{IDBDatabase.prototype.transaction=start;};
+    }""")
+    assert a.evaluate('arg=>p.checkSaved(friend,arg)',B)==B
+    for expr in ['p.checkSaved(friend,arg)','p.attachSaved(friend,arg,()=>{})']:
+        rejected(a,expr,C,'someone else')
+        rejected(a,expr,dict(C,name=B['name']),'someone else')
+        for key in ['name','box','proof']:
+            rejected(a,expr,dict(B,**{key:C[key]}),'contact changed')
+    for expr in ['p.checkSaved(arg.id,arg)','p.attachSaved(arg.id,arg,()=>{})']:
+        rejected(a,expr,D,'Add this contact first')
+    assert a.evaluate('async arg=>{const stop=await p.attachSaved(friend,arg,()=>{});stop();return writes;}',B)==0
+    a.evaluate('restoreTransactions()')
+    assert sorted(a.evaluate('p.contacts()'),key=lambda c:c['id'])==sorted([B,C],key=lambda c:c['id'])
+    print('PASS saved-only checks and attach reject unfamiliar or mismatched contacts without writes')
+    # Dexie #613 / #1398. Invalidate a real browser connection at the point
+    # a write starts, as can happen after the browser suspends a tab.
     d.evaluate('id=>window.friend=id',A['id'])
     d.evaluate("s=>p.readCard(s).then(p.add)",cards[0])
     d.evaluate("""()=>{
@@ -140,7 +163,7 @@ def exercise(browser,origin):
     # A second writer may restore a different profile or contact while a tab
     # still holds a valid connection. Queue the changed record immediately
     # before the final journal transaction, after clock reservation.
-    for field,error in [('archive','profile changed'),('name','contact changed')]:
+    for field,error in [('archive','profile changed'),('name','contact changed'),('missing','contact changed')]:
         w=page()
         w.evaluate("p.register('Emi')")
         w.evaluate("s=>p.readCard(s).then(p.add)",cards[0])
@@ -152,6 +175,7 @@ def exercise(browser,origin):
               IDBDatabase.prototype.transaction=start;
               const st=start.call(this,area,'readwrite').objectStore(area);
               st.get(area==='device'?'self':id).onsuccess=e=>{
+                if(field==='missing'){st.delete(id);return;}
                 const row=e.target.result;
                 if(area==='device'){
                   row.archive=window.btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
@@ -171,6 +195,8 @@ def exercise(browser,origin):
         }""")==0
         rejected(w,"p.pack(arg)",A['id'],error)
         rejected(w,"p.attach(arg,()=>{})",A,error)
+        rejected(w,"p.checkSaved(arg.id,arg)",A,error)
+        rejected(w,"p.attachSaved(arg.id,arg,()=>{})",A,error)
         w.context.close()
     print('PASS active tabs refuse journal commits, export and reattachment after profile or contact drift')
 

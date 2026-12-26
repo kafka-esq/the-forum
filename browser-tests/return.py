@@ -176,7 +176,7 @@ def check(host, guest, base):
         expect(page.locator(ROOMS)).to_have_count(2)
         open_room(page, board)
         expect(page.locator('.topic h3')).to_have_text(TOPIC)
-        expect(page.locator('#ribbon [data-act=reconnect]')).to_be_visible()
+        expect(page.locator('#ribbon [data-act=more-ways]')).to_be_visible()
     post(host, LATER)
     enter(guest, '.topic [data-act=reply]')
     post(guest, NOTE)
@@ -184,7 +184,8 @@ def check(host, guest, base):
     expect(guest.locator('#messages')).not_to_contain_text(LATER)
     for page in (host, guest):
         page.context.set_offline(False)
-    enter(host, '#ribbon [data-act=reconnect]')
+    enter(host, '#ribbon [data-act=more-ways]')
+    enter(host, '#sheet [data-act=reconnect]')
     next_offer = host.locator('#outgoing').input_value()
     assert next_offer.startswith('CR2.') and next_offer != invite
     guest.goto(base+'#join='+next_offer)

@@ -134,7 +134,7 @@ https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(files, f"The-Forum-{version}-portable")
     kit_files = BOARD | {
-        "docs/first-conversation.md", "docs/images/first-invite.png",
+        "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/connect-together.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
         "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "browser-tests/board.py", "docs/carriers.md",

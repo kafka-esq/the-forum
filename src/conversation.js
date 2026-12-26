@@ -20,6 +20,20 @@ function endDemo(){
   drafts.delete('chat');drafts.delete('board');profile=book?.self();
   if(profile)showBook();else home();
 }
+// Pocket room IDs already include both profiles and the format. Keep only a
+// navigation hint, never a name, draft, message, or invitation. A hint cannot
+// select a different contact when an incoming connection finishes.
+const lastRoomKey='cr-pocket-last-room';
+const boardKey=id=>'cr-pocket-board-'+id;
+function savedRoom(peer){
+  const board=book.room(peer,'board').id;
+  return storeGet(boardKey(board))===true?board:book.room(peer,'chat').id;
+}
+function rememberRoom(room){
+  const board=book.room(room.peer,'board').id;
+  storeSet(boardKey(board),room.id===board?true:null);
+  storeSet(lastRoomKey,room.id);
+}
 function showBook(){
   profile=book.self();members=[profile,...withContactLabels(book.contacts())];spaces=[];all=[];
   for(const c of members.slice(1)){
@@ -29,7 +43,10 @@ function showBook(){
       all.push(...book.events(c.id,format));
     }
   }
-  if(!current())here=spaces[0]?.id||'';
+  if(!current()){
+    const last=storeGet(lastRoomKey);
+    here=spaces.find(r=>r.id===last)?.id||spaces[0]?.id||'';
+  }
   if(!$('layout')||!loaded)openShell();else paint();
 }
 function openShell(){
@@ -57,7 +74,7 @@ function emptyInvite(){
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
-  if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'Offline · Saved on this device';
+  if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'No link here · Other tabs may sync';
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
 }
@@ -95,7 +112,9 @@ function renderList(){
   if(html!==lastList){$('list').innerHTML=html;lastList=html;}
 }
 function showThread(id,jump='',fromHistory=false){
-  if(!spaces.some(r=>r.id===id))return;
+  const room=spaces.find(r=>r.id===id);
+  if(!room)return;
+  if(mode==='web'&&room.peer)rememberRoom(room);
   closeSheet();here=id;inside=true;selection=jump;
   if(narrow.matches&&!fromHistory&&history.state?.room!==id)history.pushState({room:id},'',location.href);
   paint(true);loadDraft();
@@ -105,7 +124,7 @@ function showThread(id,jump='',fromHistory=false){
   }
 }
 window.addEventListener('popstate',e=>{
-  if(!$('layout'))return;
+  if(!$('layout')||location.hash.startsWith('#join='))return;
   if(e.state?.room&&spaces.some(r=>r.id===e.state.room))showThread(e.state.room,'',true);
   else{inside=false;paint();}
 });
@@ -147,24 +166,33 @@ function renderPosts(r,focus){
   if(lastLog!==html){$('messages').innerHTML=html;lastLog=html;}
   if(focus||(end&&r?.format==='chat'))log.scrollTop=r?.format==='board'?0:log.scrollHeight;
 }
+// Browser serialization rewrites SVG and entities. Comparing against innerHTML
+// would recreate buttons during a background refresh and drop keyboard focus.
+const painted=new WeakMap();
+function replaceIfChanged(id,html){
+  const el=$(id);
+  if(painted.get(el)===html)return;
+  el.innerHTML=html;painted.set(el,html);
+}
 function paint(focus=false){
   if(!$('layout'))return;
   $('layout').classList.toggle('inside',inside);
   const r=current();
   renderList();
-  const status=mode==='preview'?'Practice':mode==='web'?(links.size?'Connected':'On this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
+  const status=mode==='preview'?'Practice':mode==='web'?(links.size?'Connected':'Saved on this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
   const footer='<button class="tab" data-act="settings">'+avatar(profile.id)+'<span class="fill"><span class="cut">'+esc(profile.name)+'</span><span class="sub">'+status+'</span></span></button>'+iconBtn('appearance','Appearance','paint')+iconBtn('settings','Settings','settings');
-  if($('me').innerHTML!==footer)$('me').innerHTML=footer;
+  replaceIfChanged('me',footer);
   const head=iconBtn('back','Conversations','back','','back')+(r?img(r):'')+'<div class="fill"><h2 id="conversation-name" class="cut">'+esc(r?.name||'Conversations')+'</h2><div class="sub">'+(r?.dm||r?.peer&&links.has(r.peer)?ic('lock'):'')+'<span id="audience">'+esc(r?blurb(r):'Private by invitation')+'</span></div></div><div class="actions">'+iconBtn('appearance','Appearance','paint')+iconBtn('info','Conversation details','info')+'</div>';
-  if($('title').innerHTML!==head)$('title').innerHTML=head;
+  replaceIfChanged('title',head);
   let ribbon='';
   if(mode==='preview')ribbon='Try a message. Only you can see this example.'+button('end-demo','Leave example');
   else if(mode==='desktop'&&localOnly)ribbon='Saved copy. Draft here and reopen the desktop app to send.';
   else if(mode==='desktop'&&!data.online)ribbon=(data.linked||data.linking?'Group disconnected. Linked screens can still connect.':'Working offline. Posts will sync when you reconnect.')+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
-  else if(r?.peer&&!links.has(r.peer))ribbon='To send, reconnect or share an encrypted file with your contact.'+button('reconnect','Connect');
+  else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
+    button('together','Connect together','primary','qr',r.peer)+button('more-ways','More ways')+'</div>';
   $('ribbon').hidden=!ribbon;
-  if($('ribbon').innerHTML!==ribbon)$('ribbon').innerHTML=ribbon;
+  replaceIfChanged('ribbon',ribbon);
   $('composer').hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);

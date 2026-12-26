@@ -20,7 +20,7 @@ Select **Show QR code** for an invitation, reply or contact card. On the other d
 
 The app can instead open a mail draft without an address. Names, public keys and connection details may be visible to email providers. For long codes, download and attach the file manually. An HTTPS invitation link still requires a recipient with access to that site. For a private site, exchange a file or QR code using the other person's own installation. The 15-minute lifetime applies across all carriers. For slower exchanges use cards.
 
-A single printable ASCII payload of at most 1,500 characters goes into a QR as-is. For longer or non-ASCII input, encode UTF-8 as unpadded base64url and slice the result into 1,400-character pieces. Each code is `CRQ2.ID.NUMBER.TOTAL.DATA`. ID is the first 12 bytes of SHA-256 of the unsplit ASCII base64url string, encoded as unpadded base64url. Use decimal part numbers from 1 through TOTAL without leading zeroes. The reference reader supports up to 24 pieces. Use a file beyond that. Ignore duplicate copies, reject mixed IDs and validate the complete signed record before acceptance. The display code is separate from the safety code. QR images provide no secrecy.
+A printable ASCII payload of at most 1,500 characters can go into a QR as-is. For longer or non-ASCII input, encode UTF-8 as unpadded base64url and slice the result into pieces of at most 1,400 characters. A narrow screen can use this multipart form for shorter inputs too. Keep the split fixed for the entire scan. If the part count changes between attempts, close and restart the scanner. Each code is `CRQ2.ID.NUMBER.TOTAL.DATA`. ID is the first 12 bytes of SHA-256 of the unsplit ASCII base64url string, encoded as unpadded base64url. Use decimal part numbers from 1 through TOTAL without leading zeroes. The reference reader supports up to 24 pieces. Use a file beyond that. Ignore duplicate copies, reject mixed IDs and validate the complete signed record before acceptance. The display code is separate from the safety code. QR images provide no secrecy.
 
 ## Encoding and keys
 
@@ -136,6 +136,15 @@ The HTTPS client can share a link to its own page with the fragment `#join=<code
 
 The codes are signed, readable session information. They include names, keys, local endpoint information, a certificate fingerprint and temporary ICE credentials. Never add private identity keys. Keep codes out of server logs and avoid publishing them. No STUN or TURN service is configured.
 
+### Returning to a saved contact
+
+**Connect together** is an optional user interface over the same two signed descriptions. It requires two already saved profiles, two explicit starts and a working direct route. Use the existing invitation workflow with earlier versions. There are no new message types, discovery broadcasts or additional services.
+
+1. Locally select the other profile. Whichever signing ID sorts first sends the offer. Compare the canonical unpadded base64url strings in ascending ASCII order, case-sensitive, without locale sorting. The other side waits for the offer. This ordering only decides who shows a code first.
+2. Keep the pending exchange tied to that selection. Accept only the expected kind of signed description and compare the remote signing ID, name, box key and proof against the saved profile before applying it. An unexpected link or reply in another tab must never switch this contact. QR and pasted codes follow the same checks. The sender verifies the reply belongs to the pending offer.
+3. Require the same independent comparison and matching READY frames below. Recheck local storage and the saved profile at attachment. Never enroll or replace a contact on this path. Close or cancel ends a pending attempt. The reference client also cancels an unfinished attempt after 15 minutes.
+4. A signed offer is readable and contains no recipient ID. Someone with a copy can inspect and attempt to answer it until it expires. Treat only a validated reply as a candidate for the selected connection. Closing ends this local attempt and cannot erase already shared codes.
+
 ### Description handling
 
 The reference filter in [direct.js](https://github.com/kafka-esq/the-forum/blob/main/src/direct.js) waits up to six seconds for ICE gathering. It canonicalizes the local SDP before signing and requires received SDP to equal its canonical form. Apply these rules before passing a verified description to the WebRTC implementation.
@@ -197,9 +206,11 @@ Use a dedicated, trusted HTTPS origin and a modern browser with [Web Crypto Ed25
 
 The browser stores one identity in IndexedDB database `common-room-pocket-v2`. The device record includes signing and box secrets, an archive key and a public profile. The contact store holds public profiles keyed by signing ID. Each journal row has an increasing sequence number, unique event ID, contact ID, random nonce and NaCl secretbox ciphertext. Tabs reserve posting times transactionally. BroadcastChannel signals a refresh without copying messages, and returning to a visible tab triggers another read.
 
+Room navigation hints in localStorage consist of the last selected room ID and a board preference keyed by the derived board ID. They can reveal usage patterns. They are optional and never authorize access. Two tabs in the same storage partition can exchange updates through the same journal. A tab without its own link can post through another tab. An approved file with new records in one room opens that room. Otherwise the app returns to the last room for this contact, defaulting to chat.
+
 **Protect the entire browser profile.** Keys share the storage origin with ciphertext. Other scripts served from that origin, a compromised update or someone controlling the browser can read messages or act as the user. Do not host unrelated scripts alongside this client. Clearing site data, private mode or [browser eviction](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction) can permanently remove keys. There is no account reset or Pocket identity restore. The local journal grows with use and reload verifies stored events. Long histories can slow startup or exhaust quota.
 
-Direct sessions require WebRTC, working local UDP routes and often mDNS. Guest Wi-Fi isolation, firewalls, sleeping devices and browser restrictions may block them. Keep both apps awake during sync. Try a fresh invitation after interruption or use signed cards and encrypted files. There is no automatic internet traversal, background push or guaranteed delivery. This implementation has received no independent security audit.
+Direct sessions require WebRTC, working local UDP routes and often mDNS. Guest Wi-Fi isolation, firewalls, sleeping devices and browser restrictions may block them. Keep both apps awake during sync. For saved contacts try Connect together after an interruption, or use a fresh invitation or an encrypted file. There is no automatic internet traversal, background push or guaranteed delivery. This implementation has received no independent security audit.
 
 ## Reproduce the browser checks
 
@@ -208,8 +219,15 @@ From a Git checkout, install the locked dependency with `npm ci --ignore-scripts
 ```sh
 python3 -B browser-tests/direct.py
 python3 -B browser-tests/pocket.py
+npm run build:web
+python3 -B browser-tests/return.py
+python3 -B browser-tests/together.py
+python3 -B browser-tests/last-room.py
+python3 -B browser-tests/qr-grid.py
 ```
 
 The tests create disposable browser contexts. The default fixture supplies an actual local UDP socket’s loopback address when the test machine cannot enumerate adapters. The channel itself uses real WebRTC. Set `NATIVE_LAN=1` to omit the fixture on a machine with accessible network adapters. These scripts exercise a single host. They cannot establish reliability across physical phones, networks or operating systems.
 
-These two module tests bypass the user interface and its manual READY confirmation. The direct test checks signed pairing, a mismatched reply, tampering, expiration, ordered messages, closure and a new session. The Pocket test uses three identities and a second tab for one identity. It checks encrypted file import, all three small handoff sizes, replay, later arrival of a missing parent, rejection of foreign records, storage across reload and simultaneous writes. A 310-message backlog spans three inventory pages, followed by live posts in both directions.
+The direct and Pocket module tests bypass the user interface and its manual READY confirmation. The direct test checks signed pairing, a mismatched reply, tampering, expiration, ordered messages, closure and a new session. The Pocket test uses three identities and a second tab for one identity. It checks encrypted file import, all three small handoff sizes, replay, later arrival of a missing parent, rejection of foreign records, storage across reload and simultaneous writes. A 310-message backlog spans three inventory pages, followed by live posts in both directions.
+
+The UI tests use the normal comparison controls. They cover simultaneous starts, cancellation, a stale reply, a different identity with the same name, fallback invitations, cross-tab posting and returning to a board. The grid check reads screen captures through the actual photo input at four viewport widths and three pixel ratios. It cannot reproduce glare, movement, lens focus or a physical phone’s camera permissions.

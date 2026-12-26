@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.6.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.7.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -21,6 +21,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.7
+
+[Connect together](first-conversation.md) requires a saved contact on both sides. Both people explicitly start the exchange. Scanning a valid code for that contact can start a direct connection and reveal local network details. The offer itself is readable. Show it only to the intended person. Both people must compare and approve before this link exchanges chat and board posts. This feature adds no public directory, background discovery or service for passing codes.
+
+The browser saves the last selected room ID and remembers a board preference under that board’s ID. Someone with local access may infer which rooms were used. These hints contain no drafts or message text. Closing a tab can lose an unfinished browser draft. **Other tabs may sync** means that posting here can send a message immediately through another tab in the same browser profile. Disconnect or close every live tab for that contact if you want to work offline.
 
 ## What changed in 2.6
 

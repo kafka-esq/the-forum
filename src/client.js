@@ -2,7 +2,7 @@
 function narrowOptions(id,open=false){
   return '<details id="narrow-options" '+(open?'open':'')+'><summary>Slow connection? Send less</summary><div class="stack"><label>Include<select id="howmany"><option value="1">My last message</option><option value="5">My last 5 messages</option><option value="20">My last 20 messages</option></select></label><label>Maximum characters per part<select id="line-size"><option>160</option><option>80</option><option>512</option></select></label>'+button('small-update','Prepare small update','secondary','share',id)+'</div></details>';
 }
-async function dispatch(action,key){
+async function dispatch(action,key,review){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
@@ -91,10 +91,20 @@ async function dispatch(action,key){
     case 'cancel-pair':dropPair(pairing);closeSheet();return;
     case 'disconnect':dropPair(links.get(current()?.peer));closeSheet();return;
     case 'reconnect':return offer(current()?.peer);
+    case 'more-ways':return moreWays();
+    case 'together':return together(key||current()?.peer);
+    case 'together-scan':return scanMeeting(pairing);
+    case 'together-copy':return copyMeeting(pairing);
+    case 'switch-together':case 'switch-offer':
+      dropPair(pairing);return action==='switch-together'?together(key):offer(key);
     case 'accept-direct':{
+      if(!review||review.pending!==pairing||pairing?.together)throw Error('Open the invitation again.');
       const {code,type}=review;
       if(type==='offer'){
-        const p=startPair();
+        const known=book.contacts().some(c=>c.id===review.peer.id);
+        if(known)await book.checkSaved(review.peer.id,review.peer);
+        if(pairing!==review.pending||!dialog.open||reviews.get(dialog.querySelector('[data-act=accept-direct]'))!==review)return;
+        const p=startPair(known?review.peer.id:'');
         sheet('Preparing your reply','<p>Finding your device on the network…</p>');
         try{p.answer=true;p.code=await p.host.answer(code,profile);pairSheet(p);}
         catch{if(!p.cancelled){dropPair(p);pairFailed();}}
@@ -105,7 +115,7 @@ async function dispatch(action,key){
     }
     case 'approve':{
       const p=pairing;
-      if(!p||!p.host.send({type:'READY',binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      if(!p||!dialog.open||p.host.info().status!=='connected'||!$('matching')||!p.host.send({type:'READY',binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);await attachPair(p);return;
     }
     case 'exchange':return exchange();
@@ -125,7 +135,9 @@ async function dispatch(action,key){
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
     case 'import':{
-      const result=await book.importPack(review.code);showBook();showThread(book.room(result.profile.id,'chat').id);toast(result.added+' new messages.');return;
+      const result=await book.importPack(review.code,{showRoom:true});
+      showBook();showThread(result.room||savedRoom(result.profile.id));
+      toast(result.added===0?'Already up to date.':result.added===1?'1 new message.':result.added+' new messages.');return;
     }
     case 'discard-parts':parts=[];closeSheet();return;
     case 'small-update':{
@@ -154,7 +166,7 @@ async function dispatch(action,key){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');
   if(!b||b.disabled)return;
-  handle(async()=>{b.disabled=true;try{await dispatch(b.dataset.act,b.dataset.key);}finally{b.disabled=false;}});
+  handle(async()=>{if(!b.isConnected)return;b.disabled=true;try{await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));}finally{b.disabled=false;}});
 });
 let repaintTimer,parts=[];
 async function boot(){
@@ -185,7 +197,11 @@ async function boot(){
   }
   if('BroadcastChannel'in window&&location.protocol!=='file:'){
     channel=new BroadcastChannel('common-room-reply-v2');
-    channel.onmessage=e=>{if(pairing?.host.info().status==='waiting'&&typeof e.data?.response==='string')handle(()=>inspectCode(e.data.response));};
+    channel.onmessage=e=>{
+      const code=e.data?.response;
+      if(!pairing?.together&&pairing?.host.info().status==='waiting'&&typeof code==='string'&&code.startsWith('CR2.'))
+        handle(()=>inspectCode(code,true));
+    };
   }
   try{
     book=await openPocket({onChange(){
@@ -198,6 +214,7 @@ async function boot(){
   if(profile)showBook();else home();
   async function followInvitation(code){
     if(mode!=='web'||$('register')?.dataset.busy)return;
+    if(pairing?.together)return;
     try{await inspectCode(code);}
     catch(e){
       if(!profile&&mode==='web'){incoming=null;home();}

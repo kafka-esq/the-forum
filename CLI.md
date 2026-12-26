@@ -1,4 +1,4 @@
-# Run The Forum 2.6.0
+# Run The Forum 2.7.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -80,7 +80,7 @@ For a two-person conversation, open `Common-Room-Client.html` in a recent browse
 
 1. Choose a name on each device. Keep using that same browser profile and origin. A different browser, a different origin or a separate home-screen storage partition can have a different identity. Clearing storage can remove your keys and history.
 2. For live messages, use the same private Wi-Fi. One person chooses **Invite someone**, shares the invitation privately and keeps the page open. The other chooses **Use an invitation** and sends back the reply. Return it to the first device within 15 minutes.
-3. Compare the complete safety code together in person or by a trusted call. Both people approve only after it matches. Keep the pages open. Each pair has a chat and a board. Reconnect manually with a new invitation if the session ends.
+3. Compare the complete safety code together in person or by a trusted call. Both people approve only after it matches. Keep the pages open. Each pair has a chat and a board. For a return visit, open the saved conversation and select **Connect together** on both screens. Follow the prompts to send and return codes, then compare both screens again. Older versions can still exchange invitations.
 4. If local networking is blocked or you cannot be online together, use **Connect without Wi-Fi** and exchange contact cards. Verify the contact independently, then exchange encrypted updates manually. Each person must send their own updates. [Browser exchange format](docs/browser-protocol.md)
 
 In **Appearance**, select Match device, Light or Dark, choose one of five accent colours, adjust text size and spacing, or hide the illustrations. Browser contacts are separate from the desktop roster and mailboxes. The classic `Common-Room.html` is an isolated simulation.
@@ -119,6 +119,8 @@ Use this for people you already know. Each person runs their own local peer. The
 The recipient can choose any positive target copy count, initially three. Each eligible peer can hold one copy per message. The sender and recipient do not count. Set a host budget up to 10,240 KiB of pending envelopes. Disabling hosting or reducing the limit may remove pending copies. Policy updates reach disconnected peers on reconnection.
 
 ## Data, privacy and upgrades
+
+From 2.6, back up the stopped desktop peer, reopen the same data directory with 2.7 and refresh installed and linked clients. Browser pairs keep the same origin and browser profile. Keep the original standalone file until you can see your contacts and history. A different file path can open a separate storage area. For installed web clients, complete the new installation and reopen the app online before testing it offline. No key or post conversion is required.
 
 From 2.5, stop and back up the desktop peer. Reopen 2.6 with the same data directory and refresh your linked screens. [Private requests](docs/find-post.md) are ordinary mail. A 2.5 recipient can read the instructions and return a signed file. Browser contacts stay with the original browser profile and origin. [Reconnect](docs/first-conversation.md) with a fresh invitation.
 

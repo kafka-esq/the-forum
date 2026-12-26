@@ -1,4 +1,4 @@
-# The Forum 2.6.0 · Private beta
+# The Forum 2.7.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -12,7 +12,7 @@
 
 1. **Find your way around.** Choose **Show me around** to rehearse, then leave the practice room. Create a name in each browser. Open **Appearance** and check the conversation with larger text, compact spacing and your preferred light or dark mode. Try a different accent or turn off landscapes.
 2. **Meet nearby.** Use the same private Wi-Fi. One person chooses **Invite someone** and privately sends the invitation. The other chooses **Use an invitation** and returns the reply. Keep both pages open. Complete the exchange within 15 minutes. Compare the full safety code together in person or by a trusted call. Stop on a mismatch. Both need to approve.
-3. **Try two rhythms.** Send a chat message in each direction. Start a topic on the shared board and reply from the other browser. Check who can read each conversation. Reload one page and confirm that your identity and history are still there. Reconnect manually with a fresh invitation.
+3. **Try two rhythms.** Send a chat message in each direction. Start a topic on the shared board and reply from the other browser. Check who can read each conversation. Reload one page and confirm that your identity and history are still there. Make separate offline edits. Open the same contact on both devices and choose **Connect together** at the same time. Check that one device shows a code first, that a wrong contact’s code fails, and that no edits appear until both people confirm the new comparison. Check that each edit arrives once. Repeat with **Use text instead** and try canceling partway through. A different tab with a live link can sync the same contact’s posts.
 4. **Try a handoff.** With a second pair of fresh browser profiles, choose **Connect without Wi-Fi** and exchange contact cards. Verify one another’s cards before accepting. Work offline, then pass an encrypted update privately to the other person. Have them import it and send an update back. Check that each message appears only once.
 
 Each browser profile and origin has a separate identity. Do not clear site data if you want to keep it. If the browser blocks local file access or storage, try the [installed web client](CLI.md#install-the-web-client). Direct connections depend on local network access. Guest Wi-Fi may keep devices apart. A standalone pair has its own history.

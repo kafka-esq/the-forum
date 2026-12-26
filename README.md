@@ -14,7 +14,7 @@ The Forum is a peer-to-peer social protocol and client for conversations that ca
 
 *The desktop client running with three test members.* [See the phone screens](docs/visual-guide.md#at-the-workshop) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.6.0
+## Start with The Forum 2.7.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -57,7 +57,9 @@ Choose a name. On the same private Wi-Fi, one person selects **Invite someone**,
 
 **Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
 
-Reconnecting takes a fresh invitation. If a direct connection fails or you are apart, choose **Connect without Wi-Fi** and exchange contact cards, verify each other, then share encrypted updates manually. Keep using the same browser profile and origin. Clearing site data can erase your identity and history.
+**Coming back?** Open your saved chat or board on both devices. On the same private Wi-Fi, both choose **Connect together**. One screen shows a code first. Scan, return the reply and compare all five groups together before approving. You can also choose **Use text instead**. There’s no directory or automatic search for people nearby.
+
+If you are apart, choose **More ways → Send encrypted file**. Your contact can open the file and send one back. For a first meeting without Wi-Fi, use **Connect without Wi-Fi** and verify each other’s cards. Keep the same browser profile and site. Clearing site data can erase your identity and history.
 
 In **Appearance**, match your device or choose Light or Dark. Pick Forest, Lake, Iris, Clay or Slate, adjust text size and spacing, and turn illustrations on or off. These choices stay with your browser.
 

@@ -113,6 +113,14 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 #replying{display:flex;align-items:center;max-width:48rem;margin:0 auto .4rem;color:var(--muted);padding-left:.88rem;border-left:3px solid var(--accent)}
 #replying[hidden]{display:none}.statusbar{padding:.6rem 1rem;display:flex;align-items:center;justify-content:center;gap:.75rem;font-size:.84rem;background:var(--tint);color:var(--high);line-height:1.45}
 .statusbar button{padding:.2rem;min-height:32px;font-size:.85rem;text-decoration:underline;text-underline-offset:.15em;flex-shrink:0}
+.ways,.qh-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.24rem .85rem}
+.ways{justify-content:center}.ways button{min-height:44px;flex-shrink:1}
+.ways button.primary{padding:.52rem .75rem;min-height:44px;text-decoration:none}
+#together-qr canvas{width:min(100%,48dvh);width:round(down,min(100%,48dvh),var(--qr-grid));height:auto;image-rendering:pixelated;display:block;margin:auto;border-radius:.45rem}
+#together-qr button{background:var(--tint);color:var(--high);padding:.4rem .65rem}
+#together-qr .qh-row{gap:.2rem;justify-content:space-around}
+#together-qr .qh-row>*{font-size:.88rem}
+#together-text summary{color:var(--accent)}
 dialog{width:min(28rem,calc(100% - 1.35rem));border:0;border-radius:1.6rem;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);max-height:90vh;max-height:92dvh;padding:0;overscroll-behavior:contain}
 dialog::backdrop{background:#0e242250;backdrop-filter:blur(4px)}
 dialog>header{display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.85rem 1rem .82rem 1.5rem;background:var(--panel);position:sticky;top:0;z-index:1}

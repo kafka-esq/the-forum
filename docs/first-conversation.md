@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.6 · Private beta.** Try this with one person on the same private Wi-Fi. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.7 · Private beta.** Try this with one person on the same private Wi-Fi. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -16,11 +16,23 @@
 
 ## Come back later
 
-Reopen the same installation in the same browser profile. Your contacts and earlier messages live there. A new browser or site may look empty. Keep the original profile and its site data.
+Reopen the same installation in the same browser profile. Messages you posted while apart can be waiting there. An unfinished draft can disappear on reload. A new browser or site may look empty. Keep the original profile and its site data.
 
-- **Offline** means you can read and write on this device. A message you type then can still be waiting here.
-- To exchange again, one person chooses **Connect** above the conversation. Send a fresh invitation to the same friend. Check the new code together. Both sides keep the original chat and board. If each starts from the board, both return there. Changes made while apart can now arrive.
-- If you cannot be online together, open **Conversation details → Send encrypted update** and pass the file privately. The other person chooses **Open their update**. Sending a file moves updates in one direction. Exchange another to get their changes back.
-- If a familiar name comes with a different key, stop. A new profile can be a different person. Verify it separately.
+1. Open each other’s saved chat or board on the same private Wi-Fi. Both choose **Connect together**. If you see a list on your phone, tap the conversation first.
+2. One person sees a square. The other chooses **Scan their code**, then **Use camera** or **Choose image**. If there’s more than one square, show each one using **Next**.
+3. A reply appears. The person who went first chooses **Scan their reply**. Without a camera, use **Use text instead** on both devices. Send each code privately and paste it on the screen you already have open.
+4. Compare all five groups of the new code together. Cancel if they differ. If they match, both confirm. Keep both screens open until you can see each other’s changes. The chat and board both sync.
+
+<img src="images/connect-together.png" width="320" alt="The person going second can scan a contact’s code, use text instead or cancel.">
+
+*The second person’s screen, using sample data. Both start the same way.*
+
+**No link here** describes this tab. Another tab in this browser can still send what you post. You can close the other tabs to keep working disconnected. An earlier connection may already have sent changes.
+
+### Other ways to catch up
+
+- **Different versions**. One person can choose **More ways → Send an invitation**. Return the reply to the original tab and compare codes as you did the first time.
+- **Different schedules or blocked Wi-Fi**. Choose **More ways → Send encrypted file**. Pass it privately. The other person chooses **More ways → Open their file** and reviews the sender before importing. Exchange another file to get their changes back.
+- **Familiar name, different key**. Stop and verify separately. The new profile might belong to someone else.
 
 This pair is separate from a desktop group and a website board. For an existing group, choose **Link to my computer** on a device you control. The group computer must support private HTTPS and stay running. A group invitation and a device link serve different purposes. Never send a device link to someone you want to invite.

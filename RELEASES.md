@@ -1,5 +1,44 @@
 # Release record
 
+## The Forum 2.7.0 · Private beta · 2026-12-26
+
+### Returning to the same people
+
+Both people open their saved chat or board and choose **Connect together**. One screen shows the first QR code. The other scans it and shows a reply. Use text instead if needed. Compare the five groups and approve on each device. Missing posts in both rooms can now arrive. See the [illustrated walkthrough](docs/first-conversation.md).
+
+Both browsers select a saved contact. The [ordering of the two public IDs](docs/browser-protocol.md#returning-to-a-saved-contact) decides who goes first. It grants no authority. Both clients check the exact saved profile before acting on an incoming code and again when attaching. This flow cannot enroll a new contact. It introduces no discovery server or background search. Keep codes private. They include names and local connection details.
+
+The browser remembers the last room for each contact. A tab without its own connection warns that another tab can still sync posts. A file with new posts in just one room opens that room. Posts survive a reload, but unfinished browser drafts can still be lost. Read the [privacy notes](docs/privacy.md).
+
+**Upgrade from 2.6.** Preserve the browser profile, site and storage. Keep the old downloaded client until you can see your history. To connect with an older version, choose **More ways → Send an invitation**. Back up a stopped desktop peer before upgrading, keep the data directory and refresh linked screens. The charter, signed descriptions, post format, mail and backup formats are unchanged.
+
+### Evidence from one Linux x64 host
+
+| Check | Result |
+| --- | --- |
+| Source on Node 24.24.0 and 26.15.1, final portable kit on Node 24.24.0 | 155 checks passed each. The Linux executable passed 34 checks and the website kit passed 15. None skipped. |
+| [Returning together](browser-tests/together.py) | Two fresh profiles made separate board edits offline. No exchange after just one approval. Both edits arrived once after the second approval. Canceled attempts, wrong keys with the right nickname, a stale reply, a competing link and crossed invitations were exercised. Four additional complete runs passed. |
+| [Returning in a new tab](browser-tests/last-room.py) | Reopened the correct board with two same-named contacts. A post in the original tab reached its recipient through another tab. Missing, blocked and malformed local navigation hints were exercised. |
+| [QR rendering](browser-tests/qr-grid.py) | Initial screen captures failed to decode in 5 of 12 width and pixel ratio combinations. With whole-pixel scaling the photo decoder read all 12. The tests use screenshots and a simulated camera stream. |
+| [Web upgrade](browser-tests/web-upgrade.py) | Twice withheld a required icon during a 2.6 to 2.7 update. The old app remained usable offline. Both profiles then upgraded, reopened offline and exchanged their pending edits once. Run the script with the extracted 2.6 and 2.7 website `web/` directories in that order. |
+| Compatibility and packaging | 25 Chromium scripts plus web and Linux upgrade trials. The 2.6 and 2.7 standalone files each initiated a two-way chat with the other version. Browser and Python exchanged offline files. Node and Python exchanged six signed mail envelopes and receipts. Extracted Linux builds preserved identity, board history, pending mail, trust and saved posts through upgrade. |
+| Rebuild | A clean checkout with the same toolchain and dependencies reproduced all four downloads byte for byte. Checked archive digests, extracted file manifests and documentation links. |
+
+### What remains uncertain
+
+The live tests used real WebRTC data channels with a loopback address supplied by the test harness. Without it, this host’s Chromium returned zero local candidates during the gathering window and could not produce an offer. With the unmodified browser, two profiles used the contact card fallback and exchanged encrypted updates in both directions offline. Both reopened the board with two posts. Test native networking with `NATIVE_LAN=1 CHROMIUM=/path/to/chromium python3 -B browser-tests/together.py` on a supported network.
+
+Real phones, cameras, install behaviour, accessibility and independently operated groups still need trials. [Voluntary return](docs/adoption.md) remains unmeasured. A browser pair still has no simple way to invite a third friend into a group. Independent security and privacy reviews and project licensing remain open. Use sample messages. No public deployment or outside recruitment.
+
+### SHA-256 of release downloads
+
+```text
+3ed55511b4e4efec4c32f7ed9c697fddbb33362b5f3b612e010cab68d44e58ae  The-Forum-2.7.0-linux-x64.tar.xz
+bb601c3ccd4d648fd34c815f16900b269bc17d70f0633a0853fb4b75b62b0c7d  The-Forum-2.7.0-portable.zip
+ab8313bccbc6327e2b2fe4dae3b67481d04932afa0e3f9be517c328409e9e894  The-Forum-2.7.0-website.zip
+9037841d38d529b0691ebc61f29b7a37c31ff0f221972be560ca0512ecab0c01  The-Forum-Client-2.7.0.html
+```
+
 ## The Forum 2.6.0 · Private beta · 2026-12-26
 
 [Make a plan with a friend](docs/first-conversation.md) · [Ask one person for a post](docs/find-post.md) · [Adoption trial plan](docs/adoption.md) · [Remaining work](docs/beta-checklist.md)

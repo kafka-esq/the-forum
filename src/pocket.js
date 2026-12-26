@@ -247,21 +247,40 @@ async function openPocket({onChange=()=>{}}={}) {
     }
     return peer(profile.id).profile;
   }
+  // A reconnect must start with a contact already selected on this device.
+  // Match the entire verified, frozen pin and recheck it on disk, including
+  // when attaching after both approvals. Never repair a missing pin here.
+  async function checkSaved(id,input){
+    const saved=peer(id).profile;
+    if(input?.id!==id)throw Error('This code belongs to someone else. Ask your contact for their code.');
+    checkPin(saved,input);
+    await refresh();
+    if(closed)throw Error('Reopen this profile.');
+    return saved;
+  }
+  async function attach(resolveContact,send){
+    if(typeof send!=='function')throw Error('A connection is required.');
+    const {id}=await resolveContact();
+    links.get(id)?.stop();
+    const connection=delivery(id,send);
+    links.set(id,connection);
+    return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
+  }
   // Append-only storage. No whole-history snapshots and no last-writer wins.
   async function store(id,events){
     const rows=events.map(event=>{
       const nonce=nacl.randomBytes(nacl.secretbox.nonceLength);
       return {id:event.id,peer:id,nonce,cipher:nacl.secretbox(encode(event),nonce,archive)};
     });
-    let added=0;
+    const added=[];
     await transact(['journal'],true,get=>{
       const log=get('journal');
       for(const row of rows)log.index('id').getKey(row.id).onsuccess=e=>{
-        if(e.target.result===undefined){log.add(row);added++;}
+        if(e.target.result===undefined){log.add(row);added.push(row.id);}
       };
     },peer(id).profile);
     await refresh();
-    if(added)broadcast();
+    if(added.length)broadcast();
     return added;
   }
   async function post(id,format,text,parent=null){
@@ -369,7 +388,7 @@ async function openPocket({onChange=()=>{}}={}) {
     if(code.length>maxCode)throw Error('The conversation is too large for a file. Connect directly.');
     return code;
   }
-  async function unpack(code,save){
+  async function unpack(code,save,showRoom=false){
     const t=readText(code,'CRP2.',maxCode);
     if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==packet)
       throw Error('Choose a Forum message file.');
@@ -389,7 +408,15 @@ async function openPocket({onChange=()=>{}}={}) {
       items.set(event.id,await verifyPost(event));
     }
     const result={profile,count:items.size};
-    if(save)result.added=await store(from,[...items.values()]);
+    if(save){
+      const added=await store(from,[...items.values()]);
+      result.added=added.length;
+      // Only the IDs newly inserted by this transaction affect navigation.
+      if(showRoom&&added.length){
+        const rooms=new Set(added.map(id=>items.get(id).room));
+        if(rooms.size===1)result.room=items.get(added[0]).room;
+      }
+    }
     return result;
   }
   const refreshFromDisk=()=>{if(!closed)run(refresh).catch(e=>console.error(e));};
@@ -409,19 +436,14 @@ async function openPocket({onChange=()=>{}}={}) {
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
-    attach:(profile,send)=>run(async()=>{
-      if(typeof send!=='function')throw Error('A connection is required.');
-      const {id}=await add(profile);
-      links.get(id)?.stop();
-      const connection=delivery(id,send);
-      links.set(id,connection);
-      return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
-    }),
+    checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
+    attach:(profile,send)=>run(()=>attach(()=>add(profile),send)),
+    attachSaved:(id,profile,send)=>run(()=>attach(()=>checkSaved(id,profile),send)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
     sync:id=>run(async()=>{await refresh();await peer(id).engine.sync(id);}),
     post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),
     events:(id,format)=>peer(id).engine.events(format===undefined?null:getRoom(id,format).id),
     makeCard,readCard,pack:(id,options)=>run(()=>pack(id,options)),
-    unpack:code=>run(()=>unpack(code,false)),importPack:code=>run(()=>unpack(code,true)),close
+    unpack:code=>run(()=>unpack(code,false)),importPack:(code,{showRoom}={})=>run(()=>unpack(code,true,showRoom)),close
   };
 }

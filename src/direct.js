@@ -278,7 +278,7 @@ function createDirect({onFrame,onStatus,sign}){
       return packet.code;
     }catch(e){if(id===generation)finish('failed');throw e;}
   }
-  async function accept(code){
+  async function checkReply(code){
     const id=generation;
     if(!pc||status!=='waiting'||accepting)throw Error('Open the device that created this invitation.');
     const answer=await directWire.unpack(code);
@@ -288,6 +288,13 @@ function createDirect({onFrame,onStatus,sign}){
     if(answer.type!=='answer'||answer.previous!==pending.digest||answer.expires!==pending.expires)
       throw Error('This reply belongs to a different invitation.');
     if(answer.profile.id===local.id)throw Error('Choose someone else’s reply.');
+    return answer;
+  }
+  async function accept(code){
+    const id=generation;
+    const answer=await checkReply(code);
+    current(id);
+    if(accepting||status!=='waiting')throw Error('This invitation already has a reply.');
     accepting=true;
     remote=answer.profile;
     binding=answer.digest;
@@ -311,5 +318,5 @@ function createDirect({onFrame,onStatus,sign}){
     const bytes=utf8.encode(s).length;
     return bytes<=maxFrame&&target.write(s,bytes);
   }
-  return {info,offer:p=>prepare(p,null),answer:(code,p)=>prepare(p,code??''),accept,send,close:()=>finish('closed')};
+  return {info,offer:p=>prepare(p,null),answer:(code,p)=>prepare(p,code??''),checkReply,accept,send,close:()=>finish('closed')};
 }

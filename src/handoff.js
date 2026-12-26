@@ -13,7 +13,7 @@ window.handoff=(()=>{
     '#handoff .qh-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}'+
     '#handoff #handoff-close,#handoff #handoff-photo{background:#e4efe9;color:#154636}'+
     '#handoff :is(video,canvas){display:block;max-width:100%;height:auto;max-height:60dvh;object-fit:contain;margin:12px auto;border-radius:6px}'+
-    '#handoff canvas{image-rendering:pixelated}#handoff :focus-visible{outline:3px solid #458ab6;outline-offset:3px}'+
+    '#handoff canvas{image-rendering:pixelated;width:round(down,min(100%,60dvh),var(--qr-grid))}#handoff :focus-visible{outline:3px solid #458ab6;outline-offset:3px}'+
     '#handoff-status{overflow-wrap:anywhere}#handoff-status:empty{display:none}';
   document.head.append(style);
   function open(title,content){
@@ -41,45 +41,56 @@ window.handoff=(()=>{
   const enc=new TextEncoder();
   const b64=u=>btoa(Array.from(u,x=>String.fromCharCode(x)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   const digest=async text=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(text)),0,12));
-  async function frames(text){
+  async function frames(text,limit){
     if(!text||text.length>24000)throw Error('Share this larger invitation by file.');
-    if(/^[\x20-\x7e]{1,1500}$/.test(text))return [text];
+    if(text.length<=limit&&/^[\x20-\x7e]+$/.test(text))return [text];
     // The QR encoder's default byte mode is not UTF-8. Carry Unicode as
     // unpadded base64url. The fingerprint also prevents mixing invitations.
-    const encoded=b64(enc.encode(text)),size=1400,total=Math.ceil(encoded.length/size);
+    const encoded=b64(enc.encode(text));
+    const size=Math.min(1400,Math.max(limit-32,Math.ceil(encoded.length/24)));
+    const total=Math.ceil(encoded.length/size);
     if(total>24)throw Error('Use a file for this larger group.');
     const id=await digest(encoded);
     return Array.from({length:total},(_,i)=>'CRQ2.'+id+'.'+(i+1)+'.'+total+'.'+encoded.slice(i*size,(i+1)*size));
   }
+  // Keep one renderer for a standalone handoff and an inline saved contact.
+  const panel=prefix=>'<canvas hidden role="img" aria-label="Private QR code"></canvas>'+
+    '<div class="qh-row" id="'+prefix+'-pager" hidden><button type="button" id="'+prefix+'-prev">Previous</button><span id="'+prefix+'-count" role="status"></span><button type="button" id="'+prefix+'-next">Next</button></div>';
+  async function render(root,text,prefix){
+    const canvas=root.querySelector('canvas'),control=id=>root.querySelector('#'+prefix+'-'+id);
+    // Prefer at least two screen pixels per module on narrow displays.
+    // Preserve the existing part size and count bounds on every device.
+    const dpr=window.devicePixelRatio||1;
+    const available=Math.min(root.clientWidth-(prefix==='handoff'?40:0),innerHeight*(prefix==='handoff'?0.60:0.48))*dpr;
+    const group=await frames(text,available>=310?1500:available>=250?970:560);
+    if(!canvas.isConnected||!root.contains(canvas))return;
+    canvas.dataset.total=String(group.length);
+    let index=0;
+    function draw(){
+      const qr=qrcode(0,'M');
+      qr.addData(group[index],'Byte');qr.make();
+      const n=qr.getModuleCount(),unit=6;
+      canvas.width=canvas.height=(n+8)*unit;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='black';
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*unit,(y+4)*unit,unit,unit);
+      // A fractional grid introduced uneven dark stripes in screenshots.
+      // Rounding keeps a whole number of physical pixels per QR module.
+      canvas.style.setProperty('--qr-grid',(n+8)/dpr+'px');
+      canvas.hidden=false;
+      control('pager').hidden=group.length===1;
+      control('prev').disabled=index===0;control('next').disabled=index+1===group.length;
+      control('count').textContent=(index+1)+' of '+group.length;
+    }
+    control('prev').onclick=()=>{if(index>0){index--;draw();}};
+    control('next').onclick=()=>{if(index+1<group.length){index++;draw();}};
+    draw();
+  }
   async function show(text,kind){
     const view=open('Share QR code','<p>On the other device, choose <b>Scan QR code</b> in The Forum. Show this only to the people you trust.</p>'+
-      '<canvas hidden role="img" aria-label="Private QR code"></canvas>'+
-      '<div class="qh-row" id="handoff-pager" hidden><button type="button" id="handoff-prev">Previous</button><span id="handoff-count" role="status"></span><button type="button" id="handoff-next">Next</button></div>'+
-      '<p>Prefer text? Close this window to copy, email or save the '+(kind==='card'?'card':kind==='reply'?'reply':'invitation')+'.</p>');
-    try{
-      const group=await frames(text);
-      if(view!==active)return;
-      const canvas=view.el.querySelector('canvas');
-      canvas.dataset.total=String(group.length);
-      let index=0;
-      function draw(){
-        const qr=qrcode(0,'M');
-        qr.addData(group[index],'Byte');qr.make();
-        const n=qr.getModuleCount(),unit=6;
-        canvas.width=canvas.height=(n+8)*unit;
-        const ctx=canvas.getContext('2d');
-        ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.fillStyle='black';
-        for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*unit,(y+4)*unit,unit,unit);
-        canvas.hidden=false;
-        by('pager').hidden=group.length===1;
-        by('prev').disabled=index===0;by('next').disabled=index+1===group.length;
-        by('count').textContent=(index+1)+' of '+group.length;
-      }
-      by('prev').onclick=()=>{if(index>0){index--;draw();}};
-      by('next').onclick=()=>{if(index+1<group.length){index++;draw();}};
-      draw();
-    }catch{view.say('This invitation is too large for a QR code. Close and share the file instead.');}
+      panel('handoff')+'<p>Prefer text? Close this window to copy, email or save the '+(kind==='card'?'card':kind==='reply'?'reply':'invitation')+'.</p>');
+    try{await render(view.el,text,'handoff');}catch{view.say('This invitation is too large for a QR code. Close and share the file instead.');}
   }
   function email(text,kind){
     const title='Forum '+(kind==='card'?'card':kind==='reply'?'reply':'invitation');
@@ -98,8 +109,8 @@ window.handoff=(()=>{
       view.cleanup=()=>URL.revokeObjectURL(file.href);
     }
   }
-  function scan(accept,device=false){
-    const view=open('Scan QR code','<p>'+(device?'Scan the link on your own computer.':'Read a Forum invitation, reply or contact card.')+' Images stay on this device.</p>'+
+  function scan(accept,device=false,together=false){
+    const view=open('Scan QR code','<p>'+(device?'Scan the link on your own computer.':together?'Scan the code on your contact’s screen.':'Read a Forum invitation, reply or contact card.')+' Images stay on this device.</p>'+
       '<video muted playsinline hidden></video>'+
       '<div class="qh-row"><button type="button" id="handoff-camera">Use camera</button>'+
       '<button type="button" id="handoff-photo">Choose image</button></div>'+
@@ -179,6 +190,7 @@ window.handoff=(()=>{
       }catch{view.say('No readable code. Choose a clear PNG, JPEG or WebP under 12 MB.');}
       finally{bitmap?.close();}
     };
+    return view.end;
   }
-  return Object.freeze({show,email,scan});
+  return Object.freeze({show,email,scan,panel,render});
 })();

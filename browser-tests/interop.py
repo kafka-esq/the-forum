@@ -109,7 +109,7 @@ def exchange(page, folder):
     assert not reply.exists()
     cli(profile, "write", reply, "--reply-to", incoming, "--number", "2", text="La rivière 🌳")
     receive(page, reply)
-    room(page, "Board")
+    expect(page.locator("#conversation-name")).to_contain_text("Board")
     expect(page.locator(".topic .response")).to_contain_text("La rivière 🌳")
     page.reload()
     page.wait_for_selector("#layout")

@@ -1,10 +1,11 @@
 # What can a new member actually do?
 
-**The Forum 2.6 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
+**The Forum 2.7 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
 
 | Task | Available in this build | What still needs work |
 | --- | --- | --- |
 | Start or join a group | Signed invitations, private LAN setup, explicit roster approval | Easier setup across networks, public discovery by community choice and safe membership changes |
+| Return to a browser conversation | Saved room per contact, two-way QR or text exchange and fresh approvals | Physical cameras, private network access and easier catch-up across networks |
 | Use a second screen | [Approved QR link](linked-devices.md) to a running peer, same group, inbox and vote | Remove manual certificate setup, support independent offline devices and safe revocation across replicas |
 | Choose a name | Pseudonyms and same-name warnings for pair contacts | Separate community identities, [discreet introductions](introductions.md), consent before linking profiles |
 | Find conversations | Local text search, personal feed, saved posts, relationship-based trust and local mutes | Unread navigation for all rooms, private notification preferences, accessibility trials |

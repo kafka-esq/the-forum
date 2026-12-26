@@ -118,6 +118,14 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 #replying{display:flex;align-items:center;max-width:48rem;margin:0 auto .4rem;color:var(--muted);padding-left:.88rem;border-left:3px solid var(--accent)}
 #replying[hidden]{display:none}.statusbar{padding:.6rem 1rem;display:flex;align-items:center;justify-content:center;gap:.75rem;font-size:.84rem;background:var(--tint);color:var(--high);line-height:1.45}
 .statusbar button{padding:.2rem;min-height:32px;font-size:.85rem;text-decoration:underline;text-underline-offset:.15em;flex-shrink:0}
+.ways,.qh-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.24rem .85rem}
+.ways{justify-content:center}.ways button{min-height:44px;flex-shrink:1}
+.ways button.primary{padding:.52rem .75rem;min-height:44px;text-decoration:none}
+#together-qr canvas{width:min(100%,48dvh);width:round(down,min(100%,48dvh),var(--qr-grid));height:auto;image-rendering:pixelated;display:block;margin:auto;border-radius:.45rem}
+#together-qr button{background:var(--tint);color:var(--high);padding:.4rem .65rem}
+#together-qr .qh-row{gap:.2rem;justify-content:space-around}
+#together-qr .qh-row>*{font-size:.88rem}
+#together-text summary{color:var(--accent)}
 dialog{width:min(28rem,calc(100% - 1.35rem));border:0;border-radius:1.6rem;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);max-height:90vh;max-height:92dvh;padding:0;overscroll-behavior:contain}
 dialog::backdrop{background:#0e242250;backdrop-filter:blur(4px)}
 dialog>header{display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.85rem 1rem .82rem 1.5rem;background:var(--panel);position:sticky;top:0;z-index:1}
@@ -12884,7 +12892,7 @@ window.handoff=(()=>{
     '#handoff .qh-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}'+
     '#handoff #handoff-close,#handoff #handoff-photo{background:#e4efe9;color:#154636}'+
     '#handoff :is(video,canvas){display:block;max-width:100%;height:auto;max-height:60dvh;object-fit:contain;margin:12px auto;border-radius:6px}'+
-    '#handoff canvas{image-rendering:pixelated}#handoff :focus-visible{outline:3px solid #458ab6;outline-offset:3px}'+
+    '#handoff canvas{image-rendering:pixelated;width:round(down,min(100%,60dvh),var(--qr-grid))}#handoff :focus-visible{outline:3px solid #458ab6;outline-offset:3px}'+
     '#handoff-status{overflow-wrap:anywhere}#handoff-status:empty{display:none}';
   document.head.append(style);
   function open(title,content){
@@ -12912,45 +12920,56 @@ window.handoff=(()=>{
   const enc=new TextEncoder();
   const b64=u=>btoa(Array.from(u,x=>String.fromCharCode(x)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   const digest=async text=>b64(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(text)),0,12));
-  async function frames(text){
+  async function frames(text,limit){
     if(!text||text.length>24000)throw Error('Share this larger invitation by file.');
-    if(/^[\x20-\x7e]{1,1500}$/.test(text))return [text];
+    if(text.length<=limit&&/^[\x20-\x7e]+$/.test(text))return [text];
     // The QR encoder's default byte mode is not UTF-8. Carry Unicode as
     // unpadded base64url. The fingerprint also prevents mixing invitations.
-    const encoded=b64(enc.encode(text)),size=1400,total=Math.ceil(encoded.length/size);
+    const encoded=b64(enc.encode(text));
+    const size=Math.min(1400,Math.max(limit-32,Math.ceil(encoded.length/24)));
+    const total=Math.ceil(encoded.length/size);
     if(total>24)throw Error('Use a file for this larger group.');
     const id=await digest(encoded);
     return Array.from({length:total},(_,i)=>'CRQ2.'+id+'.'+(i+1)+'.'+total+'.'+encoded.slice(i*size,(i+1)*size));
   }
+  // Keep one renderer for a standalone handoff and an inline saved contact.
+  const panel=prefix=>'<canvas hidden role="img" aria-label="Private QR code"></canvas>'+
+    '<div class="qh-row" id="'+prefix+'-pager" hidden><button type="button" id="'+prefix+'-prev">Previous</button><span id="'+prefix+'-count" role="status"></span><button type="button" id="'+prefix+'-next">Next</button></div>';
+  async function render(root,text,prefix){
+    const canvas=root.querySelector('canvas'),control=id=>root.querySelector('#'+prefix+'-'+id);
+    // Prefer at least two screen pixels per module on narrow displays.
+    // Preserve the existing part size and count bounds on every device.
+    const dpr=window.devicePixelRatio||1;
+    const available=Math.min(root.clientWidth-(prefix==='handoff'?40:0),innerHeight*(prefix==='handoff'?0.60:0.48))*dpr;
+    const group=await frames(text,available>=310?1500:available>=250?970:560);
+    if(!canvas.isConnected||!root.contains(canvas))return;
+    canvas.dataset.total=String(group.length);
+    let index=0;
+    function draw(){
+      const qr=qrcode(0,'M');
+      qr.addData(group[index],'Byte');qr.make();
+      const n=qr.getModuleCount(),unit=6;
+      canvas.width=canvas.height=(n+8)*unit;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='black';
+      for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*unit,(y+4)*unit,unit,unit);
+      // A fractional grid introduced uneven dark stripes in screenshots.
+      // Rounding keeps a whole number of physical pixels per QR module.
+      canvas.style.setProperty('--qr-grid',(n+8)/dpr+'px');
+      canvas.hidden=false;
+      control('pager').hidden=group.length===1;
+      control('prev').disabled=index===0;control('next').disabled=index+1===group.length;
+      control('count').textContent=(index+1)+' of '+group.length;
+    }
+    control('prev').onclick=()=>{if(index>0){index--;draw();}};
+    control('next').onclick=()=>{if(index+1<group.length){index++;draw();}};
+    draw();
+  }
   async function show(text,kind){
     const view=open('Share QR code','<p>On the other device, choose <b>Scan QR code</b> in The Forum. Show this only to the people you trust.</p>'+
-      '<canvas hidden role="img" aria-label="Private QR code"></canvas>'+
-      '<div class="qh-row" id="handoff-pager" hidden><button type="button" id="handoff-prev">Previous</button><span id="handoff-count" role="status"></span><button type="button" id="handoff-next">Next</button></div>'+
-      '<p>Prefer text? Close this window to copy, email or save the '+(kind==='card'?'card':kind==='reply'?'reply':'invitation')+'.</p>');
-    try{
-      const group=await frames(text);
-      if(view!==active)return;
-      const canvas=view.el.querySelector('canvas');
-      canvas.dataset.total=String(group.length);
-      let index=0;
-      function draw(){
-        const qr=qrcode(0,'M');
-        qr.addData(group[index],'Byte');qr.make();
-        const n=qr.getModuleCount(),unit=6;
-        canvas.width=canvas.height=(n+8)*unit;
-        const ctx=canvas.getContext('2d');
-        ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.fillStyle='black';
-        for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))ctx.fillRect((x+4)*unit,(y+4)*unit,unit,unit);
-        canvas.hidden=false;
-        by('pager').hidden=group.length===1;
-        by('prev').disabled=index===0;by('next').disabled=index+1===group.length;
-        by('count').textContent=(index+1)+' of '+group.length;
-      }
-      by('prev').onclick=()=>{if(index>0){index--;draw();}};
-      by('next').onclick=()=>{if(index+1<group.length){index++;draw();}};
-      draw();
-    }catch{view.say('This invitation is too large for a QR code. Close and share the file instead.');}
+      panel('handoff')+'<p>Prefer text? Close this window to copy, email or save the '+(kind==='card'?'card':kind==='reply'?'reply':'invitation')+'.</p>');
+    try{await render(view.el,text,'handoff');}catch{view.say('This invitation is too large for a QR code. Close and share the file instead.');}
   }
   function email(text,kind){
     const title='Forum '+(kind==='card'?'card':kind==='reply'?'reply':'invitation');
@@ -12969,8 +12988,8 @@ window.handoff=(()=>{
       view.cleanup=()=>URL.revokeObjectURL(file.href);
     }
   }
-  function scan(accept,device=false){
-    const view=open('Scan QR code','<p>'+(device?'Scan the link on your own computer.':'Read a Forum invitation, reply or contact card.')+' Images stay on this device.</p>'+
+  function scan(accept,device=false,together=false){
+    const view=open('Scan QR code','<p>'+(device?'Scan the link on your own computer.':together?'Scan the code on your contact’s screen.':'Read a Forum invitation, reply or contact card.')+' Images stay on this device.</p>'+
       '<video muted playsinline hidden></video>'+
       '<div class="qh-row"><button type="button" id="handoff-camera">Use camera</button>'+
       '<button type="button" id="handoff-photo">Choose image</button></div>'+
@@ -13050,8 +13069,9 @@ window.handoff=(()=>{
       }catch{view.say('No readable code. Choose a clear PNG, JPEG or WebP under 12 MB.');}
       finally{bitmap?.close();}
     };
+    return view.end;
   }
-  return Object.freeze({show,email,scan});
+  return Object.freeze({show,email,scan,panel,render});
 })();
 
 ;
@@ -16081,7 +16101,7 @@ function createDirect({onFrame,onStatus,sign}){
       return packet.code;
     }catch(e){if(id===generation)finish('failed');throw e;}
   }
-  async function accept(code){
+  async function checkReply(code){
     const id=generation;
     if(!pc||status!=='waiting'||accepting)throw Error('Open the device that created this invitation.');
     const answer=await directWire.unpack(code);
@@ -16091,6 +16111,13 @@ function createDirect({onFrame,onStatus,sign}){
     if(answer.type!=='answer'||answer.previous!==pending.digest||answer.expires!==pending.expires)
       throw Error('This reply belongs to a different invitation.');
     if(answer.profile.id===local.id)throw Error('Choose someone else’s reply.');
+    return answer;
+  }
+  async function accept(code){
+    const id=generation;
+    const answer=await checkReply(code);
+    current(id);
+    if(accepting||status!=='waiting')throw Error('This invitation already has a reply.');
     accepting=true;
     remote=answer.profile;
     binding=answer.digest;
@@ -16114,7 +16141,7 @@ function createDirect({onFrame,onStatus,sign}){
     const bytes=utf8.encode(s).length;
     return bytes<=maxFrame&&target.write(s,bytes);
   }
-  return {info,offer:p=>prepare(p,null),answer:(code,p)=>prepare(p,code??''),accept,send,close:()=>finish('closed')};
+  return {info,offer:p=>prepare(p,null),answer:(code,p)=>prepare(p,code??''),checkReply,accept,send,close:()=>finish('closed')};
 }
 
 // A Pocket profile belongs to this browser origin. Each contact gets an
@@ -16366,21 +16393,40 @@ async function openPocket({onChange=()=>{}}={}) {
     }
     return peer(profile.id).profile;
   }
+  // A reconnect must start with a contact already selected on this device.
+  // Match the entire verified, frozen pin and recheck it on disk, including
+  // when attaching after both approvals. Never repair a missing pin here.
+  async function checkSaved(id,input){
+    const saved=peer(id).profile;
+    if(input?.id!==id)throw Error('This code belongs to someone else. Ask your contact for their code.');
+    checkPin(saved,input);
+    await refresh();
+    if(closed)throw Error('Reopen this profile.');
+    return saved;
+  }
+  async function attach(resolveContact,send){
+    if(typeof send!=='function')throw Error('A connection is required.');
+    const {id}=await resolveContact();
+    links.get(id)?.stop();
+    const connection=delivery(id,send);
+    links.set(id,connection);
+    return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
+  }
   // Append-only storage. No whole-history snapshots and no last-writer wins.
   async function store(id,events){
     const rows=events.map(event=>{
       const nonce=nacl.randomBytes(nacl.secretbox.nonceLength);
       return {id:event.id,peer:id,nonce,cipher:nacl.secretbox(encode(event),nonce,archive)};
     });
-    let added=0;
+    const added=[];
     await transact(['journal'],true,get=>{
       const log=get('journal');
       for(const row of rows)log.index('id').getKey(row.id).onsuccess=e=>{
-        if(e.target.result===undefined){log.add(row);added++;}
+        if(e.target.result===undefined){log.add(row);added.push(row.id);}
       };
     },peer(id).profile);
     await refresh();
-    if(added)broadcast();
+    if(added.length)broadcast();
     return added;
   }
   async function post(id,format,text,parent=null){
@@ -16488,7 +16534,7 @@ async function openPocket({onChange=()=>{}}={}) {
     if(code.length>maxCode)throw Error('The conversation is too large for a file. Connect directly.');
     return code;
   }
-  async function unpack(code,save){
+  async function unpack(code,save,showRoom=false){
     const t=readText(code,'CRP2.',maxCode);
     if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==packet)
       throw Error('Choose a Forum message file.');
@@ -16508,7 +16554,15 @@ async function openPocket({onChange=()=>{}}={}) {
       items.set(event.id,await verifyPost(event));
     }
     const result={profile,count:items.size};
-    if(save)result.added=await store(from,[...items.values()]);
+    if(save){
+      const added=await store(from,[...items.values()]);
+      result.added=added.length;
+      // Only the IDs newly inserted by this transaction affect navigation.
+      if(showRoom&&added.length){
+        const rooms=new Set(added.map(id=>items.get(id).room));
+        if(rooms.size===1)result.room=items.get(added[0]).room;
+      }
+    }
     return result;
   }
   const refreshFromDisk=()=>{if(!closed)run(refresh).catch(e=>console.error(e));};
@@ -16528,20 +16582,15 @@ async function openPocket({onChange=()=>{}}={}) {
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
-    attach:(profile,send)=>run(async()=>{
-      if(typeof send!=='function')throw Error('A connection is required.');
-      const {id}=await add(profile);
-      links.get(id)?.stop();
-      const connection=delivery(id,send);
-      links.set(id,connection);
-      return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
-    }),
+    checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
+    attach:(profile,send)=>run(()=>attach(()=>add(profile),send)),
+    attachSaved:(id,profile,send)=>run(()=>attach(()=>checkSaved(id,profile),send)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
     sync:id=>run(async()=>{await refresh();await peer(id).engine.sync(id);}),
     post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),
     events:(id,format)=>peer(id).engine.events(format===undefined?null:getRoom(id,format).id),
     makeCard,readCard,pack:(id,options)=>run(()=>pack(id,options)),
-    unpack:code=>run(()=>unpack(code,false)),importPack:code=>run(()=>unpack(code,true)),close
+    unpack:code=>run(()=>unpack(code,false)),importPack:(code,{showRoom}={})=>run(()=>unpack(code,true,showRoom)),close
   };
 }
 
@@ -16786,6 +16835,20 @@ function endDemo(){
   drafts.delete('chat');drafts.delete('board');profile=book?.self();
   if(profile)showBook();else home();
 }
+// Pocket room IDs already include both profiles and the format. Keep only a
+// navigation hint, never a name, draft, message, or invitation. A hint cannot
+// select a different contact when an incoming connection finishes.
+const lastRoomKey='cr-pocket-last-room';
+const boardKey=id=>'cr-pocket-board-'+id;
+function savedRoom(peer){
+  const board=book.room(peer,'board').id;
+  return storeGet(boardKey(board))===true?board:book.room(peer,'chat').id;
+}
+function rememberRoom(room){
+  const board=book.room(room.peer,'board').id;
+  storeSet(boardKey(board),room.id===board?true:null);
+  storeSet(lastRoomKey,room.id);
+}
 function showBook(){
   profile=book.self();members=[profile,...withContactLabels(book.contacts())];spaces=[];all=[];
   for(const c of members.slice(1)){
@@ -16795,7 +16858,10 @@ function showBook(){
       all.push(...book.events(c.id,format));
     }
   }
-  if(!current())here=spaces[0]?.id||'';
+  if(!current()){
+    const last=storeGet(lastRoomKey);
+    here=spaces.find(r=>r.id===last)?.id||spaces[0]?.id||'';
+  }
   if(!$('layout')||!loaded)openShell();else paint();
 }
 function openShell(){
@@ -16823,7 +16889,7 @@ function emptyInvite(){
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
-  if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'Offline · Saved on this device';
+  if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'No link here · Other tabs may sync';
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
 }
@@ -16861,7 +16927,9 @@ function renderList(){
   if(html!==lastList){$('list').innerHTML=html;lastList=html;}
 }
 function showThread(id,jump='',fromHistory=false){
-  if(!spaces.some(r=>r.id===id))return;
+  const room=spaces.find(r=>r.id===id);
+  if(!room)return;
+  if(mode==='web'&&room.peer)rememberRoom(room);
   closeSheet();here=id;inside=true;selection=jump;
   if(narrow.matches&&!fromHistory&&history.state?.room!==id)history.pushState({room:id},'',location.href);
   paint(true);loadDraft();
@@ -16871,7 +16939,7 @@ function showThread(id,jump='',fromHistory=false){
   }
 }
 window.addEventListener('popstate',e=>{
-  if(!$('layout'))return;
+  if(!$('layout')||location.hash.startsWith('#join='))return;
   if(e.state?.room&&spaces.some(r=>r.id===e.state.room))showThread(e.state.room,'',true);
   else{inside=false;paint();}
 });
@@ -16913,24 +16981,33 @@ function renderPosts(r,focus){
   if(lastLog!==html){$('messages').innerHTML=html;lastLog=html;}
   if(focus||(end&&r?.format==='chat'))log.scrollTop=r?.format==='board'?0:log.scrollHeight;
 }
+// Browser serialization rewrites SVG and entities. Comparing against innerHTML
+// would recreate buttons during a background refresh and drop keyboard focus.
+const painted=new WeakMap();
+function replaceIfChanged(id,html){
+  const el=$(id);
+  if(painted.get(el)===html)return;
+  el.innerHTML=html;painted.set(el,html);
+}
 function paint(focus=false){
   if(!$('layout'))return;
   $('layout').classList.toggle('inside',inside);
   const r=current();
   renderList();
-  const status=mode==='preview'?'Practice':mode==='web'?(links.size?'Connected':'On this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
+  const status=mode==='preview'?'Practice':mode==='web'?(links.size?'Connected':'Saved on this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
   const footer='<button class="tab" data-act="settings">'+avatar(profile.id)+'<span class="fill"><span class="cut">'+esc(profile.name)+'</span><span class="sub">'+status+'</span></span></button>'+iconBtn('appearance','Appearance','paint')+iconBtn('settings','Settings','settings');
-  if($('me').innerHTML!==footer)$('me').innerHTML=footer;
+  replaceIfChanged('me',footer);
   const head=iconBtn('back','Conversations','back','','back')+(r?img(r):'')+'<div class="fill"><h2 id="conversation-name" class="cut">'+esc(r?.name||'Conversations')+'</h2><div class="sub">'+(r?.dm||r?.peer&&links.has(r.peer)?ic('lock'):'')+'<span id="audience">'+esc(r?blurb(r):'Private by invitation')+'</span></div></div><div class="actions">'+iconBtn('appearance','Appearance','paint')+iconBtn('info','Conversation details','info')+'</div>';
-  if($('title').innerHTML!==head)$('title').innerHTML=head;
+  replaceIfChanged('title',head);
   let ribbon='';
   if(mode==='preview')ribbon='Try a message. Only you can see this example.'+button('end-demo','Leave example');
   else if(mode==='desktop'&&localOnly)ribbon='Saved copy. Draft here and reopen the desktop app to send.';
   else if(mode==='desktop'&&!data.online)ribbon=(data.linked||data.linking?'Group disconnected. Linked screens can still connect.':'Working offline. Posts will sync when you reconnect.')+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
-  else if(r?.peer&&!links.has(r.peer))ribbon='To send, reconnect or share an encrypted file with your contact.'+button('reconnect','Connect');
+  else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
+    button('together','Connect together','primary','qr',r.peer)+button('more-ways','More ways')+'</div>';
   $('ribbon').hidden=!ribbon;
-  if($('ribbon').innerHTML!==ribbon)$('ribbon').innerHTML=ribbon;
+  replaceIfChanged('ribbon',ribbon);
   $('composer').hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
@@ -17721,7 +17798,7 @@ function info(){
   const r=current();
   if(!r)return settings();
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. A live connection encrypts traffic between browsers. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('reconnect','Connect live','primary','refresh'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. A live connection encrypts traffic between browsers. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
     mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
@@ -17763,7 +17840,14 @@ function exportMine(){
   closeSheet();
 }
 
-let incoming=null,pairing=null,transfer='',attachment='',shareName='',review=null,peerExpected='',channel=null;
+let incoming=null,pairing=null,transfer='',attachment='',shareName='',channel=null;
+// A button can only accept the exact object it was rendered for.
+const reviews=new WeakMap();
+function reviewSheet(state,title,html){
+  sheet(title,html);
+  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card]');
+  reviews.set(action,state);
+}
 function extract(input){
   let s=String(input).trim();
   if(s.includes('#join='))s=s.split('#join=').at(-1);
@@ -17870,9 +17954,13 @@ function connections(){
     tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
-async function inspectCode(input){
+async function inspectCode(input,fromTab=false){
+  const pending=pairing,initial=profile;
+  const outdated=()=>mode!=='web'||pending!==pairing||profile!==initial||pending?.together;
+  if(outdated())return;
   if(String(input).trim().startsWith('R2.')||String(input).includes('\nR2.')){
     const result=await collectFrames(input,parts);
+    if(outdated())return;
     if(!result.code){
       parts=result.frames;
       sheet('Waiting for more parts','<p>'+parts.length+' of '+result.total+' parts received. Keep this tab open.</p><p class="help">Missing '+result.missing.slice(0,36).join(', ')+(result.missing.length>36?'…':'')+'</p>'+receiveBox('Paste more parts')+button('discard-parts','Discard partial update','link'));
@@ -17904,25 +17992,37 @@ async function inspectCode(input){
   }
   incoming=null;
   if(code.startsWith('CRP2.')){
-    const result=await book.unpack(code);review={code,...result};
-    sheet('Import messages?','<p>From '+esc(person(result.profile.id))+' · '+result.count+' signed message'+(result.count===1?'':'s')+' in this file.</p><p class="sub">Only messages you don’t have will be added.</p>'+button('import','Add messages','primary','check'));
+    const result=await book.unpack(code);if(outdated())return;
+    reviewSheet({code,...result},'Import messages?','<p>From '+esc(person(result.profile.id))+' · '+result.count+' signed message'+(result.count===1?'':'s')+' in this file.</p><p class="sub">Only messages you don’t have will be added.</p>'+button('import','Add messages','primary','check'));
     return;
   }
   if(code.startsWith('CRC2.')){
-    const peer=await book.readCard(code);review={peer,code};
-    sheet('Add '+peer.name+'?',describeCard(peer)+'<p>Ask '+esc(peer.name)+' to read the code on their contact card to you. If it matches, save this contact.</p><div class="pair-code">'+shortKey(peer.id)+'</div>'+button('add-card','The codes match','primary','check')+button('close','Cancel','link'));
+    const peer=await book.readCard(code);if(outdated())return;
+    reviewSheet({peer,code},'Add '+peer.name+'?',describeCard(peer)+'<p>Ask '+esc(peer.name)+' to read the code on their contact card to you. If it matches, save this contact.</p><div class="pair-code">'+shortKey(peer.id)+'</div>'+button('add-card','The codes match','primary','check')+button('close','Cancel','link'));
     return;
   }
   const {type,profile:other}=await readDirect(code);
+  if(outdated()||(fromTab&&type!=='answer'))return;
   if(type==='answer'&&!pairing){
     channel?.postMessage({response:code});
     sheet('Return to your invitation','<p>Switch to the tab that sent the invitation. If it’s open in another browser, copy this reply there.</p>'+shareBlock(code,'reply'));return;
   }
   if(other.id===profile.id)throw Error('This is your own invitation. Share it with someone else.');
   if(type==='answer'&&pairing?.expected&&pairing.expected!==other.id)throw Error('This reply belongs to someone else. Check who received the invitation.');
-  review={code,peer:other,type};
-  sheet(type==='offer'?'Connect with '+other.name+'?':'Reply from '+other.name,
-    describeCard(other)+'<p>Confirm the invitation came from '+esc(other.name)+'. You’ll compare a shared code before any conversation is exchanged.</p><p class="sub">A direct connection reveals your local network address to the other device. Only continue with someone you know.</p>'+
+  if(type==='answer'){
+    await pending.host.checkReply(code);
+    if(pending.expected)await book.checkSaved(pending.expected,other);
+    if(outdated()||pending.host.info().status!=='waiting')return;
+  }
+  // Two saved contacts can also cross invitations on the legacy link path.
+  // Keep one live offer until its owner has explicitly chosen to replace it.
+  if(type==='offer'&&pending?.expected===other.id&&pending.host.info().status==='waiting'&&profile.id<other.id){
+    pairSheet(pending);throw Error('You both sent invitations. Keep this one open and ask them to reply to yours.');
+  }
+  const replace=type==='offer'&&pending?'<p class="notice">Preparing this reply will cancel your current invitation'+
+    (pending.expected?' with '+esc(person(pending.expected)):'')+'.</p>':'';
+  reviewSheet({code,peer:other,type,pending},type==='offer'?'Connect with '+other.name+'?':'Reply from '+other.name,
+    describeCard(other)+replace+'<p>Confirm the invitation came from '+esc(other.name)+'. You’ll compare a shared code before any conversation is exchanged.</p><p class="sub">A direct connection reveals your local network address to the other device. Only continue with someone you know.</p>'+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(other.id)+'</div></details>'+
     button('accept-direct',type==='offer'?'Prepare my reply':'Check connection','primary','check')+button('close','Cancel','link'));
 }
@@ -17931,7 +18031,7 @@ function dropPair(p){
   if(pairing===p)pairing=null;
   const id=p.host.info().remote?.id;
   if(links.get(id)===p)links.delete(id);
-  p.detach?.();p.cancelled=true;p.host.close();
+  p.cancelled=true;clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
   if(mode==='web'&&$('layout'))paint();
 }
 function startPair(expected=''){
@@ -17948,11 +18048,15 @@ function startPair(expected=''){
     await book.receive(host.info().remote.id,frame);
   },onStatus:status=>{
     if(p.cancelled)return;
-    if(status==='connected')pairSheet(p);
+    if(status==='connected'){
+      if(p.together&&!activeMeeting(p)){dropPair(p);return;}
+      p.stopScan?.();pairSheet(p);
+    }
     if(status==='closed'||status==='failed'){
       const was=links.get(host.info().remote?.id)===p;
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
+      else if(p.together){if(dialog.open)meetingFailed(p);}
       else if(mode==='web')pairFailed();
     }
   }});
@@ -17961,8 +18065,17 @@ function startPair(expected=''){
 function pairFailed(){
   sheet('Couldn’t connect','<p>Keep both apps open on the same Wi-Fi. Some networks prevent devices from talking to each other.</p>'+button('invite','Try a new invitation','primary','refresh')+button('exchange','Use contact cards instead','secondary','folder'));
 }
+function choosePair(expected,nearby){
+  const p=pairing;
+  if(!nearby&&p.expected===expected&&!p.together)return pairSheet(p);
+  const original=p.expected||p.host.info().remote?.id;
+  const label=original&&members.some(c=>c.id===original)?' with '+esc(person(original)):'';
+  sheet('A connection is in progress','<p>You already started an invitation'+label+'.</p>'+
+    button('resume','Continue it','secondary','refresh')+
+    button(nearby?'switch-together':'switch-offer',expected?'Cancel it and connect with '+person(expected):'Cancel it and start a new invitation','primary','',expected));
+}
 async function offer(expected=''){
-  if(pairing){pairSheet(pairing);return;}
+  if(pairing)return choosePair(expected,false);
   sheet('Preparing invitation','<p>Finding this device on your local network…</p>');
   const p=startPair(expected);
   try{p.code=await p.host.offer(profile);pairSheet(p);}
@@ -17971,12 +18084,15 @@ async function offer(expected=''){
 function pairSheet(p){
   if(pairing!==p||p.cancelled)return;
   const {status,binding,remote}=p.host.info();
-  const stop=button('cancel-pair','Cancel invitation','link');
+  const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
     if(p.local){sheet('Waiting for '+remote.name,'<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);return;}
-    sheet('Compare with '+remote.name,describeCard(remote)+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+    sheet('Compare with '+(p.expected?person(p.expected):remote.name),describeCard(remote)+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+      (p.together?'<p class="sub">Both devices will sync this chat and board, including posts written offline.</p>':'')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
-  }else if(p.code&&status==='waiting'){
+    if(p.together)$('sheet-title').focus({preventScroll:true});
+  }else if(p.together)sheet('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
+  else if(p.code&&status==='waiting'){
     const target=p.expected?person(p.expected):'one person';
     sheet(p.expected?'Reconnect with '+target:'Invite someone',
       '<p>Send this invitation privately to <bdi>'+esc(target)+'</bdi> on your Wi-Fi. Keep this screen open.</p>'+
@@ -17989,24 +18105,154 @@ function pairSheet(p){
 }
 async function attachPair(p){
   if(!p.local||!p.other||p.cancelled||p.attaching)return;
+  if(p.together&&!activeMeeting(p)){dropPair(p);return;}
   p.attaching=(async()=>{
     const other=p.host.info().remote;
     const old=links.get(other.id);if(old)dropPair(old);
-    p.detach=await book.attach(other,frame=>p.host.send(frame));
+    const send=frame=>p.host.send(frame);
+    p.detach=p.expected?await book.attachSaved(p.expected,other,send):await book.attach(other,send);
     if(p.cancelled){p.detach();return;}
+    if(p.together&&!activeMeeting(p)){dropPair(p);return;}
+    clearTimeout(p.deadline);p.code='';p.stopScan=null;
     links.set(other.id,p);pairing=null;closeSheet();
     const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
-    showBook();showThread(resume||book.room(other.id,'chat').id);
+    showBook();showThread(resume||savedRoom(other.id));
     await book.sync(other.id);
   })();
   await p.attaching;
+}
+
+// A returning pair can agree on who goes first without a presence service.
+// Compare canonical, case-sensitive public IDs using the same order everywhere.
+// The order has no effect on permissions or message direction.
+function moreWays(){
+  const id=current()?.peer;
+  if(!id||mode!=='web')return;
+  sheet('More ways to connect','<p class="break">With '+esc(person(id))+' on the same Wi-Fi, one of you can send an invitation.</p>'+
+    button('reconnect','Send an invitation','secondary','share')+
+    button('receive','Open an invitation','secondary','arrive')+
+    '<p class="break">At different times or without Wi-Fi, pass a file privately. Each file updates one device.</p>'+
+    button('pack','Send encrypted file','secondary','lock',id)+button('receive','Open their file','secondary','folder'));
+}
+function activeMeeting(p){
+  return p?.together&&p===pairing&&!p.cancelled&&dialog.open&&mode==='web';
+}
+function cancelMeeting(){
+  if(pairing?.together)dropPair(pairing);
+}
+dialog.addEventListener('close',()=>{if(!dialog.open)cancelMeeting();});
+window.addEventListener('pagehide',()=>{
+  if(pairing?.together){cancelMeeting();closeSheet();}
+});
+async function together(expected){
+  if(mode!=='web'||!expected||expected!==current()?.peer||links.has(expected))return;
+  if(pairing?.together&&!dialog.open)cancelMeeting();
+  if(pairing)return choosePair(expected,true);
+  const pinned=book.contacts().find(c=>c.id===expected);
+  if(!pinned)throw Error('Open a saved contact first.');
+  const p=startPair(expected);
+  p.together=true;
+  p.first=profile.id<expected;
+  sheet('Connect with '+person(expected),'<p>Preparing this device…</p>'+meetingStop());
+  p.deadline=setTimeout(()=>{
+    if(p!==pairing)return;
+    dropPair(p);
+    if(dialog.open)meetingFailed(p);
+  },15*60*1000);
+  try{
+    await book.checkSaved(expected,pinned);
+    if(!activeMeeting(p))return;
+    if(p.first)p.code=await p.host.offer(profile);
+    if(activeMeeting(p))meetingSheet(p);
+  }catch(e){
+    if(activeMeeting(p)){dropPair(p);meetingFailed(p,e.message);}
+  }
+}
+const meetingStop=()=>button('cancel-pair','Cancel','link');
+function meetingFailed(p,reason){
+  sheet('Connection ended','<p>'+esc(reason||'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.')+'</p>'+
+    button('together','Try again','primary','refresh',p.expected)+
+    button('pack','Send an encrypted file','secondary','folder',p.expected));
+}
+function meetingSheet(p){
+  const name='<bdi>'+esc(person(p.expected))+'</bdi>';
+  const send=!!p.code,receive=!p.answer;
+  const intro=p.answer?'Show your reply to '+name+'. Keep this screen open until you both see a code to compare.':
+    'On the same Wi-Fi, both choose <b>Connect together</b>. '+(p.first?
+    'Show this to '+name+' first. Then scan their reply.':'Ask '+name+' to show you their code. You’ll show yours next.');
+  const details='<details id="together-text"><summary>Use text instead</summary><div class="stack tight">'+
+    (send?'<label>Share privately<textarea class="code" id="outgoing" rows="2" readonly>'+esc(p.code)+'</textarea></label>'+
+      button('together-copy',p.answer?'Copy reply':'Copy my code','secondary','copy'):'')+
+    (receive?'<form id="paste" class="stack tight"><label>Paste their '+(p.first?'reply':'code')+
+      '<textarea class="code" rows="2" id="input-code" autocapitalize="off" spellcheck="false" autocomplete="off" required></textarea></label><button class="primary">Continue</button></form>':'')+
+    '</div></details>';
+  sheet('Connect with '+person(p.expected),'<p class="break">'+intro+'</p>'+
+    (send?'<div id="together-qr">'+window.handoff.panel('together')+'</div>':'')+
+    '<p class="sub">Codes share your name and local network details. This link syncs only after you both confirm.</p>'+
+    (receive?button('together-scan',p.first?'Scan their reply':'Scan their code','primary','qr'):'')+
+    details+meetingStop());
+  const title=$('sheet-title');
+  title.tabIndex=-1;title.focus({preventScroll:true});
+  if(receive)$('paste').onsubmit=e=>{
+    e.preventDefault();
+    const text=$('input-code').value;
+    handle(()=>meetingInput(p,text));
+  };
+  if(send){
+    const root=$('together-qr');
+    window.handoff.render(root,p.code,'together').catch(()=>{
+      if(!activeMeeting(p)||!root.isConnected)return;
+      root.textContent='This code is too large to show. Share the text below.';
+      $('together-text').open=true;
+    });
+  }
+}
+function scanMeeting(p){
+  if(!activeMeeting(p)||p.reading||p.answer)return;
+  p.stopScan=window.handoff.scan(text=>handle(()=>meetingInput(p,text)),false,true);
+}
+async function copyMeeting(p){
+  if(!activeMeeting(p)||!p.code)return;
+  try{
+    await navigator.clipboard.writeText(p.code);
+    if(activeMeeting(p)&&$('outgoing'))dialog.querySelector('[data-act=together-copy]').textContent='Copied';
+  }catch{
+    if(activeMeeting(p)&&$('outgoing')){$('outgoing').focus();$('outgoing').select();}
+  }
+}
+async function meetingInput(p,input){
+  if(!activeMeeting(p)||p.reading||p.answer)return;
+  const ready=()=>activeMeeting(p)&&p.host.info().status===(p.first?'waiting':'idle');
+  if(!ready())return;
+  p.reading=true;
+  try{
+    const code=extract(input);
+    if(!code.startsWith('CR2.'))throw Error('Ask your contact to open Connect together.');
+    const remote=await readDirect(code);
+    if(!ready())return;
+    if(remote.type!==(p.first?'answer':'offer'))
+      throw Error(p.first?'Scan the reply on their screen.':'Scan the first code on their screen.');
+    await book.checkSaved(p.expected,remote.profile);
+    if(!ready())return;
+    if(p.first){
+      await p.host.accept(code);
+      if(activeMeeting(p)&&p.host.info().status==='connecting')pairSheet(p);
+    }else{
+      p.answer=true;
+      sheet('Preparing your reply','<p>Keep both screens open.</p>'+meetingStop());
+      p.code=await p.host.answer(code,profile);
+      if(activeMeeting(p)&&p.host.info().status==='connecting')meetingSheet(p);
+    }
+  }catch(e){
+    if(activeMeeting(p))throw e;
+  }finally{p.reading=false;}
 }
 
 
 function narrowOptions(id,open=false){
   return '<details id="narrow-options" '+(open?'open':'')+'><summary>Slow connection? Send less</summary><div class="stack"><label>Include<select id="howmany"><option value="1">My last message</option><option value="5">My last 5 messages</option><option value="20">My last 20 messages</option></select></label><label>Maximum characters per part<select id="line-size"><option>160</option><option>80</option><option>512</option></select></label>'+button('small-update','Prepare small update','secondary','share',id)+'</div></details>';
 }
-async function dispatch(action,key){
+async function dispatch(action,key,review){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
@@ -18095,10 +18341,20 @@ async function dispatch(action,key){
     case 'cancel-pair':dropPair(pairing);closeSheet();return;
     case 'disconnect':dropPair(links.get(current()?.peer));closeSheet();return;
     case 'reconnect':return offer(current()?.peer);
+    case 'more-ways':return moreWays();
+    case 'together':return together(key||current()?.peer);
+    case 'together-scan':return scanMeeting(pairing);
+    case 'together-copy':return copyMeeting(pairing);
+    case 'switch-together':case 'switch-offer':
+      dropPair(pairing);return action==='switch-together'?together(key):offer(key);
     case 'accept-direct':{
+      if(!review||review.pending!==pairing||pairing?.together)throw Error('Open the invitation again.');
       const {code,type}=review;
       if(type==='offer'){
-        const p=startPair();
+        const known=book.contacts().some(c=>c.id===review.peer.id);
+        if(known)await book.checkSaved(review.peer.id,review.peer);
+        if(pairing!==review.pending||!dialog.open||reviews.get(dialog.querySelector('[data-act=accept-direct]'))!==review)return;
+        const p=startPair(known?review.peer.id:'');
         sheet('Preparing your reply','<p>Finding your device on the network…</p>');
         try{p.answer=true;p.code=await p.host.answer(code,profile);pairSheet(p);}
         catch{if(!p.cancelled){dropPair(p);pairFailed();}}
@@ -18109,7 +18365,7 @@ async function dispatch(action,key){
     }
     case 'approve':{
       const p=pairing;
-      if(!p||!p.host.send({type:'READY',binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      if(!p||!dialog.open||p.host.info().status!=='connected'||!$('matching')||!p.host.send({type:'READY',binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);await attachPair(p);return;
     }
     case 'exchange':return exchange();
@@ -18129,7 +18385,9 @@ async function dispatch(action,key){
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
     case 'import':{
-      const result=await book.importPack(review.code);showBook();showThread(book.room(result.profile.id,'chat').id);toast(result.added+' new messages.');return;
+      const result=await book.importPack(review.code,{showRoom:true});
+      showBook();showThread(result.room||savedRoom(result.profile.id));
+      toast(result.added===0?'Already up to date.':result.added===1?'1 new message.':result.added+' new messages.');return;
     }
     case 'discard-parts':parts=[];closeSheet();return;
     case 'small-update':{
@@ -18158,7 +18416,7 @@ async function dispatch(action,key){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');
   if(!b||b.disabled)return;
-  handle(async()=>{b.disabled=true;try{await dispatch(b.dataset.act,b.dataset.key);}finally{b.disabled=false;}});
+  handle(async()=>{if(!b.isConnected)return;b.disabled=true;try{await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));}finally{b.disabled=false;}});
 });
 let repaintTimer,parts=[];
 async function boot(){
@@ -18189,7 +18447,11 @@ async function boot(){
   }
   if('BroadcastChannel'in window&&location.protocol!=='file:'){
     channel=new BroadcastChannel('common-room-reply-v2');
-    channel.onmessage=e=>{if(pairing?.host.info().status==='waiting'&&typeof e.data?.response==='string')handle(()=>inspectCode(e.data.response));};
+    channel.onmessage=e=>{
+      const code=e.data?.response;
+      if(!pairing?.together&&pairing?.host.info().status==='waiting'&&typeof code==='string'&&code.startsWith('CR2.'))
+        handle(()=>inspectCode(code,true));
+    };
   }
   try{
     book=await openPocket({onChange(){
@@ -18202,6 +18464,7 @@ async function boot(){
   if(profile)showBook();else home();
   async function followInvitation(code){
     if(mode!=='web'||$('register')?.dataset.busy)return;
+    if(pairing?.together)return;
     try{await inspectCode(code);}
     catch(e){
       if(!profile&&mode==='web'){incoming=null;home();}
