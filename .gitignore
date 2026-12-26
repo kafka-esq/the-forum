@@ -1,0 +1,12 @@
+.relay/
+*.peer.json
+identity.json
+contacts.json
+card.json
+events.jsonl
+.env
+.env.*
+*.pem
+*.key
+node_modules/
+.DS_Store

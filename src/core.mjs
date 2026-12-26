@@ -1,0 +1,171 @@
+// Relay v0.1. The transport supplies an authenticated peer ID. Each room has a
+// fixed roster. No connection, shared clock, or server is needed to write.
+function relayCrypto() {
+  if (!globalThis.crypto?.subtle) throw new Error('Web Crypto requires a secure context.');
+  return globalThis.crypto.subtle;
+}
+
+function relayEncode(buffer) {
+  return btoa(String.fromCharCode(...new Uint8Array(buffer)))
+    .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function relayDecode(value, size) {
+  if (typeof value !== 'string' || value.length > 256 || !/^[\w-]+$/.test(value))
+    throw new Error('Invalid base64url field.');
+  const bytes = Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+  if ((size && bytes.length !== size) || relayEncode(bytes) !== value)
+    throw new Error('Invalid base64url field.');
+  return bytes;
+}
+
+export async function newIdentity() {
+  const api = relayCrypto();
+  const keys = await api.generateKey('Ed25519', true, ['sign', 'verify']);
+  return {
+    id: relayEncode(await api.exportKey('raw', keys.publicKey)),
+    secret: relayEncode(await api.exportKey('pkcs8', keys.privateKey))
+  };
+}
+
+export async function createPeer({ identity, rooms, send, onEvent = () => {}, onError = () => {}, initial = [], now = Date.now }) {
+  const api = relayCrypto();
+  const me = identity.id;
+  const key = await api.importKey('pkcs8', relayDecode(identity.secret), 'Ed25519', false, ['sign']);
+  const publicKeys = new Map();
+  const members = new Map();
+  const log = new Map();
+  const batch = 128;
+  const utf8 = new TextEncoder();
+  let lastTime = 0;
+
+  async function addKey(id) {
+    if (!publicKeys.has(id))
+      publicKeys.set(id, await api.importKey('raw', relayDecode(id, 32), 'Ed25519', false, ['verify']));
+  }
+  await addKey(me);
+  const check = utf8.encode('relay.identity.v1');
+  if (!await api.verify('Ed25519', publicKeys.get(me), await api.sign('Ed25519', key, check), check))
+    throw new Error('Identity keys do not match.');
+  for (const room of rooms) {
+    if (typeof room.id !== 'string' || !room.id.trim() || room.id.length > 256 ||
+        members.has(room.id) || !Array.isArray(room.members)) throw new Error('Invalid room definition.');
+    const roster = new Set(room.members);
+    if (!roster.has(me)) continue;
+    for (const id of roster) await addKey(id);
+    members.set(room.id, roster);
+  }
+
+  function requireMember(room, id) {
+    if (!members.get(room)?.has(id)) throw new Error('Not a member of this room.');
+  }
+
+  // Use a fixed array to make the signed bytes independent of object key order.
+  function body({ room, author, time, parent, content }) {
+    requireMember(room, author);
+    if (!Number.isSafeInteger(time) || time < 0 || time > 8640000000000000)
+      throw new Error('Invalid event time.');
+    if (parent !== null) relayDecode(parent, 32);
+    if (typeof content !== 'string' || content.length > 2000 || !content.trim())
+      throw new Error('Provide 1 to 2000 characters of text.');
+    return utf8.encode(JSON.stringify(['relay.post.v1', room, author, time, parent, content]));
+  }
+  const digest = async bytes => relayEncode(await api.digest('SHA-256', bytes));
+
+  async function verify(record) {
+    const { id, room, author, time, parent, content, signature } = record;
+    const event = Object.freeze({ id, room, author, time, parent, content, signature });
+    if (Object.keys(record).length !== 7 || !Object.keys(event).every(k => Object.hasOwn(record, k)))
+      throw new Error('Invalid event fields.');
+    const bytes = body(event);
+    const sig = relayDecode(signature, 64);
+    if (id !== await digest(bytes)) throw new Error('Event ID mismatch.');
+    if (!await api.verify('Ed25519', publicKeys.get(author), sig, bytes))
+      throw new Error('Invalid event signature.');
+    return event;
+  }
+
+  // Fail closed on a damaged history instead of silently rewriting it.
+  for (const record of initial) {
+    const e = await verify(record);
+    log.set(e.id, e);
+    if (e.author === me) lastTime = Math.max(lastTime, e.time);
+  }
+
+  function events(room = null) {
+    return [...log.values()].filter(e => room === null || e.room === room)
+      .sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
+  function emit(peer, frame) {
+    // A disconnected transport can decline delivery. Next sync repairs the gap.
+    try { send(peer, frame); } catch (err) { onError(err); }
+  }
+
+  function store(event, via) {
+    // Check after all awaits so racing relays cannot insert the same event twice.
+    if (log.has(event.id)) return;
+    log.set(event.id, event);
+    try { onEvent(event, via); } catch (err) { onError(err); }
+    for (const id of members.get(event.room)) {
+      if (id !== me && id !== via)
+        emit(id, { type: 'HAVE', room: event.room, ids: [event.id] });
+    }
+  }
+
+  async function post(room, content, parent = null) {
+    requireMember(room, me);
+    if (parent !== null && log.get(parent)?.room !== room)
+      throw new Error('Choose a reply target in this room.');
+    const fields = { room, author: me, time: Math.max(now(), lastTime + 1), parent, content };
+    const bytes = body(fields);
+    lastTime = fields.time;
+    const id = await digest(bytes);
+    const signature = relayEncode(await api.sign('Ed25519', key, bytes));
+    const event = Object.freeze({ id, ...fields, signature });
+    store(event, null);
+    return event;
+  }
+
+  async function sync(peer) {
+    if (peer === me) return;
+    for (const [room, roster] of members) {
+      if (!roster.has(peer)) continue;
+      const ids = events(room).map(e => e.id);
+      for (let i = 0; i < Math.max(ids.length, 1); i += batch)
+        emit(peer, { type: 'HAVE', room, ids: ids.slice(i, i + batch) });
+    }
+  }
+
+  async function receive(peer, frame) {
+    try {
+      const { type, room, ids, event } = frame;
+      requireMember(room, peer);
+      if (peer === me) throw new Error('Unexpected loopback frame.');
+      if (type === 'EVENT') {
+        if (event.room !== room) throw new Error('Wrong room for event.');
+        // Accept replies before their parents. Link only within the same room.
+        store(await verify(event), peer);
+      } else {
+        if (!['HAVE', 'WANT'].includes(type) || !Array.isArray(ids) || ids.length > batch)
+          throw new Error('Invalid synchronization frame.');
+        const unique = [...new Set(ids)];
+        for (const id of unique) relayDecode(id, 32);
+        if (type === 'HAVE') {
+          const missing = unique.filter(id => !log.has(id));
+          if (missing.length) emit(peer, { type: 'WANT', room, ids: missing });
+        } else {
+          for (const id of unique) {
+            const saved = log.get(id);
+            if (saved?.room === room) emit(peer, { type: 'EVENT', room, event: saved });
+          }
+        }
+      }
+      return true;
+    } catch (err) {
+      onError(err);
+      return false;
+    }
+  }
+  return { post, sync, receive, events };
+}
