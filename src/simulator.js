@@ -3,7 +3,7 @@
 async function sandbox(saved = null) {
   const who = saved?.keys ?? await Promise.all(['Sam','Alice','Bob'].map(async name=>({name,...await newIdentity()})));
   const members = who.map(({id,name})=>({id,name}));
-  const rooms = ['runs','gear'].map(id=>({id,name:id,members:members.map(x=>x.id)}));
+  const rooms = ['runs','gear'].map(id=>({id,name:id,format:id==='gear'?'board':'chat',creator:null,members:members.map(x=>x.id)}));
   const nodes = new Map();
   const queue = [];
   let sampleTime;

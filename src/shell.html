@@ -10,7 +10,8 @@
 <body>
 <header class="top">
  <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>Common Room</div>
- <span class="tag" id="edition">v0.1</span><div class="spacer"></div>
+ <span class="tag" id="edition">v0.2</span><div class="spacer"></div>
+ <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
  <button class="text-btn" id="about" aria-label="About this prototype" title="About this prototype"></button>
  <button id="run" class="action" hidden></button>
 </header>
@@ -32,16 +33,21 @@
    </svg>
    <h1 id="community-name"></h1><div class="minor" id="community-meta"></div>
   </section>
-  <div class="bar">Channels</div>
-  <div id="rooms"></div>
+  <div class="bar">Spaces</div>
+  <div id="space-nav">
+   <div id="rooms"></div>
+   <button type="button" class="soft" id="create-space" hidden title="Create space" aria-label="Create space">+ Create space</button>
+  </div>
   <div class="bar" id="devices-title"></div>
   <div id="members"></div>
+  <div class="minor" id="mail-hint" hidden></div>
   <div class="bottom-meta" id="localnote"></div>
  </nav>
  <section class="pane discussion">
   <header class="roomtop">
    <h2 id="roomname"></h2>
-   <div class="segment" aria-label="Reading format" role="group"><button id="chat">Chat</button><button id="forum">Forum</button></div>
+   <span id="space-format" class="meta"></span>
+   <span id="private-label" hidden>Private</span>
   </header>
   <div class="offline" id="offline" hidden></div>
   <section id="feed" aria-label="Messages" tabindex="0"></section>
@@ -52,6 +58,13 @@
     <button class="action send" id="send" disabled title="Send" aria-label="Send message"></button>
    </div>
    <div class="meta" id="as"></div>
+  </form>
+  <form id="dm-composer" hidden autocomplete="off">
+   <div class="editor">
+    <textarea rows="1" maxlength="2000" required id="dm-message" aria-label="Private message" spellcheck="false" autocorrect="off" autocomplete="off"></textarea>
+    <button class="action send" id="dm-send" disabled title="Send privately" aria-label="Send private message"></button>
+   </div>
+   <div class="meta" id="dm-as"></div>
   </form>
  </section>
  <aside class="pane right">

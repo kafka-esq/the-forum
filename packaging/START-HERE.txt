@@ -1,40 +1,39 @@
-COMMON ROOM  /  0.1.0                                      Linux x64
+COMMON ROOM  /  0.2.0                                     Linux x64
 
-Try a conversation that keeps going when its creator goes offline.
-
-1. Open a terminal in this extracted folder and run
+Open a terminal in this extracted folder and run
 
    ./common-room
 
-2. Leave the terminal open. Open each address in its own browser tab.
+Leave the terminal open. Copy all three full links into separate browser
+tabs. Each link includes an access token for that session. Keep the
+links private. After restarting, use the new links the terminal prints.
 
-   Sam     http://127.0.0.1:4101
-   Alice   http://127.0.0.1:4102
-   Bob     http://127.0.0.1:4103
+TRY A PRIVATE HANDOFF
 
-3. Post a question as Sam. Once Alice and Bob see it, switch Sam offline.
-   Reply as Alice. When Bob sees her reply, switch Alice offline too.
-   Reconnect Sam. Look for "Via Bob" and inspect Alice's signature.
+1. Switch Alice offline.
+2. As Sam, select Alice under Private messages. Send a sample message.
+   Wait for “Stored in 1 encrypted mailbox”. Bob's mailbox count goes up.
+3. Switch Sam offline. Reconnect Alice. In her conversation with Sam,
+   look for “Via Bob”. Bob's mailbox count returns to zero.
+4. Reconnect Sam to see the delivery confirmation.
 
-4. Press Ctrl+C in the terminal to stop. Run the same command again to
-   reopen your conversations. Closing a tab leaves the peers running.
+The three demo peers have already agreed to hold each other's mail.
+Open Mailbox to change your preferences. On a LAN, hosting and approvals
+start off. The recipient chooses a target number of copies, initially three.
 
-This starts three live peers on one computer. For a guided simulation
-instead, open Common-Room.html and choose Run handoff.
+TRY A SHARED SPACE
 
-Privacy
-Use sample text only. Everyone in the room can read each post. Messages
-are signed and stored in plaintext. There are no private messages yet.
-Keep this prototype on a trusted network and off the public internet.
+Choose + Create space. A chat is a running conversation. A message board
+groups replies under topics. Everyone uses the creator's chosen format.
 
-Your keys and messages stay in your local data folder. Keep it private.
-The default is ~/.local/share/common-room/v0.1 or, when XDG_DATA_HOME
-is an absolute path, $XDG_DATA_HOME/common-room/v0.1. Set RELAY_HOME
-to choose a separate folder. Run ./common-room --help for details.
+Use Ctrl+C to stop. Closing a browser tab leaves the peers running.
+Open CLI.md for LAN setup, private data locations and v0.1 upgrade notes.
+Common-Room.html is a separate public-only simulation.
 
-To use separate computers, see the section on trusted LANs in
-https://github.com/kafka-esq/common-room/blob/main/CLI.md
-Replace "node peer.mjs" with "./common-room" in those commands.
-Only share the public .peer.json cards.
+Use sample text on a trusted network. Only private message bodies are
+end-to-end encrypted. Room posts and routing information are visible.
+This experimental build has no independent security audit. Keep your
+data directory and backups private.
 
-To verify the files against the included list, run sha256sum -c SHA256SUMS.
+Run sha256sum -c SHA256SUMS to check the extracted files.
+https://github.com/kafka-esq/common-room

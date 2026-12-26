@@ -4,73 +4,67 @@
 
 A peer-to-peer social protocol for conversations that can outlive their host.
 
-Members keep local copies of messages and exchange missing posts when they reconnect. A reader can follow the same conversation as a live chat or a threaded forum.
+A group can keep talking when its founder goes offline. Two people can exchange a private message even if they never come online at the same time. Members volunteer storage, and each recipient chooses who may hold their incoming mail.
 
-[One-page overview](docs/Common-Room-Overview.pdf) · [Founding constitution](CONSTITUTION.md) · [Protocol](PROTOCOL.md) · [Setup](CLI.md)
+[One-page overview](docs/Common-Room-Overview.pdf) · [Constitution](CONSTITUTION.md) · [Protocol](PROTOCOL.md) · [Setup](CLI.md)
 
-## See it work
+## Run v0.2.0
 
-Choose **Code → Download ZIP**, extract the folder, open **Common-Room.html**, then select **Run handoff**.
+**Linux x64 executable.** Extract the build, open a terminal in the extracted folder and run `./common-room`. The executable includes its runtime and dependencies.
 
-Sam starts a thread and disconnects. Alice replies, Bob receives the post, then Alice disconnects. When Sam returns, Bob passes along Alice’s original signed reply. Select **Inspect signature** to see which key signed it and which peer delivered it.
-
-## Two ways to run the prototype
-
-**Single-file simulation.** Open `Common-Room.html` in a current browser with Web Crypto and Ed25519 support. Use one tab. Select **Run handoff** for a five-step demonstration. Select **Inspect signature** at the end to see the original event. **Back to demo** restores your own posts. There is no build step.
-
-The simulation runs three independent copies of the same event engine inside one browser page. The page controls all three demo keys. It queues frames in memory and never contacts another machine. It uses local storage when available, so clearing site data can remove its history. If your browser restricts files, run `python3 -m http.server 8000 --bind 127.0.0.1` in a folder containing only the demo file and open [the local demo](http://127.0.0.1:8000/Common-Room.html).
-
-**Live local peers.** If you have the Linux x64 build, extract it and run `./common-room` in that folder. The executable includes Node.js. See [the quick start](packaging/START-HERE.txt).
-
-To start from source, open a terminal in the project folder with Node.js 22+ installed and run
+**From source.** Use Node.js 22 or newer and npm. Run these commands in the project directory.
 
 ```sh
-node peer.mjs demo
+npm ci --ignore-scripts
+npm start
 ```
 
-Open the three local addresses it prints. Each peer has a real TCP listener, its own keys, a separate on-disk history and a local web interface. The demo command runs all three in one process. The live version starts empty. For separate processes on different computers, use the public card setup in [CLI.md](CLI.md). Each device runs its own instance.
+Open the **three full links** from the terminal in separate browser tabs. Keep these links private. Each unlocks a different device for the life of the process. A bare address shows public rooms in read-only mode. Stop with Ctrl+C. On restart, open the new links to resume your conversations.
 
-**Use sample text only.** This is experimental software. Peer traffic and local histories are unencrypted. Do not expose it to the public internet. Keep the private data directory on the original device.
+**Browser simulation.** To see the public handoff without installing anything, download the source ZIP, extract it, open `Common-Room.html` in a recent browser and select **Run handoff**. It uses local Web Crypto and three in-page identities. Private messaging, mailbox settings and space creation require live peers.
 
-## What to try
+## Try an offline private message
 
-1. Sam posts a question under **runs**. Wait for Alice and Bob to receive it.
-2. Switch Sam offline. Select Alice and use **Reply** on the question. Look for her reply on Bob’s device.
-3. Switch Alice offline. Reconnect Sam. Her message appears with **Via Bob**. Select the shield to inspect the event.
-4. Select **Forum** as Sam and **Chat** as Bob. The parent ID connects both versions of the conversation.
-5. Try posting from both sides of a disconnect. Reconnect and compare the histories. Select **View log** to see the actual event IDs exchanged.
+1. In Alice’s tab, open **Mailbox**. In the demo, Bob is already approved and has volunteered storage. Close the settings and switch Alice offline.
+2. In Sam’s tab, select **Alice** under **Private messages**. Send a sample message. Wait for **Stored in 1 encrypted mailbox**. Bob’s counter increases while his inbox stays empty.
+3. Switch Sam offline and reconnect Alice. Open her private conversation with Sam. Look for **Via Bob**. Bob removes his copy after receiving Alice’s signed receipt.
+4. Reconnect Sam. **Delivered** means that Alice’s device accepted the message. It says nothing about when she read it.
 
-In live mode a switch disconnects the local peer only. Closing a browser tab leaves its Node process running. Posts persist when you restart. In the single-file simulation, each name selects a device and its switch controls the simulated connection.
+With both endpoints connected, delivery goes directly to the recipient. Otherwise, each eligible mailbox can hold a complete encrypted envelope. The recipient sets a target of three copies by default. The demo has just one possible intermediary for each pair. On a private LAN, both hosting and approval start off. See [setup and upgrade notes](CLI.md).
 
-## Design boundaries
+## Give each conversation its own rhythm
 
-- A fixed roster of two or three participants shares the two channels. Each person has one key in this version. Access to a key does not establish humanity, uniqueness, or who wrote the words.
-- No central server, global chain, or vote orders the posts. Each peer keeps the valid events it has seen, and display order is a local choice. Honest peers holding the same set display the same order for a given view.
-- Peers need a path to another authorized copy for catch-up. A post on a lost device that never shared it cannot be recovered. No delivery deadlines or emergency guarantees.
-- Signatures cover immutable text and its reply reference. Delivery metadata is the receiving device’s local observation. A missing parent can arrive later.
-- No dynamic membership, deletion, end-to-end encryption, human verification, moderation, discovery, Bluetooth or SMS. This prototype focuses on the exchange of text, on a trusted network.
+Select **+ Create space**. Every member gets the format the creator signed into the space.
 
-## Build the Linux x64 executable
+- **Chat** works for quick updates. Press Enter to send or Shift+Enter for a new line.
+- **Message board** keeps replies under a topic and brings active topics to the top. Enter adds a line. Select **Post topic** or use Ctrl/⌘ + Enter to publish.
 
-Use the [official Node.js v26.15.1 Linux x64 archive](https://nodejs.org/dist/v26.15.1/) on a compatible Linux x64 system. Extract it and point `NODE` at the absolute path of its `bin/node`. Keep the included `LICENSE` alongside the `bin` directory. The packaging script uses GNU tar, xz and sha256sum.
+The built-in **runs** chat and **gear** board are examples. Each space shares the group's pinned roster. The creator can leave once another peer has a copy.
+
+## Boundaries
+
+- This is an experimental prototype. Use sample text on a trusted network. Keep it off the public internet. Private messages use end-to-end encryption. Group posts are signed and readable on the network.
+- Mailbox hosts can see who is exchanging messages, when and how much. An offline relay can delay cleanup. Expiry takes effect after seven days on cooperating peers. Endpoints keep their histories.
+- Protect the device directory. The local archive key is stored there alongside the encrypted archive. The design has no forward secrecy against compromise of the recipient’s long-term key and has had no independent security audit.
+- There is no hardcoded member count. Each device pins its roster at first setup and connects to every other peer. This version is intended for small groups. Dynamic membership, public discovery, proof of humanity, moderation, Bluetooth and SMS remain future work.
+
+## Develop and test
+
+After installing dependencies, `npm run build` rebuilds both HTML files. `npm test` exercises event validation, signed space declarations, private delivery, expiry, storage limits, duplicate suppression, restart recovery and a six-process handoff on loopback. Tests use temporary data folders.
+
+To build the standalone Linux x64 archive, extract the [official Node.js v26.15.1 distribution](https://nodejs.org/dist/v26.15.1/) with its license. With GNU tar, xz and sha256sum installed, run
 
 ```sh
 NODE=/absolute/path/to/node-v26.15.1-linux-x64/bin/node sh packaging/build-linux.sh
 ```
 
-The script rebuilds both pages, runs the source tests, bundles the live interface and peer code, then extracts the archive into a temporary directory. It tests both the demo and three separate peer processes from that copy. On success, `dist/` contains the archive and its SHA-256 checksum. Only the packaging step needs this version of Node.
+The script runs the source tests, packages the application and tests the extracted executable with three demo peers and independent peer processes. It writes the archive and checksum to `dist/`.
 
-## Development
-
-No third-party packages. `node build.mjs` generates both HTML pages from the source. `node --test` runs the test suite. The tests include a complete independent-process handoff on loopback using temporary identities. See [PROTOCOL.md](PROTOCOL.md) for the event format and three commands.
-
-| File | Responsibility |
+| File | Purpose |
 | --- | --- |
-| src/core.mjs | Shared keys, signed events, validation, deduplication and sync |
-| src/transport.mjs | TCP peer sessions with mutual identity checks |
-| src/runtime.mjs | Local browser interface, disk journals, link lifecycle |
-| peer.mjs | Command-line entry point, identities and public peer cards |
-| src/simulator.js | Three isolated event stores linked by an in-page message queue |
-| src/ui.js, src/shell.html, src/styles.css | Interface, thread grouping and guided handoff |
-| Common-Room.html | Standalone demo, generated by the build |
-| index.html | Local peer interface served by the Node runtime |
+| src/core.mjs, src/spaces.mjs | Signed public posts, room declarations and synchronization |
+| src/private.mjs, src/mailbox.mjs | Card verification, authenticated encryption, storage, relay policies and receipts |
+| src/transport.mjs, src/runtime.mjs | Peer sessions, local API and browser access |
+| peer.mjs | Identity management, public cards and startup |
+| src/simulator.js | Public-only in-browser transport |
+| src/ui.js, src/shell.html, src/styles.css | Browser interface |

@@ -1,4 +1,4 @@
-// Relay v0.1. The transport supplies an authenticated peer ID. Each room has a
+// The transport supplies an authenticated peer ID. Each room has a
 // fixed roster. No connection, shared clock, or server is needed to write.
 function relayCrypto() {
   if (!globalThis.crypto?.subtle) throw new Error('Web Crypto requires a secure context.');
@@ -53,6 +53,18 @@ export async function createPeer({ identity, rooms, send, onEvent = () => {}, on
     const roster = new Set(room.members);
     if (!roster.has(me)) continue;
     for (const id of roster) await addKey(id);
+    members.set(room.id, roster);
+  }
+
+  // Call only after verifying a new room declaration. New rooms can reuse
+  // existing rosters, but cannot introduce keys or expand membership.
+  function addRoom(room) {
+    if (typeof room?.id !== 'string' || !room.id.trim() || room.id.length > 256 ||
+        members.has(room.id) || !Array.isArray(room.members)) throw new Error('Invalid room definition.');
+    const roster = new Set(room.members);
+    if (roster.size !== room.members.length || ![...members.values()].some(existing =>
+      existing.size === roster.size && room.members.every(id => existing.has(id))))
+      throw new Error('Unknown room roster.');
     members.set(room.id, roster);
   }
 
@@ -127,9 +139,10 @@ export async function createPeer({ identity, rooms, send, onEvent = () => {}, on
     return event;
   }
 
-  async function sync(peer) {
+  async function sync(peer, onlyRoom = null) {
     if (peer === me) return;
     for (const [room, roster] of members) {
+      if (onlyRoom !== null && room !== onlyRoom) continue;
       if (!roster.has(peer)) continue;
       const ids = events(room).map(e => e.id);
       for (let i = 0; i < Math.max(ids.length, 1); i += batch)
@@ -167,5 +180,5 @@ export async function createPeer({ identity, rooms, send, onEvent = () => {}, on
       return false;
     }
   }
-  return { post, sync, receive, events };
+  return { post, sync, receive, events, addRoom };
 }

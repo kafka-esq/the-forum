@@ -1,6 +1,10 @@
-# Run Common Room with live peers
+# Run Common Room 0.2 with live peers
 
-Use Node.js 22 or newer. Run the commands in the unpacked project folder. There are no packages to install.
+**Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
+
+**Source checkout** — install Node.js 22+ and npm, then run `npm ci --ignore-scripts` from the project folder. The generated interface is checked in. Rebuild it with `npm run build` after editing the front end.
+
+Keep this prototype on a trusted network and use sample text. Protect each device's private directory and its full terminal link. Never post a full link or a screenshot of the terminal.
 
 ## Three peers on one computer
 
@@ -8,43 +12,37 @@ Use Node.js 22 or newer. Run the commands in the unpacked project folder. There 
 node peer.mjs demo
 ```
 
-Open the three addresses the command prints in separate browser tabs.
+Open each **full** address printed by the process in a separate tab. The fragment beginning with `#key=` grants the tab access to that device. The page removes the fragment and uses tab session storage when available. A bare address only shows public channels. After restarting, use the newly printed links.
 
-| Peer | Local browser | Peer TCP port |
+| Peer | Browser port on 127.0.0.1 | Peer TCP port |
 | --- | --- | --- |
-| Sam | [http://127.0.0.1:4101](http://127.0.0.1:4101) | 4201 |
-| Alice | [http://127.0.0.1:4102](http://127.0.0.1:4102) | 4202 |
-| Bob | [http://127.0.0.1:4103](http://127.0.0.1:4103) | 4203 |
+| Sam | 4101 | 4201 |
+| Alice | 4102 | 4202 |
+| Bob | 4103 | 4203 |
 
-Each peer starts with its own identity and empty history. The three peers run in one Node process with separate TCP listeners, keys and journals. The browser controls the local peer. Closing its tab leaves the peer running.
+Each peer has its own signing and encryption keys, TCP listener and message stores. The demo uses one process and one operating system account. Anyone who controls that account may be able to access all three identities.
 
-1. Wait until all three are connected. Post a question in Sam’s **runs** channel and check that Alice and Bob see it.
-2. Disconnect Sam using the online control. Have Alice reply to Sam’s question.
-3. Wait until Bob displays Alice’s reply. Disconnect Alice. Reconnect Sam.
-4. Compare Sam’s forum view with Bob’s chat. Sam receives the original reply signed by Alice through Bob. The sync log records the exchange.
+To test an offline delivery, switch Alice offline. In Sam’s tab, click Alice under **Private messages** and send sample text. Wait for the mailbox confirmation. Switch Sam offline and Alice online. Open Sam’s conversation as Alice to see **Via Bob**. Bob’s mailbox counter returns to zero. Reconnect Sam to see **Delivered**.
 
-Stop all three with Ctrl+C. Run the same command again to reload the saved conversations.
+Choose **+ Create space** to start a chat or message board. The creator's choice stays with the space. Other devices can exchange posts without the creator once they have received its declaration.
+
+Closing a browser tab leaves the peer running. Press Ctrl+C to stop. Restart to reload the saved conversations.
 
 ## Separate computers on a trusted private LAN
 
-**Keep this prototype on a trusted network and use sample text.** The peers sign and verify the traffic. Anyone able to observe that traffic can still read it. No internet-facing port forwarding is needed. Other users of the same computer may be able to control the loopback API, so use your own computer.
+Use a matching version on each machine with a different private data directory for each participant. Allow the peer port only between the intended devices. The browser interface binds to loopback. Keep it there. Group posts are readable on the LAN.
 
-Place a fresh copy of the project onto each computer. Never copy an initialized `.relay` directory between participants.
-
-**1. Create one local identity per device.** Use the computer's own LAN IPv4 address in place of the example. Run only the matching command on each computer.
+**1. Create an identity on each computer.** Use its own LAN IPv4 address. Each device runs only its own command.
 
 ```sh
-# Sam's computer
 node peer.mjs init Sam 192.168.1.11
-# Alice's computer
 node peer.mjs init Alice 192.168.1.12
-# Bob's computer
 node peer.mjs init Bob 192.168.1.13
 ```
 
-**2. Exchange the public cards.** Copy each generated `.peer.json` file to the other participants' project folders. Each card contains a display name, public key, address and port. Compare the public key with the one the participant's terminal printed, using a trusted channel. The first start pins the cards you supply.
+**2. Exchange public cards.** Share only the generated `.peer.json` files. Each contains a display name, address, port, public signing key, public encryption key and a signature binding the keys. Confirm the printed signing key through a trusted channel before accepting a card.
 
-**3. Start each peer.** On each computer, use the other two participants’ cards.
+**3. Pin the group.** Start each device with every other participant’s card. The examples use three peers. For more members, supply the additional cards on each machine. A two-person group can send direct messages and queue locally but has no third-party mailbox.
 
 ```sh
 # Sam's computer
@@ -55,14 +53,17 @@ node peer.mjs start Sam.peer.json Bob.peer.json
 node peer.mjs start Sam.peer.json Alice.peer.json
 ```
 
-Each person opens [http://127.0.0.1:4101](http://127.0.0.1:4101) on their own computer. All peers need matching rosters and access to one another on the peer TCP ports. The web interface listens only on loopback. The creator can exit using Ctrl+C while other people keep exchanging posts.
+Each participant opens their own full terminal link. The first start pins a fixed roster. On future runs use `node peer.mjs start`. To update an address, rerun `init` with the same name and the new address. Distribute the updated public card and restart the others with their full contact lists.
 
-**4. Restart a peer** with `node peer.mjs start`. Its saved roster and key are reused. To update a LAN address, rerun `init` with the same name on that computer and distribute the updated public card. Restart the others with their full lists of contacts as in step 3. Version 0.1 accepts address changes while keeping membership fixed.
+**4. Opt into mailboxes.** On Bob’s device, open **Mailbox**, enable **Hold encrypted copies for others**, set a storage budget and save. On Alice’s device, open **Mailbox**, approve Bob to hold incoming mail, and save. Let those settings reach the other devices before going offline. Both permissions are required. Direct delivery also works without any mailboxes.
 
-## Data and troubleshooting
+The recipient can choose any positive target copy count, initially three. Each eligible peer can hold one copy per message. The sender and recipient do not count. Set a host budget up to 10,240 KiB of pending envelopes. Disabling hosting or reducing the limit may remove pending copies. Policy updates reach disconnected peers on reconnection.
 
-- Local identities and plaintext history live under `.relay/demo/` or `.relay/device/` beside `peer.mjs`. Keep the entire directory private, including backups. The provenance field records which peer delivered a post first. The signature covers the post itself.
-- To use a separate data folder, set `RELAY_HOME` before running the command. For example, on Linux or macOS use `RELAY_HOME="$HOME/common-room-test" node peer.mjs demo`.
-- If a port is busy, stop the other instance or set `RELAY_WEB_PORT` and `RELAY_PEER_PORT`. Demo mode takes three consecutive ports in each range. For LAN peers the TCP port is recorded at initialization.
-- Newly written posts can reach others only when a peer with a copy reconnects. Never remove the only copy of a peer's keys or unsynchronized posts.
-- Run `node --test` to exercise the protocol, transport and local runtime. The runtime tests create temporary stores and run the handoff with independent processes on loopback.
+## Data, privacy and upgrades
+
+- Source runs use `.relay` beside `peer.mjs`. The packaged executable uses `$XDG_DATA_HOME/common-room/v0.2` if that variable is absolute, otherwise `~/.local/share/common-room/v0.2`. Override either root with `RELAY_HOME`.
+- Under that root, `demo/` and `device/` are separate. Never share these folders. Protect `identity.json` and `private-keys.json`, which include the signing key, encryption key and local archive key. Keep any backups private.
+- Room history lives in plaintext in `events.jsonl`. Private history, settings, outgoing envelopes, relay deposits and receipts live in `mail.enc`. Anyone who obtains the entire folder may read the archive. Losing the keys can make the archive unrecoverable.
+- The executable uses a separate v0.2 directory by default. To reuse v0.1 data, stop every process, back up the old directory securely and point `RELAY_HOME` at the old data root. For LAN mode, rerun `init` on every machine with the original name. Exchange the new cards and supply all contacts on the first v0.2 start. Do not mix versions. Existing runs and gear posts appear in the built-in chat and board respectively.
+- If a port is busy, stop other instances or set `RELAY_WEB_PORT` and `RELAY_PEER_PORT`. Demo mode needs three consecutive ports per range. LAN cards record the peer port at initialization.
+- **Queued** means the sender is still trying. **Stored** means a host confirmed a copy. **Delivered** means a signed receipt arrived from the recipient's device. **Expired** means no delivery was confirmed before the seven-day retry period ended. Endpoint history remains available. Keep clocks reasonably synchronized.

@@ -39,7 +39,7 @@ async function ports() {
 async function setup(t) {
   const base = await ports();
   const root = mkdtempSync(join(tmpdir(), 'relay-runtime-'));
-  const children = new Set();
+  const children = new Set(), tokens = new Map();
   t.after(async () => {
     await Promise.all([...children].map(child => child.stop()));
     rmSync(root, { recursive: true, force: true });
@@ -59,7 +59,7 @@ async function setup(t) {
     };
     const post = async (body, path = '/api/post', headers = {}) => {
       const res = await fetch(origin + path, {
-        method: 'POST', headers: { 'content-type': 'application/json', origin, ...headers }, body: JSON.stringify(body)
+        method: 'POST', headers: { 'content-type': 'application/json', origin, authorization:'Bearer '+tokens.get(origin), ...headers }, body: JSON.stringify(body)
       });
       return res.status;
     };
@@ -84,7 +84,10 @@ async function setup(t) {
       children.add(instance);
       await new Promise((ok, fail) => {
         let text = '';
-        p.stdout.on('data', data => { text += data; if (text.includes('Press Ctrl+C')) ok(); });
+        p.stdout.on('data', data => { text += data; if (text.includes('Press Ctrl+C')) {
+          for (const [,address,key] of text.matchAll(/(http:\/\/127\.0\.0\.1:\d+)\/#key=([\w-]+)/g)) tokens.set(address,key);
+          ok();
+        } });
         p.stderr.on('data', data => { text += data; });
         p.once('error', fail);
         p.once('exit', () => fail(Error('Peer quit during startup. ' + text)));
@@ -146,7 +149,7 @@ test('three independent processes exchange only public cards and relay while fou
   const cards = users.map((user,i) => {
     execFileSync(command, [...prefix, 'init', names[i], loop], user.options);
     const path = join(user.cwd, names[i] + '.peer.json');
-    assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, 'utf8'))).sort(), ['host','id','name','port']);
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, 'utf8'))).sort(), ['box','host','id','name','port','proof']);
     return path;
   });
   const [sam,alice,bob] = users;

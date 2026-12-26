@@ -48,8 +48,9 @@ function start() {
 function peer(index) {
   const origin = 'http://' + loopback + ':' + (base+index);
   async function request(path, body) {
+    const token = logs.split(origin+'/#key=')[1]?.split(/\s/)[0];
     const res = await fetch(origin+path, {
-      headers: { origin, 'content-type': 'application/json', connection: 'close' },
+      headers: { origin, authorization:'Bearer '+token, 'content-type': 'application/json', connection: 'close' },
       signal: AbortSignal.timeout(3000),
       ...(body ? { method: 'POST', body: JSON.stringify(body) } : {})
     });
@@ -115,5 +116,5 @@ try {
     if (i === 0) assert.deepEqual(restored.via, received.via);
   }
   console.log('PASS  All keys, post history and Sam’s recorded delivery route survived a full restart.');
-} catch(e) { console.error(logs); throw e; }
+} catch(e) { console.error(logs.replace(/#key=[\w-]+/g,'#key=REDACTED')); throw e; }
 finally { await stop(); rmSync(cwd,{recursive:true,force:true}); }

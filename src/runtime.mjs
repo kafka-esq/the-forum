@@ -1,15 +1,21 @@
 // A single persistent peer. Only the peer transport binds a LAN address.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
-import { createPrivateKey } from 'node:crypto';
+import { createPrivateKey, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { createPeer } from './core.mjs';
 import { createTransport } from './transport.mjs';
 
-export async function runPeer({ dir, identity, roster, webPort }) {
+import { createSpaces } from './spaces.mjs';
+import { createMailbox } from './mailbox.mjs';
+import { groupId } from './private.mjs';
+
+export async function runPeer({ dir, identity, keys, roster, webPort, demo = false }) {
+  const token = randomBytes(32).toString('base64url');
   const me = identity.id;
-  const members = roster.map(({ id, name }) => ({ id, name }));
-  const rooms = ['runs', 'gear'].map(id => ({ id, name: id, members: members.map(m => m.id) }));
+  const members = roster.map(({ id, name }) => ({ id, name, box:true }));
+  const spaces = createSpaces({dir,identity,roster});
+  const {rooms} = spaces;
   const journal = join(dir, 'events.jsonl');
   const via = Object.create(null);
   const connected = new Set();
@@ -55,20 +61,38 @@ export async function runPeer({ dir, identity, roster, webPort }) {
     onError: warn
   });
 
+  const send = (id,frame) => online && connected.has(id) && network.send(id,frame);
+  const mail = createMailbox({dir,identity,keys,roster,demo,connected,send});
+  function publish(descriptor,source) {
+    if (!descriptor) return;
+    peer.addRoom(rooms.find(r=>r.id===descriptor.id));
+    for (const id of connected) {
+      if (id !== source) send(id,{type:'ROOM',descriptor});
+      peer.sync(id,descriptor.id).catch(warn);
+    }
+  }
   network = createTransport({
     // A different set of pinned keys is a different conversation.
-    id: me, group: 'relay-text-v1/' + members.map(m => m.id).sort().join('/'), peers: roster,
+    id: me, group: 'common-room-v2/' + groupId(roster), peers: roster,
     privateKey: createPrivateKey({
       key: Buffer.from(identity.secret, 'base64url'), format: 'der', type: 'pkcs8'
     }),
     onStatus(id, up) {
       if (up && online) {
         connected.add(id);
+        for (const descriptor of spaces.descriptors()) send(id,{type:'ROOM',descriptor});
         peer.sync(id).catch(warn);
-      } else connected.delete(id);
+        mail.sync(id);
+      } else {
+        connected.delete(id);
+        if (online) mail.route();
+      }
     },
     onMessage(id, frame) {
       if (!online || storageFailure || !connected.has(id)) return;
+      if (frame?.type === 'ROOM') return publish(spaces.accept(frame.descriptor),id);
+      if (frame?.type === 'MAIL' || (typeof frame?.type === 'string' && frame.type.startsWith('MAIL_')))
+        return mail.receive(id,frame);
       if (frame && rooms.some(r => r.id === frame.room)) {
         const validId = x => typeof x === 'string' && /^[\w-]{43}$/.test(x);
         if (frame.type === 'EVENT' && validId(frame.event?.id)) trace('in', id, frame);
@@ -99,6 +123,8 @@ export async function runPeer({ dir, identity, roster, webPort }) {
 
   const web = createServer(async (req, res) => {
     const { url, method, headers } = req;
+    const authorized = headers.authorization === 'Bearer '+token;
+    res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -119,20 +145,31 @@ export async function runPeer({ dir, identity, roster, webPort }) {
       }
       if (storageFailure) return fail(507, storageFailure.message);
       if (method === 'GET' && url === '/api/state') {
-        return json(200, { me, members, rooms, online, connected: [...connected], events: peer.events(), via, log });
+        return json(200, { me, members, rooms, online, connected: [...connected], events: peer.events(), via, log,
+          ...(authorized ? {private:mail.view()} : {}) });
       }
-      if (method !== 'POST' || !['/api/online', '/api/post'].includes(url)) return fail(404, 'Unknown endpoint.');
+      if (method !== 'POST' || !['/api/dm','/api/mailbox','/api/rooms','/api/online','/api/post'].includes(url))
+        return fail(404, 'Unknown endpoint.');
+      if (!authorized) return fail(403, 'Open the full private link from the terminal.');
       if (headers.origin !== origin) return fail(403, 'Expected a same-origin request.');
       if (!/^application\/json(?:\s*;|$)/i.test(headers['content-type'] || '')) return fail(415, 'Expected JSON.');
       const chunks = [];
       let bytes = 0;
       for await (const chunk of req) {
         bytes += chunk.length;
-        if (bytes > 16384) return fail(413, 'Request too large.');
+        if (bytes > (url === '/api/mailbox' ? 1024*1024-1024 : 16384)) return fail(413, 'Request too large.');
         chunks.push(chunk);
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      if (url === '/api/online') {
+      if (url === '/api/rooms') {
+        const descriptor = spaces.create(body?.name,body?.format);
+        if (!descriptor) return fail(409,'You already created this space.');
+        publish(descriptor);
+        return json(200,{id:descriptor.id});
+      }
+      if (url === '/api/dm') return json(200,{id:mail.post(body?.to,body?.content)});
+      if (url === '/api/mailbox') mail.configure(body);
+      else if (url === '/api/online') {
         if (typeof body?.online !== 'boolean') return fail(400, 'Expected an online flag.');
         await switchNetwork(body.online);
       } else {
@@ -151,9 +188,14 @@ export async function runPeer({ dir, identity, roster, webPort }) {
   try { await switchNetwork(true); }
   catch (error) { web.close(); throw error; }
 
+  const cleanup = setInterval(() => {
+    try { mail.retry(); } catch (error) { clearInterval(cleanup); warn(error); }
+  }, 30000);
+  cleanup.unref();
   return {
-    origin,
+    origin, url:origin+'/#key='+token,
     async close() {
+      clearInterval(cleanup);
       await new Promise(done => { web.close(done); web.closeAllConnections(); });
       await switchNetwork(false);
     }

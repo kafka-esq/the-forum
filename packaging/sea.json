@@ -12,6 +12,11 @@
     "src/runtime.mjs": "src/runtime.mjs",
     "src/transport.mjs": "src/transport.mjs",
     "src/core.mjs": "src/core.mjs",
+    "src/mailbox.mjs": "src/mailbox.mjs",
+    "src/spaces.mjs": "src/spaces.mjs",
+    "src/private.mjs": "src/private.mjs",
+    "node_modules/tweetnacl/package.json": "node_modules/tweetnacl/package.json",
+    "node_modules/tweetnacl/nacl-fast.js": "node_modules/tweetnacl/nacl-fast.js",
     "index.html": "index.html"
   }
 }

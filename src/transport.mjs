@@ -1,6 +1,6 @@
 // Node-only link for a small fixed roster on loopback or an explicitly trusted LAN.
-// Authentication and integrity only. Traffic, including posts, is readable on the
-// network. Do not expose this listener to the internet or send sensitive data.
+// Frames provide authentication and integrity. Only the DM payload inside a
+// MAIL envelope is end-to-end encrypted. Keep this listener off the internet.
 import net from 'node:net';
 import { createPublicKey, randomBytes, sign, verify } from 'node:crypto';
 

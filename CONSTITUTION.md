@@ -28,6 +28,6 @@ Every participant is a peer. People must be able to find one another without a c
 
 ## VII. Freedom of expression and form
 
-Communities may determine how their members communicate, organize and share knowledge. Participants may choose how they experience that information. The protocol shall remain open to new forms of interaction.
+The creator of a space chooses its form. A chat flows in real time. A message board gathers replies around topics. The protocol shall remain open to new forms of interaction.
 
 *Wherever two people can connect, a network can begin.*
