@@ -9,6 +9,8 @@ These are design tests for the [constitution](../CONSTITUTION.md).
 - **Keep an exit open.** In browser and desktop settings, **Take my posts** downloads your available signed posts as readable JSON. Keep the file private. It may reveal names, relationships or text you quoted. It excludes secret keys and desktop private mail. It cannot restore a profile, recover lost posts or erase anyone else's copy. Use the separate [desktop backup](backup.md) for recovery.
 - **Leave room for another implementation.** Specify the bytes, acceptance rules and limits. Exercise a second implementation. The [Python board reader](reader.md) is the first example. Nobody needs the reference interface to read that board.
 
+[Meeting someone in a private group](introductions.md) explores names, discretion and staying connected after leaving. It is a proposal for the next client.
+
 ## How we choose what to build
 
 Start with the [component map](components.md) to find the implementation, reference, test and remaining gap for each part of the protocol and clients. Run `node --test test/components.test.mjs` after adding a module.
