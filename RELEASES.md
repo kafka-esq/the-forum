@@ -1,5 +1,35 @@
 # Release record
 
+## The Forum 2.21.1 · Private beta · 2026-12-27
+
+### First use and recovery
+
+The downloaded client now explains blocked storage before asking for a nickname. With storage disabled in Firefox, 2.12.0 and 2.21.0 put the explanation below a 1440 × 768 window. This reproduced one apparent dead button. It cannot identify the cause of every failed signup. [Try again](docs/first-conversation.md#if-setup-stops) preserves a waiting link in the open tab. Slow saves show progress. Leaving practice requires confirmation if a different tab created the profile.
+
+An aborted post keeps its draft. When a chat or group board post commits and the next read fails, the client retries the read once. If that also fails, **Refresh** reads the post again without signing a duplicate. The next draft survives. A failed first offline installation leaves a warning in Install help. A failed update can keep using an existing cached version.
+
+The [terminal](interop/live.md) completes an encrypted first save before publishing it. In an isolated terminal with a 96-byte file limit, failed setup and import left the chosen path available for retry. A forced stop between link creation and cleanup can still leave a second encrypted link that prevents opening. Keep the original backup.
+
+### Evidence
+
+[Source revision](https://github.com/kafka-esq/the-forum/tree/1702d9199a5c7baab2cc8b45bcea83dc1f1a21e7) · [Hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52072630015) · [Agent rehearsal](docs/claude-trial.md) · [Independent review brief](docs/review.md)
+
+- Seven hosted jobs passed. The source suites ran 216 JavaScript and 95 Python tests. Packaged and targeted runs overlap. Chromium and Firefox exchanged posts in both roles across complete restarts and offline changes on loopback. Hosted WebKit, Chromium and Firefox checks are automated.
+- Chromium and Firefox upgraded disposable copies of the 2.12.0 download at the same path and restored encrypted backups at another path. Website and Linux trials upgraded from 2.21.0. Rebuilding from the portable source reproduced all four archives byte for byte.
+- Abrupt browser exits retained the confirmed messages in local trials. The last room selection could revert to chat. A process exit does not model a power failure.
+- In the local desktop benchmark 48 peers recovered after 12 disconnected. All 1,128 expected remote copies arrived with zero duplicate stores. In a separate 16-day simulation, 100 groups of 30 reconverged before expiry (seed 224). The relay trial converged for 1,500 pairs in batches of ten. These checks ran on one host.
+
+Hardware trials, accessible first use with participants, independent review, wider interoperability, separate-network load and voluntary adoption remain open. Use fictional data. No public deployment.
+
+```text
+473b0caf65644712f8a18e8cfd1f99ed7d702b53344f0f8861de791256646edc  Common-Room-Client.html
+90ee8be4ec17122dce05846b74453ac18a13720fdc08a70f9d25386ffaac7932  docs/device-check.html
+8dc24805e104b5ac35cf057cf81bb016b2dff021df2996162f1ae6628a9ca635  The-Forum-2.21.1-linux-x64.tar.xz
+a60933ecb82c8abede82243da5a7c1eba9620798b75a1323919b5d2700b4788c  The-Forum-2.21.1-portable.zip
+e3fb36d80d1940c611c4e50ecf9cc02e8f47ac3f7da3d03926498f4b333dbab8  The-Forum-2.21.1-protocol-kit.zip
+6e907a47a0b2add6e1f1999ab47c33a0098a3873c35f8e0151b0189d0659cc29  The-Forum-2.21.1-website.zip
+```
+
 ## The Forum 2.21.0 · Private beta · 2026-12-27
 
 ### Source and reuse
