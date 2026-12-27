@@ -14,11 +14,13 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [iPhone release plan](docs/iphone.md) · [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.22.3
+## Start with The Forum 2.22.4
 
 **Upgrade before testing with more than one conversation.** In 2.21.1 a late connection, file import or space creation could switch where you were typing. New text could reach the wrong person if you pressed Send. Keep your original profile and [make a backup](docs/first-conversation.md) before changing downloads. The fix cannot recall a message already sent.
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
+
+**In different places?** Send a [contact link](docs/first-conversation.md#if-you-are-in-different-places) privately. Check and save each other’s cards once. On the same trusted site with forwarding, both choose **Connect via this site** from the card screens and compare a fresh code. If you’re online at different times, you can [exchange one encrypted message](docs/first-conversation.md#send-a-first-reply-on-your-own-schedule) instead.
 
 [If setup stops or your profile won’t open](docs/first-conversation.md#if-setup-stops)
 

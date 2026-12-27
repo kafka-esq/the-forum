@@ -1,4 +1,4 @@
-# The Forum • 2.22.3 • Simulated user trial
+# The Forum • 2.22.4 • Simulated user trial
 
 Use The Forum as an ordinary first-time visitor and report what actually happened. This is a private usability exercise. Label the report **AI simulation**. Never call yourself a real participant or claim adoption, device certification or a security audit.
 
@@ -51,7 +51,7 @@ Keep a fictional detail private between River and Robin. Include Jules in a sepa
 
 **Freeze the first-pass results here.** Keep any later success, coaching or workaround separate.
 
-## Second pass · Directed checks for 2.22.3
+## Second pass · Directed checks for 2.22.4
 
 Use distinct test plans. Start fresh disposable profiles where needed. Skip a check if its prerequisite is missing and explain why. A result from a file, direct connection or site connection applies only to the route used.
 
@@ -92,7 +92,7 @@ Use a separate direct invitation between River and Jules on fresh profiles with 
 
 ## Report privately in plain English
 
-Start with **AI simulation • The Forum 2.22.3** and the actual date. Name the actual environment, number of isolated profiles, route, whether the server stayed up and whether offline mode and process restarts were real. Say what you could not test.
+Start with **AI simulation • The Forum 2.22.4** and the actual date. Name the actual environment, number of isolated profiles, route, whether the server stayed up and whether offline mode and process restarts were real. Say what you could not test.
 
 Separate the first pass from directed checks. For each task give one row with task, unaided / assisted / failed / blocked / untested, first expectation, actions actually taken, visible result on each relevant side, and help needed. Use “failed” for an observed mismatch and “blocked” for a missing prerequisite. Report exact counts where visible. No guessed timing. Omit real names, identifiers, addresses, codes, raw logs, screenshots, recordings and files. Do not quote any prior report.
 

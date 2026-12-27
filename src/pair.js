@@ -88,7 +88,7 @@ function shareBlock(code,title,asLink=false){
 function bindWriter(peer){
   if(mode!=='web'||current()?.peer!==peer)return;
   const state={owner:book,peer,room:here};
-  for(const el of dialog.querySelectorAll('[data-act=card],[data-act=card-link],[data-act=write-first]'))
+  for(const el of dialog.querySelectorAll('[data-act=card],[data-act=card-link],[data-act=write-first],[data-act=first-live]'))
     reviews.set(el,state);
 }
 function sameWriter(state){
@@ -101,17 +101,20 @@ async function myCard(asLink,writer){
   const code=await owner.makeCard();
   if(book!==owner||profile!==me||mode!=='web'||dialog.open!==fromSheet||!source?.isConnected)return;
   if(writer&&!sameWriter(writer))return;
+  const live=writer?talkAfterSaving(writer.peer):'';
   const intro=asLink?
     '<p>This link opens <bdi class="break">'+esc(location.host)+'</bdi> with your card. A friend who saved it can return to your conversation on their device.</p>'+
     '<p class="sub">Anyone with the link can see your name, public keys and this site. The card can be reused. Share it privately. No messages are included.</p>':
     '<p>Send your name and public keys privately. The card can be reused.'+(writer?'':' You’ll need the other person’s card too.')+'</p>';
   sheet(asLink?'My contact link':'My contact card',
-    '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi></p>'+intro+
+    '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi>'+
+    (live?'. After sharing, choose <b>Connect via this site</b> below to talk now.':'')+'</p>'+intro+
     '<p class="sub">Read this code to your friend over a trusted call or in person.</p><div class="pair-code">'+shortKey(me.id)+'</div>'+
     (!asLink&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
     shareBlock(code,'card',asLink)+
     (asLink?'<p class="sub">QR and file share just the card.</p>'+button('card','Card without the site address','link'):'')+
-    (writer?'<p class="break">Ask <bdi>'+esc(person(writer.peer))+'</bdi> to check and save your card before opening your file.</p>'+
+    (writer?live+
+      '<p class="break">At different times, ask <bdi>'+esc(person(writer.peer))+'</bdi> to check and save your card before opening your message file.</p>'+
       button('write-first','Write a message','secondary'):button('receive','Open their card','link','arrive')));
   if(writer)bindWriter(writer.peer);
   focusMeeting();

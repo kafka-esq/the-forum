@@ -1,6 +1,6 @@
 # What can a new member actually do?
 
-**The Forum 2.22.3 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
+**The Forum 2.22.4 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
 
 | Task | Available in this build | What still needs work |
 | --- | --- | --- |

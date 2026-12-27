@@ -1,4 +1,4 @@
-# The Forum 2.22.3 · Private beta
+# The Forum 2.22.4 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -37,7 +37,7 @@ Each browser profile and origin has a separate identity. Do not clear site data 
 
 ## Optional third person in the browser
 
-Use three separate browser profiles running 2.22.3. Keep the two private histories easy to recognize with different sample messages.
+Use three separate browser profiles running 2.22.4. Keep the two private histories easy to recognize with different sample messages.
 
 1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
 2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.

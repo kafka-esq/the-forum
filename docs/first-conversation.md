@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.22.3 · Private beta.** Start with one friend nearby or far away. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.22.4 · Private beta.** Start with one friend nearby or far away. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -13,11 +13,16 @@
 - **Make a contact link** shares a link to the site you’re using. Send yours privately and ask for theirs. Follow [Share a contact link](#share-a-contact-link).
 - **Exchange contact cards** works even with a downloaded copy. Choose **Share my card**, send it privately and select **Open their card** when they send theirs. Check each person’s five groups of characters together on a trusted call before accepting.
 
-For live chat, both people open the same trusted site with [forwarding enabled](meet.md#optional-live-relay). In the saved conversation, choose **Connect together → Connect via this site** at the same time. Arrange a time separately. Waiting here sends no alert. Compare the new code together and approve only if it matches. The site can observe addresses, timing and traffic volume.
+### Talk now on the same site
+
+1. Open the same trusted site with [forwarding enabled](meet.md#optional-live-relay). Pick a time together. Waiting in The Forum sends no alert.
+2. Check and save each other’s cards. If your friend already has yours, skip sending it again. Check that you both see the same site address. Pasting a card from another site leaves you on your current site.
+3. On **Contact saved** or the card you just shared, both choose **Connect via this site**. If you already closed the card, open the chat and choose **Connect together → Connect via this site**.
+4. Compare all five groups of the new code on your trusted call. Cancel if anything differs. Both approve before your chat and board sync. The site can observe network addresses, timing and traffic volume.
 
 ### Send a first reply on your own schedule
 
-1. After **Contact saved**, send your own card back privately. Ask your friend to compare your code and save your card. They need it to open your message.
+1. After **Contact saved**, send your own card back privately if your friend still needs it. Ask them to compare your code and save your card before opening your message.
 2. Choose **Write a message**. In a disconnected chat, **Send** saves it on your device. A draft in the writing box stays private.
 3. Open **More ways → Send just this message**. Check the message and recipient, then share or save the encrypted file. Pass it privately by any method you already use.
 4. Your friend chooses **More ways → Open their file**, checks the sender and selects **Add messages**. If the file came first, they can open it again after verifying your card. Receiving the same file twice keeps one copy of each message.
