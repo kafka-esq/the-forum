@@ -19,6 +19,7 @@ Imagine River and Robin can each reach Maya, but they cannot reach one another. 
 Run from a checkout with the locked dependencies installed.
 
 ```sh
+npm run build:web
 node research/reachability.mjs
 node --test research/volunteer-check.mjs
 python3 -Bu browser-tests/volunteer.py
@@ -36,6 +37,16 @@ The third check needs Playwright and Chromium. Set CHROMIUM to the executable pa
 Both trials block posts after only one person approves. Neither trial discovers strangers, exercises the shipping interface or tests separate physical networks. No volunteer is selected automatically. An invitation can tell people where to start, but they still need to reach the helper.
 
 A helper sees its two neighbours, sizes and timing. It can obstruct delivery or retain traffic. Endpoint approval and identity checks remain necessary. The tests do not establish anonymity or resistance to colluding observers.
+
+## What if each person uses a different site?
+
+The last two cases in `research/volunteer-check.mjs` start two independently bound site relays on this computer. River can use one, Robin the other. A volunteer maintains an approved, encrypted link to each of them using a single program. The two sites have no configured route to each other. Only the volunteer has connections on both sites. The people already have each other’s verified contact details.
+
+River approves first. Sending remains blocked until Robin approves. One signed post and one signed reply pass in opposite directions. Each endpoint verifies the author, room and reply relationship. The helper handles opaque rows. The test then shuts down one relay. Both endpoints lose their path. The other case shuts down the opposite relay. No alternate destination is contacted.
+
+These two cases use real HTTP on loopback, one Node process, distinct ports, generated keys and simulated approvals. They exercise the existing site-link and volunteer code. The test supplies both routes, the volunteer and a common context name under `.invalid` that is never looked up. This is a stand-in for an agreed protocol context. It is not a web address for a client to contact. Two independent websites do not automatically share a browser profile. The regular client cannot yet act as this bridge.
+
+This arrangement still needs both relays. It demonstrates a participant connecting two otherwise separate paths. It provides no evidence about public reachability, finding a volunteer, anonymity, or a bridge surviving the loss of either of its links.
 
 ## Limits of an offer
 

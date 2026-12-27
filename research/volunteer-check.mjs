@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {getEventListeners} from 'node:events';
 import {setTimeout as pause} from 'node:timers/promises';
 import nacl from 'tweetnacl';
+import {openMeeting} from '../src/meet-server.mjs';
+import {newIdentity,signPost,verifyPost} from '../src/core.mjs';
 import {createSiteLink} from '../src/site-link.mjs';
 import {openVolunteer} from './volunteer.mjs';
 import {volunteerFrames} from './volunteer-frames.mjs';
@@ -166,10 +168,10 @@ function transport() {
 
 // Test-only request correlation over two real encrypted Forum links. Do
 // not await a match in onFrame: the reverse direction must remain readable.
-async function leg(t, host, endpoint, forward) {
+async function leg(t, host, endpoint, forward, carrier={exchange:transport()}) {
   const stop = new AbortController(), {signal} = stop;
   t.after(() => stop.abort());
-  const options = {exchange:transport(), signal,
+  const options = {...carrier, signal,
     onStatus:state => { if (state === 'failed' || state === 'closed') stop.abort(); }};
   let n = 0;
   const pending = new Map();
@@ -300,4 +302,101 @@ test('losing a link between fragments discards the partial message', () => {
   assert.equal(link.read({...head, i:1, data:'x'}), false);
   assert.equal(received, 0);
   assert.equal(closed, 1);
+});
+
+// Independent relay origins, both limited to this host. The volunteer is the
+// sole participant with a connection to both. Neither site is configured with the other URL.
+async function isolatedSite(t){
+  const service=await openMeeting({port:0,relay:true});
+  t.after(()=>service.close());
+  const origin=service.address;
+  assert.match(origin,/^http:\/\/127\.0\.0\.1:[0-9]+$/);
+  const trace=[];
+  const exchange=async(row,signal)=>{
+    trace.push(row);
+    const response=await fetch(origin+'/relay',{method:'POST',body:JSON.stringify(row),signal,
+      redirect:'error',credentials:'omit',headers:{Origin:origin,'Content-Type':'application/json'}});
+    if(response.status===204)return null;
+    assert.equal(response.status,200);
+    return (await response.json()).data;
+  };
+  return {service,trace,carrier:{origin,exchange}};
+}
+
+async function writer(name){
+  const identity=await newIdentity(), keys=nacl.box.keyPair();
+  const id=identity.id, box=encode(keys.publicKey);
+  const key=await crypto.subtle.importKey('pkcs8',Buffer.from(identity.secret,'base64url'),'Ed25519',false,['sign']);
+  const proof=encode(await crypto.subtle.sign('Ed25519',key,Buffer.from(JSON.stringify(['common-room.box.v1',id,box]))));
+  return {identity,contact:{profile:{id,name,box,proof},secret:keys.secretKey}};
+}
+
+for(const missing of [0,1])test('one volunteer links two separate local relay sites until site '+missing+' stops',async t=>{
+  const sites=await Promise.all([isolatedSite(t),isolatedSite(t)]);
+  assert.notEqual(sites[0].carrier.origin,sites[1].carrier.origin);
+  const host=person('Volunteer'),people=await Promise.all(['River','Robin'].map(writer));
+  const rows=[],received=[[],[]],room=encode(nacl.randomBytes(32));
+  let gate;
+  function forward(handle,row,signal){
+    rows.push(row);
+    return gate.exchange(handle,row,signal);
+  }
+  const legs=await Promise.all(people.map(({contact},i)=>leg(t,host,contact,forward,sites[i].carrier)));
+  gate=openVolunteer({approved:true,links:legs.map(r=>r.handle)});
+  t.after(()=>gate.close());
+  // The inner link uses a shared, reserved context only. No HTTP call can
+  // go to that name. Every exchange goes over the two selected connections.
+  const confirmed=[false,false],remote=[false,false];
+  const links=people.map(({contact},i)=>site(contact,people[1-i].contact,{
+    origin:'https://volunteer.invalid',room,signal:new AbortController().signal,
+    exchange:legs[i].exchange,async onFrame(frame){
+      if(frame.type==='READY'){
+        assert.equal(frame.room,room);
+        assert.equal(frame.binding,links[i].info().binding);
+        remote[i]=true;
+        return;
+      }
+      assert.ok(confirmed[i]&&remote[i]);
+      assert.equal(frame.type,'EVENT');
+      const event=await verifyPost(frame.event);
+      assert.equal(event.author,people[1-i].identity.id);
+      assert.equal(event.room,room);
+      received[i].push(event);
+    }
+  }));
+  t.after(()=>links.forEach(l=>l.close()));
+  await Promise.all(links.map(l=>l.start()));
+  const binding=links[0].info().binding;
+  assert.ok(binding&&binding===links[1].info().binding);
+  function approve(i){
+    assert.ok(links[i].send({type:'READY',binding,room}));
+    confirmed[i]=true;
+  }
+  const send=(i,event)=>confirmed[i]&&remote[i]&&links[i].send({type:'EVENT',room,event});
+  const plan=await signPost(people[0].identity,room,'Meet on the covered platform at nine.');
+  approve(0);
+  await until(()=>remote[1]);
+  assert.equal(send(0,plan),false);
+  assert.deepEqual(received,[[],[]]);
+  approve(1);
+  await until(()=>remote[0]);
+  assert.ok(send(0,plan));
+  await until(()=>received[1].length);
+  const answer=await signPost(people[1].identity,room,'I will bring the printed map.',received[1][0].id);
+  assert.ok(send(1,answer));
+  await until(()=>received[0].length&&gate.info().waiting===2);
+  assert.deepEqual(received,[[answer],[plan]]);
+  for(const trace of [sites[0].trace,sites[1].trace,rows]){
+    assert.ok(trace.length);
+    for(const row of trace){
+      const bytes=Buffer.from(row.data,'base64url');
+      for(const value of [plan.content,answer.content,room,binding,plan.id,answer.id,...sites.map(s=>s.carrier.origin)]){
+        assert.ok(!JSON.stringify(row).includes(value)&&!bytes.includes(value));
+      }
+    }
+  }
+  await sites[missing].service.close();
+  await until(()=>gate.info().closed&&links.every(l=>l.info().status==='failed'));
+  assert.equal(gate.info().waiting,0);
+  assert.equal(send(0,plan),false);
 });
