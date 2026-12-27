@@ -30,6 +30,8 @@ jobs:
       - name: Verify Python and JavaScript clients
         run: |
           node --test
+          node research/reachability.mjs
+          node --test research/volunteer-check.mjs
           node bench/group-schedules.mjs
           python -Bu bench/group-consent.py --groups 1000 --workers 2
           python -B -m unittest discover -s interop -p 'test_*.py'
@@ -37,7 +39,7 @@ jobs:
       - name: Build the previous private beta for an offline upgrade
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 5d545d6e627efead149f7cad00e666181ace5cf1 # 2.21.2
+          ref: e1e8168b7f516a9ba497a4bbdbd85b77674a91f3 # 2.22.0
           persist-credentials: false
           path: .previous-beta
       - name: Check an offline upgrade and a complete browser restart
@@ -52,6 +54,7 @@ jobs:
           python -Bu browser-tests/late-contact.py
           python -Bu browser-tests/drafts.py
           python -Bu browser-tests/topic-update.py
+          python -Bu browser-tests/volunteer.py
           python -Bu browser-tests/travel-storage.py
           python -Bu browser-tests/worker-install.py
           python -Bu browser-tests/worker-claim.py

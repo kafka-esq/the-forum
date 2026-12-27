@@ -121,6 +121,8 @@ def check(host, guest, base):
     host.goto(base)
     host.wait_for_function('navigator.serviceWorker.controller !== null')
     register(host, HOST)
+    expect(host.get_by_role('group', name='Far away', exact=True)).to_contain_text('encrypted files')
+    expect(host.get_by_role('group', name='Nearby', exact=True)).to_contain_text('same Wi-Fi')
     enter(host, '#client [data-act=exchange]:visible')
     enter(host, '#sheet [data-act=card]')
     card = host.locator('#outgoing').input_value()

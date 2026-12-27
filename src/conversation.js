@@ -104,11 +104,15 @@ function openShell(){
 function emptyInvite(){
   const site=mode==='web'&&relayAvailable();
   const links=mode==='web'&&offersCardLink();
-  const intro=links?'Invite someone on your Wi-Fi, or exchange contact links from anywhere.':
-    site?'Invite someone on your Wi-Fi, or exchange contact cards to talk via this site.':'Start with one person on your Wi-Fi.';
-  return '<div class="empty"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2><p>'+intro+' You’ll each have a chat and a shared board.</p>'+button('invite','Invite someone','primary','share')+
-    (links?button('card-link','Make a contact link','secondary','share'):'')+
-    button('paste-invite','Use an invitation','secondary','arrive')+button('exchange',links?'Other ways to connect':site?'Exchange contact cards':'Connect without Wi-Fi','link','folder')+'</div>';
+  const remote=site?'Talk live through this site, or send encrypted files.':'Exchange encrypted files. Live chat from afar needs a site with forwarding.';
+  return '<div class="empty first-contact"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2>'+
+    '<p>Start a chat and a shared board.</p>'+
+    '<div class="route-choice" role="group" aria-label="Nearby"><h3>Nearby</h3><p class="sub">Connect directly on the same Wi-Fi.</p>'+
+      button('invite','Invite someone','primary','share')+'</div>'+
+    '<div class="route-choice" role="group" aria-label="Far away"><h3>Far away</h3><p class="sub">'+remote+'</p>'+
+      (links?button('card-link','Make a contact link','primary','share'):button('exchange','Exchange contact cards','primary','people'))+'</div>'+
+    button('paste-invite','Use an invitation','secondary','arrive')+
+    (links?button('exchange','Other ways to connect','link','folder'):'')+'</div>';
 }
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
@@ -360,7 +364,15 @@ function restorePostFocus(saved,reveal=false){
 }
 let renderedRoom;
 const boardMarkup=new WeakMap();
+// Reuse the same authenticated revision chosen for each visible headline.
+// Originals and ordinary replies retain their exact signed text and IDs.
+let topicVersions;
+function replyText(event){
+  const update=topicVersions.get(event);
+  return update?update.content.slice(topicUpdatePrefix.length).trim():event.content;
+}
 function renderPosts(r,focus){
+  topicVersions=new WeakMap();
   const posts=rows();
   const log=$('log'),end=log.scrollHeight-log.clientHeight-log.scrollTop<85;
   const messages=$('messages'),topics=[];
@@ -371,6 +383,7 @@ function renderPosts(r,focus){
     const byId=new Map(posts.map(e=>[e.id,e]));
     for(const {root,replies} of conversationThreads(r.id,posts)){
       const update=topicUpdate(root,replies);
+      if(update)topicVersions.set(root,update).set(update,update);
       let part=renderPost(root,true,0,null,update);
       for(const {event,depth} of replies)if(event!==update)part+=renderPost(event,true,depth,byId.get(event.parent));
       topics.push(part+'</article>');
@@ -463,10 +476,10 @@ function paint(focus=false){
       narrow.matches?'Enter adds a line · Tap Send':'Enter adds a line · Ctrl or ⌘ + Enter sends';
     if($('send-hint').textContent!==hint)$('send-hint').textContent=hint;
   }
-  if(r){$('write').placeholder=$('write').dataset.update?'What changed?':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
+  if(r){$('write').placeholder=$('write').dataset.update?'Write the full updated plan…':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
   if(mode==='web'){refreshGroupReview();refreshSharing();showDraftState();}
-  if(mode==='desktop'&&r)renderReply();
+  if(r)renderReply();
   sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
 }
@@ -475,7 +488,11 @@ function sizeComposer(){
   el.style.height='auto';el.style.height=el.scrollHeight+'px';
   const pending=mode==='web'&&book.postPending(here);
   $('post-status').hidden=!pending;
-  $('deliver').disabled=pending||!el.value.trim()||saving||localOnly||unavailableReply();
+  // An existing topic can use all 2,000 characters. Prefill it intact and
+  // explain the extra room needed for the update marker before permitting Send.
+  const limit=$('update-limit');
+  if(limit)limit.hidden=el.value.length<=el.maxLength;
+  $('deliver').disabled=pending||!el.value.trim()||saving||localOnly||unavailableReply()||blockedUpdate();
 }
 const draftWrites=new WeakMap();
 function showDraftState(){
@@ -493,12 +510,17 @@ function showDraftState(){
     message=draftWrites.get(d)||(!d.text.trim()?'':saved?.text===d.text&&saved.parent===d.parent?
       'Draft saved here':'Draft only in this tab · Edit to save');
   }
-  if(badge.textContent!==message)badge.textContent=message;
+  // One path to consent. Never enable device-wide storage just by typing.
+  if(badge.textContent!==message){
+    if(!book.keepDrafts()&&message){
+      badge.innerHTML='Draft only in this tab · '+button('draft-settings','Save in Settings','link');
+    }else badge.textContent=message;
+  }
   badge.hidden=!message;
 }
 function saveWebDraft(){
   const room=here,d=drafts.get(room);
-  if(!room||!d||!book.keepDrafts())return showDraftState();
+  if(!room||!d||d.template||d.text.length>2000||!book.keepDrafts())return showDraftState();
   if(d.text.trim())draftWrites.set(d,'Saving draft…');
   showDraftState();
   book.updateDraft(room,d.text,d.parent).then(()=>draftWrites.delete(d)).catch(()=>{
@@ -514,25 +536,35 @@ function editMode(updating){
   field.dataset.update=updating?'yes':'';
   field.maxLength=2000-(updating?topicUpdatePrefix.length:0);
 }
+function blockedUpdate(){
+  const field=$('write');
+  if(!field.dataset.update)return false;
+  const topic=ownTopic(reply);
+  return !topic||field.value.length>field.maxLength||drafts.get(here)?.template||
+    field.value.trim()===replyText(topic).trim();
+}
 function beginTopicUpdate(id){
   if(!ownTopic(id)||localOnly)return;
   if($('write').value||reply)throw Error('Finish your draft or cancel the reply before updating this topic.');
-  setReply(id);
-  editMode(true);renderReply();
-  $('write').placeholder='What changed?';
+  // Keep the starting text out of draft storage until the author edits it.
+  closeSheet();
+  drafts.set(here,{text:'',parent:id,template:true});
+  loadDraft();
   $('write').focus();
+  $('write').setSelectionRange(0,0);
 }
 function loadDraft(){
   const r=current();if(!r||!$('write'))return;
   const d=drafts.get(here)||(mode==='desktop'&&cacheEnabled&&!r.dm?storeGet(draftId()):null);
   reply=d?.parent||null;
   const text=d?.text??d?.content??'';
-  const updating=reply&&ownTopic(reply)&&text.startsWith(topicUpdatePrefix);
+  const topic=reply&&ownTopic(reply);
+  const updating=topic&&(d.template||text.startsWith(topicUpdatePrefix));
   editMode(updating);
   $('write').value=updating?text.slice(topicUpdatePrefix.length):text;
   if(mode==='web')showDraftState();
   renderReply();
-  $('write').placeholder=$('write').dataset.update?'What changed?':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
+  $('write').placeholder=$('write').dataset.update?'Write the full updated plan…':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
   sizeComposer();
 }
 // A missing parent can mean a mute on another screen, expiry, or an
@@ -552,6 +584,10 @@ function setReply(parent){
   $('write').focus();
 }
 function chooseReply(parent){
+  if(drafts.get(here)?.template){
+    drafts.delete(here);reply=null;
+    loadDraft();
+  }
   const text=$('write').value;
   if(!reply||parent===reply||!text.trim())return setReply(parent);
   const to=parent&&all.find(e=>e.room===here&&e.id===parent&&!e.private);
@@ -560,7 +596,7 @@ function chooseReply(parent){
   const state={parent,previous:reply,room:here,owner:profile.id,text};
   sheet(to?'Move your reply?':'Use your draft as a new '+kind+'?',
     '<p>Your text will stay in the writing box. Nothing will be sent.</p>'+
-    (to?'<p class="help break">Reply to <bdi>'+esc(authorName(to))+'</bdi> · '+esc(to.content.slice(0,120))+'</p>':
+    (to?'<p class="help break">Reply to <bdi>'+esc(authorName(to))+'</bdi> · '+esc(replyText(to).slice(0,120))+'</p>':
       '<p class="sub break">It will no longer be a reply in <bdi>'+esc(current().name)+'</bdi>.</p>')+
     button('keep-reply',$('write').dataset.update?'Keep updating':'Keep replying','primary')+
     button('change-reply',to?'Reply here instead':'Use as new '+kind,'secondary'));
@@ -578,17 +614,30 @@ function renderReply(){
   el.hidden=!reply;
   const updating=$('write').dataset.update;
   const marker=reply?(e?(updating?'updating:':'shown:'):'missing:')+reply:'';
-  if(el.dataset.target===marker)return;
+  const version=topicVersions.get(e)?.id||'';
+  if(updating&&drafts.get(here)?.template){
+    const plan=e?replyText(e):'';
+    if($('write').value!==plan)$('write').value=plan;
+  }
+  if(el.dataset.target===marker){
+    if(e&&el.dataset.version!==version){
+      el.dataset.version=version;
+      el.querySelector('.cut').textContent=replyText(e);
+    }
+    return;
+  }
   el.dataset.target=marker;
+  el.dataset.version=version;
   el.innerHTML=!reply?'':'<div class="fill">'+(e?
-    '<b>'+(updating?'Updating topic':'Reply to '+esc(authorName(e)))+'</b><span class="cut">'+esc(e.content)+'</span>':
+    '<b>'+(updating?'Updating topic':'Reply to '+esc(authorName(e)))+'</b><span class="cut">'+esc(replyText(e))+'</span>'+
+    (updating?'<span id="update-limit" hidden>Shorten to '+$('write').maxLength+' characters to save or send.</span>':''):
     '<b>Reply unavailable</b><span class="sub"> Cancel the reply to use your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
     '</div>'+iconBtn('cancel-reply',updating?'Cancel update':'Cancel reply','close');
 }
 async function sendMessage(){
   if(saving||localOnly||!current()||unavailableReply()||(mode==='web'&&book.postPending(here)))return;
   const originalDraft=drafts.get(here);
-  if(!$('write').value.trim()||($('write').dataset.update&&!ownTopic(reply)))return;
+  if(!$('write').value.trim()||blockedUpdate())return;
   const text=composerText().trim();
   const r=current(),parent=reply,author=profile.id,startedIn=mode;
   saving=true;sizeComposer();

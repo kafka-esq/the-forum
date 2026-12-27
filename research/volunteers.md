@@ -1,0 +1,42 @@
+# Can another member help two people connect?
+
+Imagine River and Robin can each reach Maya, but they cannot reach one another. Maya can offer a temporary path between the two links. River and Robin already know and have checked one another’s contact cards. They still decide whether to talk. Helping gives Maya no membership, vote or right to keep the conversation.
+
+**Research experiment.** The installed client does not volunteer anyone’s device. No public directory, address service or default relay has been introduced.
+
+## Three different jobs
+
+| Job | What a peer could do | What it needs |
+| --- | --- | --- |
+| Help two people meet | Match their temporary requests | Both people need a way to reach the same helper |
+| Carry a live conversation | Pass opaque packets between two existing links | Both links must be open, and the helper must agree |
+| Hold something for later | Keep an encrypted copy until the recipient returns | Separate permission for storage and a retrieval path. This experiment holds no offline mail |
+
+[BitTorrent’s distributed directory](https://www.bittorrent.org/beps/bep_0005.html) separates finding a peer from obtaining the file. For a private conversation, publishing who is looking for whom would defeat part of the purpose. Here we start from two existing private links. How people find a mutual helper without giving an observer a list of contacts remains open.
+
+## What the experiment checks
+
+Run from a checkout with the locked dependencies installed.
+
+```sh
+node research/reachability.mjs
+node --test research/volunteer-check.mjs
+python3 -Bu browser-tests/volunteer.py
+```
+
+The first program exhausts small sets of possible conditions. With three known helpers there are eight ways they can be online or offline. If all three can introduce the pair, seven states have a possible introduction. If only one can forward and direct traffic is blocked, only four states have a live route. These are counts of synthetic states. They say nothing about the likelihood of a given state. If the two people are never online together, there is no live path.
+
+The second program passes real encrypted Forum traffic over two in-memory links. It uses the existing site-link exchange at the endpoints. The volunteer matches opaque slots for one approved pair. It cannot request a new destination. A large packet fits in two ordered pieces. The tests exercise reordering, loss of a connection, repeated pieces, cancellation, expiry and capacity limits.
+
+The third check needs Playwright and Chromium. Set CHROMIUM to the executable path if needed. It opens three independent Chromium processes and connects each endpoint to the volunteer over a real, signed WebRTC connection restricted to loopback. No direct channel joins the endpoints. The test supplies contact pins and simulates approval. It blocks a send with only one approval, then verifies 22 signed posts, including a reply and a batch that needs both pieces. Dropping one leg stops delivery. Its controller supplies first contact and permissions. It does not discover strangers, exercise the shipping interface or test separate physical networks.
+
+A helper sees its two neighbours, sizes and timing. It can obstruct delivery or retain traffic. Endpoint approval and identity checks remain necessary. The tests do not establish anonymity or resistance to colluding observers.
+
+## Limits of an offer
+
+- The experiment takes two distinct authenticated, private link handles from a trusted adapter. It requires a local decision to create a lease. An incoming message cannot name the destination.
+- The lease lasts up to five minutes. It admits up to four unmatched requests, a twenty-second wait, 512 requests and a 4 MiB budget counting each serialized row twice. Framing and network overhead are extra. All are experimental limits on one offer.
+- Closing a link or withdrawing the offer clears unmatched traffic. Timeouts and retries need to stay visible. No automatic fallback should contact a different person.
+- Before client integration, define how a user offers help without disclosing contacts, how a request is scoped and withdrawn, and how to share a total device budget across offers. Test sleep, metered connections, power use and abuse on separate networks. Review the design independently before any wider use.
+
+A working helper cannot solve first contact from an empty address book. A private invitation can supply a starting point. Communities should be free to maintain more than one route, including direct and offline alternatives.

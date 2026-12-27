@@ -1,4 +1,4 @@
-# Run The Forum 2.22.0
+# Run The Forum 2.22.1
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -79,9 +79,9 @@ A running local peer can sign room posts, write votes and queue private messages
 To start with one friend, open `Common-Room-Client.html` in a recent browser with Web Crypto and IndexedDB. File handling and local storage vary by browser. For installation, serve the generated web bundle on a dedicated, trusted HTTPS origin. From a prepared checkout run `npm run build:web` and use the contents of `dist/web/`. Use the browser’s **Install** or **Add to Home Screen** option where available. Finish loading once while online. A browser app needs no Node.js installation on the device.
 
 1. Choose a name on each device. Keep using that same browser profile and origin. A different browser, a different origin or a separate home-screen storage partition can have a different identity. Clearing storage can remove your keys and history.
-2. For live messages, use the same private Wi-Fi. One person chooses **Invite someone**, shares the invitation privately and keeps the page open. The other chooses **Use an invitation** and sends back the reply. Return it to the first device within 15 minutes.
+2. For **Far away**, [exchange contact links or cards](docs/first-conversation.md#if-you-are-in-different-places). To chat live, both choose **Connect together → Connect via this site** on the same trusted site with forwarding enabled. For **Nearby**, use the same private Wi-Fi. One person chooses **Invite someone**, shares the invitation privately and keeps the page open. The other chooses **Use an invitation** and sends back the reply. Return it to the first device within 15 minutes.
 3. Compare the complete safety code together in person or by a trusted call. Both people approve only after it matches. Keep the pages open. Each pair has a chat and a board. For a return visit, open the saved conversation and select **Connect together** on both screens. Follow the prompts to send and return codes, then compare both screens again. Older versions can still exchange invitations.
-4. If local networking is blocked or you cannot be online together, use **Connect without Wi-Fi** and exchange contact cards. Verify the contact independently, then exchange encrypted updates manually. Each person must send their own updates. [Browser exchange format](docs/browser-protocol.md)
+4. If local networking is blocked or you cannot be online together, choose **Far away** and exchange contact cards. Verify the contact independently, then exchange encrypted updates manually. Each person must send their own updates. [Browser exchange format](docs/browser-protocol.md)
 
 For a [three-person conversation](docs/first-conversation.md#bring-one-more-person), open **Conversation details → Start a group**. Choose two saved contacts. Each guest must receive the invitation over an approved live link with the organizer. Reconnect until both introductions and all three approvals have arrived. Existing pair files contain no group history. Once the group opens, two members on 2.9 can choose **Connect together** inside the group to [sync only that conversation](docs/first-conversation.md#come-back-without-the-organizer). The organizer can be offline. **Members and updates** also lets you pass an encrypted copy of the group posts to one member.
 

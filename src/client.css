@@ -133,6 +133,16 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .empty>.pic{width:4.2rem;font-size:1.42rem;border-radius:1.4rem;margin-bottom:.32rem}
 .empty>.pic>svg{width:2rem;height:2rem}
 .empty .scenery{width:100%;height:9rem;margin-bottom:.6rem;border-radius:1rem}
+.first-contact{padding-block:clamp(1.1rem,4vh,3rem);gap:.72rem}
+.first-contact .route-choice{display:grid;gap:.28rem;width:100%;padding-block-start:.78rem;border-top:1px solid var(--line)}
+.route-choice button{margin-top:.38rem;justify-self:stretch}
+.first-contact>[data-act=paste-invite]{width:100%}
+.first-contact h3{font-size:1rem}
+@media(max-height:735px){
+ .empty.first-contact>.pic{display:none}
+ .empty.first-contact{padding-block:.75rem;gap:.54rem}
+ .first-contact .route-choice{padding-block-start:.58rem}
+}
 .empty h2{font-size:1.55rem}.empty p{color:var(--muted)}
 #composer{padding:.52rem clamp(.85rem,3.8vw,3.26rem) calc(1.2rem + env(safe-area-inset-bottom))}
 .composebox{border:1px solid var(--line);display:flex;align-items:flex-end;gap:.45rem;max-width:48rem;margin:auto;padding:.38rem .4rem .38rem .77rem;border-radius:1.47rem;background:var(--side)}
@@ -233,6 +243,7 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
 }
 #post-status{flex-wrap:wrap;max-width:48rem;margin:auto;font-size:.88rem;overflow-wrap:anywhere}
 #post-status .fill{min-width:min(12rem,100%)}
+#web-draft-status button{font:inherit;min-height:24px;text-decoration:underline;text-underline-offset:2px;padding:0 3px}
 #send-hint,#web-draft-status{max-width:48rem;margin:0 auto .35rem;font-size:.8rem;padding-inline:.65rem;overflow-wrap:anywhere}
 
 /* Compare the available width with the reader’s text size. A tall sticky

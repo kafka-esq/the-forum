@@ -125,6 +125,35 @@ def approve(a, b, room, previous, separate):
     return code
 
 
+def cancel_comparison(a, b, room, seen, route=MEET):
+    before = [saved_events(page, room) for page in (a, b)]
+    a.wait_for_function('Date.now() % 300000 < 294000')
+    for page, requests in zip((a, b), seen):
+        first.enter(page, together.START)
+        preflight(page, requests)
+        first.enter(page, route)
+    for page in a, b:
+        expect(page.locator('#matching')).to_be_visible(timeout=12000)
+    if route != MEET:
+        # The same message should apply when one person has already confirmed.
+        first.enter(b, '#sheet [data-act=approve]')
+        expect(b.locator('#pair-wait')).to_be_visible()
+    first.enter(a, CANCEL)
+    expect(a.locator('#sheet')).to_be_hidden()
+    # Without a refusal signal, the relay may wait for its outstanding poll.
+    problem = b.locator('#meet-problem' if route == MEET else '#relay-problem')
+    expect(problem).to_be_visible(timeout=31000)
+    expect(b.locator('#sheet-title')).to_have_text('Connection ended')
+    expect(problem).to_contain_text('may have cancelled')
+    expect(problem).to_contain_text('connection may have dropped')
+    expect(problem).not_to_contain_text(re.compile('Wi-Fi|clock'))
+    expect(b.locator(NO_CODES)).to_have_count(0)
+    fits(b)
+    assert [saved_events(page, room) for page in (a, b)] == before
+    first.enter(b, CANCEL)
+    print('PASS cancellation during comparison stays ambiguous, without sync or setup advice')
+
+
 def reconnect(a, b, room, seen, base, previous=None, group=False):
     before = [saved_events(page, room) for page in (a, b)]
 
@@ -176,6 +205,7 @@ def stop_waiting(page, seen, base, offline):
             first.enter(page, CANCEL)
     if offline:
         expect(page.locator('#meet-problem')).to_be_visible()
+        expect(page.locator('#meet-problem')).to_contain_text('Wi-Fi')
         expect(page.locator(MANUAL)).to_be_visible()
         page.context.set_offline(False)
         first.enter(page, CANCEL)
@@ -251,6 +281,10 @@ def pair_trial(pw, root, base):
         stop_waiting(b, seen[1], base, True)
         together.still_separate(a, b)
         print('PASS Cancel and going offline interrupted a waiting request without automatic retry')
+        cancel_comparison(a, b, room, seen)
+        for requests in seen:
+            assert len(requests) == 3 and all(r.url == base+'meet' for r in requests)
+            requests.clear()
         for page in a, b:
             first.enter(page, together.START)
         code = reconnect(a, b, room, seen, base, initial)

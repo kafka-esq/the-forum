@@ -53,8 +53,14 @@ def profiles(pw, folder, base, offline=False, denied_direct=False):
         assert len(attempts) == int(denied_direct), 'Unexpected WebRTC attempt count.'
 
 
-def card(page):
-    click(page, 'exchange')
+def card(page, *, check_route=False):
+    if check_route:
+        far = page.get_by_role('group', name='Far away', exact=True)
+        expect(far).to_contain_text('Talk live through this site')
+        far.get_by_role('button', name='Exchange contact cards').click()
+        expect(page.locator('#sheet')).to_contain_text('Connect together → Connect via this site')
+    else:
+        click(page, 'exchange')
     click(page, 'card', '#sheet')
     key = page.locator('#sheet .pair-code').inner_text()
     text = page.locator('#outgoing').input_value()
@@ -69,7 +75,7 @@ def start(a, b, seen, base):
         page.wait_for_function('navigator.serviceWorker.controller !== null')
         first.register(page, name)
         page.evaluate("document.cookie='test=fictional; path=/'")
-    cards = card(a), card(b)
+    cards = card(a, check_route=True), card(b, check_route=True)
     for page, (text, key) in zip((a, b), reversed(cards)):
         click(page, 'paste-invite')
         page.fill('#input-code', text)
@@ -136,6 +142,7 @@ def unavailable(page, requests, base, private):
     page.route(url, lambda route: route.fulfill(status=503))
     first.enter(page, VIA)
     expect(page.locator('#relay-problem')).to_be_visible(timeout=12000)
+    expect(page.locator('#relay-problem')).to_contain_text('check the clocks')
     expect(page.locator('#matching')).to_have_count(0)
     fits(page)
     page.click('#dismiss')
@@ -214,6 +221,10 @@ def trial(pw, folder, base):
         unavailable(a, seen[0], base, private)
         cancel(b, seen[1], base, private)
         print('PASS declined service and cancelled request, with saved contact and offline posts intact')
+        meet.cancel_comparison(a, b, chat, seen, VIA)
+        for requests in seen:
+            inspect(requests, base, private)
+            requests.clear()
         code = connect(a, b, seen, base, chat, [1, 1])
         expect(b.locator('.bubble')).to_have_text(OPENING, timeout=12000)
         for sender, reader, text in ((b, a, ANSWER), (a, b, PLAN), (b, a, OK)):

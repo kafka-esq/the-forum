@@ -153,7 +153,9 @@ function pasteSheet(){
 }
 function exchange(){
   const site=mode==='web'&&relayAvailable();
-  sheet(site?'Exchange contact cards':'Exchange without Wi-Fi','<p>Share your contact card once in each direction. '+(site?'Compare each card’s code directly. Then open your chat and choose <b>Connect together → Connect via this site</b>. You can also share encrypted files.':'After that you can send encrypted files, even when you’re never online at the same time.')+'</p>'+
+  sheet('Exchange contact cards','<p>Send your card privately and ask for theirs. Open each other’s cards and compare both codes on a trusted call.</p>'+
+   (site?'<p>For live chat, both open your conversation and choose <b>Connect together → Connect via this site</b>. You can also exchange encrypted files.</p>':
+    '<p>Open your chat and choose <b>More ways → Send encrypted file</b>. Send the file privately. For live chat across networks, both people need the same site with forwarding.</p>')+
    (offersCardLink()?tab('card-link','Make a contact link','Include this site address','share'):'')+
    tab('card','Share my card','Name and public keys','share')+tab('receive','Open a card or update','From a person you know','folder')+
    withContactLabels(book.contacts()).map(c=>tab('pack','Send to '+c.name,'Their chat and board','lock',c.id)).join(''));
@@ -181,8 +183,9 @@ function linkToPeer(){
   $('paste-link').onsubmit=e=>{e.preventDefault();handle(()=>reviewDeviceLink($('private-url').value));};
 }
 function connections(){
-  sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
-    tab('exchange',mode==='web'&&relayAvailable()?'Exchange contact cards':'Exchange without Wi-Fi','Use contact cards and files','folder')+
+  sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Nearby','Invite someone on the same Wi-Fi','share')+
+    tab('exchange','Far away',relayAvailable()?'Exchange cards for live chat via this site':'Exchange cards for encrypted files','people')+
+    tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
     tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
@@ -400,14 +403,18 @@ function startPair(expected='',scope=''){
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
       else if(p.together){if(dialog.open)meetingFailed(p);}
-      else if(mode==='web'&&p.visible?.())pairFailed();
+      else if(mode==='web'&&p.visible?.())pairFailed(p);
       else if(mode==='web')toast('The invitation ended. You can start a new one.');
     }
   }};
   p.host=createDirect(p.handlers);pairing=p;return p;
 }
-function pairFailed(){
-  sheet('Couldn’t connect','<p>Keep both apps open on the same Wi-Fi. Some networks prevent devices from talking to each other.</p>'+button('invite','Try a new invitation','primary','refresh')+button('exchange','Use contact cards instead','secondary','folder'));
+// Closing during comparison looks the same as losing the connection.
+// Keep that choice private and use only the step shown on this device.
+const comparisonEnded='The other person may have cancelled, or the connection may have dropped. Try again if you both want to.';
+function pairFailed(p){
+  const advice=p?.comparisonShown?comparisonEnded:'Keep both apps open on the same Wi-Fi. Some networks prevent devices from talking to each other.';
+  sheet(p?.comparisonShown?'Connection ended':'Couldn’t connect','<p>'+advice+'</p>'+button('invite','Try a new invitation','primary','refresh')+button('exchange','Use contact cards instead','secondary','folder'));
 }
 function choosePair(expected,nearby){
   const p=pairing;
@@ -452,6 +459,7 @@ function pairSheet(p){
           '<p class="sub" id="membership-detail">Only if you both choose this, for this connection. You still approve introductions and joining separately. Group posts stay separate.</p>':
         '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
+    p.comparisonShown=true;
     if(p.together)$('sheet-title').focus({preventScroll:true});
   }else if(p.together)show('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
   else if(p.code&&status==='waiting'){

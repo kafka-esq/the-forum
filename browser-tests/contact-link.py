@@ -266,6 +266,7 @@ def test(engine, root, web):
         a.goto(url+START)
         a.wait_for_function('navigator.serviceWorker.controller !== null')
         first.register(a, first.HOST)
+        expect(a.get_by_role('group', name='Far away', exact=True)).to_contain_text('Make a contact link')
         first.enter(a, '#layout [data-act=card-link]')
         expect(a.locator('#sheet-title')).to_have_text('My contact link')
         direct = a.locator('#outgoing').input_value()

@@ -6,13 +6,15 @@
 
 The [protocol](PROTOCOL.md) describes how different programs exchange and verify posts. A website, app or community can choose its own name and appearance. No site called The Forum has to be running for two compatible peers to talk. This project was previously called Common Room.
 
+**Can another peer help us connect?** [Try the volunteer experiment](research/volunteers.md). It examines whether two people can talk through someone they both reach. The beta still uses direct connections, optional site forwarding or encrypted files. Opening the app never volunteers your device.
+
 **Private beta.** Use sample conversations. [Who can read what](docs/privacy.md) · [Technology choices and checks](docs/components.md) · [Independent mail exchange](interop/README.md)
 
 ![The Forum desktop client showing a group bulletin board, threaded replies and a private inbox](docs/images/desktop-board.png)
 
 [iPhone release plan](docs/iphone.md) · [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.22.0
+## Start with The Forum 2.22.1
 
 **Upgrade before testing with more than one conversation.** In 2.21.1 a late connection, file import or space creation could switch where you were typing. New text could reach the wrong person if you pressed Send. Keep your original profile and [make a backup](docs/first-conversation.md) before changing downloads. The fix cannot recall a message already sent.
 
@@ -28,7 +30,7 @@ For **four or more people**, or for community voting and offline mailboxes, each
 
 | I want to… | Start here | Where it lives |
 | --- | --- | --- |
-| Talk with one person | Open `Common-Room-Client.html` or install the [browser client](CLI.md#install-the-web-client) from a trusted HTTPS site | Each browser keeps its own identity, chat and board |
+| Talk with one person nearby or [far away](docs/first-conversation.md#if-you-are-in-different-places) | Open `Common-Room-Client.html` or install the [browser client](CLI.md#install-the-web-client) from a trusted HTTPS site | Each browser keeps its own identity, chat and board |
 | Help a friend find our chat again | [Make a contact link](docs/first-conversation.md#share-a-contact-link) on your trusted HTTPS site | A match opens a choice to return to the last shared chat or board on that device |
 | Start a group of three on phones or computers | In a private chat, open **Conversation details → [Start a group](docs/first-conversation.md#bring-one-more-person)** and choose two contacts | Each person can use a browser. Earlier private messages stay separate |
 | Start a community for four or more, or use voting and mailboxes | Run a [desktop peer](CLI.md#separate-computers-on-a-trusted-private-lan) for each member | Members share signed posts over a private network. The organizer can go offline |
@@ -81,7 +83,9 @@ This is enough for a threaded discussion. A site with many communities would sti
 
 ### Start a conversation in a browser
 
-Choose a name. On the same private Wi-Fi, one person selects **Invite someone**, the other **Use an invitation**. Exchange the invitation and reply within 15 minutes. Compare the safety code in person or on a trusted call. Both approve only if it matches. You get a chat for quick messages and a board for topics and replies.
+Choose a name. For a friend in another city, start with **Far away**. Exchange contact links or cards and verify one another. A private site with forwarding supports live chat across networks. The downloaded client can exchange encrypted files without a live connection.
+
+**Nearby** uses the same private Wi-Fi. One person selects **Invite someone**, the other **Use an invitation**. Exchange the invitation and reply within 15 minutes. Compare the safety code in person or on a trusted call. Both approve only if it matches. You get a chat for quick messages and a board for topics and replies.
 
 **In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside The Forum. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
 
@@ -89,13 +93,13 @@ Choose a name. On the same private Wi-Fi, one person selects **Invite someone**,
 
 **Brief interruption?** Keep writing. If the same connection returns, both browsers can catch up automatically. **Saved here** means the post is on this device. **Another copy reported** means one other profile has reported it at least once. It may have been deleted since. [How it works](docs/browser-protocol.md#resuming-a-live-connection).
 
-**Coming back after closing the app?** Open your saved chat or board on both devices. On the same private Wi-Fi, both choose **Connect together**. If you both see **Connect without scanning**, you can choose it to skip exchanging QR codes. [The optional site](docs/meet.md) sees both network addresses and timing. You can always use QR or text instead. Compare all five groups of the new code together before approving. There’s no directory or automatic search for people nearby.
+**Coming back after closing the app?** Open your saved chat or board on both devices. Both choose **Connect together**. For different networks, select **Connect via this site** on a site with forwarding. If you both see **Connect without scanning**, you can choose it to skip exchanging QR codes. [The optional site](docs/meet.md) sees both network addresses and timing. You can always use QR or text instead. Compare all five groups of the new code together before approving. There’s no directory or automatic search for people nearby.
 
 **Meeting from different places?** On a trusted HTTPS site, choose [Make a contact link](docs/first-conversation.md#share-a-contact-link) or **Other ways to connect → Share my card**. Exchange cards privately and compare both codes on a trusted call. A saved link can help you find your last conversation again.
 
 **Can’t connect directly?** On a [private site offering forwarding](docs/meet.md#optional-live-relay), both choose **Connect together → Connect via this site** and compare the new code. The site can observe addresses, timing and traffic volume. A personal connection carries your encrypted chat and board. You can both opt in to exchanging pending group invitations and decisions for this session. To share group posts, connect inside that group. The option is off by default and requires two open clients.
 
-If you’re online at different times, choose **More ways → Send encrypted file**. Your contact can open the file and send one back. In the downloaded browser app, start with **Connect without Wi-Fi → Share my card** and verify each other’s codes. Keep the same browser profile and site. Clearing site data can erase your identity and history.
+If you’re online at different times, choose **More ways → Send encrypted file**. Your contact can open the file and send one back. In the downloaded browser app, start with **Far away → Exchange contact cards → Share my card** and verify each other’s codes. Keep the same browser profile and site. Clearing site data can erase your identity and history.
 
 In **Appearance**, match your device or choose Light or Dark. Pick Forest, Lake, Iris, Clay or Slate, adjust text size and spacing, and turn illustrations on or off. These choices stay with your browser.
 

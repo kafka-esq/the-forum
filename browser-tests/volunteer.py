@@ -1,0 +1,270 @@
+"""Research only. Three isolated Chromium processes, two private WebRTC legs.
+
+Run CHROMIUM=/path/to/chromium python3 -Bu browser-tests/volunteer.py from
+a checkout with the locked dependencies and Playwright installed. Only local
+files and loopback UDP are used. No discovery, production UI or real users.
+"""
+from base64 import urlsafe_b64decode, urlsafe_b64encode
+from contextlib import ExitStack
+import os
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from direct import launch_options, loopback_fixture
+
+ROOT = Path(__file__).resolve().parents[1]
+ORIGIN = 'http://127.0.0.1'
+MODULES = ('src/core.mjs', 'src/site-link.mjs', 'research/volunteer.mjs',
+           'research/volunteer-frames.mjs')
+
+# Each process creates and keeps its own private signing and box keys.
+BOOT = r"""
+async name => {
+  const {newIdentity, relayEncode, relayDecode, signPost, verifyPost} = await import('/src/core.mjs');
+  const {createSiteLink} = await import('/src/site-link.mjs');
+  const {openVolunteer} = await import('/research/volunteer.mjs');
+  const {volunteerFrames} = await import('/research/volunteer-frames.mjs');
+  const identity = await newIdentity(), {id} = identity, keys = nacl.box.keyPair();
+  const key = await crypto.subtle.importKey('pkcs8', relayDecode(identity.secret), 'Ed25519', false, ['sign']);
+  const sign = async bytes => relayEncode(await crypto.subtle.sign('Ed25519', key, bytes));
+  const box = relayEncode(keys.publicKey);
+  const proof = await sign(new TextEncoder().encode(JSON.stringify(['common-room.box.v1',id,box])));
+  const me = {id, name, box, proof};
+  const check = ok => { if (!ok) throw Error('Unconfirmed connection'); };
+  const legs = [], audit = [], received = [];
+  let gate, inner, room;
+  // Test decisions stand in for people comparing the full binding and opting
+  // in at both ends. No data frames before local approval AND remote READY.
+  function approval(scope = undefined) {
+    let local = false, other = false;
+    return {
+      approve(link, expected) {
+        const {status,binding} = link.info();
+        check(!local && status==='connected' && binding && binding===expected);
+        check(link.send({type:'READY',binding,room:scope}));
+        local = true;
+      },
+      control(link, frame) {
+        if (frame.type==='READY') {
+          check(!other && frame.binding===link.info().binding && frame.room===scope);
+          other = true;
+          return true;
+        }
+        check(local && other);
+        return false;
+      },
+      remoteReady:() => other, ready:() => local && other
+    };
+  }
+
+  function makeLeg(n, host) {
+    const stop = new AbortController(), {signal} = stop, grant = approval();
+    const pending = new Map();
+    let counter = 0;
+    const link = createDirect({sign,
+      onInterrupted:lost => {if (lost) stop.abort();},
+      onStatus:s => {if (s==='failed'||s==='closed') stop.abort();},
+      onFrame(frame) {
+        if (!grant.control(link,frame)) check(codec.read(frame));
+      }
+    });
+    const codec = volunteerFrames({signal, send:link.send, stop:() => stop.abort(),
+      deliver({key,row,value,failed}) {
+        if (host) {
+          check(gate && legs[n].handle && row);
+          audit.push(row);
+          // Never stall the ordered receiver while waiting for its opposite.
+          gate.exchange(legs[n].handle,row,signal).then(
+            value => codec.write({key,value}), () => codec.write({key,failed:true}));
+        } else {
+          const call = pending.get(key);
+          check(call);
+          if (failed) call.reject(Error('Volunteer closed'));
+          else call.resolve(value);
+        }
+      }
+    });
+    async function exchange(row,request) {
+      check(!host && grant.ready() && !signal.aborted && !request.aborted);
+      const key = ++counter;
+      const call = Promise.withResolvers();
+      const cancel = () => call.reject(Error('Carrier closed'));
+      pending.set(key,call);
+      for (const s of [request,signal]) s.addEventListener('abort',cancel,{once:true});
+      try {
+        if (!codec.write({key,row})) cancel();
+        return await call.promise;
+      } finally {
+        pending.delete(key);
+        for (const s of [request,signal]) s.removeEventListener('abort',cancel);
+      }
+    }
+    legs[n] = {link, grant, signal, exchange, pending};
+  }
+
+  function hostStart() {
+    const links = legs.map(leg => {
+      const {remote,status} = leg.link.info();
+      check(leg.grant.ready() && status==='connected');
+      return leg.handle = Object.freeze({local:id,peer:remote.id,private:true,
+                                         authenticated:true,signal:leg.signal});
+    });
+    gate = openVolunteer({links,approved:true});
+  }
+
+  async function start({profile,scope,clock}) {
+    // Pin the already known contact, independently of the volunteer.
+    const {profile:peer} = await directWire.checkProfile(profile);
+    check(peer.id!==id && peer.id!==legs[0].link.info().remote.id);
+    room = scope;
+    const grant = approval(room);
+    const link = createSiteLink({me,peer,room,nacl,secret:keys.secretKey,origin:location.origin,
+      now:() => clock, exchange:legs[0].exchange, signal:legs[0].signal,
+      async onFrame(frame) {
+        if (grant.control(link,frame)) return;
+        check(frame.type==='EVENT' && frame.room===room);
+        const event = await verifyPost(frame.event);
+        check(event.author===peer.id && event.room===room);
+        received.push(event);
+      }});
+    inner = {link,grant};
+    link.start().catch(() => {}); // The driver checks both terminal states.
+  }
+
+  async function post({text,reply=false,count=1}) {
+    if (!inner.grant.ready() || inner.link.info().status!=='connected') return false;
+    const parent = reply ? received.at(-1).id : null;
+    const posts = await Promise.all(Array.from({length:count},(_,i) =>
+      signPost(identity,room,count===1?text:text+i,parent)));
+    for (const event of posts) check(inner.link.send({type:'EVENT',room,event}));
+    return posts.map(p=>p.id);
+  }
+  async function loopback(code) {
+    const {sdp} = await directWire.unpack(code);
+    const addresses = sdp.split('\r\n').filter(line => line.startsWith('a=candidate:'));
+    return addresses.length>0 && addresses.every(line => line.split(' ')[4]==='127.0.0.1');
+  }
+  window.trial = {makeLeg,legs,me,hostStart,audit,received,start,post,loopback,
+                  info:()=>gate.info(), get inner(){return inner;}};
+  return me;
+}
+"""
+
+
+def check(pw):
+    blocked, errors = [], []
+
+    def assets(route):
+        request = route.request
+        path = request.url.removeprefix(ORIGIN + '/')
+        if request.method == 'GET' and request.url == ORIGIN + '/':
+            return route.fulfill(content_type='text/html', body='<!doctype html><title>Local trial</title>')
+        if request.method == 'GET' and path in MODULES and request.url == ORIGIN + '/' + path:
+            return route.fulfill(content_type='text/javascript', path=ROOT / path)
+        blocked.append(True)
+        route.abort()
+
+    with ExitStack() as stack:
+        pages, cards = [], []
+        for name in ('River', 'Robin', 'Volunteer'):
+            browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=launch_options)
+            stack.callback(browser.close)
+            context = browser.new_context(service_workers='block')
+            context.route('**/*',assets)
+            context.add_init_script(loopback_fixture)
+            page = context.new_page()
+            page.on('pageerror',lambda _: errors.append(True))
+            page.set_default_timeout(12000)
+            page.goto(ORIGIN)
+            for path in ('node_modules/tweetnacl/nacl-fast.js','src/direct.js'):
+                page.add_script_tag(path=ROOT/path)
+            cards.append(page.evaluate(BOOT,name))
+            pages.append(page)
+        a,b,host = pages
+        for i, end in enumerate((a,b)):
+            host.evaluate('n=>trial.makeLeg(n,true)',i)
+            end.evaluate('trial.makeLeg(0,false)')
+            offer = end.evaluate('trial.legs[0].link.offer(trial.me)')
+            assert host.evaluate('s=>trial.loopback(s)',offer)
+            answer = host.evaluate('([n,s])=>trial.legs[n].link.answer(s,trial.me)',[i,offer])
+            assert end.evaluate('s=>trial.loopback(s)',answer)
+            end.evaluate('s=>trial.legs[0].link.accept(s).then(()=>true)',answer)
+            pairs = [(end,0,cards[2]),(host,i,cards[i])]
+            for page,n,other in pairs:
+                page.wait_for_function("n=>trial.legs[n].link.info().status==='connected'",arg=n)
+                assert page.evaluate('''([n,p])=>{const {remote}=trial.legs[n].link.info();
+                    return remote.id===p.id && remote.box===p.box && remote.proof===p.proof}''',[n,other])
+            binding = end.evaluate('trial.legs[0].link.info().binding')
+            assert binding and host.evaluate('([n,b])=>trial.legs[n].link.info().binding===b',[i,binding])
+            for page,n,_ in pairs:
+                page.evaluate('([n,b])=>{const l=trial.legs[n];l.grant.approve(l.link,b)}',[n,binding])
+            for page,n,_ in pairs:
+                page.wait_for_function('n=>trial.legs[n].grant.ready()',arg=n)
+        host.evaluate('trial.hostStart()')
+        print('PASS two signed loopback WebRTC legs, matching bindings and mutual approvals')
+        room = urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
+        clock = a.evaluate('Date.now()')
+        for i,end in enumerate((a,b)):
+            end.evaluate('p=>trial.start(p)',dict(profile=cards[1-i],scope=room,clock=clock))
+        for end in a,b:
+            end.wait_for_function("trial.inner.link.info().status==='connected'")
+        binding = a.evaluate('trial.inner.link.info().binding')
+        assert binding and b.evaluate('b=>trial.inner.link.info().binding===b',binding)
+        approve = 'b=>trial.inner.grant.approve(trial.inner.link,b)'
+        a.evaluate(approve,binding)
+        b.wait_for_function('trial.inner.grant.remoteReady()')
+        for end in a,b:
+            assert not end.evaluate("trial.post({text:'Not approved'})")
+        b.evaluate(approve,binding)
+        for end in a,b:
+            end.wait_for_function('trial.inner.grant.ready()')
+            assert end.evaluate('trial.received.length===0')
+        print('PASS pinned endpoint binding and both READY decisions before any post')
+
+        note, reply = 'Bring the blue sketchbook on Thursday', 'I will bring the chalk too'
+        first = a.evaluate('x=>trial.post(x)',dict(text=note))[0]
+        b.wait_for_function('trial.received.length===1')
+        assert b.evaluate('([id,text])=>trial.received[0].id===id && trial.received[0].content===text',[first,note])
+        second = b.evaluate('x=>trial.post(x)',dict(text=reply,reply=True))[0]
+        a.wait_for_function('trial.received.length===1')
+        assert a.evaluate('''([id,text,parent])=>{const e=trial.received[0];
+            return e.id===id && e.content===text && e.parent===parent}''',[second,reply,first])
+        bulk = a.evaluate('x=>trial.post(x)',dict(text=note+'x'*1800,count=20))
+        b.wait_for_function('trial.received.length===21')
+        assert b.evaluate('ids=>trial.received.slice(1).every((e,i)=>e.id===ids[i])',bulk)
+        host.wait_for_function('trial.info().waiting===2')
+        rows = host.evaluate('trial.audit')
+        assert any(len(r['data'])>44000 for r in rows)
+        profile_fields = [v for card in cards[:2] for v in card.values()]
+        for row in rows:
+            assert sorted(row)==['data','side','slot']
+            payload = urlsafe_b64decode(row['data']+'===')
+            for value in (note,reply,room,binding,first,second,*bulk,*profile_fields):
+                assert value not in str(row) and value.encode() not in payload
+        assert host.evaluate('!trial.inner && trial.received.length===0')
+        print('PASS 22 signed posts, reply parent, split batch, ordered verification and opaque volunteer rows')
+
+        host.evaluate('trial.legs[0].link.close()')
+        assert host.evaluate('trial.info().closed && trial.info().waiting===0')
+        for end in a,b:
+            end.wait_for_function("['closed','failed'].includes(trial.inner.link.info().status)")
+            assert not end.evaluate("trial.inner.link.send({type:'EVENT'})")
+            assert not end.evaluate("trial.post({text:'No fallback'})")
+            assert end.evaluate('trial.legs[0].pending.size===0')
+        assert not blocked and not errors
+        print('PASS closing one leg released both readers, stopped both endpoints and made no fallback requests')
+
+
+if __name__ == '__main__':
+    if not __debug__:
+        raise SystemExit('Assertions are required')
+    try:
+        with sync_playwright() as playwright:
+            check(playwright)
+    except Exception as exc:
+        # Never echo Playwright arguments, a card, a binding or a signed description.
+        tb = exc.__traceback__
+        while tb.tb_next and tb.tb_next.tb_frame.f_code.co_filename == __file__:
+            tb = tb.tb_next
+        raise SystemExit(f'Local volunteer trial failed at line {tb.tb_lineno} ({type(exc).__name__})') from None

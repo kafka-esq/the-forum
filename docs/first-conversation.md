@@ -1,12 +1,25 @@
 # Plan something together
 
-**The Forum 2.22.0 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.22.1 · Private beta.** Start with one friend nearby or far away. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
 *The working browser client. This example uses a fictional invitation at phone width.*
 
+## If you are in different places
+
+**Far away** works across cities. Choose a nickname, then use the option shown on your screen.
+
+- **Make a contact link** shares a link to the site you’re using. Send yours privately and ask for theirs. Follow [Share a contact link](#share-a-contact-link).
+- **Exchange contact cards** works even with a downloaded copy. Choose **Share my card**, send it privately and select **Open their card** when they send theirs. Check each person’s five groups of characters together on a trusted call before accepting.
+
+For live chat, both people open the same trusted site with [forwarding enabled](meet.md#optional-live-relay). In the saved conversation, choose **Connect together → Connect via this site** at the same time. Arrange a time separately. Waiting here sends no alert. Compare the new code together and approve only if it matches. The site can observe addresses, timing and traffic volume.
+
+If you use the standalone file or cannot be online together, choose **More ways → Send encrypted file** in the conversation. Pass it privately. To share just one post, use [Message options](#send-one-message-offline). A saved card records a contact. It does not deliver messages by itself.
+
 ## Meet for the first time
+
+**Nearby** uses a direct connection on the same private Wi-Fi. For other networks, use [Far away](#if-you-are-in-different-places).
 
 1. Both people open `Common-Room-Client.html` in a supported browser, or use the same trusted installation of the browser app. Use a regular browser window you can return to. Private browsing may discard your profile. You can choose **Show me around** before creating one.
 2. One person chooses a nickname and selects **Invite someone**. Share the invitation privately. In person you can choose **Show QR code**. Leave the invitation open.
@@ -18,7 +31,7 @@ Use **Send** on any screen. On boards and in narrow chats, Enter adds a line. In
 
 ## Change the plan
 
-On your board topic, choose **Update topic** beside **Reply**. You can also find it under **Message options**. Write the whole current plan, starting with the new headline. Send it, then reconnect or share an update so the other person gets it. Ask them to confirm the new time if it matters.
+On your board topic, choose **Update topic** beside **Reply**. You can also find it under **Message options**. The current plan opens for editing. Keep any details that still apply, starting with the new headline. If the plan is too long for an update, shorten it before sending. Send it, then reconnect or share an update so the other person gets it. Ask them to confirm the new time if it matters.
 
 <img src="images/topic-update.png" width="300" alt="Supper on Thursday at seven appears above a folded Original topic and the Reply button.">
 
@@ -28,7 +41,7 @@ The original stays under **Original topic**. A regular reply leaves the heading 
 
 Close the waiting screen after you approve a direct invitation and you can keep writing elsewhere. Your approval still counts. If the other person accepts later, find the new chat in the list. Check the name at the top before sending.
 
-By default a draft lasts only in this tab. To keep it after a restart, turn on **Settings → Keep unfinished messages**. Wait for **Draft saved here**. Anyone using this browser profile can read saved drafts.
+By default a draft lasts only in this tab. Select **Save in Settings** above the writing box to review the choice, then turn on **Keep unfinished messages** if you want drafts on this device. Wait for **Draft saved here**. Anyone using this browser profile can read saved drafts.
 
 If you’ve already typed a reply, **Keep replying** leaves it attached to the original post. **Use as new topic** keeps the words in the box and removes the link to that post. Only Send publishes it. In a chat the second choice says **Use as new message**.
 
@@ -56,15 +69,15 @@ Already use the same trusted HTTPS site? If your friend is elsewhere, you can ex
 3. Ask them to send their own link back and check their code the same way. **Contact saved** means this device knows who to look for. To exchange posts, use **Connect together** on both devices or pass encrypted files. A live connection across different networks needs a route such as [forwarding via your site](meet.md#optional-live-relay).
 4. Keep their link if it helps. Next time you use it on this profile, choose **Open conversation** to return to your last chat or board with them. If it asks to add them again, check the site and browser profile before going any further.
 
-<img src="images/contact-link.png" width="275" alt="The first screen offers Make a contact link between Invite someone and Use an invitation."> <img src="images/contact-return.png" width="275" alt="A matching saved card offers Open conversation or Cancel.">
+<img src="images/contact-link.png" width="275" alt="The first screen offers Nearby and Far away. Under Far away, select Make a contact link."> <img src="images/contact-return.png" width="275" alt="A matching saved card offers Open conversation or Cancel.">
 
 *The running browser client with fictional names at phone width.* The link is reusable. It cannot admit anyone to a group or recover a lost account. To leave the site address out, share a plain card by QR code or file.
 
 **For a plain card**, choose **Share my card** from the menu that matches your screen.
 
 - After choosing a nickname on HTTPS, select **Other ways to connect**.
-- In the downloaded app or on HTTP, select **Connect without Wi-Fi**. An HTTP site with forwarding shows **Exchange contact cards** instead.
-- From your conversation list, select **+ (Connect with someone)**, then **Exchange contact cards** on a site with forwarding or **Exchange without Wi-Fi** elsewhere.
+- In the downloaded app or on HTTP, select **Far away → Exchange contact cards**.
+- From your conversation list, select **+ (Connect with someone)**, then **Far away**.
 
 ## If the connection drops
 

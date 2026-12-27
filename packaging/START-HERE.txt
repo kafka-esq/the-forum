@@ -1,4 +1,4 @@
-THE FORUM  /  2.22.0                                     Linux x64
+THE FORUM  /  2.22.1                                     Linux x64
 
 START HERE
 
@@ -48,7 +48,7 @@ restoring on a new computer. See docs/backup.md for pictures and steps.
 TRY THE BROWSER CLIENT
 
 Open Common-Room-Client.html in a supported browser. Choose Show me
-around or start with one person on your private network. This client
+around or start with a friend nearby or far away. This client
 has its own identity and history. Continue using the same browser
 profile. Clearing browser storage can erase those conversations.
 

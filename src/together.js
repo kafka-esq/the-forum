@@ -83,8 +83,8 @@ function relayAvailable(){
   return !!document.querySelector('meta[name="forum-relay"][content="1"]');
 }
 function siteChoice(p){
-  return '<p class="sub">On different networks? This site can pass encrypted '+(p.scope?'posts from this group only':'messages from your chat and board. Group invitations are optional')+'. It sees both network addresses, timing and traffic volume.</p>'+
-    button('via-relay','Connect via this site','secondary','lock');
+  return '<p class="sub">Far away? This site can pass encrypted '+(p.scope?'posts from this group only':'messages from your chat and board. Group invitations are optional')+'. It sees both network addresses, timing and traffic volume.</p>'+
+    button('via-relay','Connect via this site','primary','lock');
 }
 function meetingChoice(p){
   if(relayAvailable()){
@@ -146,7 +146,7 @@ async function startRelay(p){
   };
   p.meetDeadline=setTimeout(stop,85000);
   sheet('Connect with '+p.member,
-    '<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open.</p>'+
+    '<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>'+
     '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
   focusMeeting();
   try{
@@ -200,10 +200,11 @@ async function startMeeting(p){
 }
 function meetingFailed(p,reason){
   if(p.assisted){
-    const problem=p.relay?
-      '<p id="relay-problem" role="alert">Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.</p>':
-      '<p id="meet-problem" role="alert">Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.</p>';
-    sheet('Couldn’t connect',problem+(!p.relay&&relayAvailable()?siteChoice(p):'')+
+    const advice=p.comparisonShown?comparisonEnded:p.relay?
+      'Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.':
+      'Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.';
+    const problem='<p id="'+(p.relay?'relay':'meet')+'-problem" role="alert">'+advice+'</p>';
+    sheet(p.comparisonShown?'Connection ended':'Couldn’t connect',problem+(!p.relay&&relayAvailable()?siteChoice(p):'')+
       manualChoice()+(p.scope?button('group-connect','Try again','secondary','refresh',p.scope)+
         button('group-review','Share a group update','secondary','folder',p.scope):
         button('together','Try again','secondary','refresh',p.expected)+
@@ -212,7 +213,8 @@ function meetingFailed(p,reason){
     focusMeeting();
     return;
   }
-  sheet('Connection ended','<p>'+esc(reason||'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.')+'</p>'+
+  const advice=p.comparisonShown?comparisonEnded:'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.';
+  sheet('Connection ended','<p>'+esc(reason||advice)+'</p>'+
     (p.scope?button('group-connect','Try again','primary','refresh',p.scope)+
       button('group-review','Share a group update','secondary','folder',p.scope):
       button('together','Try again','primary','refresh',p.expected)+

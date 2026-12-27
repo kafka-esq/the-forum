@@ -4,7 +4,7 @@ A Forum contact can write while disconnected and hand an update to someone who c
 
 ## Try it
 
-1. Choose a nickname on each device and open **+ (Connect with someone)**. Choose **Exchange contact cards** on a site with forwarding or **Exchange without Wi-Fi** elsewhere, then **Share my card**. Exchange cards privately and check both codes through a trusted channel. A card includes visible profile information.
+1. Choose a nickname on each device and open **+ (Connect with someone)**. Choose **Far away**, then **Share my card**. Exchange cards privately and check both codes through a trusted channel. A card includes visible profile information.
 2. In the conversation details, select **Send encrypted update**. Under **Slow connection? Send less**, choose the last 1, 5 or 20 of your own messages across chat and board for this contact. Transfer the resulting numbered parts. A reply may precede its parent. Send a full update later to fill gaps.
 3. The recipient can submit parts in batches and ask for the missing numbers. Keep that tab open until complete. After reconstruction the app checks the update and accepts each valid post once. Repeating a part or importing the complete file again should leave the conversation unchanged.
 

@@ -40,6 +40,7 @@ function cacheDraft(){
   try{
     if(localStorage.getItem(publicKey())===null)return;
     const d=drafts.get(here);
+    if(d?.template||d?.text.length>2000)return;
     if(!storeSet(draftId(),d&&(d.text||d.parent)?{content:d.text,parent:d.parent}:null))toast('Couldn’t save this draft in your browser.');
   }catch{toast('Browser storage is unavailable.');}
 }

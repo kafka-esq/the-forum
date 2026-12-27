@@ -7,6 +7,12 @@ async function dispatch(action,key,review){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
+    case 'draft-settings':
+      if(mode!=='web'||book.keepDrafts()||!drafts.get(here)?.text.trim())return;
+      settings();
+      $('remember-drafts').focus();
+      $('remember-drafts').scrollIntoView({block:'center'});
+      return;
     case 'website-boards':if(!DESKTOP&&mode==='web'&&!incoming)return websiteBoards();return;
     case 'travel-backup':case 'travel-restore':
       if(!DESKTOP&&mode==='web')return profileTravel(action==='travel-backup');
@@ -168,7 +174,8 @@ async function dispatch(action,key,review){
       if(!valid())return;
       showBook();showThread(book.room(c.id,'chat').id);
       sheet('Contact saved','<p class="break"><bdi>'+esc(person(c.id))+'</bdi> is saved on this device. Make sure they have your card too.</p>'+
-        '<p class="sub">To sync, both choose <b>Connect together</b> in the chat. At different times, exchange encrypted files.</p>'+
+        (relayAvailable()?'<p class="sub">Far away? Both choose <b>Connect together → Connect via this site</b> in the chat. For different schedules, exchange encrypted files.</p>':
+          '<p class="sub">On the same Wi-Fi, both choose <b>Connect together</b>. Far away? Open <b>More ways → Send encrypted file</b> in the chat.</p>')+
         (offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
         button('card','Share my card',offersCardLink()?'secondary':'primary','share')+button('close','Done','link'));
       focusMeeting();return;

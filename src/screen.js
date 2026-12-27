@@ -222,7 +222,7 @@ function home(){
     (invitation.card?'Compare contact codes before adding each other.':
       'You’ll need the same Wi-Fi. Send a reply, then compare codes together.')+
     ' You can review before connecting.':
-    'Start with a friend. You can invite a third person into a new chat or board. Choose a nickname or open an invitation.';
+    'Start with a friend nearby or far away. Choose a nickname or open an invitation.';
   welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
     '<form class="stack" id="register" novalidate><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
     '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+

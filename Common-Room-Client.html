@@ -139,6 +139,16 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .empty>.pic{width:4.2rem;font-size:1.42rem;border-radius:1.4rem;margin-bottom:.32rem}
 .empty>.pic>svg{width:2rem;height:2rem}
 .empty .scenery{width:100%;height:9rem;margin-bottom:.6rem;border-radius:1rem}
+.first-contact{padding-block:clamp(1.1rem,4vh,3rem);gap:.72rem}
+.first-contact .route-choice{display:grid;gap:.28rem;width:100%;padding-block-start:.78rem;border-top:1px solid var(--line)}
+.route-choice button{margin-top:.38rem;justify-self:stretch}
+.first-contact>[data-act=paste-invite]{width:100%}
+.first-contact h3{font-size:1rem}
+@media(max-height:735px){
+ .empty.first-contact>.pic{display:none}
+ .empty.first-contact{padding-block:.75rem;gap:.54rem}
+ .first-contact .route-choice{padding-block-start:.58rem}
+}
 .empty h2{font-size:1.55rem}.empty p{color:var(--muted)}
 #composer{padding:.52rem clamp(.85rem,3.8vw,3.26rem) calc(1.2rem + env(safe-area-inset-bottom))}
 .composebox{border:1px solid var(--line);display:flex;align-items:flex-end;gap:.45rem;max-width:48rem;margin:auto;padding:.38rem .4rem .38rem .77rem;border-radius:1.47rem;background:var(--side)}
@@ -239,6 +249,7 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
 }
 #post-status{flex-wrap:wrap;max-width:48rem;margin:auto;font-size:.88rem;overflow-wrap:anywhere}
 #post-status .fill{min-width:min(12rem,100%)}
+#web-draft-status button{font:inherit;min-height:24px;text-decoration:underline;text-underline-offset:2px;padding:0 3px}
 #send-hint,#web-draft-status{max-width:48rem;margin:0 auto .35rem;font-size:.8rem;padding-inline:.65rem;overflow-wrap:anywhere}
 
 /* Compare the available width with the reader’s text size. A tall sticky
@@ -15649,9 +15660,9 @@ nacl.setPRNG = function(fn) {
 
 })(typeof module !== 'undefined' && module.exports ? module.exports : (self.nacl = self.nacl || {}));
 </script><script type="module">const DESKTOP = false;
-const SOURCE_VERSION = "2.22.0";
-/* Source code and licences for The Forum 2.22.0
-https://github.com/kafka-esq/the-forum/tree/source/2.22.0
+const SOURCE_VERSION = "2.22.1";
+/* Source code and licences for The Forum 2.22.1
+https://github.com/kafka-esq/the-forum/tree/source/2.22.1
 
 The Forum software licences
 
@@ -19894,7 +19905,7 @@ function home(){
     (invitation.card?'Compare contact codes before adding each other.':
       'You’ll need the same Wi-Fi. Send a reply, then compare codes together.')+
     ' You can review before connecting.':
-    'Start with a friend. You can invite a third person into a new chat or board. Choose a nickname or open an invitation.';
+    'Start with a friend nearby or far away. Choose a nickname or open an invitation.';
   welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
     '<form class="stack" id="register" novalidate><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
     '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+
@@ -20082,11 +20093,15 @@ function openShell(){
 function emptyInvite(){
   const site=mode==='web'&&relayAvailable();
   const links=mode==='web'&&offersCardLink();
-  const intro=links?'Invite someone on your Wi-Fi, or exchange contact links from anywhere.':
-    site?'Invite someone on your Wi-Fi, or exchange contact cards to talk via this site.':'Start with one person on your Wi-Fi.';
-  return '<div class="empty"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2><p>'+intro+' You’ll each have a chat and a shared board.</p>'+button('invite','Invite someone','primary','share')+
-    (links?button('card-link','Make a contact link','secondary','share'):'')+
-    button('paste-invite','Use an invitation','secondary','arrive')+button('exchange',links?'Other ways to connect':site?'Exchange contact cards':'Connect without Wi-Fi','link','folder')+'</div>';
+  const remote=site?'Talk live through this site, or send encrypted files.':'Exchange encrypted files. Live chat from afar needs a site with forwarding.';
+  return '<div class="empty first-contact"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2>'+
+    '<p>Start a chat and a shared board.</p>'+
+    '<div class="route-choice" role="group" aria-label="Nearby"><h3>Nearby</h3><p class="sub">Connect directly on the same Wi-Fi.</p>'+
+      button('invite','Invite someone','primary','share')+'</div>'+
+    '<div class="route-choice" role="group" aria-label="Far away"><h3>Far away</h3><p class="sub">'+remote+'</p>'+
+      (links?button('card-link','Make a contact link','primary','share'):button('exchange','Exchange contact cards','primary','people'))+'</div>'+
+    button('paste-invite','Use an invitation','secondary','arrive')+
+    (links?button('exchange','Other ways to connect','link','folder'):'')+'</div>';
 }
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
@@ -20338,7 +20353,15 @@ function restorePostFocus(saved,reveal=false){
 }
 let renderedRoom;
 const boardMarkup=new WeakMap();
+// Reuse the same authenticated revision chosen for each visible headline.
+// Originals and ordinary replies retain their exact signed text and IDs.
+let topicVersions;
+function replyText(event){
+  const update=topicVersions.get(event);
+  return update?update.content.slice(topicUpdatePrefix.length).trim():event.content;
+}
 function renderPosts(r,focus){
+  topicVersions=new WeakMap();
   const posts=rows();
   const log=$('log'),end=log.scrollHeight-log.clientHeight-log.scrollTop<85;
   const messages=$('messages'),topics=[];
@@ -20349,6 +20372,7 @@ function renderPosts(r,focus){
     const byId=new Map(posts.map(e=>[e.id,e]));
     for(const {root,replies} of conversationThreads(r.id,posts)){
       const update=topicUpdate(root,replies);
+      if(update)topicVersions.set(root,update).set(update,update);
       let part=renderPost(root,true,0,null,update);
       for(const {event,depth} of replies)if(event!==update)part+=renderPost(event,true,depth,byId.get(event.parent));
       topics.push(part+'</article>');
@@ -20441,10 +20465,10 @@ function paint(focus=false){
       narrow.matches?'Enter adds a line · Tap Send':'Enter adds a line · Ctrl or ⌘ + Enter sends';
     if($('send-hint').textContent!==hint)$('send-hint').textContent=hint;
   }
-  if(r){$('write').placeholder=$('write').dataset.update?'What changed?':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
+  if(r){$('write').placeholder=$('write').dataset.update?'Write the full updated plan…':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
   if(mode==='web'){refreshGroupReview();refreshSharing();showDraftState();}
-  if(mode==='desktop'&&r)renderReply();
+  if(r)renderReply();
   sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
 }
@@ -20453,7 +20477,11 @@ function sizeComposer(){
   el.style.height='auto';el.style.height=el.scrollHeight+'px';
   const pending=mode==='web'&&book.postPending(here);
   $('post-status').hidden=!pending;
-  $('deliver').disabled=pending||!el.value.trim()||saving||localOnly||unavailableReply();
+  // An existing topic can use all 2,000 characters. Prefill it intact and
+  // explain the extra room needed for the update marker before permitting Send.
+  const limit=$('update-limit');
+  if(limit)limit.hidden=el.value.length<=el.maxLength;
+  $('deliver').disabled=pending||!el.value.trim()||saving||localOnly||unavailableReply()||blockedUpdate();
 }
 const draftWrites=new WeakMap();
 function showDraftState(){
@@ -20471,12 +20499,17 @@ function showDraftState(){
     message=draftWrites.get(d)||(!d.text.trim()?'':saved?.text===d.text&&saved.parent===d.parent?
       'Draft saved here':'Draft only in this tab · Edit to save');
   }
-  if(badge.textContent!==message)badge.textContent=message;
+  // One path to consent. Never enable device-wide storage just by typing.
+  if(badge.textContent!==message){
+    if(!book.keepDrafts()&&message){
+      badge.innerHTML='Draft only in this tab · '+button('draft-settings','Save in Settings','link');
+    }else badge.textContent=message;
+  }
   badge.hidden=!message;
 }
 function saveWebDraft(){
   const room=here,d=drafts.get(room);
-  if(!room||!d||!book.keepDrafts())return showDraftState();
+  if(!room||!d||d.template||d.text.length>2000||!book.keepDrafts())return showDraftState();
   if(d.text.trim())draftWrites.set(d,'Saving draft…');
   showDraftState();
   book.updateDraft(room,d.text,d.parent).then(()=>draftWrites.delete(d)).catch(()=>{
@@ -20492,25 +20525,35 @@ function editMode(updating){
   field.dataset.update=updating?'yes':'';
   field.maxLength=2000-(updating?topicUpdatePrefix.length:0);
 }
+function blockedUpdate(){
+  const field=$('write');
+  if(!field.dataset.update)return false;
+  const topic=ownTopic(reply);
+  return !topic||field.value.length>field.maxLength||drafts.get(here)?.template||
+    field.value.trim()===replyText(topic).trim();
+}
 function beginTopicUpdate(id){
   if(!ownTopic(id)||localOnly)return;
   if($('write').value||reply)throw Error('Finish your draft or cancel the reply before updating this topic.');
-  setReply(id);
-  editMode(true);renderReply();
-  $('write').placeholder='What changed?';
+  // Keep the starting text out of draft storage until the author edits it.
+  closeSheet();
+  drafts.set(here,{text:'',parent:id,template:true});
+  loadDraft();
   $('write').focus();
+  $('write').setSelectionRange(0,0);
 }
 function loadDraft(){
   const r=current();if(!r||!$('write'))return;
   const d=drafts.get(here)||(mode==='desktop'&&cacheEnabled&&!r.dm?storeGet(draftId()):null);
   reply=d?.parent||null;
   const text=d?.text??d?.content??'';
-  const updating=reply&&ownTopic(reply)&&text.startsWith(topicUpdatePrefix);
+  const topic=reply&&ownTopic(reply);
+  const updating=topic&&(d.template||text.startsWith(topicUpdatePrefix));
   editMode(updating);
   $('write').value=updating?text.slice(topicUpdatePrefix.length):text;
   if(mode==='web')showDraftState();
   renderReply();
-  $('write').placeholder=$('write').dataset.update?'What changed?':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
+  $('write').placeholder=$('write').dataset.update?'Write the full updated plan…':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
   sizeComposer();
 }
 // A missing parent can mean a mute on another screen, expiry, or an
@@ -20530,6 +20573,10 @@ function setReply(parent){
   $('write').focus();
 }
 function chooseReply(parent){
+  if(drafts.get(here)?.template){
+    drafts.delete(here);reply=null;
+    loadDraft();
+  }
   const text=$('write').value;
   if(!reply||parent===reply||!text.trim())return setReply(parent);
   const to=parent&&all.find(e=>e.room===here&&e.id===parent&&!e.private);
@@ -20538,7 +20585,7 @@ function chooseReply(parent){
   const state={parent,previous:reply,room:here,owner:profile.id,text};
   sheet(to?'Move your reply?':'Use your draft as a new '+kind+'?',
     '<p>Your text will stay in the writing box. Nothing will be sent.</p>'+
-    (to?'<p class="help break">Reply to <bdi>'+esc(authorName(to))+'</bdi> · '+esc(to.content.slice(0,120))+'</p>':
+    (to?'<p class="help break">Reply to <bdi>'+esc(authorName(to))+'</bdi> · '+esc(replyText(to).slice(0,120))+'</p>':
       '<p class="sub break">It will no longer be a reply in <bdi>'+esc(current().name)+'</bdi>.</p>')+
     button('keep-reply',$('write').dataset.update?'Keep updating':'Keep replying','primary')+
     button('change-reply',to?'Reply here instead':'Use as new '+kind,'secondary'));
@@ -20556,17 +20603,30 @@ function renderReply(){
   el.hidden=!reply;
   const updating=$('write').dataset.update;
   const marker=reply?(e?(updating?'updating:':'shown:'):'missing:')+reply:'';
-  if(el.dataset.target===marker)return;
+  const version=topicVersions.get(e)?.id||'';
+  if(updating&&drafts.get(here)?.template){
+    const plan=e?replyText(e):'';
+    if($('write').value!==plan)$('write').value=plan;
+  }
+  if(el.dataset.target===marker){
+    if(e&&el.dataset.version!==version){
+      el.dataset.version=version;
+      el.querySelector('.cut').textContent=replyText(e);
+    }
+    return;
+  }
   el.dataset.target=marker;
+  el.dataset.version=version;
   el.innerHTML=!reply?'':'<div class="fill">'+(e?
-    '<b>'+(updating?'Updating topic':'Reply to '+esc(authorName(e)))+'</b><span class="cut">'+esc(e.content)+'</span>':
+    '<b>'+(updating?'Updating topic':'Reply to '+esc(authorName(e)))+'</b><span class="cut">'+esc(replyText(e))+'</span>'+
+    (updating?'<span id="update-limit" hidden>Shorten to '+$('write').maxLength+' characters to save or send.</span>':''):
     '<b>Reply unavailable</b><span class="sub"> Cancel the reply to use your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
     '</div>'+iconBtn('cancel-reply',updating?'Cancel update':'Cancel reply','close');
 }
 async function sendMessage(){
   if(saving||localOnly||!current()||unavailableReply()||(mode==='web'&&book.postPending(here)))return;
   const originalDraft=drafts.get(here);
-  if(!$('write').value.trim()||($('write').dataset.update&&!ownTopic(reply)))return;
+  if(!$('write').value.trim()||blockedUpdate())return;
   const text=composerText().trim();
   const r=current(),parent=reply,author=profile.id,startedIn=mode;
   saving=true;sizeComposer();
@@ -21067,6 +21127,7 @@ function cacheDraft(){
   try{
     if(localStorage.getItem(publicKey())===null)return;
     const d=drafts.get(here);
+    if(d?.template||d?.text.length>2000)return;
     if(!storeSet(draftId(),d&&(d.text||d.parent)?{content:d.text,parent:d.parent}:null))toast('Couldn’t save this draft in your browser.');
   }catch{toast('Browser storage is unavailable.');}
 }
@@ -21554,7 +21615,9 @@ function pasteSheet(){
 }
 function exchange(){
   const site=mode==='web'&&relayAvailable();
-  sheet(site?'Exchange contact cards':'Exchange without Wi-Fi','<p>Share your contact card once in each direction. '+(site?'Compare each card’s code directly. Then open your chat and choose <b>Connect together → Connect via this site</b>. You can also share encrypted files.':'After that you can send encrypted files, even when you’re never online at the same time.')+'</p>'+
+  sheet('Exchange contact cards','<p>Send your card privately and ask for theirs. Open each other’s cards and compare both codes on a trusted call.</p>'+
+   (site?'<p>For live chat, both open your conversation and choose <b>Connect together → Connect via this site</b>. You can also exchange encrypted files.</p>':
+    '<p>Open your chat and choose <b>More ways → Send encrypted file</b>. Send the file privately. For live chat across networks, both people need the same site with forwarding.</p>')+
    (offersCardLink()?tab('card-link','Make a contact link','Include this site address','share'):'')+
    tab('card','Share my card','Name and public keys','share')+tab('receive','Open a card or update','From a person you know','folder')+
    withContactLabels(book.contacts()).map(c=>tab('pack','Send to '+c.name,'Their chat and board','lock',c.id)).join(''));
@@ -21582,8 +21645,9 @@ function linkToPeer(){
   $('paste-link').onsubmit=e=>{e.preventDefault();handle(()=>reviewDeviceLink($('private-url').value));};
 }
 function connections(){
-  sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
-    tab('exchange',mode==='web'&&relayAvailable()?'Exchange contact cards':'Exchange without Wi-Fi','Use contact cards and files','folder')+
+  sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Nearby','Invite someone on the same Wi-Fi','share')+
+    tab('exchange','Far away',relayAvailable()?'Exchange cards for live chat via this site':'Exchange cards for encrypted files','people')+
+    tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
     tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
@@ -21801,14 +21865,18 @@ function startPair(expected='',scope=''){
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
       else if(p.together){if(dialog.open)meetingFailed(p);}
-      else if(mode==='web'&&p.visible?.())pairFailed();
+      else if(mode==='web'&&p.visible?.())pairFailed(p);
       else if(mode==='web')toast('The invitation ended. You can start a new one.');
     }
   }};
   p.host=createDirect(p.handlers);pairing=p;return p;
 }
-function pairFailed(){
-  sheet('Couldn’t connect','<p>Keep both apps open on the same Wi-Fi. Some networks prevent devices from talking to each other.</p>'+button('invite','Try a new invitation','primary','refresh')+button('exchange','Use contact cards instead','secondary','folder'));
+// Closing during comparison looks the same as losing the connection.
+// Keep that choice private and use only the step shown on this device.
+const comparisonEnded='The other person may have cancelled, or the connection may have dropped. Try again if you both want to.';
+function pairFailed(p){
+  const advice=p?.comparisonShown?comparisonEnded:'Keep both apps open on the same Wi-Fi. Some networks prevent devices from talking to each other.';
+  sheet(p?.comparisonShown?'Connection ended':'Couldn’t connect','<p>'+advice+'</p>'+button('invite','Try a new invitation','primary','refresh')+button('exchange','Use contact cards instead','secondary','folder'));
 }
 function choosePair(expected,nearby){
   const p=pairing;
@@ -21853,6 +21921,7 @@ function pairSheet(p){
           '<p class="sub" id="membership-detail">Only if you both choose this, for this connection. You still approve introductions and joining separately. Group posts stay separate.</p>':
         '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
+    p.comparisonShown=true;
     if(p.together)$('sheet-title').focus({preventScroll:true});
   }else if(p.together)show('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
   else if(p.code&&status==='waiting'){
@@ -21995,8 +22064,8 @@ function relayAvailable(){
   return !!document.querySelector('meta[name="forum-relay"][content="1"]');
 }
 function siteChoice(p){
-  return '<p class="sub">On different networks? This site can pass encrypted '+(p.scope?'posts from this group only':'messages from your chat and board. Group invitations are optional')+'. It sees both network addresses, timing and traffic volume.</p>'+
-    button('via-relay','Connect via this site','secondary','lock');
+  return '<p class="sub">Far away? This site can pass encrypted '+(p.scope?'posts from this group only':'messages from your chat and board. Group invitations are optional')+'. It sees both network addresses, timing and traffic volume.</p>'+
+    button('via-relay','Connect via this site','primary','lock');
 }
 function meetingChoice(p){
   if(relayAvailable()){
@@ -22058,7 +22127,7 @@ async function startRelay(p){
   };
   p.meetDeadline=setTimeout(stop,85000);
   sheet('Connect with '+p.member,
-    '<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open.</p>'+
+    '<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>'+
     '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
   focusMeeting();
   try{
@@ -22112,10 +22181,11 @@ async function startMeeting(p){
 }
 function meetingFailed(p,reason){
   if(p.assisted){
-    const problem=p.relay?
-      '<p id="relay-problem" role="alert">Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.</p>':
-      '<p id="meet-problem" role="alert">Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.</p>';
-    sheet('Couldn’t connect',problem+(!p.relay&&relayAvailable()?siteChoice(p):'')+
+    const advice=p.comparisonShown?comparisonEnded:p.relay?
+      'Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.':
+      'Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.';
+    const problem='<p id="'+(p.relay?'relay':'meet')+'-problem" role="alert">'+advice+'</p>';
+    sheet(p.comparisonShown?'Connection ended':'Couldn’t connect',problem+(!p.relay&&relayAvailable()?siteChoice(p):'')+
       manualChoice()+(p.scope?button('group-connect','Try again','secondary','refresh',p.scope)+
         button('group-review','Share a group update','secondary','folder',p.scope):
         button('together','Try again','secondary','refresh',p.expected)+
@@ -22124,7 +22194,8 @@ function meetingFailed(p,reason){
     focusMeeting();
     return;
   }
-  sheet('Connection ended','<p>'+esc(reason||'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.')+'</p>'+
+  const advice=p.comparisonShown?comparisonEnded:'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.';
+  sheet('Connection ended','<p>'+esc(reason||advice)+'</p>'+
     (p.scope?button('group-connect','Try again','primary','refresh',p.scope)+
       button('group-review','Share a group update','secondary','folder',p.scope):
       button('together','Try again','primary','refresh',p.expected)+
@@ -23092,6 +23163,12 @@ async function dispatch(action,key,review){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
+    case 'draft-settings':
+      if(mode!=='web'||book.keepDrafts()||!drafts.get(here)?.text.trim())return;
+      settings();
+      $('remember-drafts').focus();
+      $('remember-drafts').scrollIntoView({block:'center'});
+      return;
     case 'website-boards':if(!DESKTOP&&mode==='web'&&!incoming)return websiteBoards();return;
     case 'travel-backup':case 'travel-restore':
       if(!DESKTOP&&mode==='web')return profileTravel(action==='travel-backup');
@@ -23253,7 +23330,8 @@ async function dispatch(action,key,review){
       if(!valid())return;
       showBook();showThread(book.room(c.id,'chat').id);
       sheet('Contact saved','<p class="break"><bdi>'+esc(person(c.id))+'</bdi> is saved on this device. Make sure they have your card too.</p>'+
-        '<p class="sub">To sync, both choose <b>Connect together</b> in the chat. At different times, exchange encrypted files.</p>'+
+        (relayAvailable()?'<p class="sub">Far away? Both choose <b>Connect together → Connect via this site</b> in the chat. For different schedules, exchange encrypted files.</p>':
+          '<p class="sub">On the same Wi-Fi, both choose <b>Connect together</b>. Far away? Open <b>More ways → Send encrypted file</b> in the chat.</p>')+
         (offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
         button('card','Share my card',offersCardLink()?'secondary':'primary','share')+button('close','Done','link'));
       focusMeeting();return;

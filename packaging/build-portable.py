@@ -100,7 +100,9 @@ Extract the whole folder. Choose one of the following ways to start.
 BROWSER CLIENT
 
 Open Common-Room-Client.html in a supported browser. Try Show me around,
-or start a conversation with one person on the same private network.
+or start a conversation with a friend nearby or far away.
+For live chat across networks, use a trusted site with forwarding.
+Without a site, exchange cards and encrypted update files privately.
 Choose Link to my computer for your main group, inbox and vote.
 See docs/linked-devices.md for the required private HTTPS setup.
 For public reading choose Website boards. See docs/website-boards.md.
