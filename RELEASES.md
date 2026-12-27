@@ -1,5 +1,37 @@
 # Release record
 
+## The Forum 2.20.0 · Private beta · 2026-12-27 Winnipeg
+
+### Find a conversation again
+
+On a trusted HTTPS installation, choose **Make a contact link**. Send it privately and compare all five code groups before saving each other. A returning friend can use the same link to reopen their last shared chat or board on that profile. [See both screens](docs/first-conversation.md#share-a-contact-link).
+
+A link shares a site address and the existing signed contact card. Anyone holding it can reuse it. It contains no posts, grants no group membership and cannot restore a lost account. QR and file sharing still work without a site address. Both browser and terminal can check a pasted link locally. Opening a link in a browser can load the site. **Contact saved** leaves the choice to start a connection with the people involved.
+
+### What we checked
+
+- The [HTTPS exercise](browser-tests/contact-link.py) used two Chromium profiles, checked the raw QR and file, inspected an unsent email draft and exchanged encrypted chat and board updates. Both browsers exited and reopened with the site stopped. Each profile could decline or reopen its own last room. [Two same-name contacts](browser-tests/names.py) kept separate drafts and histories. A late contact change blocked opening.
+- At 320 pixels and 200% text, a sticky heading could cover the controls. A reduced window could also hide Send. A hosted failure reproduced locally with wider glyphs. The header now gives the audience its own line. The checks require visible targets and keyboard access, and test Send at 500 and 460 pixels tall with three font settings. The [device worksheet](docs/device-check.html) records the return separately.
+- One local Linux setup run returned HTTP 400 on the founder’s restart. The original log cannot establish why. Fifteen reruns passed. The [fixture](test/setup.test.mjs) now reserves distinct port blocks, reports safe error categories and deliberately occupies the returning founder’s web port. It requires refusal, unchanged contacts and a successful explicit retry after release. Four workers completed three runs each.
+- The [hosted run](https://github.com/kafka-esq/the-forum/actions/runs/52065555042) checked an interrupted upgrade from 2.19.1, terminal interoperability and restarts in Chromium on Linux, macOS and Windows plus Firefox and WebKit on Linux. Source passed 215 Node and 82 Python tests. The protocol kit passed 35 Node and 82 Python tests, the website 47 Node tests and the compiled Linux build 34 tests. Suites overlap.
+
+### Additional local evidence
+
+- Separate 2.19.1 and 2.20.0 sites exchanged a new link and an older card, then sent encrypted updates both ways offline. Two fresh offline profiles also used the standalone HTML client and retained both conversations across a full exit. Chromium 143 on Linux made no HTTP requests in that file trial.
+- The extracted portable and compiled Linux builds both passed [desktop](browser-tests/desktop.py) and [recovery](browser-tests/recovery.py) checks. A lost restore response did not require a second restore. Pending private mail arrived once after opening the restored profile.
+- On one Linux machine with Node 24.24.0, `node bench/relay.mjs 1000` ran ten simulated pairs at a time. All 1,000 converged over 1,200 sessions including 200 reconnects, with 3,200 signed posts. In `node bench/live.mjs 60`, 60 peer instances used separate storage and loopback sockets. Fifteen wrote offline. All 1,593 expected remote copies arrived without duplicates. These runs do not establish internet capacity.
+
+Use the 2.19.0 build instructions below with [this source](https://github.com/kafka-esq/the-forum/tree/14cd8d979775025a2f87555fcea242e74c1a2225). The three ZIPs rebuilt identically. All six hashes below matched local and hosted builds. [Release limits](docs/beta-checklist.md) and [licensing decisions](docs/rights.md) remain open. No physical-device sign-off, independent review, voluntary adoption results or public deployment.
+
+```text
+d95f313a6ecb7c7744d318d384e12d9bf293c3bdf10d91f8f991a7d035d396bc  Common-Room-Client.html
+0cd5bb6919e123707e0aa93a6567c0eb158b3f3b75c282233d56ad4cb6870d93  docs/device-check.html
+acc2624c35fbf2cc515dbac6d9825d10cf660678532253ed792dc0d353e45956  The-Forum-2.20.0-linux-x64.tar.xz
+8a8f7eb447aaf285a797fe9339499bfbea96834f354810904afe3d078b90e2e2  The-Forum-2.20.0-portable.zip
+098d5142fa17405aa12537efe03983ea047d14c270579de5c75bd7f836158075  The-Forum-2.20.0-protocol-kit.zip
+249f4762fc88ac1a6ab0fff107e3ab224c00846eab53bd866d86e9edc66534d0  The-Forum-2.20.0-website.zip
+```
+
 ## The Forum 2.19.1 · Private beta · 2026-12-26 Winnipeg
 
 ### Pick up an invitation in the second tab
