@@ -226,7 +226,7 @@ def check():
             expect(a.locator('.topic .response')).to_contain_text('The short trail.')
             # Add a sibling before replying to the first branch. Both peers
             # must locate the exact parent independently of arrival order.
-            a.locator('.topic > [data-act=reply]').click()
+            a.locator('.topic > .topic-actions [data-act=reply]').click()
             post(a,'The north trail.')
             expect(b.locator('.response')).to_have_count(2)
             b.locator('.response').first.locator('[data-act=reply]').click()

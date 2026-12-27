@@ -207,7 +207,7 @@ def check(web, browser, old, new):
         first.enter(fresh, '#dismiss')
         first.open_room(fresh, board)
         print('PASS draft and parent persisted through failed and successful upgrades and stayed out of the owner backup')
-    first.enter(fresh, '.topic:has-text("'+first.TOPIC+'") > [data-act=reply]')
+    first.enter(fresh, '.topic:has-text("'+first.TOPIC+'") > .topic-actions [data-act=reply]')
     post(fresh, first.REPLY)
     fresh.reload()
     first.open_room(fresh, board)

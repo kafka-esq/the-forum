@@ -331,8 +331,11 @@ function renderPost(e,board=false,depth=0,parent=null,update=null){
       '<b class="update-label">Updated by the author</b>'+body(update.content.slice(topicUpdatePrefix.length).trim())+'</article>'+
       '<details class="original"><summary>Original topic</summary>'+header(e,more)+'<div class="body">'+esc(e.content)+'</div></details>':
       header(e,more)+context+(depth?'<div class="body">'+esc(e.content)+'</div>':body(e.content));
+    const respond=button('reply','Reply','link','chat',e.id);
+    const controls=own&&!depth&&e.parent===null&&!localOnly&&!e.private?
+      '<div class="topic-actions">'+respond+button('update-topic','Update topic','link','',e.id)+'</div>':respond;
     return '<article'+attr+' data-depth="'+depth+'" class="'+(depth?'response':'topic')+'">'+content+
-      button('reply','Reply','link','chat',e.id)+(depth?'</article>':'');
+      controls+(depth?'</article>':'');
   }
   const time=esc(clock(e.time))+(via?' · '+esc(via):'');
   return '<article'+attr+' class="post '+(own?'mine':'')+(showCopy?' with-copy':'')+'">'+(own?'':avatar(e.author,author))+'<div style="min-width:0">'+
@@ -355,9 +358,12 @@ function restorePostFocus(saved,reveal=false){
   target?.focus({preventScroll:true});
   if(reveal)target?.scrollIntoView({block:'nearest'});
 }
+let renderedRoom;
+const boardMarkup=new WeakMap();
 function renderPosts(r,focus){
   const posts=rows();
   const log=$('log'),end=log.scrollHeight-log.clientHeight-log.scrollTop<85;
+  const messages=$('messages'),topics=[];
   let html='';
   if(!r)html=narrow.matches?'':emptyInvite();
   else if(!posts.length)html='<div class="empty"><span class="pic">'+ic(r.format)+'</span><h2>'+(r.format==='board'?'Start a topic':'Say hello')+'</h2><p>'+esc(blurb(r))+'.</p></div>';
@@ -365,22 +371,42 @@ function renderPosts(r,focus){
     const byId=new Map(posts.map(e=>[e.id,e]));
     for(const {root,replies} of conversationThreads(r.id,posts)){
       const update=topicUpdate(root,replies);
-      html+=renderPost(root,true,0,null,update);
-      for(const {event,depth} of replies)if(event!==update)html+=renderPost(event,true,depth,byId.get(event.parent));
-      html+='</article>';
+      let part=renderPost(root,true,0,null,update);
+      for(const {event,depth} of replies)if(event!==update)part+=renderPost(event,true,depth,byId.get(event.parent));
+      topics.push(part+'</article>');
     }
+    html=topics.join('');
   }else{
     let last=0;
     for(const e of posts){if(!last||!sameDay(last,e.time))html+='<div class="divider">'+esc(day(e.time))+'</div>';html+=renderPost(e);last=e.time;}
   }
   const changed=lastLog!==html;
   const keep=changed&&focusedPost();
-  if(changed){
-    const expanded=Array.from($('messages').querySelectorAll('details.original[open]'),el=>el.parentElement.id);
-    $('messages').innerHTML=html;lastLog=html;
+  // Only reuse a complete, identical run of previously rendered articles.
+  // Reordering, late parents, changed names, edits and removals fall back
+  // to the full renderer. Copy receipts stay live outside the markup.
+  const sameView=changed&&lastLog&&renderedRoom===r?.id&&$('messages').firstElementChild?.matches('.topic,.divider');
+  if(sameView&&r?.format==='chat'&&html.startsWith(lastLog)){
+    $('messages').insertAdjacentHTML('beforeend',html.slice(lastLog.length));
+  }else if(changed){
+    const expanded=Array.from(messages.querySelectorAll('details.original[open]'),el=>el.parentElement.id);
+    // A reply usually changes the first thread. Keep the untouched tail,
+    // including its keyboard focus and expanded original topics.
+    const previous=sameView&&topics.length&&boardMarkup.get(messages);
+    let keepTail=0;
+    if(previous&&previous.length===messages.childElementCount){
+      while(keepTail<Math.min(previous.length,topics.length)&&
+        previous[previous.length-1-keepTail]===topics[topics.length-1-keepTail])keepTail++;
+    }
+    if(keepTail){
+      while(messages.childElementCount>keepTail)messages.firstElementChild.remove();
+      messages.insertAdjacentHTML('afterbegin',topics.slice(0,-keepTail).join(''));
+    }else messages.innerHTML=html;
     for(const id of expanded){const details=$(id)?.querySelector('details.original');if(details)details.open=true;}
     restorePostFocus(keep);
   }
+  if(changed)boardMarkup.set(messages,topics);
+  lastLog=html;renderedRoom=r?.id;
   if(mode==='web'&&r)refreshCopyStates(r);
   if(focus||(end&&!keep&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='chat'?log.scrollHeight:0;
 }
@@ -489,7 +515,7 @@ function editMode(updating){
   field.maxLength=2000-(updating?topicUpdatePrefix.length:0);
 }
 function beginTopicUpdate(id){
-  if(!ownTopic(id)||localOnly||!dialog.open)return;
+  if(!ownTopic(id)||localOnly)return;
   if($('write').value||reply)throw Error('Finish your draft or cancel the reply before updating this topic.');
   setReply(id);
   editMode(true);renderReply();

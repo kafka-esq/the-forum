@@ -18,7 +18,7 @@ Use **Send** on any screen. On boards and in narrow chats, Enter adds a line. In
 
 ## Change the plan
 
-Open **Message options** on your board topic and choose **Update topic**. Write the whole current plan, starting with the new headline. Send it, then reconnect or share an update so the other person gets it. Ask them to confirm the new time if it matters.
+On your board topic, choose **Update topic** beside **Reply**. You can also find it under **Message options**. Write the whole current plan, starting with the new headline. Send it, then reconnect or share an update so the other person gets it. Ask them to confirm the new time if it matters.
 
 <img src="images/topic-update.png" width="300" alt="Supper on Thursday at seven appears above a folded Original topic and the Reply button.">
 

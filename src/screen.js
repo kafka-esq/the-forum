@@ -168,9 +168,20 @@ const rows=(id=here)=>all.filter(e=>e.room===id);
 const person=id=>members.find(m=>m.id===id)?.name||'Unknown';
 const avatar=(id,name=person(id))=>'<span class="pic person p'+((id||'').charCodeAt(0)%4||0)+'" aria-hidden="true">'+esc(Array.from(name)[0]?.toLocaleUpperCase())+'</span>';
 const img=r=>r.dm||r.peer?avatar(r.peer||r.dm):'<span class="pic">'+ic(r.format==='board'?'board':'chat')+'</span>';
-const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+// Reuse formatters across a whole transcript. Refresh on return to pick
+// up a changed time zone or system language after travelling.
+let timeFormat,dateFormat;
+function resetTimeFormats(){
+  timeFormat=new Intl.DateTimeFormat([],{hour:'numeric',minute:'2-digit'});
+  dateFormat=new Intl.DateTimeFormat([],{month:'short',day:'numeric',year:'numeric'});
+}
+resetTimeFormats();
+window.addEventListener('pageshow',resetTimeFormats);
+window.addEventListener('languagechange',resetTimeFormats);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)resetTimeFormats();});
+const clock=t=>timeFormat.format(t);
 const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
-const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':new Date(t).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
+const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':dateFormat.format(t);
 const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/source/'+encodeURIComponent(SOURCE_VERSION)+'" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
 function welcome(content){
   $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';

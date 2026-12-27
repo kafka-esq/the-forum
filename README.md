@@ -10,7 +10,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 ![The Forum desktop client showing a group bulletin board, threaded replies and a private inbox](docs/images/desktop-board.png)
 
-[Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
+[iPhone release plan](docs/iphone.md) · [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
 ## Start with The Forum 2.22.0
 
@@ -43,7 +43,7 @@ For **four or more people**, or for community voting and offline mailboxes, each
 | Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
 | Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
 
-**Did the plan change?** On your own board topic, open **Message options → Update topic**. Post the whole new plan. People who receive the update in the main client see it at the top and can open **Original topic**. Other clients can show it as an ordinary reply.
+**Did the plan change?** On your own board topic, choose **Update topic** beside **Reply**. Post the whole new plan. People who receive the update in the main client see it at the top and can open **Original topic**. Other clients can show it as an ordinary reply.
 
 **Building a different client?** A discussion site can group signed posts into topics and nested replies, choose how to sort them and give each community its own style. The [website kit](board/README.md) has one readable board per service. Readers can follow public sites individually and read their topics together. Shared discovery, content voting and server-to-server federation remain open. Community elections are separate from ranking posts.
 

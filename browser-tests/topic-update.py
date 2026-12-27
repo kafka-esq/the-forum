@@ -20,6 +20,7 @@ REPLY = 'Topic update:\nDinner at eight'
 SEVEN = 'Dinner at seven'
 FINAL = 'Dinner at seven in the garden'
 UPDATE = '#sheet [data-act=update-topic]'
+SHORTCUT = '.topic > .topic-actions [data-act=update-topic]'
 OPTIONS = '[data-act=post-actions]'
 
 
@@ -43,10 +44,16 @@ def chat_keys(wide, narrow):
     field.press('Control+Enter')
     expect(field).to_have_value('')
     expect(wide.locator('.bubble')).to_have_text(['Can I bring\na friend?'])
+    # A locator would silently resolve a replacement row after the reply.
+    original = narrow.locator('#messages .post').element_handle()
+    text = original.eval_on_selector('.bubble', 'el => el.innerText')
     wide.fill('#write', 'Of course.')
     wide.press('#write', 'Enter')
     for page in wide, narrow:
         expect(page.locator('.bubble')).to_have_text(['Can I bring\na friend?', 'Of course.'])
+    assert original.evaluate('row => row.isConnected')
+    assert original.eval_on_selector('.bubble', 'el => el.innerText') == text
+    original.dispose()
     print('PASS the chat hints matched Enter on wide screens and Enter and Ctrl+Enter on narrow screens')
 
 
@@ -75,9 +82,9 @@ def options(page, *, latest=False):
     expect(page.locator('#sheet [data-message-preview]')).to_be_visible()
 
 
-def begin_update(page):
-    expect(page.locator(UPDATE)).to_have_accessible_name('Update topic')
-    first.enter(page, UPDATE)
+def begin_update(page, selector):
+    expect(page.locator(selector)).to_have_accessible_name('Update topic')
+    first.enter(page, selector)
     expect(page.locator('#write')).to_be_focused()
     expect(page.locator('#write')).to_have_value('')
     expect(page.locator('#replying b')).to_have_text('Updating topic')
@@ -139,8 +146,11 @@ def trial(pw, root):
         first.enter(a, '#deliver')
         expect(a.locator('#write')).to_have_value('')
         expect(b.locator('.topic h3')).to_have_text('Dinner at six', timeout=12000)
+        expect(b.locator(SHORTCUT)).to_have_count(0)
         options(b)
         expect(b.locator(UPDATE)).to_have_count(0)
+        original = b.locator('#sheet [data-message-preview]').get_attribute('data-message-preview')
+        assert original
         first.enter(b, '#dismiss')
         groups.reply(b, 'Dinner at six', REPLY)
         for page in a, b:
@@ -152,17 +162,14 @@ def trial(pw, root):
         print('PASS a reply using the update prefix kept its author in the preview and could not retitle the plan')
 
         cold.enable_drafts(a)
-        options(a)
-        original = a.locator('#sheet [data-message-preview]').get_attribute('data-message-preview')
-        assert original
-        begin_update(a)
+        begin_update(a, SHORTCUT)
         post(a, SEVEN)
         for page in a, b:
             plan(page, SEVEN)
         print('PASS the author changed the visible plan on both screens and kept the original and reply')
 
         options(a, latest=True)
-        begin_update(a)
+        begin_update(a, UPDATE)
         a.fill('#write', FINAL)
         expect(a.locator('#web-draft-status')).to_have_text('Draft saved here')
         a.context.set_offline(True)
