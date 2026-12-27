@@ -62,6 +62,12 @@ The [test run](https://github.com/kafka-esq/the-forum/actions/runs/52112753635) 
 
 The driver provided the three connections and simulated the decisions. People still need a way to find and agree on a path. This experiment has no ordinary client controls, public directory or automatic forwarding.
 
+**When the volunteers don’t know who needs to talk.** In the [next experiment](https://github.com/kafka-esq/the-forum/blob/9e0654145dbde4fc91317d39cf6474dd8e3ae67a/research/paired-helpers.md#finding-a-pair-without-exchanging-the-lists), River and Jo each offer help to up to four people they already know. Their devices compare temporary requests across the two sides. Each volunteer keeps their own contact list. Both know which local contacts asked for help and can infer relationships from timing. A request expires after 20 seconds, even if a withdrawal arrives late.
+
+In the [five-browser check](https://github.com/kafka-esq/the-forum/actions/runs/52115689201), Kiran chose Ash first. Ash and Mira chose each other. Only Ash and Mira reached the identity check. They both approved and exchanged 22 signed posts. Kiran received none. River stopped helping and all four underlying private links still worked in both directions.
+
+Separate simulations used 300 offers with eight callers and two volunteers each. In 100 runs, the intended pair matched and exchanged sample packets. No opening packet was sent in the 100 runs without a match or the 100 interrupted during confirmation. These were scripted tests on one computer. The volunteers were already connected and chose to help together. Finding willing volunteers on different networks and guiding people through the choices in the regular client remain open.
+
 **iPhone preview.** The [native project](https://github.com/kafka-esq/the-forum/tree/9eff4c7bc9b49a8d10b28728376d461437a02d11/ios) bundles the regular browser client separately from the volunteer trial. On an [iPhone 16 simulator running iOS 18.5](https://github.com/kafka-esq/the-forum/actions/runs/52102462215), a new profile retained the same contact comparison through a full process restart. The test opened the Files picker for a contact card, swiped down to cancel and repeated the export. Each time iOS confirmed cancellation, the temporary folder was gone and the original card returned. Saving to a provider, offline file import on a phone, a signed installation and an upgrade on physical hardware remain open.
 
 ### Release checks
