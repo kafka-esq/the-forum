@@ -2,7 +2,7 @@
 
 Ash and Mira have checked each other’s contact cards. Ash has a live connection to River. Mira has one to Jo. River and Jo already have a private connection. Nobody needs to send the other person their list of contacts.
 
-**Experimental branch only.** In the [browser trial](volunteers.md#when-there-is-no-common-helper), two volunteers let friends find one another across small lists of eligible contacts. Both volunteers need direct, approved links to one another and the people they choose. Each friend can [try up to three offers](path-choice.md). The separate fixed-pair experiment below still uses decisions supplied by the test driver.
+**Experimental branch only.** In the [browser trial](volunteers.md#when-there-is-no-common-helper), two volunteers let friends find one another across small lists of eligible contacts. The volunteers connect directly to one another. In a mutual search each friend can connect to their own volunteer directly or via an approved personal site connection. A volunteer can also [use two browser tabs](volunteers.md#help-from-two-browser-tabs). Each friend can [try up to three offers](path-choice.md). The separate fixed-pair experiment below still uses decisions supplied by the test driver.
 
 ## Finding a pair without exchanging the lists
 
@@ -36,7 +36,7 @@ The [caller controller](path-choice.md) tries up to three explicitly reviewed of
 4. Jo passes Mira’s requests to River and matching responses back to Mira. River matches the two encrypted requests by temporary slot. Only the endpoints use the existing [live exchange](../src/site-link.mjs) to open the contents.
 5. Either helper can withdraw. Closing any one link ends the path when detected. Nobody tries another contact automatically. The remaining healthy private links can continue to carry their own conversations.
 
-The fixed pair needs a prior way to agree on who should help. The experiment adds no directory or presence queries. A person without a starting connection still needs an invitation or some other way in. Volunteers learn their adjacent peers, packet sizes and timing. They can coordinate, record or drop traffic. Even one volunteer could infer which friends are communicating. No anonymity or availability guarantee follows from this design.
+The fixed pair still needs three direct connections and a prior way to agree on who should help. The experiment adds no directory or presence queries. A person without a starting connection still needs an invitation or some other way in. Volunteers learn their adjacent peers, packet sizes and timing. They can coordinate, record or drop traffic. Even one volunteer could infer which friends are communicating. No anonymity or availability guarantee follows from this design.
 
 ## Implementation boundaries
 
@@ -59,6 +59,8 @@ python3 -Bu browser-tests/volunteer.py
 
 The [adapter tests](paired-check.mjs) cover all 24 orderings of the four identities, refusals, wrong channels, side changes, expiry, a split packet, loss of each leg and both kinds of withdrawal. The last test runs 750 independent paths in batches of 30 with 3,000 simulated participants. It uses opaque sample rows and scripted failures.
 
-The [search tests](window-check.mjs) include simultaneous requests, duplicate and withdrawn slots, stale confirmation, cancellation during reservation and a changed opening packet. They also simulate 300 independent offers with two helpers and eight applicants each. One hundred runs include a matching pair, one hundred have no reciprocal request and one hundred lose the middle connection during confirmation. The simulation uses sample rows and 15 offers at a time.
+The [two-site check](../browser-tests/team-sites.py) uses two independently served local sites, a volunteer in two tabs of one browser and two friends with direct calls disabled. It checks withdrawal, mutual approval, chat delivery and use of the three original conversations after the temporary route ends.
+
+The [search tests](window-check.mjs) include simultaneous requests, duplicate and withdrawn slots, stale confirmation, cancellation during reservation and a changed opening packet. They also simulate 300 independent offers with two helpers and eight applicants each. One hundred runs include a matching pair, one hundred have no reciprocal request and one hundred lose the middle connection during confirmation. The simulation uses sample rows and 15 offers at a time. It varies the permitted contact types across direct, site and mixed sets using ordered in-memory queues. It does not measure site performance.
 
 The [browser check](../browser-tests/volunteer.py) first exercises one helper. It then runs four Chromium processes, three approved WebRTC links and the real endpoint exchange. A separate five-process test starts Kiran’s request first, checks that only Ash and Mira reach comparison, and verifies that all four private connections remain usable afterward. Linux CI uses `--same-host` to allow private addresses routed by that machine through loopback. The driver supplies the endpoints with each other’s test cards and a sample room. It does not carry any conversation packets between the browsers. It looks for sample content in both helpers’ traces and checks that each original channel works after withdrawal. This is a regression check on one computer. Real carriers, consent with ordinary users, independent review, operating costs and physical device behaviour remain untested.

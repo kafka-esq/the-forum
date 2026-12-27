@@ -1,7 +1,7 @@
 // Research only. End — matcher — forwarder — end. No public lookup,
 // chaining of offers, directory, automatic dialing or fallback.
-// A trusted local client supplies its already approved, ordered, direct
-// channels. The lab permits one trial per handle, even after a refusal.
+// A trusted client supplies approved, ordered personal channels. Only the
+// outer contacts may use a site. Each handle gets one trial, even on refusal.
 import {relayDecode} from '../src/core.mjs';
 import {pairWindow} from './pair-window.mjs';
 import {helperLinks} from './helper-links.mjs';
@@ -19,7 +19,9 @@ const matches = frame => typeof frame?.type === 'string' && frame.type.startsWit
 function claim(...links) {
   const peers = new Set();
   for (const link of links) {
-    check(link && Object.isFrozen(link) && !used.has(link) && link.direct===true &&
+    check(link && Object.isFrozen(link) && !used.has(link) &&
+      ((link.direct===true && (link.site===undefined || link.site===false)) ||
+       (link.direct===false && link.site===true)) &&
       link.authenticated===true && link.private===true && !link.scope && !link.via &&
       link.signal instanceof AbortSignal && !link.signal.aborted && typeof link.send==='function');
     relayDecode(link.local,32);
@@ -75,7 +77,8 @@ export function pairedCaller(parent,{onClose}={}) {
     if (source!==parent || !matches(frame)) return false;
     if (ended) return true;
     if (!lease) {
-      if ((frame.type!=='TWOFFER' && frame.type!=='TWOWINDOW') || !exact(frame,'type','lease','period') ||
+      if ((frame.type!=='TWOWINDOW' && !(parent.direct && frame.type==='TWOFFER')) ||
+          !exact(frame,'type','lease','period') ||
           !label(frame.lease) || !fresh(frame.period)) return true;
       lease = frame.lease;
       finding=frame.type==='TWOWINDOW';
@@ -98,9 +101,10 @@ export function pairedCaller(parent,{onClose}={}) {
 }
 
 export function pairedHelper({contact, contacts, bridge, role, onClose}) {
-  check(role==='match' || role==='pass');
+  check((role==='match' || role==='pass') && bridge?.direct===true);
   const matcher=role==='match', finding=contacts!==undefined;
   if (finding) check(contact===undefined && Array.isArray(contacts) && contacts.length>=1 && contacts.length<=4);
+  else check(contact?.direct===true);
   const candidates=Object.freeze(finding?[...contacts]:[contact]);
   let links=[...candidates,bridge];
   claim(...links);

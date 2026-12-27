@@ -1,8 +1,8 @@
-// One two-helper trial per authenticated direct connection. Invitations
+// One two-helper trial per approved connection. Invitations
 // stay passive until reviewed. Closing a trial never closes its parent.
 const teamInbox=new Map(),teamSpent=new WeakSet();
 let teamHost=null;
-const teamFree=link=>link?.direct&&!teamSpent.has(link)&&liveSupport(link)===link;
+const teamFree=link=>(link?.direct||link?.site)&&!teamSpent.has(link)&&liveSupport(link)===link;
 const teamLinks=()=>[...links.values()].map(p=>p.support).filter(teamFree);
 const teamRequests=()=>[...teamInbox.values()].filter(r=>r.ask&&!r.expired());
 const teamCurrent=row=>teamInbox.get(row.link)===row&&liveSupport(row.link)===row.link&&
@@ -31,6 +31,7 @@ function teamReceive(link,frame){
     return;
   }
   if(!teamFree(link)||!['TWOFIND','TWOWINDOW'].includes(frame.type)||
+    (frame.type==='TWOFIND'&&!link.direct)||
     Object.keys(frame).length!==3||typeof frame.lease!=='string'||!/^[0-9a-f]{32}$/.test(frame.lease)||
     !Number.isSafeInteger(frame.period)||Math.abs(frame.period-Math.floor(Date.now()/300000))>1)return;
   const row={link};
@@ -67,7 +68,7 @@ function teamMenu(){
   return '<div id="helper-requests" class="stack tight" aria-live="polite">'+
     button('helper-team-requests','Review help requests','secondary','people')+
     button('helper-team-partner','Work with another helper','secondary','people')+
-    '<p class="sub" id="team-needs-direct" hidden>To work with another helper, connect directly to that helper and a friend. Site links can’t do this. Reconnect after each two-helper offer, even if declined.</p></div>';
+    '<p class="sub" id="team-needs-direct" hidden>Connect directly to the other helper using Nearby. Each friend can connect via their own site with a compatible trial app. Reconnect after each two-helper offer, even if declined.</p></div>';
 }
 function refreshHelpMenu(){
   const entry=$('helper-tab'),panel=$('helper-requests');
@@ -82,7 +83,8 @@ function refreshHelpMenu(){
   }
   if(!panel)return;
   const [ask,partner]=panel.querySelectorAll('button');
-  const eligible=teamLinks().length>=2;
+  const eligibleLinks=teamLinks();
+  const eligible=eligibleLinks.length>=2&&eligibleLinks.some(link=>link.direct);
   if((!waiting&&document.activeElement===ask)||(!eligible&&document.activeElement===partner))focusMeeting();
   ask.hidden=!waiting;
   partner.hidden=!eligible;
@@ -127,7 +129,8 @@ function manageTeam(){
   reviews.set(dialog.querySelector('[data-act=helper-team-stop]'),active);
 }
 function teamPartners(asked){
-  const items=asked?teamRequests().map(request=>({link:request.link,request})):teamLinks().map(link=>({link}));
+  const items=asked?teamRequests().map(request=>({link:request.link,request})):
+    teamLinks().filter(link=>link.direct).map(link=>({link}));
   if(!items.length&&!asked)return teamEnded();
   sheet(asked?'Review help requests':'Choose another helper',
     (items.length?'<p>You each choose who can use your side of a temporary connection. Both helpers must agree.</p>':
@@ -184,7 +187,8 @@ function teamContacts({link:bridge,request}){
   const items=teamLinks().filter(link=>link!==bridge).map(link=>({link}));
   teamPicker({title:'Help with '+person(bridge.peer)+'?',request,items,limit:4,
     lead:'<p>'+(request?'This person asked for your help. ':'')+'Choose who can use your side. The first pair to find each other can connect.</p>',
-    details:'<p>Both helpers can see timing and traffic volume. Each sees their own contacts. Comparing notes could reveal who connected.</p>'+
+    details:'<p>Both helpers can see timing and traffic volume. Comparing notes could reveal who connected.</p>'+
+      (items.some(i=>i.link.site)?'<p class="sub">This site sees the network addresses, timing and traffic volume of connections through it.</p>':'')+
       '<p class="sub">Carry encrypted traffic for up to five minutes. Allow 4 MiB plus overhead. You can stop at any time. Each link can take part once before reconnecting.</p>',
     label:request?'Agree to help':'Ask to help together',
     valid:()=>!teamHost&&!helpers.hosting()&&(request?teamCurrent(request):teamFree(bridge)),available:i=>teamFree(i.link),
@@ -217,7 +221,8 @@ function teamSearch(){
     lead:'<p>Compare route numbers on your call. You may see different helper names for the same route. Choose together, then try at the same time.</p>'+
       '<p class="sub">Numbers can repeat. They don’t verify anyone. If you’re unsure, ask for a new offer.</p>'+
       '<span id="team-new" role="status" class="sub"></span>',
-    details:'<p>Every helper you select sees the attempt and may use up an offer. Each works with another volunteer. They see timing and traffic sizes and may infer who connected.</p>'+
+    details:'<p>Every helper you select sees the attempt and may use up an offer. One person may run both sides and see who connected. Helpers see timing and traffic sizes.</p>'+
+      (items.some(i=>i.link.site)?'<p class="sub">This site sees the network addresses, timing and traffic volume of connections through it.</p>':'')+
       '<p class="sub">We’ll try for 20 seconds. Compare a fresh code and both approve before your private chat and board sync. Either helper can stop the connection. It lasts up to five minutes.</p>',
     label:'Try selected helpers',valid:()=>!pairing&&current()?.peer===target&&!links.has(target),available:teamCurrent,
     submit:rows=>teamReady(target,rows)?together(target,'',false,false,{team:rows}):teamEnded()});

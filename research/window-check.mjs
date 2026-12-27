@@ -16,14 +16,15 @@ function seek(path,slot,side) {
   const row={slot:id(slot),side,data:data(slot,side)};
   return path.exchange(row,new AbortController().signal).catch(()=>false);
 }
-function pool(t,count=2,base=1) {
+function pool(t,count=2,base=1,siteContacts=[]) {
   const max=2+count*2, peers=[], edges=Array.from({length:max},()=>[]), signals=[];
   const wire=[], blocked=new Set(), delayed=[];
   function connect(x,y) {
     const drop=new AbortController();
     signals.push(drop);
     function handle(i,j) {
-      return Object.freeze({local:id(base+i),peer:id(base+j),direct:true,private:true,
+      const site=siteContacts.includes(Math.max(i,j));
+      return Object.freeze({local:id(base+i),peer:id(base+j),direct:!site,site,private:true,
         authenticated:true,signal:drop.signal,send(frame) {
           const copy=structuredClone(frame);
           assert.ok(JSON.stringify(copy).length<=49152);
@@ -283,11 +284,30 @@ test('review is one-use, four contacts per side at most, no list on the bridge',
   assert.ok(f.peers.slice(2).every(c=>!c.review()));
 });
 
+test('either site contact can lose its link after selection without spending a second route',async t=>{
+  for(const edge of [1,3]){
+    const f=pool(t,2,1,[2,4]);
+    await f.open();
+    const x=f.choose(2), y=f.choose(4);
+    assert.deepEqual(await Promise.all([seek(x,8,0),seek(y,8,1)]),[data(8,1),data(8,0)]);
+    const waiting=seek(edge===1?y:x,9,Number(edge===1));
+    await turn();
+    f.signals[edge].abort();
+    await f.drained();
+    assert.equal(await waiting,false);
+    assert.ok(x.signal.aborted&&y.signal.aborted);
+    assert.ok(!f.signals[0].signal.aborted);
+    assert.equal(f.frames('TWOMATCH').length,2);
+  }
+});
+
 test('3,000 simulated participants across 300 windows with competing requests, cancellations and loss',async()=>{
   const totals=[0,0,0], placements=new Set();
   for (let group=0;group<300;group+=15) await Promise.all(Array.from({length:15},async(_,index)=>{
     const n=group+index, mode=n%3;
-    const f=pool(null,4,1+10*n);
+    // Ordered test handles. Alternate direct, site and mixed outer links.
+    const sites=[[],[2,3,4,5,6,7,8,9],[2,5,7,8]][Math.floor(n/3)%3];
+    const f=pool(null,4,1+10*n,sites);
     const a=2+n%4, b=6+Math.floor(n/4)%4;
     try {
       await f.open();

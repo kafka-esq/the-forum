@@ -164,6 +164,8 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 #replying{display:flex;align-items:center;max-width:48rem;margin:0 auto .4rem;color:var(--muted);padding-left:.88rem;border-left:3px solid var(--accent)}
 #replying[hidden]{display:none}.statusbar{padding:.6rem 1rem;display:flex;align-items:center;justify-content:center;gap:.75rem;font-size:.84rem;background:var(--tint);color:var(--high);line-height:1.45}
 .statusbar button{padding:.2rem;min-height:32px;font-size:.85rem;text-decoration:underline;text-underline-offset:.15em;flex-shrink:0}
+#helper-guide{padding-block:0;gap:.4rem}
+#helper-guide [data-act=helper-continue]{min-height:44px;flex-shrink:1}
 .ways,.qh-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.24rem .85rem}
 .ways{justify-content:center}.ways button{min-height:44px;flex-shrink:1}
 #helper-ribbon{display:contents}
@@ -18154,8 +18156,8 @@ return {guestCaller,guestCode,readGuestTicket};
 const {pairedCaller,pairedHelper}=(()=>{
 // Research only. End — matcher — forwarder — end. No public lookup,
 // chaining of offers, directory, automatic dialing or fallback.
-// A trusted local client supplies its already approved, ordered, direct
-// channels. The lab permits one trial per handle, even after a refusal.
+// A trusted client supplies approved, ordered personal channels. Only the
+// outer contacts may use a site. Each handle gets one trial, even on refusal.
 
 
 
@@ -18173,7 +18175,9 @@ const matches = frame => typeof frame?.type === 'string' && frame.type.startsWit
 function claim(...links) {
   const peers = new Set();
   for (const link of links) {
-    check(link && Object.isFrozen(link) && !used.has(link) && link.direct===true &&
+    check(link && Object.isFrozen(link) && !used.has(link) &&
+      ((link.direct===true && (link.site===undefined || link.site===false)) ||
+       (link.direct===false && link.site===true)) &&
       link.authenticated===true && link.private===true && !link.scope && !link.via &&
       link.signal instanceof AbortSignal && !link.signal.aborted && typeof link.send==='function');
     relayDecode(link.local,32);
@@ -18229,7 +18233,8 @@ function pairedCaller(parent,{onClose}={}) {
     if (source!==parent || !matches(frame)) return false;
     if (ended) return true;
     if (!lease) {
-      if ((frame.type!=='TWOFFER' && frame.type!=='TWOWINDOW') || !exact(frame,'type','lease','period') ||
+      if ((frame.type!=='TWOWINDOW' && !(parent.direct && frame.type==='TWOFFER')) ||
+          !exact(frame,'type','lease','period') ||
           !label(frame.lease) || !fresh(frame.period)) return true;
       lease = frame.lease;
       finding=frame.type==='TWOWINDOW';
@@ -18252,9 +18257,10 @@ function pairedCaller(parent,{onClose}={}) {
 }
 
 function pairedHelper({contact, contacts, bridge, role, onClose}) {
-  check(role==='match' || role==='pass');
+  check((role==='match' || role==='pass') && bridge?.direct===true);
   const matcher=role==='match', finding=contacts!==undefined;
   if (finding) check(contact===undefined && Array.isArray(contacts) && contacts.length>=1 && contacts.length<=4);
+  else check(contact?.direct===true);
   const candidates=Object.freeze(finding?[...contacts]:[contact]);
   let links=[...candidates,bridge];
   claim(...links);
@@ -21767,7 +21773,9 @@ function openShell(){
    '<label class="searchbox">'+ic('search')+'<input id="search" type="search" aria-label="Search conversations" placeholder="Search conversations"></label>'+
    (mode==='web'?button('website-boards','Website boards','link','board'):'')+
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
-   '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div><div role="status" id="board-cue"></div>'+
+   '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header>'+
+   (!DESKTOP&&mode==='web'?'<div class="statusbar" id="helper-guide" hidden></div>':'')+
+   '<div class="statusbar" id="ribbon" hidden></div><div role="status" id="board-cue"></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
    '<form id="composer"><div id="post-status" class="row" hidden><span role="status" class="fill">Saved on this device. Refresh to see your post.</span>'+button('refresh-posts','Refresh','link','refresh')+'</div><div id="send-hint" class="sub"></div><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience send-hint" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
@@ -22182,6 +22190,7 @@ function paint(focus=false){
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
   if(mode==='web'&&!DESKTOP){
+    refreshHelperGuide(r);
     // A volunteer coming or going must not replace the button which
     // opened More ways. The native dialog needs it to return focus.
     if($('helper-ribbon'))refreshHelperRibbon();
@@ -23665,7 +23674,9 @@ function startPair(expected='',scope=''){
         p.canMatch=p.supported&&frame.helpMatch===1;
         p.helpPeriod=p.supported&&frame.helpPeriod===1;
         p.canAskAgain=p.helpPeriod&&frame.helpAgain===1;
-        p.canTeam=p.supported&&!p.relay&&frame.helpTeam===1;
+        // Pin each capability to its own transport on the first READY.
+        // Only a direct connection can join the two volunteers.
+        p.canTeam=p.supported&&(p.relay?!!p.expected&&frame.helpTeamSite===1:frame.helpTeam===1);
         p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
@@ -24354,7 +24365,8 @@ function updateHelper(p){
   controller.signal.addEventListener('abort',()=>p.withdrawals.clear(),{once:true});
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
-    again:p.canAskAgain===true,direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
+    direct:p.canTeam===true&&!p.relay,site:p.canTeam===true&&p.relay===true,
+    again:p.canAskAgain===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
     send:frame=>activeLink(p)&&!controller.signal.aborted&&
       (p.paused?holdWithdrawal(p,frame.type,frame.lease):p.host.send(frame))
   });
@@ -24396,6 +24408,29 @@ function helperStatus(hosted){
 }
 const availableHelpers=()=>[...links.values()]
   .filter(p=>p.support&&activeLink(p)&&!p.paused).map(p=>p.support);
+// Remember only that this tab left the checklist to open a chat or an
+// invitation. The shortcut never retains a contact or grants permission.
+const helperSetups=new WeakSet();
+function endHelperSetup(){
+  helperSetups.delete(book);
+  const el=$('helper-guide');
+  if(el)el.hidden=true;
+}
+window.addEventListener('pagehide',endHelperSetup);
+function refreshHelperGuide(room){
+  const el=$('helper-guide');
+  if(!el)return;
+  if(teamHost||helpers.hosting())return endHelperSetup();
+  el.hidden=!helperSetups.has(book)||!room?.peer||room.format!=='chat';
+  if(el.hidden)return;
+  // Keep the controls and keyboard focus stable through connection changes.
+  if(!el.firstChild)el.innerHTML='<span role="status" id="guide-progress"></span>'+
+    '<button type="button" data-act="helper-continue" aria-describedby="guide-progress">Continue helper setup</button>'+
+    iconBtn('helper-dismiss','Hide helper setup shortcut','close');
+  const ready=availableHelpers().length;
+  const progress=ready>=2?'Ready to choose':ready+' of 2 ready';
+  if($('guide-progress').textContent!==progress)$('guide-progress').textContent=progress;
+}
 // Keep actions in place through a disconnect. Opening a chat never starts
 // a handshake or volunteers this device. Both decisions still need consent.
 function refreshHelperSetup(){
@@ -24433,7 +24468,7 @@ function helperSetup(extra){
     tab('invite','Invite someone nearby','On the same Wi-Fi','share')+
     tab('receive','Open an invitation or card','Scan, paste or open a file','arrive')+
     tab('exchange','Exchange contact cards',relayAvailable()?'Then connect via this site':'Save a contact for later','people')+
-    '<p class="sub">Come back to <b>+ → Help two people connect</b> to make your offer. Ask both first. They’ll also need each other’s cards.</p>'+
+    '<p class="sub">In either chat, choose <b>Continue helper setup</b> to come back here. Ask both first. They’ll also need each other’s cards.</p>'+
     extra+button('close','Done','link')+'</div>');
   refreshHelpMenu();
   refreshHelperSetup();
@@ -24627,6 +24662,12 @@ function helperChoice(offer,target,original=[]){
   focusMeeting();
 }
 function helperAction(action,review){
+  if(action==='helper-continue'||action==='helper-dismiss'){
+    if(dialog.open||!helperSetups.has(book)||$('helper-guide')?.hidden!==false)return;
+    if(action==='helper-continue')return helperPanel();
+    endHelperSetup();
+    return ($('ribbon').querySelector('[data-act=together]')||$('title').querySelector('[data-act=info]'))?.focus();
+  }
   if(action==='helper-open'){
     // If the request went away, keep this shortcut separate from offering.
     if(dialog.open&&$('helper-tab')?.hasAttribute('data-request')&&!teamHost&&!helpers.hosting())return teamPartners(true);
@@ -24678,11 +24719,11 @@ function helperAction(action,review){
   if(action==='helper-use')return together(target,'',false,false,review.offer);
 }
 
-// One two-helper trial per authenticated direct connection. Invitations
+// One two-helper trial per approved connection. Invitations
 // stay passive until reviewed. Closing a trial never closes its parent.
 const teamInbox=new Map(),teamSpent=new WeakSet();
 let teamHost=null;
-const teamFree=link=>link?.direct&&!teamSpent.has(link)&&liveSupport(link)===link;
+const teamFree=link=>(link?.direct||link?.site)&&!teamSpent.has(link)&&liveSupport(link)===link;
 const teamLinks=()=>[...links.values()].map(p=>p.support).filter(teamFree);
 const teamRequests=()=>[...teamInbox.values()].filter(r=>r.ask&&!r.expired());
 const teamCurrent=row=>teamInbox.get(row.link)===row&&liveSupport(row.link)===row.link&&
@@ -24711,6 +24752,7 @@ function teamReceive(link,frame){
     return;
   }
   if(!teamFree(link)||!['TWOFIND','TWOWINDOW'].includes(frame.type)||
+    (frame.type==='TWOFIND'&&!link.direct)||
     Object.keys(frame).length!==3||typeof frame.lease!=='string'||!/^[0-9a-f]{32}$/.test(frame.lease)||
     !Number.isSafeInteger(frame.period)||Math.abs(frame.period-Math.floor(Date.now()/300000))>1)return;
   const row={link};
@@ -24747,7 +24789,7 @@ function teamMenu(){
   return '<div id="helper-requests" class="stack tight" aria-live="polite">'+
     button('helper-team-requests','Review help requests','secondary','people')+
     button('helper-team-partner','Work with another helper','secondary','people')+
-    '<p class="sub" id="team-needs-direct" hidden>To work with another helper, connect directly to that helper and a friend. Site links can’t do this. Reconnect after each two-helper offer, even if declined.</p></div>';
+    '<p class="sub" id="team-needs-direct" hidden>Connect directly to the other helper using Nearby. Each friend can connect via their own site with a compatible trial app. Reconnect after each two-helper offer, even if declined.</p></div>';
 }
 function refreshHelpMenu(){
   const entry=$('helper-tab'),panel=$('helper-requests');
@@ -24762,7 +24804,8 @@ function refreshHelpMenu(){
   }
   if(!panel)return;
   const [ask,partner]=panel.querySelectorAll('button');
-  const eligible=teamLinks().length>=2;
+  const eligibleLinks=teamLinks();
+  const eligible=eligibleLinks.length>=2&&eligibleLinks.some(link=>link.direct);
   if((!waiting&&document.activeElement===ask)||(!eligible&&document.activeElement===partner))focusMeeting();
   ask.hidden=!waiting;
   partner.hidden=!eligible;
@@ -24807,7 +24850,8 @@ function manageTeam(){
   reviews.set(dialog.querySelector('[data-act=helper-team-stop]'),active);
 }
 function teamPartners(asked){
-  const items=asked?teamRequests().map(request=>({link:request.link,request})):teamLinks().map(link=>({link}));
+  const items=asked?teamRequests().map(request=>({link:request.link,request})):
+    teamLinks().filter(link=>link.direct).map(link=>({link}));
   if(!items.length&&!asked)return teamEnded();
   sheet(asked?'Review help requests':'Choose another helper',
     (items.length?'<p>You each choose who can use your side of a temporary connection. Both helpers must agree.</p>':
@@ -24864,7 +24908,8 @@ function teamContacts({link:bridge,request}){
   const items=teamLinks().filter(link=>link!==bridge).map(link=>({link}));
   teamPicker({title:'Help with '+person(bridge.peer)+'?',request,items,limit:4,
     lead:'<p>'+(request?'This person asked for your help. ':'')+'Choose who can use your side. The first pair to find each other can connect.</p>',
-    details:'<p>Both helpers can see timing and traffic volume. Each sees their own contacts. Comparing notes could reveal who connected.</p>'+
+    details:'<p>Both helpers can see timing and traffic volume. Comparing notes could reveal who connected.</p>'+
+      (items.some(i=>i.link.site)?'<p class="sub">This site sees the network addresses, timing and traffic volume of connections through it.</p>':'')+
       '<p class="sub">Carry encrypted traffic for up to five minutes. Allow 4 MiB plus overhead. You can stop at any time. Each link can take part once before reconnecting.</p>',
     label:request?'Agree to help':'Ask to help together',
     valid:()=>!teamHost&&!helpers.hosting()&&(request?teamCurrent(request):teamFree(bridge)),available:i=>teamFree(i.link),
@@ -24897,7 +24942,8 @@ function teamSearch(){
     lead:'<p>Compare route numbers on your call. You may see different helper names for the same route. Choose together, then try at the same time.</p>'+
       '<p class="sub">Numbers can repeat. They don’t verify anyone. If you’re unsure, ask for a new offer.</p>'+
       '<span id="team-new" role="status" class="sub"></span>',
-    details:'<p>Every helper you select sees the attempt and may use up an offer. Each works with another volunteer. They see timing and traffic sizes and may infer who connected.</p>'+
+    details:'<p>Every helper you select sees the attempt and may use up an offer. One person may run both sides and see who connected. Helpers see timing and traffic sizes.</p>'+
+      (items.some(i=>i.link.site)?'<p class="sub">This site sees the network addresses, timing and traffic volume of connections through it.</p>':'')+
       '<p class="sub">We’ll try for 20 seconds. Compare a fresh code and both approve before your private chat and board sync. Either helper can stop the connection. It lasts up to five minutes.</p>',
     label:'Try selected helpers',valid:()=>!pairing&&current()?.peer===target&&!links.has(target),available:teamCurrent,
     submit:rows=>teamReady(target,rows)?together(target,'',false,false,{team:rows}):teamEnded()});
@@ -26149,7 +26195,11 @@ async function dispatch(action,key,review){
       p.allowMembership=!!(!p.via&&p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
       const ready=p.via?{}:p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
       if(p.relay&&!p.via)ready.end=1;
-      if(!DESKTOP&&!p.scope&&!p.via){ready.help=1;ready.helpMatch=1;ready.helpPeriod=1;ready.helpAgain=1;if(!p.relay)ready.helpTeam=1;}
+      if(!DESKTOP&&!p.scope&&!p.via){
+        ready.help=1;ready.helpMatch=1;ready.helpPeriod=1;ready.helpAgain=1;
+        if(!p.relay)ready.helpTeam=1;
+        else if(p.expected)ready.helpTeamSite=1;
+      }
       if(!p.host.send({type:'READY',...ready,...(p.team?{}:{resume:1}),binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
@@ -26266,7 +26316,10 @@ document.addEventListener('click',e=>{
   b.setAttribute('aria-disabled','true');
   handle(async()=>{
     try{
-      if(b.isConnected&&!b.disabled)await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));
+      if(!b.isConnected||b.disabled)return;
+      if(!DESKTOP&&mode==='web'&&dialog.open&&b.closest('#helper-setup')&&
+          ['open','invite','receive','exchange','resume'].includes(b.dataset.act))helperSetups.add(book);
+      await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));
     }finally{b.removeAttribute('aria-disabled');}
   });
 });

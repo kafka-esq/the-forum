@@ -81,7 +81,9 @@ function openShell(){
    '<label class="searchbox">'+ic('search')+'<input id="search" type="search" aria-label="Search conversations" placeholder="Search conversations"></label>'+
    (mode==='web'?button('website-boards','Website boards','link','board'):'')+
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
-   '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div><div role="status" id="board-cue"></div>'+
+   '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header>'+
+   (!DESKTOP&&mode==='web'?'<div class="statusbar" id="helper-guide" hidden></div>':'')+
+   '<div class="statusbar" id="ribbon" hidden></div><div role="status" id="board-cue"></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
    '<form id="composer"><div id="post-status" class="row" hidden><span role="status" class="fill">Saved on this device. Refresh to see your post.</span>'+button('refresh-posts','Refresh','link','refresh')+'</div><div id="send-hint" class="sub"></div><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience send-hint" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
@@ -496,6 +498,7 @@ function paint(focus=false){
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
   if(mode==='web'&&!DESKTOP){
+    refreshHelperGuide(r);
     // A volunteer coming or going must not replace the button which
     // opened More ways. The native dialog needs it to return focus.
     if($('helper-ribbon'))refreshHelperRibbon();

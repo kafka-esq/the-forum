@@ -50,11 +50,18 @@ The common rows retain their relative order even if one person has extra offers.
 
 See [ordering and collision checks](discovery-check.mjs) and [the simulated comparison](discovery-load.mjs).
 
-## Two volunteers on existing direct links
+## Two volunteers with a direct connection to each other
 
-The [two-helper browser controls](../src/help-together.js) use a separate optional capability. Announce numeric `helpTeam` equal to 1 together with `help` on the first authenticated personal READY of a direct link. Ignore later changes. Site connections, groups and previously helped connections cannot be legs of this extension. Handle TWO-prefixed messages separately from both ordinary posts and the single-volunteer codec.
+The [two-helper browser controls](../src/help-together.js) use two optional capabilities. Each requires numeric `help` equal to 1 on the first authenticated personal READY. Identify the transport locally. Ignore a flag for the wrong transport and ignore later changes. Both sides must approve the original connection before handling TWO messages. A group link or a connection via a helper is ineligible.
 
-- Use one offer per approved direct link. The first volunteer chooses one partner and one to four local contacts. Only the partner receives TWOFIND with a fresh lease and starting five-minute period. The local pending request expires after one minute and can be declined. Approval must refer to that request and a local selection of one to four contacts. Both sides keep their lists private.
+| Personal connection | Additional numeric flag on READY | Permitted role |
+| --- | --- | --- |
+| Direct | `helpTeam` equal to 1 | Contact or volunteer partner |
+| Via the current site to a verified contact | `helpTeamSite` equal to 1 | Contact in a mutual search |
+
+Only a direct link between volunteers can open or receive a TWOFIND request. A site contact can receive TWOWINDOW, choose an offer and use the selected connection. The fixed-pair experiment requires direct links throughout. A missing capability leaves the original personal chat intact. The extension changes no site request, origin rule, forwarding budget or group permission. Handle TWO-prefixed messages separately from both ordinary posts and the single-volunteer codec.
+
+- Use one offer per approved link. The first volunteer chooses one partner and one to four local contacts. Only the partner receives TWOFIND with a fresh lease and starting five-minute period. The local pending request expires after one minute and can be declined. Approval must refer to that request and a local selection of one to four contacts. Both sides keep their lists private.
 - Follow the [matching exchange](paired-helpers.md#finding-a-pair-without-exchanging-the-lists) and [path selection](path-choice.md). Either volunteer can end the route. Losing an unused candidate after a match has no effect on the selected pair.
 - The confirmed inner link uses READY with exactly `type` and `binding`. After both approvals, allow HAVE, WANT, NEXT and EVENT only for the saved pair’s chat and board. The room on a signed event must agree with the frame and be verified by the receiving client. Never forward group controls, introductions or a request to choose another route.
 

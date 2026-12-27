@@ -155,7 +155,8 @@ function updateHelper(p){
   controller.signal.addEventListener('abort',()=>p.withdrawals.clear(),{once:true});
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
-    again:p.canAskAgain===true,direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
+    direct:p.canTeam===true&&!p.relay,site:p.canTeam===true&&p.relay===true,
+    again:p.canAskAgain===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
     send:frame=>activeLink(p)&&!controller.signal.aborted&&
       (p.paused?holdWithdrawal(p,frame.type,frame.lease):p.host.send(frame))
   });
@@ -197,6 +198,29 @@ function helperStatus(hosted){
 }
 const availableHelpers=()=>[...links.values()]
   .filter(p=>p.support&&activeLink(p)&&!p.paused).map(p=>p.support);
+// Remember only that this tab left the checklist to open a chat or an
+// invitation. The shortcut never retains a contact or grants permission.
+const helperSetups=new WeakSet();
+function endHelperSetup(){
+  helperSetups.delete(book);
+  const el=$('helper-guide');
+  if(el)el.hidden=true;
+}
+window.addEventListener('pagehide',endHelperSetup);
+function refreshHelperGuide(room){
+  const el=$('helper-guide');
+  if(!el)return;
+  if(teamHost||helpers.hosting())return endHelperSetup();
+  el.hidden=!helperSetups.has(book)||!room?.peer||room.format!=='chat';
+  if(el.hidden)return;
+  // Keep the controls and keyboard focus stable through connection changes.
+  if(!el.firstChild)el.innerHTML='<span role="status" id="guide-progress"></span>'+
+    '<button type="button" data-act="helper-continue" aria-describedby="guide-progress">Continue helper setup</button>'+
+    iconBtn('helper-dismiss','Hide helper setup shortcut','close');
+  const ready=availableHelpers().length;
+  const progress=ready>=2?'Ready to choose':ready+' of 2 ready';
+  if($('guide-progress').textContent!==progress)$('guide-progress').textContent=progress;
+}
 // Keep actions in place through a disconnect. Opening a chat never starts
 // a handshake or volunteers this device. Both decisions still need consent.
 function refreshHelperSetup(){
@@ -234,7 +258,7 @@ function helperSetup(extra){
     tab('invite','Invite someone nearby','On the same Wi-Fi','share')+
     tab('receive','Open an invitation or card','Scan, paste or open a file','arrive')+
     tab('exchange','Exchange contact cards',relayAvailable()?'Then connect via this site':'Save a contact for later','people')+
-    '<p class="sub">Come back to <b>+ → Help two people connect</b> to make your offer. Ask both first. They’ll also need each other’s cards.</p>'+
+    '<p class="sub">In either chat, choose <b>Continue helper setup</b> to come back here. Ask both first. They’ll also need each other’s cards.</p>'+
     extra+button('close','Done','link')+'</div>');
   refreshHelpMenu();
   refreshHelperSetup();
@@ -428,6 +452,12 @@ function helperChoice(offer,target,original=[]){
   focusMeeting();
 }
 function helperAction(action,review){
+  if(action==='helper-continue'||action==='helper-dismiss'){
+    if(dialog.open||!helperSetups.has(book)||$('helper-guide')?.hidden!==false)return;
+    if(action==='helper-continue')return helperPanel();
+    endHelperSetup();
+    return ($('ribbon').querySelector('[data-act=together]')||$('title').querySelector('[data-act=info]'))?.focus();
+  }
   if(action==='helper-open'){
     // If the request went away, keep this shortcut separate from offering.
     if(dialog.open&&$('helper-tab')?.hasAttribute('data-request')&&!teamHost&&!helpers.hosting())return teamPartners(true);

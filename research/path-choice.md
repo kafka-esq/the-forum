@@ -22,7 +22,7 @@ Both phones could pick different paths if each just used its first reply. The [c
 4. Only a confirmed choice can expose a comparison or accept READY. One side can reach comparison before the other. A lost confirmation can prevent completion. No event can be sent or received through the adapter before both READY decisions on that path. The application still verifies each signed post.
 5. Stop after 20 seconds without confirmation. Check both clocks on access as well as scheduling the timeout. A path lost before a proposal may leave another approved choice available. After a proposal is accepted locally, losing it ends that attempt. Stopping, cancelling or closing it cannot resume a discarded path.
 
-The [browser trial](volunteers.md#when-there-is-no-common-helper) binds choices to live direct links, rechecks the saved contact before starting and after selection, and attaches only after the comparison. The browser supplies both private room IDs to enable HAVE, WANT, NEXT and EVENT. The original one-room harness accepts only EVENT after approval. The guard against simultaneous attempts is local to one JavaScript module instance. It does not coordinate separate tabs or devices.
+The [browser trial](volunteers.md#when-there-is-no-common-helper) binds choices to approved direct or personal site connections, rechecks the saved contact before starting and after selection, and attaches only after the comparison. The browser supplies both private room IDs to enable HAVE, WANT, NEXT and EVENT. The original one-room harness accepts only EVENT after approval. The guard against simultaneous attempts is local to one JavaScript module instance. It does not coordinate separate tabs or devices.
 
 ## Reproduce
 

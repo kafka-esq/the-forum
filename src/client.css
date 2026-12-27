@@ -158,6 +158,8 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 #replying{display:flex;align-items:center;max-width:48rem;margin:0 auto .4rem;color:var(--muted);padding-left:.88rem;border-left:3px solid var(--accent)}
 #replying[hidden]{display:none}.statusbar{padding:.6rem 1rem;display:flex;align-items:center;justify-content:center;gap:.75rem;font-size:.84rem;background:var(--tint);color:var(--high);line-height:1.45}
 .statusbar button{padding:.2rem;min-height:32px;font-size:.85rem;text-decoration:underline;text-underline-offset:.15em;flex-shrink:0}
+#helper-guide{padding-block:0;gap:.4rem}
+#helper-guide [data-act=helper-continue]{min-height:44px;flex-shrink:1}
 .ways,.qh-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.24rem .85rem}
 .ways{justify-content:center}.ways button{min-height:44px;flex-shrink:1}
 #helper-ribbon{display:contents}

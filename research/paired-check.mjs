@@ -88,7 +88,7 @@ test('no outgoing offers before both decisions, refusal and copied decisions gra
   assert.throws(()=>m.offer());
 });
 
-test('only two real private direct legs, no nested or borrowed channels',t=>{
+test('the fixed pair needs private direct legs, no nested or borrowed channels',t=>{
   const s=new AbortController();
   const a=handle(1,2,s.signal,()=>true),b=handle(1,3,s.signal,()=>true);
   for (const patch of [{direct:false},{private:false},{via:'route'},{scope:'room'},
@@ -99,6 +99,31 @@ test('only two real private direct legs, no nested or borrowed channels',t=>{
   assert.throws(()=>pairedHelper({role:'match',contact:a,bridge:{...b}}));
   s.abort();
   assert.throws(()=>pairedCaller(a));
+});
+
+test('a site link can join a contact list but cannot bridge, nest or accept a fixed offer',t=>{
+  const s=new AbortController();
+  t.after(()=>s.abort());
+  const site=Object.freeze({...handle(1,2,s.signal,()=>true),direct:false,site:true});
+  const direct=handle(1,3,s.signal,()=>true);
+  for(const role of ['match','pass']){
+    assert.throws(()=>pairedHelper({role,contacts:[direct],bridge:site}));
+    assert.throws(()=>pairedHelper({role,contact:site,bridge:direct}));
+    for(const patch of [{site:false},{direct:true},{direct:undefined},{site:1},{via:'helper'},
+        {scope:'group'},{authenticated:false},{private:false}]){
+      const invalid=Object.freeze({...site,...patch});
+      assert.throws(()=>pairedHelper({role,contacts:[invalid],bridge:direct}));
+      assert.throws(()=>pairedCaller(invalid));
+    }
+  }
+  const caller=pairedCaller(site);
+  const offer={type:'TWOFFER',lease:'a'.repeat(32),period:Math.floor(Date.now()/300000)};
+  caller.receive(site,offer);
+  assert.equal(caller.review(),undefined);
+  caller.receive(site,{...offer,type:'TWOWINDOW'});
+  assert.equal(caller.review().matching,true);
+  caller.stop();
+  assert.throws(()=>pairedCaller(site));
 });
 
 function* permutations(xs) {

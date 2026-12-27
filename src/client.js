@@ -177,7 +177,11 @@ async function dispatch(action,key,review){
       p.allowMembership=!!(!p.via&&p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
       const ready=p.via?{}:p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
       if(p.relay&&!p.via)ready.end=1;
-      if(!DESKTOP&&!p.scope&&!p.via){ready.help=1;ready.helpMatch=1;ready.helpPeriod=1;ready.helpAgain=1;if(!p.relay)ready.helpTeam=1;}
+      if(!DESKTOP&&!p.scope&&!p.via){
+        ready.help=1;ready.helpMatch=1;ready.helpPeriod=1;ready.helpAgain=1;
+        if(!p.relay)ready.helpTeam=1;
+        else if(p.expected)ready.helpTeamSite=1;
+      }
       if(!p.host.send({type:'READY',...ready,...(p.team?{}:{resume:1}),binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
@@ -294,7 +298,10 @@ document.addEventListener('click',e=>{
   b.setAttribute('aria-disabled','true');
   handle(async()=>{
     try{
-      if(b.isConnected&&!b.disabled)await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));
+      if(!b.isConnected||b.disabled)return;
+      if(!DESKTOP&&mode==='web'&&dialog.open&&b.closest('#helper-setup')&&
+          ['open','invite','receive','exchange','resume'].includes(b.dataset.act))helperSetups.add(book);
+      await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));
     }finally{b.removeAttribute('aria-disabled');}
   });
 });

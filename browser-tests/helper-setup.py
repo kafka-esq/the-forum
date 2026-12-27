@@ -12,6 +12,8 @@ import together
 
 ui = import_module('peer-help')
 SETUP = '#helper-setup '
+CONTINUE = '#helper-guide [data-act=helper-continue]'
+HIDE = '#helper-guide [data-act=helper-dismiss]'
 
 
 def disconnect(page):
@@ -33,6 +35,15 @@ def check(ash, host, mira, base):
     ash.goto(base + '#join=' + host.locator('#outgoing').input_value())
     first.complete(host, ash, True)
     first_chat = host.locator(groups.CURRENT).get_attribute('data-key')
+    expect(ash.locator(CONTINUE)).to_be_hidden()
+    expect(host.locator('#guide-progress')).to_have_text('1 of 2 ready')
+    first.enter(host, CONTINUE)
+    expect(progress).to_contain_text('1 of 2 connected')
+    host.keyboard.press('Escape')
+    expect(host.locator(CONTINUE)).to_be_focused()
+    first.enter(host, HIDE)
+    expect(host.locator(CONTINUE)).to_be_hidden()
+    expect(host.locator('#title [data-act=info]')).to_be_focused()
     card, fingerprint = ui.card(mira)
     second_chat = bridge.add(mira, ui.card(host))
     assert second_chat and first_chat and first_chat != second_chat
@@ -48,7 +59,9 @@ def check(ash, host, mira, base):
     first.enter(host, ui.SHEET % 'close')
 
     post(mira, groups.OTHER)
-    ui.manage(host)
+    expect(host.locator('#guide-progress')).to_have_text('1 of 2 ready')
+    fits(host)
+    first.enter(host, CONTINUE)
     expect(progress).to_contain_text('1 of 2 connected')
     first.enter(host, SETUP + f'[data-act=open][data-key="{second_chat}"]')
     expect(host.locator(ui.OFF)).to_be_focused()
@@ -65,7 +78,9 @@ def check(ash, host, mira, base):
     post(ash, groups.PRIVATE)
     first.open_room(host, first_chat)
     expect(host.locator('#messages')).to_contain_text(groups.PRIVATE, timeout=12000)
-    ui.manage(host)
+    expect(host.locator('#guide-progress')).to_have_text('Ready to choose')
+    expect(mira.locator(CONTINUE)).to_be_hidden()
+    first.enter(host, CONTINUE)
     expect(host.locator('#sheet [name=helper-person]')).to_have_count(2)
     for name in ('Ash', 'Mira'):
         expect(host.get_by_role('checkbox', name=name, exact=True)).to_be_checked()
@@ -76,16 +91,25 @@ def check(ash, host, mira, base):
     print('PASS both private links live with no offer or group created')
 
     host.keyboard.press('Escape')
-    first.open_room(host, second_chat)
+    expect(host.locator(CONTINUE)).to_be_focused()
     disconnect(mira)
+    expect(host.locator('#guide-progress')).to_have_text('1 of 2 ready', timeout=12000)
+    expect(host.locator(CONTINUE)).to_be_focused()
+    first.open_room(host, second_chat)
     expect(host.locator(ui.OFF)).to_be_visible(timeout=12000)
-    ui.manage(host)
+    first.enter(host, CONTINUE)
     expect(progress).to_contain_text('1 of 2 connected')
     disconnect(ash)
     expect(progress).to_contain_text('0 of 2 connected', timeout=12000)
     fits(host)
+    host.keyboard.press('Escape')
+    expect(host.locator('#guide-progress')).to_have_text('0 of 2 ready')
+    host.reload()
+    first.open_room(host, second_chat)
+    expect(host.locator(CONTINUE)).to_be_hidden()
+    expect(host.locator(ui.OFF)).to_be_visible()
     assert not any(seen)
-    print('PASS open checklist reflected the loss of the last live link')
+    print('PASS setup shortcut tracked both disconnects, kept focus and cleared on reload')
 
 
 if __name__ == '__main__':

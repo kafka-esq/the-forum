@@ -13,7 +13,8 @@ Open **+ → Help two people connect**. The first screen counts the private conn
 - For someone nearby, choose **Invite someone nearby** or **Open an invitation or card**. Leave the tab open after checking your codes.
 - If you just exchanged and checked cards on the same trusted site with forwarding enabled, both choose **Connect via this site** on **Contact saved** or below your return card. Compare the new code and both approve. The site can see your network addresses, timing and traffic volume.
 - For a saved contact, open their chat from the list. Both choose **Connect together**. You can still choose **Connect via this site** there.
-- Return to **+ → Help two people connect** after each connection. A reconnecting chat, a group link, an older client or another volunteer’s temporary route cannot count toward the two.
+- When you start a chat or invitation from this checklist, **Continue helper setup** above the chat takes you back. The count follows the connections in this tab. Hiding the shortcut leaves both conversations alone. It clears when you start helping or leave the page. You can always return through **+ → Help two people connect**.
+- A reconnecting chat, a group link, an incompatible client or another volunteer’s temporary route cannot count toward the two.
 
 Your friends still need to exchange and verify each other’s cards. You decide whether to offer help. Looking at the list or opening a chat makes no offer.
 
@@ -159,9 +160,24 @@ The [overlap simulation](offer-overlap.mjs) reuses the client’s offer ordering
 
 Reading from the shorter list gives fewer unrelated offers to try. The first two cases share one or both of the shorter list’s entries. No software learns which list is shorter. No lookup sent a request. Taking the only common helper off the listener’s live list left zero usable matches, even when the speaker still saw the old number. People choosing to reveal a number may disclose part of their activity to the listener. No one has to share the rest of their list.
 
+## Help from two browser tabs
+
+Suppose Ash and Mira use different trusted Forum sites. Neither can make a direct call. You can reach both sites and already know each person. You can help using an ordinary browser on a computer. Tell both friends that you run both tabs and can see who connects, when and how much data passes. Ask their permission first.
+
+For this private exercise use fictional profiles, sample messages and two trusted sites running this trial with forwarding enabled. The sites see network addresses, timing and traffic volume. Keep a separate private call open to compare codes. Stop if a code differs. If the friends can both use one trusted site, **Connect via this site** is simpler.
+
+1. Open one site in each tab. Use separate test profiles. In this example you’re River on Ash’s site and Jo on Mira’s site. The two profiles stay separate. You don’t need the desktop helper or Node.js on your computer.
+2. Connect your two tabs directly. In River’s tab choose **+ → Nearby**. Copy just the invitation text. In Jo’s tab open the invitation on Jo’s site and copy the reply back to River. Compare the codes in both tabs and approve on each. Keep both open.
+3. River and Ash exchange contact cards on their own site if needed. Verify the cards, choose **Connect via this site** together and compare and approve the new code. Repeat with Jo and Mira on the second site. These are regular personal connections. Use fresh test profiles to keep other chats separate.
+4. Ash and Mira exchange and verify each other’s cards privately. Follow the steps below, taking River’s actions in the first tab and Jo’s in the second. Only the two friends compare the final chat code with each other.
+
+If a tab cannot make the direct connection, the site connections alone cannot bridge the gap. Try the [guest invitation window](guest.md) on a trusted computer or exchange encrypted files. Closing a tab may take time to register elsewhere. Choose **Stop helping** before leaving. Either friend can disconnect.
+
+The [automated exercise](../browser-tests/team-sites.py) runs two local relay servers and uses a loopback WebRTC fixture on one computer. Run `python3 -Bu browser-tests/team-sites.py` after building the trial website. A successful run cannot tell us whether a phone will keep both tabs awake or whether someone can do this without guidance.
+
 ## When there is no common helper
 
-Ash knows River. Mira knows Jo. River and Jo have a direct connection. The two friends have already checked and saved each other’s contact cards. These four people can try the following flow in the **browser trial**. Each of the three existing links must be a live, approved, direct connection in this version. Site relays and routes through other helpers do not qualify.
+Ash knows River. Mira knows Jo. River and Jo have a direct connection. The two friends have already checked and saved each other’s contact cards. In the **browser trial**, each friend can reach their own helper directly or via their site. The two helpers need a direct connection to each other. All three links need approval. A conversation already carried by a helper cannot serve as another link.
 
 1. River opens **+ → Help two people connect → Work with another helper**, chooses Jo, selects Ash and chooses **Ask to help together**.
 2. Jo opens **+ → Review help request**, chooses River, selects Mira and chooses **Agree to help**. Requests expire in one minute. If Jo is already choosing whom to help, **Review help requests** appears without changing those choices. Each volunteer can choose up to four contacts. Neither sends their contact list.
@@ -174,7 +190,7 @@ When you open a list, routes shared with this friend appear in the same relative
 
 **Route numbers can repeat.** They come from the temporary offer and do not identify anyone. If two rows show the same digits or no number matches, ask for another offer or use an encrypted file. You never need to read out your list of contacts. A number by itself cannot open the conversation.
 
-This trial permits one two-helper offer per direct link, including a declined or unused offer. Reconnect that link to try again. Losing a selected option closes the review. An unselected option that ends is disabled in place. A dropped route requires a fresh decision. The [paired helpers](paired-helpers.md) and [path selection](path-choice.md) notes describe the limits. There is no global search, automatic forwarding or offline mailbox in this flow.
+This trial permits one two-helper offer per eligible link, including a declined or unused offer. Reconnect that link to try again. Losing a selected option closes the review. An unselected option that ends is disabled in place. A dropped route requires a fresh decision. The [paired helpers](paired-helpers.md) and [path selection](path-choice.md) notes describe the limits. There is no global search, automatic forwarding or offline mailbox in this flow.
 
 ## Three different jobs
 

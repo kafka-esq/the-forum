@@ -9,6 +9,7 @@ Ash and Mira have checked each other’s Forum cards. They can reach different p
 - On the same private network, try a nearby invitation first.
 - On the same trusted site with a relay, check each other’s cards and both choose **Connect via this site**. You can do this while the card is open or later from **Connect together** in your chat.
 - With two existing connections to one volunteer, try [the browser helper](volunteers.md).
+- If each of you can connect to a volunteer on your own site, try [two browser tabs](volunteers.md#help-from-two-browser-tabs). That volunteer needs a profile and an approved contact on each site. No separate program is required on the volunteer’s computer.
 - With no live route, pass an encrypted message file privately. If no communication channel exists, keep writing offline until one returns.
 
 ## If the invitation arrives first

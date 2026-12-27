@@ -419,7 +419,9 @@ function startPair(expected='',scope=''){
         p.canMatch=p.supported&&frame.helpMatch===1;
         p.helpPeriod=p.supported&&frame.helpPeriod===1;
         p.canAskAgain=p.helpPeriod&&frame.helpAgain===1;
-        p.canTeam=p.supported&&!p.relay&&frame.helpTeam===1;
+        // Pin each capability to its own transport on the first READY.
+        // Only a direct connection can join the two volunteers.
+        p.canTeam=p.supported&&(p.relay?!!p.expected&&frame.helpTeamSite===1:frame.helpTeam===1);
         p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
