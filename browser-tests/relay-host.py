@@ -3,6 +3,7 @@
 Run after npm run build:web. The optional argument selects a Playwright
 engine. No emulated platform or network address injection. No direct link.
 """
+from base64 import b64encode
 from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
@@ -66,17 +67,34 @@ def tab(page, selector):
 
 def check_frame(page):
     # Both panes must stop at the outer curve, including the user footer.
+    # Hit testing can include a clipped child. Compare painted pixels with
+    # the unshadowed page margin in dark mode. Discard the screenshot locally.
     before = page.viewport_size
     try:
+        page.emulate_media(color_scheme='dark')
+        page.wait_for_function("document.documentElement.dataset.scheme === 'dark'")
         for width, height, rounded in [(1450, 840, True), (1449, 840, False), (1450, 839, False)]:
             page.set_viewport_size({'width': width, 'height': height})
-            corners = page.locator('#layout').evaluate("""frame => {
+            page.wait_for_function("([w,h]) => innerWidth === w && innerHeight === h", arg=[width, height])
+            png = page.screenshot(scale='css', animations='disabled')
+            corners = page.locator('#layout').evaluate("""async (frame, png) => {
+                const bytes = Uint8Array.from(atob(png), ch => ch.charCodeAt(0));
+                const image = await createImageBitmap(new Blob([bytes], {type:'image/png'}));
+                const canvas = document.createElement('canvas');
+                canvas.width = image.width;
+                canvas.height = image.height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(image, 0, 0);
+                image.close();
+                const pixel = (x,y) => ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.join();
                 const {left, right, top, bottom} = frame.getBoundingClientRect();
-                const inside = (x, y) => frame.contains(document.elementFromPoint(x, y));
-                return [left+3, right-3].flatMap(x => [top+3, bottom-3].map(y => inside(x,y)));
-            }""")
-            assert corners == [not rounded] * 4, (width, height, corners)
+                const margin = pixel(1,1);
+                return [left+3, right-3].flatMap(x =>
+                    [top+3, bottom-3].map(y => pixel(x,y) === margin));
+            }""", b64encode(png).decode('ascii'))
+            assert corners == [rounded] * 4, (width, height, corners)
     finally:
+        page.emulate_media(color_scheme='null')
         page.set_viewport_size(before)
     print('PASS both panes respect all four corners at the desktop breakpoint')
 
