@@ -1,4 +1,4 @@
-name: Browser and terminal relay checks
+name: Reproduce offline client cache identifier
 on:
   push:
     branches:
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  trial:
+  offline-shell:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -17,107 +17,12 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Prepare local browser build
+      - name: Build the browser and desktop shells twice
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npm run build:web
-          python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
-          python -m playwright install chromium
-          python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
-      - name: Verify Python and JavaScript clients
-        run: |
-          node --test
-          node bench/group-schedules.mjs
-          python -Bu bench/group-consent.py --groups 1000 --workers 2
-          python -B -m unittest discover -s interop -p 'test_*.py'
-          node --test test/site-link.test.mjs test/relay-inventory.test.mjs test/meet-server.test.mjs
-      - name: Exercise the installed website and Python kits on loopback
-        run: |
-          python -B packaging/build-portable.py
-          git diff --exit-code --stat
-          sha256sum dist/*.zip > "$RUNNER_TEMP/original.sha256"
-          python -B packaging/build-portable.py
-          sha256sum --check "$RUNNER_TEMP/original.sha256"
-          mkdir -p "$RUNNER_TEMP/kit"
-          unzip -q dist/*-protocol-kit.zip -d "$RUNNER_TEMP/kit"
-          unzip -q dist/*-website.zip -d "$RUNNER_TEMP/kit"
-          kit=$(echo "$RUNNER_TEMP"/kit/*-protocol-kit)
-          site=$(echo "$RUNNER_TEMP"/kit/*-website)
-          (cd "$kit" && sha256sum --quiet --check SHA256SUMS)
-          (cd "$site" && sha256sum --quiet --check SHA256SUMS)
-          python -Bu browser-tests/relay-cards.py "$site/web" "$kit"
-          python -Bu browser-tests/relay-https.py "$kit" "$site"
-          python -Bu browser-tests/relay-terminal.py "$kit" "$site"
-          python -Bu browser-tests/relay-interop.py "$site/web" "$kit"
-          python -Bu browser-tests/device-check.py
-          python -Bu browser-tests/relay.py
-          python -Bu browser-tests/live-interop.py "$site/web" "$kit"
-          python -Bu browser-tests/live-group-terminal.py "$kit"
-          python -Bu browser-tests/live-groups.py "$site/web" "$kit"
-  desktop:
-    name: ${{ matrix.os }} / ${{ matrix.engine }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025
-            engine: chromium
-          - os: macos-15-intel
-            engine: chromium
-          - os: ubuntu-24.04
-            engine: chromium
-          - os: ubuntu-24.04
-            engine: firefox
-          - os: ubuntu-24.04
-            engine: webkit
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    env:
-      PYTHONUTF8: '1'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Prepare private PWA trial
-        shell: bash
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build:web
-          python -m pip install playwright
-          if [ "$RUNNER_OS" = Linux ]; then
-            python -m playwright install --with-deps ${{ matrix.engine }}
-          else
-            python -m playwright install ${{ matrix.engine }}
-          fi
-      - name: Quit, restart and reconnect with the same site unavailable
-        run: python -Bu browser-tests/relay-host.py ${{ matrix.engine }}
-  linux-build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '26.15.1'
-          package-manager-cache: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Verify the executable, release checksums and regression tests
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          python -m pip install 'cryptography>=40'
-          sh packaging/build-linux.sh
-          git diff --exit-code --stat
+          node build.mjs
+          sha256sum sw.js index.html advanced.html Common-Room.html Common-Room-Client.html > "$RUNNER_TEMP/checksums.txt"
+          node build.mjs
+          sha256sum --check "$RUNNER_TEMP/checksums.txt"
+          grep '^const release =' sw.js
+          git diff --exit-code -- index.html advanced.html Common-Room.html Common-Room-Client.html

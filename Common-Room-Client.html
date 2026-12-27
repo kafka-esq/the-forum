@@ -17048,11 +17048,13 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
   }
   // Keep each introduction between its author and the organizer until all
   // three signatures exist. Never send a draft list or its private nonce.
-  function announce(entry,to){
+  function visibleState(entry,to){
     const s=entry.state;
-    const visible=full(s)?s:{...s,nonce:'',introductions:s.introductions.filter(x=>
+    return full(s)?s:{...s,nonce:'',introductions:s.introductions.filter(x=>
       [s.creator,me().id,to].includes(x.profile.id))};
-    links.get(to)?.emit({type:'GROUP',state:visible});
+  }
+  function announce(entry,to){
+    links.get(to)?.emit({type:'GROUP',state:visibleState(entry,to)});
   }
   async function sync(to){
     if(!links.get(to)?.groups)return;
@@ -17201,21 +17203,27 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     validateProfiles(state,null);
     if(!await change(id,prior,state))throw stale();
   }
-  async function acceptState(from,input){
+  async function acceptState(from,input,{file=false,save=true}={}){
     const incoming=await wire.inspect(input),id=incoming.id,self=me();
+    const creator=incoming.creator,guest=creator!==self.id;
+    // Files travel only along the two organizer/guest relationships.
+    // Live links between guests can still synchronize an existing roster.
+    if(file&&(guest?from!==creator:full(incoming)&&!incoming.joins.some(j=>j.id===from)))return false;
     // Concurrent tabs may both learn signatures. Merge against the latest
     // committed state. Never overwrite or resurrect a local dismissal.
     for(let attempt=0;attempt<3;attempt++){
       await refresh();
       const prior=entries.get(id);
       if(prior&&!prior.state)return false;
-      const creator=incoming.creator,guest=creator!==self.id;
-      if(!same(personal(from),participant(incoming,from)))return false;
+      const sender=personal(from);
+      if(!same(sender,participant(incoming,from)))return false;
+      const result=changed=>({id,changed,profile:{...sender},name:incoming.name,format:incoming.format});
       if(!prior){
         if(from!==creator||!guest||incoming.introductions.length!==1||incoming.nonce)return false;
         // Bound unattended requests per approved contact, including on restart.
         if([...entries.values()].filter(e=>e.state?.creator===creator&&!participant(e.state,self.id)).length>=8)return false;
-        if(await change(id,null,incoming,null,personal(from)))return true;
+        if(entries.size>=500)return false;
+        if(!save||await change(id,null,incoming,null,sender))return result(true);
         continue;
       }
       const s=prior.state;
@@ -17224,15 +17232,18 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
         if(!prior.targets.some(p=>p.id===from)||(!full(incoming)&&incoming.introductions.length!==2))return false;
         if(!full(incoming)&&incoming.introductions.some(x=>![creator,from].includes(x.profile.id)))return false;
       }else{
+        if(file&&incoming.introductions.length===1)return result(false);
         if(!participant(s,self.id))return false;
         if(!full(incoming)||(!full(s)&&from!==creator))return false;
         if(!same(self,participant(incoming,self.id)))return false;
       }
-      const next=merge(s,incoming);
-      if(s.introductions.length===next.introductions.length&&s.joins.length===next.joins.length)return true;
+      // A newer copy of our own profile may already have joined. An older
+      // restored copy still needs local roster review before activating.
+      const next=merge(s,{...incoming,joins:incoming.joins.filter(j=>j.id!==self.id)});
+      if(s.introductions.length===next.introductions.length&&s.joins.length===next.joins.length)return result(false);
       const checked=await wire.inspect(next,prior.targets||undefined);
       validateProfiles(checked,prior.targets);
-      if(await change(id,prior,checked,prior.targets,personal(from)))return true;
+      if(!save||await change(id,prior,checked,prior.targets,sender))return result(true);
     }
     return false;
   }
@@ -17242,7 +17253,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     await refresh();
     if(closed||!links.get(from)?.groups)return false;
     if(frame.type==='GROUP'){
-      try{return await acceptState(from,frame.state);}catch{return false;}
+      try{return !!await acceptState(from,frame.state);}catch{return false;}
     }
     const entry=entries.get(frame.room);
     if(!inRoom(entry,from)||!same(personal(from),participant(entry.state,from)))return false;
@@ -17289,14 +17300,57 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     const id=entry.state.id,from=me().id,target=inRoom(entry,to);
     if(!target||from===to)throw Error('Choose another member of this conversation.');
     if(events.length>maxEvents)throw Error('Too many posts for one file. Connect live instead.');
-    const data=encode([packet,from,to,id,events]);
-    if(data.length>maxCode)throw Error('This group is too large for a file. Connect live instead.');
+    return sealFile('CRG2.',packet,target,[id,events],maxCode);
+  }
+  async function sealFile(prefix,domain,target,fields,limit){
+    const header=[domain,me().id,target.id],data=encode([...header,...fields]);
+    if(data.length>limit)throw Error('This group is too large for a file. Connect live instead.');
     const nonce=nacl.randomBytes(nacl.box.nonceLength);
     const cipher=nacl.box(data,nonce,relayDecode(target.box,32),boxSecret());
-    const body=[packet,from,to,relayEncode(nonce),toText(cipher)];
-    const code='CRG2.'+toText(encode([body,await sign(encode(body))]));
-    if(code.length>maxCode)throw Error('The group is too large for a file. Connect live instead.');
+    const body=[...header,relayEncode(nonce),toText(cipher)];
+    const code=prefix+toText(encode([body,await sign(encode(body))]));
+    if(code.length>limit)throw Error('The group is too large for a file. Connect live instead.');
     return code;
+  }
+  const consent='common-room.pocket.group-consent.v1',consentLimit=16384;
+  async function packConsent(id,to){
+    await refresh();
+    const entry=known(id),s=entry.state,self=me().id;
+    const target=list(entry).find(p=>p.id===to);
+    if(to===self||!same(personal(to),target)||(self!==s.creator&&to!==s.creator))
+      throw Error('Choose the organizer or one of your invited contacts.');
+    if(!participant(s,self)||(full(s)&&!s.joins.some(j=>j.id===self)))
+      throw Error('Review the invitation before sharing a decision.');
+    const code=await sealFile('CRJ2.',consent,target,[visibleState(entry,to)],consentLimit);
+    await refresh();
+    if(entries.get(id)!==entry)throw stale();
+    return code;
+  }
+  async function openConsent(text,save){
+    const invalid=()=>Error('Choose a complete membership file from a saved contact.');
+    if(typeof text!=='string'||text.length>consentLimit+128)throw invalid();
+    const code=text.replace(/^[\t-\r ]+|[\t-\r ]+$/g,'');
+    if(code.length>consentLimit||!/^CRJ2\.[A-Za-z0-9_-]+$/.test(code))throw invalid();
+    const file=readText(code,'CRJ2.',consentLimit);
+    if(!Array.isArray(file)||file.length!==2||!Array.isArray(file[0])||file[0].length!==5||
+       file[0][0]!==consent||toText(encode(file))!==code.slice(5))throw invalid();
+    const [body,signature]=file,[,from,to,nonce,cipher]=body;
+    await refresh();
+    if(to!==me().id||from===to)throw Error('This membership file belongs to another person.');
+    const sender=peers.get(from);
+    if(!sender)throw invalid();
+    await verify(sender.key,signature,body);
+    const clear=nacl.box.open(fromText(cipher),relayDecode(nonce,24),relayDecode(sender.profile.box,32),boxSecret());
+    if(!clear)throw invalid();
+    let data;
+    try{
+      data=decode(clear);
+      if(!Array.isArray(data)||data.length!==4||data[0]!==consent||data[1]!==from||
+         data[2]!==to||toText(encode(data))!==toText(clear))throw invalid();
+    }finally{clear.fill(0);}
+    const result=await acceptState(from,data[3],{file:true,save});
+    if(!result)throw Error('This invitation is unavailable. Check that you have the earlier steps and haven’t declined it.');
+    return result;
   }
   async function unpack(code,save,showRoom=false){
     await refresh();
@@ -17355,6 +17409,9 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
       joinGroup:id=>run(()=>decide(id,'join')),
       leaveGroup:id=>run(()=>decide(id,'leave')),
       postGroup:(id,text,parent)=>run(()=>post(id,text,parent)),
+      packConsent:(id,to)=>run(()=>packConsent(id,to)),
+      unpackConsent:code=>run(()=>openConsent(code,false)),
+      importConsent:code=>run(()=>openConsent(code,true)),
       packGroup:(id,to)=>run(()=>pack(id,to)),
       unpackGroup:code=>run(()=>unpack(code,false)),
       importGroup:(code,{showRoom}={})=>run(()=>unpack(code,true,showRoom))
@@ -19736,13 +19793,13 @@ let incoming=null,pairing=null,channel=null;
 const reviews=new WeakMap();
 function reviewSheet(state,title,html){
   sheet(title,html);
-  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card],[data-act=group-import]');
+  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card],[data-act=group-import],[data-act=consent-import]');
   reviews.set(action,state);
 }
 function extract(input){
   let s=String(input).trim();
   if(s.includes('#join='))s=s.split('#join=').at(-1);
-  if(s.length>2097152||!/^CR(?:P|C|G)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
+  if(s.length>2097152||!/^CR(?:P|C|G|J)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
   return s;
 }
 function keyCode(bytes){return [...bytes.subarray(0,10)].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join(' ');}
@@ -19784,13 +19841,15 @@ function inspectScan(text){
 function shareBlock(code,title){
   const webLink=location.protocol==='https:'&&code.startsWith('CR2.')&&!DESKTOP;
   const transfer=webLink?location.origin+location.pathname+'#join='+code:code;
-  const useFile=title==='update'||title==='group update',pairCode=isPairCode(code,title);
+  // Distinguish several downloads without putting names or public IDs on disk.
+  const ticket=title==='membership'?String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0'):'';
+  const useFile=title==='update'||title==='group update'||title==='membership',pairCode=isPairCode(code,title);
   return '<div class="stack tight">'+(navigator.share?button('share','Share '+title,'primary','share'):'')+
     button('copy',webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
     (pairCode?button('show-qr','Show QR code','secondary','qr')+
       button('email','Email '+title,'link','envelope'):'')+
-    button('download','Save as a file',useFile?'secondary':'link','folder')+
-    '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
+    button('download',ticket?'Save as a file · '+ticket:'Save as a file',useFile?'secondary':'link','folder')+
+    '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" data-ticket="'+ticket+'" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
 }
 // The file belongs to its visible sheet. Replacing or closing the sheet
 // retires its actions, including a delayed clipboard completion.
@@ -19799,7 +19858,8 @@ function currentShare(){
   if(!field||!dialog.open||!dialog.contains(field))throw Error('Open the message to share again.');
   const shareName=field.dataset.shareName,transfer=field.defaultValue;
   const attachment=transfer.startsWith('https:')?extract(transfer):transfer;
-  return {field,shareName,transfer,attachment};
+  const filename=shareName==='membership'?'The-Forum-membership-'+field.dataset.ticket+'.txt':'Common-Room-'+shareName+'.txt';
+  return {field,shareName,transfer,attachment,filename};
 }
 dialog.addEventListener('close',()=>{
   if(!dialog.open&&($('outgoing')||$('one-post'))) $('sheet-body').replaceChildren();
@@ -19873,7 +19933,7 @@ async function inspectCode(input,fromTab=false){
   }
   const code=extract(input);
   if(!profile){
-    if(/^CR[PG]2\./.test(code))throw Error('Open this update on your paired device.');
+    if(/^CR[PGJ]2\./.test(code))throw Error('Open this update on your paired device.');
     let invitation;
     if(code.startsWith('CR2.')){
       const remote=await readDirect(code);
@@ -19894,6 +19954,23 @@ async function inspectCode(input,fromTab=false){
     return;
   }
   incoming=null;
+  if(code.startsWith('CRJ2.')){
+    const result=await book.unpackConsent(input);
+    if(outdated())return;
+    const details='<p class="break">'+groupName(result.name)+' · '+groupFormat(result)+' for three</p>'+
+      '<p class="break">From '+groupName(person(result.profile.id))+'</p>'+
+      '<p class="sub">Sender · '+shortKey(result.profile.id)+'</p>'+
+      '<p class="sub">Group · '+shortKey(result.id)+'</p>';
+    if(!result.changed){
+      sheet('Already up to date',details+button('group-review','See members','primary','people',result.id)+
+        button('close','Close','link'));
+      return;
+    }
+    reviewSheet({code:input,owner:book},'Save membership update?',details+
+      '<p>This saves an invitation or a member’s decision. It won’t approve an introduction or join for you. No posts are included.</p>'+
+      button('consent-import','Save and review','primary','check')+button('close','Cancel','link'));
+    return;
+  }
   if(code.startsWith('CRG2.')){
     const result=await book.unpackGroup(code);
     if(outdated())return;
@@ -20516,7 +20593,7 @@ function newGroupForm(ids=[],name='',format='chat'){
         '<p class="break"><b>'+groupName(name)+'</b> · '+groupFormat(settings)+' for three</p>'+
         groupRoster({profiles:[profile,...invitees],creator:profile.id})+
         '<p>Both people will see your name, your public keys and this group name. Keep their names out of the title.</p>'+
-        '<p class="sub">Each person can agree to an introduction, then decide whether to join. Invitations travel over your existing or next live connections. The group starts empty when everyone joins.</p>'+
+        '<p class="sub">Each person can agree to an introduction, then decide whether to join. Connect live or send each guest a private membership file. The group starts empty when everyone joins.</p>'+
         button('group-create','Create and invite','primary','people')+button('group-edit','Edit','secondary')+button('close','Cancel','link')+'</div>');
       groupPanels.set($('group-preview'),settings);
       groupFocus();
@@ -20596,7 +20673,7 @@ function groupRoutes(g){
   const contacts=book.contacts();
   const routes=groupProfiles(g).filter(p=>p.id!==profile.id&&contacts.some(c=>c.id===p.id));
   if(!routes.length)return '';
-  return '<div class="stack tight"><p class="sub">For this group alone, choose <b>Connect together</b> here. A direct private chat on the same Wi-Fi can also carry shared groups.</p>'+
+  return '<div class="stack tight"><p class="sub">Together now? Open the private chat below and choose <b>Connect together</b> over Wi-Fi.</p>'+
     routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
 }
 function groupChoices(g,connect){
@@ -20628,7 +20705,28 @@ function groupStage(g){
   // Another guest joining must not close the keys someone is reviewing.
   return JSON.stringify([g.status,g.name,g.introduced,g.status==='waiting'?g.joined:null,g.profiles.map(p=>p.id)]);
 }
-function groupReview(id){
+// The membership file has one recipient and no posts. Never offer it to
+// another guest, even if the guests have a separate private connection.
+function membershipOptions(g,highlight=false){
+  const mine=g.creator===profile.id,complete=g.introduced.length===3;
+  if(!mine&&(!g.introduced.includes(profile.id)||(complete&&!g.joined.includes(profile.id))))return '';
+  const recipients=groupProfiles(g).filter(p=>p.id!==profile.id&&
+    (mine?(complete||!g.introduced.includes(p.id)):p.id===g.creator));
+  const step=mine?(g.status==='active'?'Final agreement':complete?'Member list':'Invitation'):
+    complete?'My decision to join':'My introduction';
+  const active=g.status==='active';
+  const help=active?(mine?'The group is open here. Send the agreement to each guest still waiting.':
+    'The group is open here. The organizer may still need your decision.'):
+    mine?(complete?'Send the member list to each guest for review.':'Send a separate invitation to each guest.'):
+    'Send your decision to the organizer. Open their next file here.';
+  const choices='<div class="stack tight"><p class="sub">'+help+' No posts are included.</p>'+
+    recipients.map(p=>button('group-consent',step+' for '+p.name,'secondary break','lock',p.id)).join('')+
+    (active?'':button('receive','Open membership file','link','folder'))+'</div>';
+  return active?'<details id="group-files"'+(highlight?' open':'')+'><summary>'+
+    (mine?'Send the final agreement':'Send your decision to the organizer')+'</summary>'+choices+'</details>':
+    '<div><b>Using files?</b>'+choices+'</div>';
+}
+function groupReview(id,handoff=false){
   const g=groupById(id);
   if(!g)throw Error('This group is no longer available.');
   const starter=groupName(groupPerson(g,g.creator)),mine=profile.id===g.creator;
@@ -20644,7 +20742,7 @@ function groupReview(id){
       '<p class="sub">Joining shares your decision with this group. When all three join, posts sync over live connections and members can pass them on. Your private chats stay separate.</p>'+
       button('group-join','Join group','primary','check',id);
   }else if(active){
-    html+=(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
+    html+=membershipOptions(g,handoff)+(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
       '<p>All three members can read and share posts. Connect directly in this group or through a private chat you both approve.</p>'+
       groupRoster(g)+'<div id="group-live" class="stack tight"></div>'+
       (here===id?button('group-connect','Connect together','secondary','qr',id):'')+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
@@ -20655,7 +20753,7 @@ function groupReview(id){
     html+='<p role="status"><b>'+(joining?g.joined.length+' of 3 have joined':'Waiting for introductions')+'</b></p>'+
       '<p>'+(joining?'The group opens when all three join.':mine?'Each person can agree to an introduction before reviewing the group.':'You allowed an introduction. You’ll review everyone once both agree.')+'</p>'+
       (g.profiles.length===3?groupRoster(g):'')+
-      '<p class="sub">Stay connected '+(mine?'to both invitees':'to the person who started the group')+' or reconnect later. You can return under Group invitations.</p>';
+      membershipOptions(g);
   }
   html+=button('close',active?'Done':'Close','secondary')+(active?'':groupRoutes(g))+
     button('group-leave',active?'Leave group':mine?'Stop waiting':'Decline invitation','danger','',id);
@@ -20673,6 +20771,7 @@ function refreshGroupReview(){
     closeSheet();if(!state.leaving)toast('This group is no longer available.');return;
   }
   if(groupStage(g)!==state.stage)return groupReview(g.id);
+  if(state.sharing)return;
   if(g.status==='active'){
     const live=$('group-live');
     if(live)replaceIfChanged('group-live',groupChoices(g,state.connect));
@@ -20718,6 +20817,22 @@ async function groupAction(action,key){
     if(state.connect)groupConnect(id);else groupReview(id);
     return;
   }
+  if(action==='group-consent'){
+    const code=await book.packConsent(id,key);
+    if(!panel.isConnected||!dialog.open||!groupById(id)||groupStage(groupById(id))!==state.stage)return;
+    const recipient=groupPerson(g,key);
+    const info=g.creator!==profile.id?'Your signed decision':g.status==='active'?'The final membership':
+      g.introduced.length===3?'The proposed membership':'Your invitation';
+    sheet('Send to '+recipient,'<div id="group-panel" class="stack">'+
+      '<p>'+info+' for <b>'+groupName(g.name)+'</b> is encrypted for '+groupName(recipient)+' only. No posts are included.</p>'+
+      '<p class="sub">Check their code · '+shortKey(key)+'</p>'+
+      '<p class="sub">Share privately. The file shows both public IDs. They can open it with <b>Use an invitation</b>.</p>'+
+      shareBlock(code,'membership')+button('group-review','Back to members','secondary','people',id)+
+      button('close','Done','link')+'</div>');
+    groupPanels.set($('group-panel'),{...state,sharing:true});
+    groupFocus();
+    return;
+  }
   if(action==='group-contact'||action==='group-pack'){
     const recipient=g.profiles.find(p=>p.id===key&&p.id!==profile.id);
     if(!recipient)return;
@@ -20752,7 +20867,8 @@ async function groupAction(action,key){
   else if(action==='group-join'&&g.status==='review')await book.joinGroup(id);
   else return;
   showBook();
-  if(panel.isConnected&&dialog.open)groupReview(id);
+  if(dialog.open&&(panel.isConnected||groupPanels.get($('group-panel'))?.id===id))
+    groupReview(id,action==='group-join'&&!links.get(g.creator)?.groups);
 }
 
 // Keep profile keys separate from the invitation, message and sharing paths.
@@ -21375,6 +21491,15 @@ async function dispatch(action,key,review){
       }
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
+    case 'consent-import':{
+      if(mode!=='web'||!review||book!==review.owner)throw Error('Reopen the membership file.');
+      const result=await book.importConsent(review.code);
+      if(book!==review.owner)return;
+      showBook();
+      if(dialog.open&&reviews.get(dialog.querySelector('[data-act=consent-import]'))===review)
+        groupReview(result.id,groupById(result.id)?.creator===profile.id);
+      return;
+    }
     case 'group-import':{
       if(mode!=='web'||!review)throw Error('Reopen this group update.');
       const result=await book.importGroup(review.code,{showRoom:true});
@@ -21394,9 +21519,9 @@ async function dispatch(action,key,review){
       sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. The messages are encrypted between your two profiles. The complete file shows both public IDs.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
     }
     case 'download':{
-      const {attachment,shareName}=currentShare();
+      const {attachment,filename}=currentShare();
       const link=document.createElement('a');
-      link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download='Common-Room-'+shareName+'.txt';document.body.append(link);link.click();link.remove();
+      link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download=filename;document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(link.href),15000);return;
     }
     case 'copy':{
@@ -21406,10 +21531,10 @@ async function dispatch(action,key,review){
       return;
     }
     case 'share':{
-      const {attachment,shareName,transfer}=currentShare();
-      const file=new File([attachment],'Common-Room-'+shareName+'.txt',{type:'text/plain'});
+      const {attachment,shareName,transfer,filename}=currentShare();
+      const file=new File([attachment],filename,{type:'text/plain'});
       try{
-        if((shareName==='update'||shareName==='group update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
+        if((shareName==='update'||shareName==='group update'||shareName==='membership'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
         else await navigator.share({text:transfer});
       }catch(e){if(e.name!=='AbortError')throw Error('Try saving the file or copying the code.');}
       return;

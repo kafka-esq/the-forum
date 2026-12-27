@@ -4505,13 +4505,13 @@ let incoming=null,pairing=null,channel=null;
 const reviews=new WeakMap();
 function reviewSheet(state,title,html){
   sheet(title,html);
-  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card],[data-act=group-import]');
+  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card],[data-act=group-import],[data-act=consent-import]');
   reviews.set(action,state);
 }
 function extract(input){
   let s=String(input).trim();
   if(s.includes('#join='))s=s.split('#join=').at(-1);
-  if(s.length>2097152||!/^CR(?:P|C|G)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
+  if(s.length>2097152||!/^CR(?:P|C|G|J)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
   return s;
 }
 function keyCode(bytes){return [...bytes.subarray(0,10)].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join(' ');}
@@ -4553,13 +4553,15 @@ function inspectScan(text){
 function shareBlock(code,title){
   const webLink=location.protocol==='https:'&&code.startsWith('CR2.')&&!DESKTOP;
   const transfer=webLink?location.origin+location.pathname+'#join='+code:code;
-  const useFile=title==='update'||title==='group update',pairCode=isPairCode(code,title);
+  // Distinguish several downloads without putting names or public IDs on disk.
+  const ticket=title==='membership'?String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0'):'';
+  const useFile=title==='update'||title==='group update'||title==='membership',pairCode=isPairCode(code,title);
   return '<div class="stack tight">'+(navigator.share?button('share','Share '+title,'primary','share'):'')+
     button('copy',webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
     (pairCode?button('show-qr','Show QR code','secondary','qr')+
       button('email','Email '+title,'link','envelope'):'')+
-    button('download','Save as a file',useFile?'secondary':'link','folder')+
-    '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
+    button('download',ticket?'Save as a file · '+ticket:'Save as a file',useFile?'secondary':'link','folder')+
+    '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" data-ticket="'+ticket+'" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
 }
 // The file belongs to its visible sheet. Replacing or closing the sheet
 // retires its actions, including a delayed clipboard completion.
@@ -4568,7 +4570,8 @@ function currentShare(){
   if(!field||!dialog.open||!dialog.contains(field))throw Error('Open the message to share again.');
   const shareName=field.dataset.shareName,transfer=field.defaultValue;
   const attachment=transfer.startsWith('https:')?extract(transfer):transfer;
-  return {field,shareName,transfer,attachment};
+  const filename=shareName==='membership'?'The-Forum-membership-'+field.dataset.ticket+'.txt':'Common-Room-'+shareName+'.txt';
+  return {field,shareName,transfer,attachment,filename};
 }
 dialog.addEventListener('close',()=>{
   if(!dialog.open&&($('outgoing')||$('one-post'))) $('sheet-body').replaceChildren();
@@ -4642,7 +4645,7 @@ async function inspectCode(input,fromTab=false){
   }
   const code=extract(input);
   if(!profile){
-    if(/^CR[PG]2\./.test(code))throw Error('Open this update on your paired device.');
+    if(/^CR[PGJ]2\./.test(code))throw Error('Open this update on your paired device.');
     let invitation;
     if(code.startsWith('CR2.')){
       const remote=await readDirect(code);
@@ -4663,6 +4666,23 @@ async function inspectCode(input,fromTab=false){
     return;
   }
   incoming=null;
+  if(code.startsWith('CRJ2.')){
+    const result=await book.unpackConsent(input);
+    if(outdated())return;
+    const details='<p class="break">'+groupName(result.name)+' · '+groupFormat(result)+' for three</p>'+
+      '<p class="break">From '+groupName(person(result.profile.id))+'</p>'+
+      '<p class="sub">Sender · '+shortKey(result.profile.id)+'</p>'+
+      '<p class="sub">Group · '+shortKey(result.id)+'</p>';
+    if(!result.changed){
+      sheet('Already up to date',details+button('group-review','See members','primary','people',result.id)+
+        button('close','Close','link'));
+      return;
+    }
+    reviewSheet({code:input,owner:book},'Save membership update?',details+
+      '<p>This saves an invitation or a member’s decision. It won’t approve an introduction or join for you. No posts are included.</p>'+
+      button('consent-import','Save and review','primary','check')+button('close','Cancel','link'));
+    return;
+  }
   if(code.startsWith('CRG2.')){
     const result=await book.unpackGroup(code);
     if(outdated())return;
@@ -5165,6 +5185,15 @@ async function dispatch(action,key,review){
       }
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
+    case 'consent-import':{
+      if(mode!=='web'||!review||book!==review.owner)throw Error('Reopen the membership file.');
+      const result=await book.importConsent(review.code);
+      if(book!==review.owner)return;
+      showBook();
+      if(dialog.open&&reviews.get(dialog.querySelector('[data-act=consent-import]'))===review)
+        groupReview(result.id,groupById(result.id)?.creator===profile.id);
+      return;
+    }
     case 'group-import':{
       if(mode!=='web'||!review)throw Error('Reopen this group update.');
       const result=await book.importGroup(review.code,{showRoom:true});
@@ -5184,9 +5213,9 @@ async function dispatch(action,key,review){
       sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. The messages are encrypted between your two profiles. The complete file shows both public IDs.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
     }
     case 'download':{
-      const {attachment,shareName}=currentShare();
+      const {attachment,filename}=currentShare();
       const link=document.createElement('a');
-      link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download='Common-Room-'+shareName+'.txt';document.body.append(link);link.click();link.remove();
+      link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download=filename;document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(link.href),15000);return;
     }
     case 'copy':{
@@ -5196,10 +5225,10 @@ async function dispatch(action,key,review){
       return;
     }
     case 'share':{
-      const {attachment,shareName,transfer}=currentShare();
-      const file=new File([attachment],'Common-Room-'+shareName+'.txt',{type:'text/plain'});
+      const {attachment,shareName,transfer,filename}=currentShare();
+      const file=new File([attachment],filename,{type:'text/plain'});
       try{
-        if((shareName==='update'||shareName==='group update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
+        if((shareName==='update'||shareName==='group update'||shareName==='membership'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
         else await navigator.share({text:transfer});
       }catch(e){if(e.name!=='AbortError')throw Error('Try saving the file or copying the code.');}
       return;

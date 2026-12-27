@@ -95,7 +95,7 @@ function newGroupForm(ids=[],name='',format='chat'){
         '<p class="break"><b>'+groupName(name)+'</b> · '+groupFormat(settings)+' for three</p>'+
         groupRoster({profiles:[profile,...invitees],creator:profile.id})+
         '<p>Both people will see your name, your public keys and this group name. Keep their names out of the title.</p>'+
-        '<p class="sub">Each person can agree to an introduction, then decide whether to join. Invitations travel over your existing or next live connections. The group starts empty when everyone joins.</p>'+
+        '<p class="sub">Each person can agree to an introduction, then decide whether to join. Connect live or send each guest a private membership file. The group starts empty when everyone joins.</p>'+
         button('group-create','Create and invite','primary','people')+button('group-edit','Edit','secondary')+button('close','Cancel','link')+'</div>');
       groupPanels.set($('group-preview'),settings);
       groupFocus();
@@ -175,7 +175,7 @@ function groupRoutes(g){
   const contacts=book.contacts();
   const routes=groupProfiles(g).filter(p=>p.id!==profile.id&&contacts.some(c=>c.id===p.id));
   if(!routes.length)return '';
-  return '<div class="stack tight"><p class="sub">For this group alone, choose <b>Connect together</b> here. A direct private chat on the same Wi-Fi can also carry shared groups.</p>'+
+  return '<div class="stack tight"><p class="sub">Together now? Open the private chat below and choose <b>Connect together</b> over Wi-Fi.</p>'+
     routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
 }
 function groupChoices(g,connect){
@@ -207,7 +207,28 @@ function groupStage(g){
   // Another guest joining must not close the keys someone is reviewing.
   return JSON.stringify([g.status,g.name,g.introduced,g.status==='waiting'?g.joined:null,g.profiles.map(p=>p.id)]);
 }
-function groupReview(id){
+// The membership file has one recipient and no posts. Never offer it to
+// another guest, even if the guests have a separate private connection.
+function membershipOptions(g,highlight=false){
+  const mine=g.creator===profile.id,complete=g.introduced.length===3;
+  if(!mine&&(!g.introduced.includes(profile.id)||(complete&&!g.joined.includes(profile.id))))return '';
+  const recipients=groupProfiles(g).filter(p=>p.id!==profile.id&&
+    (mine?(complete||!g.introduced.includes(p.id)):p.id===g.creator));
+  const step=mine?(g.status==='active'?'Final agreement':complete?'Member list':'Invitation'):
+    complete?'My decision to join':'My introduction';
+  const active=g.status==='active';
+  const help=active?(mine?'The group is open here. Send the agreement to each guest still waiting.':
+    'The group is open here. The organizer may still need your decision.'):
+    mine?(complete?'Send the member list to each guest for review.':'Send a separate invitation to each guest.'):
+    'Send your decision to the organizer. Open their next file here.';
+  const choices='<div class="stack tight"><p class="sub">'+help+' No posts are included.</p>'+
+    recipients.map(p=>button('group-consent',step+' for '+p.name,'secondary break','lock',p.id)).join('')+
+    (active?'':button('receive','Open membership file','link','folder'))+'</div>';
+  return active?'<details id="group-files"'+(highlight?' open':'')+'><summary>'+
+    (mine?'Send the final agreement':'Send your decision to the organizer')+'</summary>'+choices+'</details>':
+    '<div><b>Using files?</b>'+choices+'</div>';
+}
+function groupReview(id,handoff=false){
   const g=groupById(id);
   if(!g)throw Error('This group is no longer available.');
   const starter=groupName(groupPerson(g,g.creator)),mine=profile.id===g.creator;
@@ -223,7 +244,7 @@ function groupReview(id){
       '<p class="sub">Joining shares your decision with this group. When all three join, posts sync over live connections and members can pass them on. Your private chats stay separate.</p>'+
       button('group-join','Join group','primary','check',id);
   }else if(active){
-    html+=(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
+    html+=membershipOptions(g,handoff)+(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
       '<p>All three members can read and share posts. Connect directly in this group or through a private chat you both approve.</p>'+
       groupRoster(g)+'<div id="group-live" class="stack tight"></div>'+
       (here===id?button('group-connect','Connect together','secondary','qr',id):'')+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
@@ -234,7 +255,7 @@ function groupReview(id){
     html+='<p role="status"><b>'+(joining?g.joined.length+' of 3 have joined':'Waiting for introductions')+'</b></p>'+
       '<p>'+(joining?'The group opens when all three join.':mine?'Each person can agree to an introduction before reviewing the group.':'You allowed an introduction. You’ll review everyone once both agree.')+'</p>'+
       (g.profiles.length===3?groupRoster(g):'')+
-      '<p class="sub">Stay connected '+(mine?'to both invitees':'to the person who started the group')+' or reconnect later. You can return under Group invitations.</p>';
+      membershipOptions(g);
   }
   html+=button('close',active?'Done':'Close','secondary')+(active?'':groupRoutes(g))+
     button('group-leave',active?'Leave group':mine?'Stop waiting':'Decline invitation','danger','',id);
@@ -252,6 +273,7 @@ function refreshGroupReview(){
     closeSheet();if(!state.leaving)toast('This group is no longer available.');return;
   }
   if(groupStage(g)!==state.stage)return groupReview(g.id);
+  if(state.sharing)return;
   if(g.status==='active'){
     const live=$('group-live');
     if(live)replaceIfChanged('group-live',groupChoices(g,state.connect));
@@ -297,6 +319,22 @@ async function groupAction(action,key){
     if(state.connect)groupConnect(id);else groupReview(id);
     return;
   }
+  if(action==='group-consent'){
+    const code=await book.packConsent(id,key);
+    if(!panel.isConnected||!dialog.open||!groupById(id)||groupStage(groupById(id))!==state.stage)return;
+    const recipient=groupPerson(g,key);
+    const info=g.creator!==profile.id?'Your signed decision':g.status==='active'?'The final membership':
+      g.introduced.length===3?'The proposed membership':'Your invitation';
+    sheet('Send to '+recipient,'<div id="group-panel" class="stack">'+
+      '<p>'+info+' for <b>'+groupName(g.name)+'</b> is encrypted for '+groupName(recipient)+' only. No posts are included.</p>'+
+      '<p class="sub">Check their code · '+shortKey(key)+'</p>'+
+      '<p class="sub">Share privately. The file shows both public IDs. They can open it with <b>Use an invitation</b>.</p>'+
+      shareBlock(code,'membership')+button('group-review','Back to members','secondary','people',id)+
+      button('close','Done','link')+'</div>');
+    groupPanels.set($('group-panel'),{...state,sharing:true});
+    groupFocus();
+    return;
+  }
   if(action==='group-contact'||action==='group-pack'){
     const recipient=g.profiles.find(p=>p.id===key&&p.id!==profile.id);
     if(!recipient)return;
@@ -331,5 +369,6 @@ async function groupAction(action,key){
   else if(action==='group-join'&&g.status==='review')await book.joinGroup(id);
   else return;
   showBook();
-  if(panel.isConnected&&dialog.open)groupReview(id);
+  if(dialog.open&&(panel.isConnected||groupPanels.get($('group-panel'))?.id===id))
+    groupReview(id,action==='group-join'&&!links.get(g.creator)?.groups);
 }

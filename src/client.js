@@ -156,6 +156,15 @@ async function dispatch(action,key,review){
       }
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
+    case 'consent-import':{
+      if(mode!=='web'||!review||book!==review.owner)throw Error('Reopen the membership file.');
+      const result=await book.importConsent(review.code);
+      if(book!==review.owner)return;
+      showBook();
+      if(dialog.open&&reviews.get(dialog.querySelector('[data-act=consent-import]'))===review)
+        groupReview(result.id,groupById(result.id)?.creator===profile.id);
+      return;
+    }
     case 'group-import':{
       if(mode!=='web'||!review)throw Error('Reopen this group update.');
       const result=await book.importGroup(review.code,{showRoom:true});
@@ -175,9 +184,9 @@ async function dispatch(action,key,review){
       sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. The messages are encrypted between your two profiles. The complete file shows both public IDs.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
     }
     case 'download':{
-      const {attachment,shareName}=currentShare();
+      const {attachment,filename}=currentShare();
       const link=document.createElement('a');
-      link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download='Common-Room-'+shareName+'.txt';document.body.append(link);link.click();link.remove();
+      link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download=filename;document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(link.href),15000);return;
     }
     case 'copy':{
@@ -187,10 +196,10 @@ async function dispatch(action,key,review){
       return;
     }
     case 'share':{
-      const {attachment,shareName,transfer}=currentShare();
-      const file=new File([attachment],'Common-Room-'+shareName+'.txt',{type:'text/plain'});
+      const {attachment,shareName,transfer,filename}=currentShare();
+      const file=new File([attachment],filename,{type:'text/plain'});
       try{
-        if((shareName==='update'||shareName==='group update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
+        if((shareName==='update'||shareName==='group update'||shareName==='membership'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
         else await navigator.share({text:transfer});
       }catch(e){if(e.name!=='AbortError')throw Error('Try saving the file or copying the code.');}
       return;

@@ -121,11 +121,13 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
   }
   // Keep each introduction between its author and the organizer until all
   // three signatures exist. Never send a draft list or its private nonce.
-  function announce(entry,to){
+  function visibleState(entry,to){
     const s=entry.state;
-    const visible=full(s)?s:{...s,nonce:'',introductions:s.introductions.filter(x=>
+    return full(s)?s:{...s,nonce:'',introductions:s.introductions.filter(x=>
       [s.creator,me().id,to].includes(x.profile.id))};
-    links.get(to)?.emit({type:'GROUP',state:visible});
+  }
+  function announce(entry,to){
+    links.get(to)?.emit({type:'GROUP',state:visibleState(entry,to)});
   }
   async function sync(to){
     if(!links.get(to)?.groups)return;
@@ -274,21 +276,27 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     validateProfiles(state,null);
     if(!await change(id,prior,state))throw stale();
   }
-  async function acceptState(from,input){
+  async function acceptState(from,input,{file=false,save=true}={}){
     const incoming=await wire.inspect(input),id=incoming.id,self=me();
+    const creator=incoming.creator,guest=creator!==self.id;
+    // Files travel only along the two organizer/guest relationships.
+    // Live links between guests can still synchronize an existing roster.
+    if(file&&(guest?from!==creator:full(incoming)&&!incoming.joins.some(j=>j.id===from)))return false;
     // Concurrent tabs may both learn signatures. Merge against the latest
     // committed state. Never overwrite or resurrect a local dismissal.
     for(let attempt=0;attempt<3;attempt++){
       await refresh();
       const prior=entries.get(id);
       if(prior&&!prior.state)return false;
-      const creator=incoming.creator,guest=creator!==self.id;
-      if(!same(personal(from),participant(incoming,from)))return false;
+      const sender=personal(from);
+      if(!same(sender,participant(incoming,from)))return false;
+      const result=changed=>({id,changed,profile:{...sender},name:incoming.name,format:incoming.format});
       if(!prior){
         if(from!==creator||!guest||incoming.introductions.length!==1||incoming.nonce)return false;
         // Bound unattended requests per approved contact, including on restart.
         if([...entries.values()].filter(e=>e.state?.creator===creator&&!participant(e.state,self.id)).length>=8)return false;
-        if(await change(id,null,incoming,null,personal(from)))return true;
+        if(entries.size>=500)return false;
+        if(!save||await change(id,null,incoming,null,sender))return result(true);
         continue;
       }
       const s=prior.state;
@@ -297,15 +305,18 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
         if(!prior.targets.some(p=>p.id===from)||(!full(incoming)&&incoming.introductions.length!==2))return false;
         if(!full(incoming)&&incoming.introductions.some(x=>![creator,from].includes(x.profile.id)))return false;
       }else{
+        if(file&&incoming.introductions.length===1)return result(false);
         if(!participant(s,self.id))return false;
         if(!full(incoming)||(!full(s)&&from!==creator))return false;
         if(!same(self,participant(incoming,self.id)))return false;
       }
-      const next=merge(s,incoming);
-      if(s.introductions.length===next.introductions.length&&s.joins.length===next.joins.length)return true;
+      // A newer copy of our own profile may already have joined. An older
+      // restored copy still needs local roster review before activating.
+      const next=merge(s,{...incoming,joins:incoming.joins.filter(j=>j.id!==self.id)});
+      if(s.introductions.length===next.introductions.length&&s.joins.length===next.joins.length)return result(false);
       const checked=await wire.inspect(next,prior.targets||undefined);
       validateProfiles(checked,prior.targets);
-      if(await change(id,prior,checked,prior.targets,personal(from)))return true;
+      if(!save||await change(id,prior,checked,prior.targets,sender))return result(true);
     }
     return false;
   }
@@ -315,7 +326,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     await refresh();
     if(closed||!links.get(from)?.groups)return false;
     if(frame.type==='GROUP'){
-      try{return await acceptState(from,frame.state);}catch{return false;}
+      try{return !!await acceptState(from,frame.state);}catch{return false;}
     }
     const entry=entries.get(frame.room);
     if(!inRoom(entry,from)||!same(personal(from),participant(entry.state,from)))return false;
@@ -362,14 +373,57 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     const id=entry.state.id,from=me().id,target=inRoom(entry,to);
     if(!target||from===to)throw Error('Choose another member of this conversation.');
     if(events.length>maxEvents)throw Error('Too many posts for one file. Connect live instead.');
-    const data=encode([packet,from,to,id,events]);
-    if(data.length>maxCode)throw Error('This group is too large for a file. Connect live instead.');
+    return sealFile('CRG2.',packet,target,[id,events],maxCode);
+  }
+  async function sealFile(prefix,domain,target,fields,limit){
+    const header=[domain,me().id,target.id],data=encode([...header,...fields]);
+    if(data.length>limit)throw Error('This group is too large for a file. Connect live instead.');
     const nonce=nacl.randomBytes(nacl.box.nonceLength);
     const cipher=nacl.box(data,nonce,relayDecode(target.box,32),boxSecret());
-    const body=[packet,from,to,relayEncode(nonce),toText(cipher)];
-    const code='CRG2.'+toText(encode([body,await sign(encode(body))]));
-    if(code.length>maxCode)throw Error('The group is too large for a file. Connect live instead.');
+    const body=[...header,relayEncode(nonce),toText(cipher)];
+    const code=prefix+toText(encode([body,await sign(encode(body))]));
+    if(code.length>limit)throw Error('The group is too large for a file. Connect live instead.');
     return code;
+  }
+  const consent='common-room.pocket.group-consent.v1',consentLimit=16384;
+  async function packConsent(id,to){
+    await refresh();
+    const entry=known(id),s=entry.state,self=me().id;
+    const target=list(entry).find(p=>p.id===to);
+    if(to===self||!same(personal(to),target)||(self!==s.creator&&to!==s.creator))
+      throw Error('Choose the organizer or one of your invited contacts.');
+    if(!participant(s,self)||(full(s)&&!s.joins.some(j=>j.id===self)))
+      throw Error('Review the invitation before sharing a decision.');
+    const code=await sealFile('CRJ2.',consent,target,[visibleState(entry,to)],consentLimit);
+    await refresh();
+    if(entries.get(id)!==entry)throw stale();
+    return code;
+  }
+  async function openConsent(text,save){
+    const invalid=()=>Error('Choose a complete membership file from a saved contact.');
+    if(typeof text!=='string'||text.length>consentLimit+128)throw invalid();
+    const code=text.replace(/^[\t-\r ]+|[\t-\r ]+$/g,'');
+    if(code.length>consentLimit||!/^CRJ2\.[A-Za-z0-9_-]+$/.test(code))throw invalid();
+    const file=readText(code,'CRJ2.',consentLimit);
+    if(!Array.isArray(file)||file.length!==2||!Array.isArray(file[0])||file[0].length!==5||
+       file[0][0]!==consent||toText(encode(file))!==code.slice(5))throw invalid();
+    const [body,signature]=file,[,from,to,nonce,cipher]=body;
+    await refresh();
+    if(to!==me().id||from===to)throw Error('This membership file belongs to another person.');
+    const sender=peers.get(from);
+    if(!sender)throw invalid();
+    await verify(sender.key,signature,body);
+    const clear=nacl.box.open(fromText(cipher),relayDecode(nonce,24),relayDecode(sender.profile.box,32),boxSecret());
+    if(!clear)throw invalid();
+    let data;
+    try{
+      data=decode(clear);
+      if(!Array.isArray(data)||data.length!==4||data[0]!==consent||data[1]!==from||
+         data[2]!==to||toText(encode(data))!==toText(clear))throw invalid();
+    }finally{clear.fill(0);}
+    const result=await acceptState(from,data[3],{file:true,save});
+    if(!result)throw Error('This invitation is unavailable. Check that you have the earlier steps and haven’t declined it.');
+    return result;
   }
   async function unpack(code,save,showRoom=false){
     await refresh();
@@ -428,6 +482,9 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
       joinGroup:id=>run(()=>decide(id,'join')),
       leaveGroup:id=>run(()=>decide(id,'leave')),
       postGroup:(id,text,parent)=>run(()=>post(id,text,parent)),
+      packConsent:(id,to)=>run(()=>packConsent(id,to)),
+      unpackConsent:code=>run(()=>openConsent(code,false)),
+      importConsent:code=>run(()=>openConsent(code,true)),
       packGroup:(id,to)=>run(()=>pack(id,to)),
       unpackGroup:code=>run(()=>unpack(code,false)),
       importGroup:(code,{showRoom}={})=>run(()=>unpack(code,true,showRoom))
