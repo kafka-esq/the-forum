@@ -1,6 +1,44 @@
-# Returning to a conversation when a helper changes
+# First contact and returning to a conversation
 
-These checks exercise two volunteer experiments. The regular 2.22.3 downloads do not include the volunteer controls. Use fresh test profiles, sample messages and trusted source code. The scripts import software from the checkouts you supply.
+## Can friends on different versions talk?
+
+Two Chromium profiles open the same private HTTPS site. One runs 2.22.3 and the other runs 2.22.4. The person with the older version starts from **Connect together** in the saved chat. The person with the newer version can go straight from the verified card to **Connect via this site**. Both compare a new code and approve.
+
+Run [the check](card-versions.py) from the current main checkout with Node.js 24, Python 3.12, OpenSSL and Playwright with Chromium installed. Use empty sibling directories for the two versions. You can also pass the two extracted website kits’ `web` directories directly.
+
+~~~sh
+git worktree add --detach ../forum-223 6e6173cc2ceb57bbb78c01e1bd5000c1809bbd96
+git worktree add --detach ../forum-224 8911c95347ce91111a9da34ccf270f2cd4f5a007
+(cd ../forum-223 && npm ci --ignore-scripts && npm run build:web)
+(cd ../forum-224 && npm ci --ignore-scripts && npm run build:web)
+python3 -Bu bench/trials/card-versions.py ../forum-223/dist/web ../forum-224/dist/web
+python3 -Bu bench/trials/card-versions.py ../forum-223/dist/web ../forum-224/dist/web 450
+~~~
+
+The test changes the site files served at page load. It checks the version each person actually has open. Both versions send the first invitation in separate runs. A third run returns HTTP 503 when the newer client first tries to connect. The app must keep the contact, offer an encrypted file and wait for a fresh choice. The browser profiles have no direct WebRTC path.
+
+The optional number adds a fixed wait before forwarding each relay request. In one local run per condition, all six exchanges succeeded. Times include keyboard automation and rendering. The first interval starts when the pair begin connecting and ends after both approvals. The second covers typing the first post, waiting for it to appear, typing the reply and checking both screens. A failed request and manual retry are outside the timed intervals.
+
+| First invitation | Extra wait per request | Connect | Message and reply |
+| --- | ---: | ---: | ---: |
+| 2.22.4 | 0 ms | 0.77 s | 0.90 s |
+| 2.22.3 | 0 ms | 1.08 s | 1.14 s |
+| 2.22.4 after retry | 0 ms | 0.79 s | 0.84 s |
+| 2.22.4 | 450 ms | 2.64 s | 4.77 s |
+| 2.22.3 | 450 ms | 2.69 s | 4.71 s |
+| 2.22.4 after retry | 450 ms | 2.45 s | 4.63 s |
+
+These measurements show how repeated waits accumulate on this machine. Real networks introduce other delays, variable bandwidth and loss. Test those separately before drawing conclusions about service between cities.
+
+### Try it with people
+
+With permission, invite two friends who already have a way to call each other. Use a trusted private test site with forwarding enabled and clean browser profiles. Give each person a fictional name. Ask them to agree on a time for a fictional screening in The Forum. One knows the cinema opens at six. The other knows the last bus leaves at nine. Let them decide how to get started.
+
+Watch for a person waiting for a notification, sending the same card twice, or mistaking a saved contact for a delivered message. Stop if they are unsure about the site or a code. Ask what they expected to happen next. Count help from the facilitator separately. Record no identities, links, codes, conversation content or screenshots. A scripted exercise cannot establish that people will return by choice.
+
+## Returning to a conversation when a helper changes
+
+These checks exercise two volunteer experiments. The regular downloads do not include the volunteer controls. Use fresh test profiles, sample messages and trusted source code. The scripts import software from the checkouts you supply.
 
 ## Reproduce the checks
 
@@ -8,15 +46,15 @@ From the root of the main repository, make two clean worktrees in unused sibling
 
 ~~~sh
 git fetch origin trial/peer-help
-git worktree add --detach ../forum-prior f54ec30d339d9869e48741d0633855afb299d7be
-git worktree add --detach ../forum-next 5776bb0ceb9d27d7b1ab8815ff03caddbdb0ee90
+git worktree add --detach ../forum-prior 5776bb0ceb9d27d7b1ab8815ff03caddbdb0ee90
+git worktree add --detach ../forum-next ac08494f7b5e0f3130127df57701bbd25d64d389
 (cd ../forum-prior && npm ci --ignore-scripts && npm run build:web)
 (cd ../forum-next && npm ci --ignore-scripts && npm run build:web)
 node bench/trials/volunteer-offers.mjs ../forum-next
 python3 -Bu bench/trials/volunteer-return.py ../forum-prior ../forum-next
 ~~~
 
-The first script exercises the [offer list](https://github.com/kafka-esq/the-forum/blob/5776bb0ceb9d27d7b1ab8815ff03caddbdb0ee90/research/helper-links.mjs) in memory. For each of 1,500 pairs, one person sees two offers and the other sees six. Exactly one offer is shared. The script assigns 375 pairs to each outcome.
+The first script exercises the [offer list](https://github.com/kafka-esq/the-forum/blob/ac08494f7b5e0f3130127df57701bbd25d64d389/research/helper-links.mjs) in memory. For each of 1,500 pairs, one person sees two offers and the other sees six. Exactly one offer is shared. The script assigns 375 pairs to each outcome.
 
 | What happens during review | Expected result |
 | --- | --- |
@@ -32,7 +70,7 @@ The second script exercises two scenarios with real Chromium profiles and script
 1. Two people save a post. One also saves a draft. A missing icon interrupts the upgrade. The previous app works offline. After a successful retry both browser processes and the site close. Both people reopen offline with their identities and one copy of the post each. Only the author has the draft.
 2. Two friends run different builds on separate local sites. One starts in a conversation with someone else who has the same name as the friend. The test uses the contact code to select the intended person. Both guests check their separate codes with the helper and compare a new code with one another. Messages reach the intended chat. The namesake’s post and draft stay separate.
 
-For the [live offer screen](https://github.com/kafka-esq/the-forum/blob/5776bb0ceb9d27d7b1ab8815ff03caddbdb0ee90/research/volunteers.md#waiting-for-someone-to-help), run the following from the newer checkout.
+For the [live offer screen](https://github.com/kafka-esq/the-forum/blob/ac08494f7b5e0f3130127df57701bbd25d64d389/research/volunteers.md#waiting-for-someone-to-help), run the following from the newer checkout.
 
 ~~~sh
 python3 -Bu browser-tests/helper-wake.py

@@ -1,5 +1,40 @@
 # Release record
 
+## The Forum 2.22.4 · Private beta · 2026-12-27
+
+### From a card to a conversation
+
+If both of you have saved each other’s cards on the same trusted site, choose **Connect via this site** from the saved contact or the card you just shared. Compare the new code and both approve. No need to send your card again if your friend already has it. If you closed the screen, open **Connect together** in the chat.
+
+The site operator must enable forwarding. The site sees network addresses, timing and traffic volume. Waiting sends no alert. Opening a card sends no request to connect. [Other ways to get started](docs/first-conversation.md#if-you-are-in-different-places) include a nearby direct link and an encrypted message file for someone on another schedule.
+
+In the [first conversation check](browser-tests/first-live.py), the sender wrote a post in a second tab. The other person could see it only after both approved. Both browsers then quit and reopened offline with the original contacts and the message and reply. The check included keyboard operation and a 320-pixel view with text at 200%.
+
+The [mixed-version checks](bench/trials/README.md#can-friends-on-different-versions-talk) paired 2.22.3 with 2.22.4 on loopback. Either version could send the first invitation. When the site refused the first attempt, the contact survived, the file option remained available and the browser waited for a fresh choice. The tests include an additional wait per request and a separate voluntary exercise.
+
+### Helping two friends · Separate experiment
+
+The [volunteer trial](https://github.com/kafka-esq/the-forum/blob/ac08494f7b5e0f3130127df57701bbd25d64d389/research/volunteers.md#start-as-the-helper) uses the 2.22.3 trial branch. A participant can connect directly to a friend nearby and use the new card button to reach a distant friend. Neither connection offers the participant’s device to anyone. To offer a temporary route, choose **+ → Help two people connect**. The two friends still verify each other. Withdrawing an offer during setup stops it. Ending the temporary route leaves both original links available.
+
+The [Linux trial job](https://github.com/kafka-esq/the-forum/actions/runs/52150728744/job/161260795467) checked this path with three browser profiles, plus mixed-browser runs using the saved chat. Its three experimental ZIPs matched a local rebuild. In a separate local run, two versions of the experiment connected through a guest volunteer and kept an unrelated post and a private draft separate. The [return and withdrawal checks](bench/trials/README.md#returning-to-a-conversation-when-a-helper-changes) rejected 2,250 stale choices across 3,000 simulated callers. The regular 2.22.4 downloads do not include volunteer routing.
+
+### Regular beta verification
+
+- [Tested source](https://github.com/kafka-esq/the-forum/tree/8911c95347ce91111a9da34ccf270f2cd4f5a007) · [All seven hosted jobs](https://github.com/kafka-esq/the-forum/actions/runs/52150478434)
+- 222 JavaScript tests, 111 Python tests and eight volunteer checks passed. The Linux build passed 34 executable tests. Python and JavaScript verified the same five browser replies in the same order.
+- The upgrade test now starts at the [actual 2.22.3 source](https://github.com/kafka-esq/the-forum/tree/6e6173cc2ceb57bbb78c01e1bd5000c1809bbd96). The installed app worked offline through a failed upgrade. Retrying preserved the draft and its reply target. An empty offline profile restored the original identity, contact and four post IDs from an encrypted backup.
+- Rebuilding from the extracted portable kit reproduced all three archives. Their hashes, the standalone client and the device worksheet matched GitHub Actions. The Linux archive hash comes from the hosted build.
+- These were automated checks with sample data. Physical devices, independent security and privacy review and voluntary use remain open. No public service was deployed.
+
+```text
+00fc202f6cfdf6e4a311f77e542d17c8e70bf350c01efc19af0773b0b8e52a87  The-Forum-2.22.4-portable.zip
+f18bdf1ab56d39288100adbd7f2cd010b3230ede6c89061dcbdcb5e5abc894ab  The-Forum-2.22.4-protocol-kit.zip
+a0dcafd9d59483ee98abeaaf2b7a34a6a534cf9ce59eb2e867c4f260a4cd4f3a  The-Forum-2.22.4-website.zip
+e6b5a470bd397781ce658f674314c68a9ef0c469b8a4a59904f47c1bf5d5e7a1  Common-Room-Client.html
+64a691baca3557d965dce5de99f8a307e1e64960c906ae8512ae04771840a8b1  docs/device-check.html
+2a07dc6cf265b52a94b7a91895e42ce0bb475242f805b9bb94ed9a864a699456  The-Forum-2.22.4-linux-x64.tar.xz
+```
+
 ## The Forum 2.22.3 · Private beta · 2026-12-27
 
 ### A first reply across different schedules
