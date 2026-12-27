@@ -282,3 +282,9 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
   .composebox .go svg{width:28px;height:28px}
  }
 }
+
+.sharing-hint{display:flex;min-height:44px;max-width:100%;text-align:start;color:var(--accent);padding:.3rem .66rem .4rem;font-size:.82rem;line-height:1.35;overflow-wrap:anywhere}
+.sharing-hint svg,.sharing-post svg{width:1em;height:1em}
+.sharing-post bdi{white-space:pre-wrap}
+.sharing-post small{margin:0 0 .25rem}
+#messages article:focus{outline:2px solid var(--accent);outline-offset:2px}

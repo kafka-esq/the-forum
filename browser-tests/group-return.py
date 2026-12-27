@@ -24,6 +24,10 @@ OTHER = 'Only for the second board'
 DELAYED = 'I will bring the index.'
 
 
+def sharing(room):
+    return f'#list [data-act=check-sharing][data-key="{room}"]'
+
+
 def opening(left, right):
     # Both sides choose the other by name inside the *current* room.
     for page, name in (left, right):
@@ -123,14 +127,41 @@ def check(host, ash, mira, base):
     reply(mira, TOPIC, NOTE)
     for page in host, ash, mira:
         page.context.set_offline(False)
+    for page in ash, mira:
+        page.evaluate(ROUTES)
+
+    # Both boards have the same title. Checking one must not connect
+    # the guests or include the other board, a private message or a draft.
+    ash.fill('#write', DRAFT)
+    label = ash.locator('#conversation-name').inner_text()
+    show_list(ash)
+    expect(ash.locator(sharing(second))).to_be_visible()
+    first.enter(ash, sharing(group))
+    expect(ash.locator('#sharing-room')).to_contain_text(label)
+    expect(ash.locator('#sharing-help')).to_contain_text('The third person may still need it')
+    expect(ash.locator('#sharing-posts bdi')).to_have_text([LATER])
+    for text in (EXTRA, PRIVATE, DRAFT):
+        expect(ash.locator('#sharing')).not_to_contain_text(text)
+    first.enter(ash, '#sharing [data-act=locate-copy]')
+    expect(ash.locator(CURRENT)).to_have_attribute('data-key', group)
+    expect(ash.locator('#write')).to_have_value(DRAFT)
+    ash.fill('#write', '')
+    assert ash.evaluate('outage.count()') == 0
 
     def separate():
         expect(host.locator('#messages')).not_to_contain_text(LATER)
         expect(ash.locator('.topic h3')).to_have_count(2)
+        expect(ash.locator(sharing(group))).to_have_count(1)
         assert first.counts(host) == [1, 2] and first.counts(ash) == [1, 1]
 
     confirm((host, 'Ash'), (ash, 'River'), group, separate)
     expect(host.locator('#messages')).to_contain_text(LATER, timeout=12000)
+    expect(ash.locator(sharing(group))).to_have_count(0, timeout=12000)
+    expect(ash.locator(sharing(second))).to_have_count(1)
+    expect(host.locator(sharing(private))).to_have_count(1)
+    expect(mira.locator('#messages')).not_to_contain_text(LATER)
+    assert mira.evaluate('outage.count()') == 0
+    print('PASS one group copy cleared its marker while the third member still lacked the post')
     first.open_room(host, second)
     expect(host.locator('.topic')).to_have_count(0)
     first.open_room(ash, private)
@@ -160,7 +191,7 @@ def check(host, ash, mira, base):
     # Both guests are already members of both boards. Same names and keys
     # alone must not admit the code from the other board.
     for page in ash, mira:
-        page.evaluate(ROUTES)
+        page.evaluate('outage.requests=0')
     first.open_room(ash, second)
     guests = ((ash, 'Mira'), (mira, 'Ash'))
     sender, reader = opening(*guests)

@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.20.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.21.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -67,6 +67,8 @@ Recovery makes an independent copy. An old device or anyone with both pieces can
 After a brief interruption or when you return to a tab, an approved, open connection may exchange inventories again. That can tell the other device when your app is active and which posts it has. An individual group connection stays within that group. Closing the connection stops its recovery. Other approved links and tabs can still work.
 
 **Another copy reported** means another approved profile announced the ID of your post or returned your verified post in a file you imported. A peer can claim an ID without retaining the post. This is no guarantee of delivery, readership or a lasting backup. **Saved here** can also mean a report was lost. Older versions may report only when you next sync.
+
+The browser builds **Check sharing** from your own saved posts and their local flags. Opening it sends no request. It shows excerpts on this screen. Importing your own backup can bring back the markers because the backup leaves out copy reports. Reconnecting can refresh them.
 
 The client keeps one local flag per reported post you wrote. It keeps no reporter list, report time or read history for this feature. Room and post IDs are visible in browser storage. Leaving a group removes its local flags in this version. Reports never affect trust or voting. Desktop private mail has separate delivery receipts.
 

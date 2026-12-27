@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.20.0 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.21.0 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -40,6 +40,14 @@ Keep both apps open. While **Reconnecting…** is showing, you can still post. I
 Your own posts start with **Saved here**. **Another copy reported** means at least one other profile reported having the post. It might be just one person in a group of three. Nobody has to open the message for that to happen. Select **Message options** for details.
 
 **Two tabs open?** If you create a profile in one while the other holds an invitation, the second tab offers **Continue as** with the saved name. Check that it’s yours before continuing. You still decide whether to accept the invitation. Declining keeps your saved profile. If the name belongs to someone else, open the original invitation in your own browser profile.
+
+## Check sharing
+
+If you wrote something while apart, look under the conversation in the list. Select **No copy reported** to see which of your posts might still need to reach someone. Select a post to jump back to it. Your unfinished text stays in the composer.
+
+<img src="images/check-sharing.png" width="275" alt="Check sharing shows the question Where should we meet under River’s name.">
+
+A missing report can mean the return message was lost. You don’t need to type the post again. Reconnect when you’re both ready, or use **Message options → Send one encrypted message** to [pass that post along](#send-one-message-offline). Opening the list sends nothing. The count disappears once another profile has reported a copy of each post. In a group of three, the third person could still be missing some.
 
 ## Come back later
 

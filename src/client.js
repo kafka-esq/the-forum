@@ -47,6 +47,9 @@ async function dispatch(action,key,review){
       if(mode==='preview')return sheet('Practice room','<p>Try replying in the chat or on the board. Leave this practice room to connect with someone you know.</p>'+button('end-demo','Leave example','primary'));
       if(!localOnly)return newSpace();
       return toast('Open the desktop app to create a space.');
+    case 'check-sharing':return checkSharing(key);
+    case 'more-copies':return refreshSharing(true);
+    case 'locate-copy':return locateCopy(key);
     case 'post-actions':return messageMenu(key);
     case 'share-post':if(mode==='web')return sharePost(key);
       return;

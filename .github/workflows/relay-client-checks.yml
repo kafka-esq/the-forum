@@ -37,7 +37,7 @@ jobs:
       - name: Build the previous private beta for an offline upgrade
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: c1472b55c6a716313b616e35ed7a148d8e6315e7 # 2.19.1
+          ref: 9182aba5bbce02707a5bff443039940604be9a35 # 2.20.0
           persist-credentials: false
           path: .previous-beta
       - name: Check an offline upgrade and a complete browser restart
@@ -72,6 +72,8 @@ jobs:
           (cd "$site" && node --test)
           sha256sum Common-Room-Client.html docs/device-check.html
           python -Bu browser-tests/contact-link.py "$site/web"
+          python -Bu browser-tests/sharing.py "$site/web"
+          python -Bu browser-tests/group-return.py
           python -Bu browser-tests/relay-cards.py "$site/web" "$kit"
           python -Bu browser-tests/relay-https.py "$kit" "$site"
           python -Bu browser-tests/relay-terminal.py "$kit" "$site"
@@ -91,20 +93,31 @@ jobs:
           python -Bu browser-tests/group-interop.py
   desktop:
     name: ${{ matrix.os }} / ${{ matrix.engine }}
+    outputs:
+      windows_chromium: ${{ steps.post.outputs.windows_chromium }}
+      macos_chromium: ${{ steps.post.outputs.macos_chromium }}
+      ubuntu_chromium: ${{ steps.post.outputs.ubuntu_chromium }}
+      ubuntu_firefox: ${{ steps.post.outputs.ubuntu_firefox }}
+      ubuntu_webkit: ${{ steps.post.outputs.ubuntu_webkit }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-2025
             engine: chromium
+            sample: windows_chromium
           - os: macos-15-intel
             engine: chromium
+            sample: macos_chromium
           - os: ubuntu-24.04
             engine: chromium
+            sample: ubuntu_chromium
           - os: ubuntu-24.04
             engine: firefox
+            sample: ubuntu_firefox
           - os: ubuntu-24.04
             engine: webkit
+            sample: ubuntu_webkit
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
@@ -135,7 +148,11 @@ jobs:
         run: python -Bu browser-tests/relay-host.py ${{ matrix.engine }}
       - name: Resume membership offline after full browser exits and reply without the organizer
         run: python -Bu browser-tests/consent-restart.py ${{ matrix.engine }}
+      - name: Sign one synthetic post in the browser
+        id: post
+        run: python -Bu browser-tests/runner-post.py emit ${{ matrix.sample }}
   linux-build:
+    needs: desktop
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -155,3 +172,11 @@ jobs:
           python -m pip install 'cryptography>=40'
           sh packaging/build-linux.sh
           git diff --exit-code --stat
+      - name: Read all five signed browser posts in Python and JavaScript
+        env:
+          windows_chromium: ${{ needs.desktop.outputs.windows_chromium }}
+          macos_chromium: ${{ needs.desktop.outputs.macos_chromium }}
+          ubuntu_chromium: ${{ needs.desktop.outputs.ubuntu_chromium }}
+          ubuntu_firefox: ${{ needs.desktop.outputs.ubuntu_firefox }}
+          ubuntu_webkit: ${{ needs.desktop.outputs.ubuntu_webkit }}
+        run: python -Bu browser-tests/runner-post.py collect

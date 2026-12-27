@@ -170,6 +170,10 @@ def open_update(path, owner, authorized, secret, room=None):
     return sender, records
 
 
+def ordered_posts(records):
+    return sorted(records, key=lambda e: (e["time"], e["id"]))
+
+
 class Profile:
     def __init__(self, root, name=None):
         self.pin = root / "contacts.json"
@@ -231,7 +235,7 @@ class Profile:
         for record in records:
             self.validate(record)
             events[record["id"]] = record
-        return sorted(events.values(), key=lambda e: (e["time"], e["id"]))
+        return ordered_posts(events.values())
 
     def show(self, records):
         index = {(event["room"], event["id"]): i for i, event in enumerate(records, 1)}

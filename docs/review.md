@@ -1,6 +1,6 @@
 # Independent review and field trials
 
-**Status for 2.20.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+**Status for 2.21.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
 
 ## Review materials
 
@@ -21,6 +21,7 @@ An independent reviewer should be able to read and run the code, choose addition
 | Reopening and consent | Check that restarting restores only the right local context. Verify no posting without user action, stale-tab behavior and opt-out. Separate intentional disconnection from a short outage. | `browser-tests/cold-start.py`, `browser-tests/web-drafts.py`, `browser-tests/resume.py` |
 | Independent live client | Compare role, contact, reply and room binding. Check premature frames, duplicate inventories, declined approval, changed profile during unlock, simultaneous use, interrupted replacement and terminal exposure. Confirm the browser transport receives no private key. | `interop/test_live.py`, `interop/test_live_store.py`, `interop/test_direct_wire.py`, `interop/test_live_sync.py`, `browser-tests/live-interop.py`, `browser-tests/live-terminal.py` |
 | Invitation and membership decisions | Check that private links stay private by default. Observe the title before introduction, the full roster before joining, and no group posts before all three agree. Interrupt each step, try a stale profile, dismiss and reconnect. | `interop/test_live_groups.py`, `interop/test_live_membership.py`, `browser-tests/live-groups.py`, `browser-tests/live-group-terminal.py` |
+| Return after disconnection | Check the difference between a failed save and a failed transmission. Stop a relay while both terminals are open. Verify the offline edit survives a restart, reaches the other profile once and stays attached to the original topic. On a phone, verify a group report says nothing about the third member or who read a post. | `browser-tests/relay-terminal.py`, `interop/test_live.py`, `browser-tests/sharing.py`, `browser-tests/group-return.py` |
 | Resuming a group | Stop the host and restart one browser at a time during the two approvals and before sending the last signature. Verify that an organizer offers both final copies for simultaneous replies. Only a complete incoming agreement can narrow the immediate suggestion. Reopen Members to check that either copy remains available. | `browser-tests/consent-restart.py`, `browser-tests/guided-consent.py`, `browser-tests/consent-session.py` |
 | [Offline membership](browser-protocol.md#membership-files) | Ensure a guest can share only with the organizer. Reject cross-recipient files. Recheck after a preview, dismissal, interrupted write and profile restore. Repeat with each client as organizer and the other guests offline. Confirm group posts always require a separate transfer. | `browser-tests/consent-files.py`, `browser-tests/consent-terminal.py`, `browser-tests/consent-storage.py`, `interop/test_live_group_files.py`, `interop/test_live_group_session.py` |
 | Moving an existing group | Verify all three consent records, membership pins, pending decisions and local departures. Check that opening a single signed reply cannot silently send history or create a new contact. Review terminal handling of keys and interrupted output saves. | `browser-tests/group-travel.py`, `browser-tests/one-post.py`, `browser-tests/group-interop.py` |
@@ -40,11 +41,13 @@ node --test
 npm run build:web
 python3 -B interop/mail.py
 python3 -B -m unittest discover -s interop -p 'test_*.py'
-for check in names contact-link welcome-race consent-storage consent-terminal consent-files consent-session guided-consent consent-restart live-interop live-terminal live-groups live-group-terminal relay-terminal relay-interop relay-https relay-cards relay-host cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
+for check in names contact-link sharing copies group-return welcome-race consent-storage consent-terminal consent-files consent-session guided-consent consent-restart live-interop live-terminal live-groups live-group-terminal relay-terminal relay-interop relay-https relay-cards relay-host cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
 do
   python3 -B "browser-tests/$check.py" || exit 1
 done
 ```
+
+On the trial branch, each of the five hosted browsers signs a synthetic reply to one test topic using `src/core.mjs`. The [handoff test](../browser-tests/runner-post.py) passes only those public records to the Linux job. Python and JavaScript verify the replies in opposite orders with repeats before receiving the topic. Check the same ordered IDs, five authors and one reconstructed thread. This exercises the shared post format across hosts. It skips live routing, discovery and admission. Hosted tests cannot replace the device worksheet.
 
 For upgrades pass the previous and current extracted website `web/` directories to `browser-tests/profile-upgrade.py`. Pass the previous and current Linux executable paths to `browser-tests/upgrade.py`. Chromium tests can supply loopback addresses when there is no local network. Record that condition separately. The cold start test supports `NATIVE_LAN=1` to suppress loopback assistance. For a separate restart check run `python3 -B browser-tests/relay-host.py` with one of `chromium`, `firefox` or `webkit`. The test closes the host process, exits both browsers, starts them from disk with the server still absent and checks both offline edits after the same origin returns. Verify the HTTPS and client tests separately. Browser engines on hosted runners cannot establish whether Safari, physical cameras or hardware background policies work.
 

@@ -39,6 +39,27 @@ def code_input(first):
     return invitation(text)
 
 
+SAVED = 'Saved on this device. Delivery is unknown. No need to post again.'
+
+
+class LinkLost(Refuse):
+    """Only a failed transport operation can switch an open conversation offline."""
+    def __init__(self, saved=None):
+        self.saved = saved
+        super().__init__(SAVED if saved is not None else 'Connection ended. Reopen to reconnect.')
+
+
+def _transport(operation, *args):
+    # Keep verification, protocol and profile I/O outside this boundary.
+    try:
+        result = operation(*args)
+    except (Refuse, OSError):
+        raise LinkLost() from None
+    if result is False:
+        raise LinkLost()
+    return result
+
+
 class Session:
     """No contact creation or message exchange before both approvals."""
 
@@ -126,7 +147,7 @@ class Session:
         consent = {}
         if self.share_groups:
             consent = dict(group_states=self._visible_groups, on_group=self._accept_group)
-        self.sync = Sync(self.binding, rooms, lambda frame: self.channel.send(wire(frame).decode()),
+        self.sync = Sync(self.binding, rooms, lambda frame: _transport(self.channel.send, wire(frame).decode()),
                          attach, receive, self.scope, paged=paged, **consent)
 
     def _visible_groups(self, selected):
@@ -175,7 +196,7 @@ class Session:
         try:
             if not self.sync.active:
                 require(self.expires > now(), 'The connection request expired.')
-            pending = self.channel.poll()
+            pending = _transport(self.channel.poll)
             if pending and self.share_groups:
                 self.store.verify_current()
             for raw in pending:
@@ -188,8 +209,20 @@ class Session:
 
     def post(self, room, content, parent=None):
         require(not self.closed and self.sync and self.sync.active)
-        event = self.store.write(self.contact, room, content, parent)
-        self.sync.publish(event)
+        try:
+            event = self.store.write(self.contact, room, content, parent)
+        except Exception:
+            # A failed commit can leave uncommitted changes in memory.
+            self.close()
+            raise
+        try:
+            self.sync.publish(event)
+        except LinkLost:
+            self.close()
+            raise LinkLost(event) from None
+        except Exception:
+            self.close()
+            raise Refuse(SAVED + ' Sync stopped. Reopen this profile to continue.') from None
         return event
 
 
@@ -369,6 +402,15 @@ def conversation(store, contact, session=None):
         numbers[event['id']] = len(numbers) + 1
         show(event)
 
+    def offline(saved):
+        nonlocal session, shared
+        if saved:
+            print(SAVED)
+        if shared:
+            print('Reopen this profile to manage groups.')
+        session, shared = None, False
+        print('Connection ended. You can keep writing offline. Type /quit and reopen to reconnect.', flush=True)
+
     numbers.update((e['id'], i) for i, e in enumerate(contact.posts, 1))
     for event in contact.posts:
         show(event)
@@ -395,9 +437,15 @@ def conversation(store, contact, session=None):
     if board:
         print('/post topic')
     print('/reply number message   /history   /quit', flush=True)
+    posted = False
     while True:
         if session:
-            session.poll()
+            try:
+                session.poll()
+            except LinkLost:
+                # Even a successful announcement is no guarantee of delivery.
+                offline(posted)
+                continue
             if not select.select([sys.stdin], [], [], 0.08)[0]:
                 continue
         line = sys.stdin.readline(8192)
@@ -432,8 +480,19 @@ def conversation(store, contact, session=None):
         if not text.strip() or len(text.encode('utf-16-le')) > 4000:
             print('Use a short nonblank message.')
             continue
-        event = session.post(room, text, parent) if session else store.write(contact, room, text, parent)
-        incoming(event)
+        if not session:
+            incoming(store.write(contact, room, text, parent))
+            continue
+        try:
+            event = session.post(room, text, parent)
+        except LinkLost as error:
+            if error.saved is None:
+                raise
+            incoming(error.saved)
+            offline(True)
+        else:
+            incoming(event)
+            posted = True
 
 
 def launch(pw):

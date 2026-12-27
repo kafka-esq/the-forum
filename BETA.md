@@ -1,4 +1,4 @@
-# The Forum 2.20.0 · Private beta
+# The Forum 2.21.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -23,11 +23,13 @@ For a real-device session, open the [offline worksheet](docs/device-check.html) 
 
 5. **Pause and return.** On a live link, briefly interrupt Wi-Fi and post something different on each device. Restore the same Wi-Fi. Check that posts arrive once if the link survives. If it closes, try **Connect together**. Record which happened. Ask each person what **Saved here** and **Another copy reported** tell them, and whether they can tell who read a message. Disconnect deliberately and check that returning to the app leaves that link closed.
 
+6. **Find an earlier post.** Keep a local post on one device. Import newer sample messages from the other. Fully quit, reopen offline and find the earlier post from **No copy reported** under the conversation. Check that the other device still lacks it. Transfer just that post and then send an update back. The sender’s marker should disappear only after accepting the return update. In a group, verify that one report can remove a marker even if the third member is still offline.
+
 Each browser profile and origin has a separate identity. Do not clear site data if you want to keep it. If the browser blocks local file access or storage, try the [installed web client](CLI.md#install-the-web-client). Direct connections depend on local network access. Guest Wi-Fi may keep devices apart. A standalone pair has its own history.
 
 ## Optional third person in the browser
 
-Use three separate browser profiles running 2.20.0. Keep the two private histories easy to recognize with different sample messages.
+Use three separate browser profiles running 2.21.0. Keep the two private histories easy to recognize with different sample messages.
 
 1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
 2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.

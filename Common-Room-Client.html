@@ -287,6 +287,12 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
   .composebox .go svg{width:28px;height:28px}
  }
 }
+
+.sharing-hint{display:flex;min-height:44px;max-width:100%;text-align:start;color:var(--accent);padding:.3rem .66rem .4rem;font-size:.82rem;line-height:1.35;overflow-wrap:anywhere}
+.sharing-hint svg,.sharing-post svg{width:1em;height:1em}
+.sharing-post bdi{white-space:pre-wrap}
+.sharing-post small{margin:0 0 .25rem}
+#messages article:focus{outline:2px solid var(--accent);outline-offset:2px}
 </style></head>
 <body>
 <template id="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A footbridge across a river leading to a lit cottage between the pines">
@@ -18869,9 +18875,10 @@ function renderList(){
   if(mode==='web')html+=groupRows();
   const buckets=mode==='desktop'?[['Spaces',r=>!r.dm],['Private messages',r=>r.dm]]:
     [['Groups',r=>r.group],['Chats',r=>!r.group&&r.format==='chat'],['Boards',r=>!r.group&&r.format==='board']];
-  const latest=new Map(),incomingById=new Map();
+  const latest=new Map(),incomingById=new Map(),unconfirmed=new Map();
   for(const e of all){
     latest.set(e.room,e);
+    if(needsReport(e))unconfirmed.set(e.room,(unconfirmed.get(e.room)||0)+1);
     if(e.private&&e.author!==profile.id)incomingById.set(e.author,(incomingById.get(e.author)||0)+1);
   }
   for(const [group,filter]of buckets){
@@ -18883,6 +18890,7 @@ function renderList(){
       const unread=r.dm&&data?.private?Math.max(0,(incomingById.get(r.dm)||0)-(data.private.seen?.[r.dm]||0)):0;
       const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
       html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+(r.group?groupFormat(r.group)+' · ':'')+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
+      if(unconfirmed.has(r.id))html+=sharingButton(r,unconfirmed.get(r.id));
     }
   }
   if(needle){
@@ -18897,10 +18905,14 @@ function renderList(){
     // An incoming post changes the preview while the user may be choosing
     // a room by keyboard. Keep focus only on the exact same destination.
     const list=$('list'),active=document.activeElement;
-    const keep=list.contains(active)&&['open','jump'].includes(active.dataset.act);
+    const keep=list.contains(active)&&['open','jump','check-sharing'].includes(active.dataset.act);
     list.innerHTML=html;lastList=html;
-    if(keep)Array.from(list.querySelectorAll('[data-act]')).find(el=>
-      el.dataset.act===active.dataset.act&&el.dataset.key===active.dataset.key)?.focus({preventScroll:true});
+    if(keep){
+      const choices=Array.from(list.querySelectorAll('[data-act]')).filter(el=>el.dataset.key===active.dataset.key);
+      const pick=choices.find(el=>el.dataset.act===active.dataset.act)||
+        (active.dataset.act==='check-sharing'&&choices.find(el=>el.dataset.act==='open'));
+      pick?.focus({preventScroll:true});
+    }
   }
 }
 function showThread(id,jump='',fromHistory=false){
@@ -18913,7 +18925,11 @@ function showThread(id,jump='',fromHistory=false){
   paint(true);loadDraft();
   if(jump){
     const item=document.getElementById('post-'+jump);
-    item?.scrollIntoView({block:'center'});item?.focus({preventScroll:true});
+    // A board topic contains all its replies. Center its own heading,
+    // not a descendant several screens below the selected post.
+    const target=item?.querySelector(':scope > .row')||item;
+    target?.scrollIntoView({block:target.clientHeight>$('log').clientHeight?'start':'center'});
+    item?.focus({preventScroll:true});
   }
 }
 window.addEventListener('popstate',e=>{
@@ -18928,6 +18944,70 @@ function authorName(e){
 }
 const showCopyState=e=>mode==='web'&&e.author===profile.id;
 const reportedLabel='Another copy reported';
+// Derive this view from the existing local copy flags. Neither a connection,
+// a file export nor the passage of time proves that another profile has a post.
+const needsReport=e=>showCopyState(e)&&!book.hasCopy(e.room,e.id);
+function sharingButton(r,count){
+  const label=count+(count===1?' post':' posts')+' · No copy reported';
+  return '<button type="button" class="sharing-hint" data-act="check-sharing" data-key="'+esc(r.id)+
+    '" aria-label="'+esc(label+' · Check sharing in '+r.name)+'"><span>'+label+'</span>'+ic('next')+'</button>';
+}
+function checkSharing(id){
+  if(mode!=='web'||!spaces.some(r=>r.id===id))return;
+  sheet('Check sharing','<section id="sharing" class="stack" data-update-room="'+esc(id)+'">'+
+    '<p id="sharing-room" class="break"></p><p id="sharing-help" class="sub"></p>'+
+    '<p id="sharing-status" role="status"></p><div id="sharing-posts" class="stack tight"></div>'+
+    button('more-copies','Show more','secondary')+button('close','Done','link')+'</section>');
+  refreshSharing();
+  groupFocus();
+}
+function refreshSharing(more=false){
+  const panel=$('sharing');
+  if(mode!=='web'||!dialog.open||!panel)return;
+  const r=spaces.find(s=>s.id===panel.dataset.updateRoom);
+  if(!r)return;
+  const posts=rows(r.id).filter(needsReport);
+  const limit=Number(panel.dataset.limit||12)+(more?12:0);
+  panel.dataset.limit=limit;
+  const title=r.name+(r.group?' · Group '+r.format:' · One to one');
+  if($('sharing-room').textContent!==title)$('sharing-room').textContent=title;
+  const help=posts.length?'These posts may have arrived. '+(r.group?
+    'A post leaves this list as soon as one other member reports a copy. The third person may still need it.':
+    'A post leaves this list when your contact’s profile reports a copy.')+
+    ' Choose a post to find it. To share just that post, use Message options.':
+    'A copy report doesn’t tell you who read a post or kept it.';
+  if($('sharing-help').textContent!==help)$('sharing-help').textContent=help;
+  const status=posts.length?'No copy reported · '+posts.length:'No posts waiting for a copy report.';
+  if($('sharing-status').textContent!==status)$('sharing-status').textContent=status;
+  const list=$('sharing-posts'),active=document.activeElement,keep=list.contains(active);
+  const next=panel.querySelector('[data-act=more-copies]'),wasNext=next===active;
+  const before=list.children.length;
+  replaceIfChanged('sharing-posts',posts.slice(0,limit).map(e=>{
+    const chars=Array.from(e.content);
+    return '<button type="button" class="tab sharing-post" data-act="locate-copy" data-key="'+esc(e.id)+
+    '"><span class="fill break"><small class="sub">'+esc(day(e.time)+' · '+clock(e.time))+
+    '</small><bdi>'+esc(chars.slice(0,112).join(''))+(chars.length>112?'…':'')+'</bdi></span>'+ic('next')+'</button>';
+  }).join(''));
+  next.hidden=posts.length<=limit;
+  let target;
+  if(more)target=list.children[before];
+  else if(keep&&!active.isConnected)target=Array.from(list.children).find(b=>b.dataset.key===active.dataset.key);
+  else if(!wasNext||!next.hidden)return;
+  if(target){
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'center'});
+  }else{
+    dialog.scrollTop=0;
+    groupFocus();
+  }
+}
+function locateCopy(id){
+  const panel=$('sharing');
+  if(mode!=='web'||!dialog.open||!panel)return;
+  const event=all.find(e=>e.room===panel.dataset.updateRoom&&e.id===id);
+  if(!event||!needsReport(event))return refreshSharing();
+  showThread(event.room,event.id);
+}
 function copyState(e,prefix=''){
   // Reserve room for the longer label. Keep reports out of lastLog so a
   // background update never replaces a focused button or moves a thread.
@@ -19026,7 +19106,7 @@ function paint(focus=false){
   $('composer').hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
-  if(mode==='web'){refreshGroupReview();showDraftState();}
+  if(mode==='web'){refreshGroupReview();refreshSharing();showDraftState();}
   if(mode==='desktop'&&r)renderReply();
   sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
@@ -21585,6 +21665,9 @@ async function dispatch(action,key,review){
       if(mode==='preview')return sheet('Practice room','<p>Try replying in the chat or on the board. Leave this practice room to connect with someone you know.</p>'+button('end-demo','Leave example','primary'));
       if(!localOnly)return newSpace();
       return toast('Open the desktop app to create a space.');
+    case 'check-sharing':return checkSharing(key);
+    case 'more-copies':return refreshSharing(true);
+    case 'locate-copy':return locateCopy(key);
     case 'post-actions':return messageMenu(key);
     case 'share-post':if(mode==='web')return sharePost(key);
       return;

@@ -67,7 +67,7 @@ Card exchange works offline. The terminal checks the signed `CRC2.` card inside 
 4. Check the site. It sees both network addresses, timing and traffic volume. It can retain packets and serve modified browser code. Type `connect` only if you accept that. This starts a request even if the other person never turns up. Prefer direct or offline exchange if you do not want forwarding.
 5. Compare the **new session code** on both screens, independently of the site. Enter all five groups read by the other person. In the browser choose **The codes match**. If anything differs, cancel. Both people must approve before posts can sync. Keep both programs open.
 
-Use the same commands below for either route. On interruption reopen the saved profile and reconnect. The site holds no offline mail for this conversation. A copy report, a sent request and text in a local terminal are different from a message being read. The client never reconnects on its own.
+Use the same commands below for either route. If an established link ends, you can keep writing in the open conversation. When the terminal says **Saved on this device**, leave that post in place. The other profile may already have a copy. Type `/quit`, reopen the same profile and reconnect with a new comparison. Group management also requires reopening. If the program stops with a storage error, open the profile offline and check its history before trying the post again. The site holds no offline mail for this conversation. A copy report, a sent request and text in a local terminal are different from a message being read. The client never reconnects on its own.
 
 ## Talk directly over Wi-Fi
 

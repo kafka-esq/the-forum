@@ -1,4 +1,4 @@
-"""Two bare POSIX terminals and one local Forum relay, without a browser.
+"""Two bare POSIX terminals and local Forum relays, without a browser.
 
 Build dist/web, then run python3 -B browser-tests/relay-terminal.py.
 Optional arguments are the extracted protocol kit and website kit, in order.
@@ -233,11 +233,56 @@ def run(kit, website):
         print('PASS full exits, separate offline edits, fresh comparison, seven posts saved once each')
 
 
+def interruption(kit, website):
+    # Own the relay process here so it can be stopped while both terminals
+    # stay open. The separate HTTPS trial supplies its own long-lived proxy.
+    with TemporaryDirectory() as tmp:
+        people = profiles(kit, Path(tmp))
+        with terminal(people[0]) as a, terminal(people[1]) as b:
+            with host(website) as (origin, count):
+                code = connect(people, (a, b), origin, count)
+                for until, _ in a, b:
+                    assert 'Connected.' in until(COMMANDS)
+                exchange(a, b, '/post', TOPIC, '#1 Board')
+            before = snapshots(people)
+            ended = [until('Type /quit and reopen to reconnect.') for until, _ in (a, b)]
+            assert all('keep writing offline' in message for message in ended)
+            assert 'Saved on this device. Delivery is unknown. No need to post again.' in ended[0]
+            a[1]('/reply 1 ' + REPLY)
+            assert '#2 Board reply to 1' in a[0]('"' + REPLY + '"')
+            after = snapshots(people)
+            assert after[0] != before[0] and after[1] == before[1]
+            for _, send in a, b:
+                send('/quit')
+
+        with host(website) as (origin, count), terminal(people[0]) as a, terminal(people[1]) as b:
+            connect(people, (a, b), origin, count, code)
+            for until, _ in a, b:
+                history = until(COMMANDS)
+                assert 'Connected.' in history
+                if REPLY not in history:
+                    history += until('"' + REPLY + '"')
+                assert '#2 Board reply to 1' in history
+            for _, send in a, b:
+                send('/quit')
+
+        for person in people:
+            with terminal(person) as (until, send):
+                send('2')
+                history = until(COMMANDS)
+                assert 'Offline.' in history and '#2 Board reply to 1' in history
+                assert history.count('"' + TOPIC + '"') == history.count('"' + REPLY + '"') == 1
+                send('/quit')
+        print('PASS relay stopped mid-conversation, one offline reply persisted on both sides after fresh approval')
+
+
 if __name__ == '__main__':
     if not __debug__ or len(sys.argv) > 3:
         sys.exit('Use python3 -B browser-tests/relay-terminal.py [protocol-kit [website-kit]]')
     try:
-        run(*(Path(sys.argv[i]).resolve() if i < len(sys.argv) else ROOT for i in (1, 2)))
+        kits = [Path(sys.argv[i]).resolve() if i < len(sys.argv) else ROOT for i in (1, 2)]
+        run(*kits)
+        interruption(*kits)
     except Exception as error:
         # Test failures must never include a terminal transcript, key or code.
         lines = [str(f.lineno) for f in traceback.extract_tb(error.__traceback__) if f.filename == __file__]

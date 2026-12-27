@@ -12,7 +12,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.20.0
+## Start with The Forum 2.21.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -25,6 +25,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 | Invite a third friend | [Start a separate chat or board](docs/first-conversation.md#bring-one-more-person) with two saved contacts | Three browser profiles. Earlier private messages stay separate |
 | Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
 | Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
+| Check a post after time offline | [Select **No copy reported**](docs/first-conversation.md#check-sharing) beneath the conversation | A local list of your posts. Selecting one takes you back to it without sending anything |
 | Pass along one message offline | [Message options → Send one encrypted message](docs/first-conversation.md#send-one-message-offline) | Only a profile already in that conversation can be chosen |
 | Move my browser profile | [Save a private file and a separate key](docs/first-conversation.md#move-your-browser-profile) before changing devices | Restore into an empty profile. Keep only one copy in use |
 | Move a group account | [Save and check a backup](docs/backup.md) in desktop Settings, then restore it on a fresh computer | One active profile at a time. Keep the old computer stopped |

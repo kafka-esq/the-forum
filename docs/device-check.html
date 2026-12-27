@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Device check · The Forum 2.20.0</title>
+<title>Device check · The Forum 2.21.0</title>
 <style>
 *{box-sizing:border-box;min-width:0}
 :root{color-scheme:light dark;--page:#f3f5f2;--paper:#fff;--ink:#182f2b;--dim:#536964;--line:#d3dfda;--edge:#73877f;--accent:#265895;--tint:#e4effa;--bad:#8f401d;--warm:#fff0db}
@@ -52,7 +52,7 @@ nav [aria-current=step]{color:var(--accent);background:var(--tint)}
 </head>
 <body>
 <main class="stack">
-<header><span><svg aria-hidden="true" viewBox="0 0 48 32" fill="currentColor"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</span><small>2.20.0 · Private beta</small></header>
+<header><span><svg aria-hidden="true" viewBox="0 0 48 32" fill="currentColor"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</span><small>2.21.0 · Private beta</small></header>
 <h1 id="title" tabindex="-1">Try it on two devices</h1>
 <noscript>This local worksheet needs JavaScript. Open the saved HTML file in a trusted browser.</noscript>
 <p id="error" role="alert" hidden></p>
@@ -146,11 +146,11 @@ const groups=[
  ['Return','Lose a connection and come back',[
   ['brief','Keep an approved link alive','Keep both apps awake. Briefly interrupt Wi-Fi. During Reconnecting, each writes a different sample post. Restore the same network. Count automatic recovery only if both posts arrive once without another approval. If the link closes, record the interruption here and try a fresh connection below.', 'pair'],
   ['switch','Change mobile networks','Only with permission and no charges, move a phone from Wi-Fi to another available network and back. A direct session may end. Check that the app shows the change honestly and preserves local posts. Mark unavailable if this would cost money or disrupt someone else.', 'mobile'],
-  ['offline','Force close and reopen offline','Save a post first. Take both devices offline. Fully quit the app, including other tabs, without clearing data. Reopen from the same icon or browser profile. Find the plan, add one sample post each and restart offline again. Check both local histories.'],
+  ['offline','Force close and reopen offline','Save a post first. Take both devices offline. Fully quit the app, including other tabs, without clearing data. Reopen from the same icon or browser profile. Find the plan, add one sample post each and restart offline again. Check both local histories. In the conversation list, use No copy reported to find the offline post. Check that viewing it starts no connection.'],
   ['returnlink','Reopen a contact link','With permission and fictional profiles, share your contact links privately on the trusted HTTPS site. Fully close both apps and go offline. Open the other person’s link on the original profile, cancel once, then choose Open conversation. Check the last chat or board returns without a new contact or connection. If a different browser asks to add them, stop and mark that result. Never record the link.'],
   ['meet','Connect without scanning (optional)','Return to the same trusted Wi-Fi and HTTPS site. In the saved chat, both choose Connect together. If Connect without scanning is missing, mark Unavailable. The site sees both network addresses and timing. Only if both agree, choose that option together. Compare all five groups privately. Stop the session if any differ. Check that offline posts arrive only after both confirm, once each under the right name.', 'pair'],
   ['relay','Connect via the site (optional)','Only with consent and two connections that cost nothing extra, try different networks. Both open the same private site. If Connect via this site is absent, mark Unavailable. The site sees both network addresses, timing and traffic amounts. Compare codes directly. Confirm no posts sync before both approve. Exchange a message and a board reply, check the route label, disconnect and verify reopening does not reconnect.', 'pair'],
-  ['reconnect','Reconnect by QR or text','Try this separately or after a timeout. If already connected, repeat the offline step with new sample posts. On the same trusted Wi-Fi, open the saved chat and choose Connect together, then Use QR or text if offered. Exchange codes privately. Compare all five groups and confirm only if they match. Check each offline post arrives once under the expected name.', 'pair']
+  ['reconnect','Reconnect by QR or text','Try this separately or after a timeout. If already connected, repeat the offline step with new sample posts. On the same trusted Wi-Fi, open the saved chat and choose Connect together, then Use QR or text if offered. Exchange codes privately. Compare all five groups and confirm only if they match. Check each offline post arrives once under the expected name. After each device reports its copy, check those posts leave the list.', 'pair']
  ]],
  ['Keep','Check continuity and public boards',[
   ['backup','Check a private backup','Pause observation and screen sharing. In Settings → Back up this profile, save a disposable backup and keep the recovery key separately. Choose Check this backup. Only the owner handles the file and key. Never enter either here.'],
@@ -199,7 +199,7 @@ function exact(o,fields){
 // Reconstruct the data in a fixed order before reading it into the UI.
 function clean(r){
   exact(r,['format','build','mode','devices','checks','elapsed','returning']);
-  require(r.format==='forum.device-check.v1'&&r.build==='2.20.0'&&['physical','simulated'].includes(r.mode));
+  require(r.format==='forum.device-check.v1'&&r.build==='2.21.0'&&['physical','simulated'].includes(r.mode));
   require(Array.isArray(r.devices)&&r.devices.length===2);
   const devices=r.devices.map(d=>{
     exact(d,['os','version','browser']);
@@ -320,7 +320,7 @@ $('begin').onclick=()=>{
   const devices=[0,1].map(i=>({os:$('os'+i).value,version:$('version'+i).value,browser:$('browser'+i).value}));
   if(!$('mode').value||devices.some(d=>!d.os))return fail('Choose a test type and both platforms.');
   const checks=Object.fromEntries(tests.map(t=>[t[0],Array(lone(t)?1:2).fill('untested')]));
-  begin({format:'forum.device-check.v1',build:'2.20.0',mode:$('mode').value,devices,checks,elapsed:times[0],returning:'unknown'},false);
+  begin({format:'forum.device-check.v1',build:'2.21.0',mode:$('mode').value,devices,checks,elapsed:times[0],returning:'unknown'},false);
 };
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
