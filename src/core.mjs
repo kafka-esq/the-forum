@@ -262,3 +262,39 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
   }
   return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover, loadCommitted };
 }
+
+// A read-only view over posts already verified, admitted and visible to this
+// reader. Never follow an ID into a different room or fetch hidden context.
+// The signed parent wins over clocks and arrival order. Rebuild on late arrivals.
+export function conversationThreads(room, events) {
+  if (typeof room !== 'string' || !room) throw Error('Choose a room.');
+  const index = new Map(), roots = [];
+  for (const event of events) {
+    if (event.room === room && !index.has(event.id))
+      index.set(event.id, {event, children:[]});
+  }
+  for (const node of index.values()) {
+    const parent = index.get(node.event.parent);
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+  const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  // Push siblings in reverse order so the earliest child is visited first.
+  const reverse = (a, b) => b.event.time - a.event.time || byId(b.event, a.event);
+  const threads = [];
+  let visited = 0;
+  for (const head of roots) {
+    const root = head.event, replies = [], stack = [{node:head, depth:0}];
+    let last = root.time;
+    while (stack.length) {
+      const {node:{event, children}, depth} = stack.pop();
+      visited++;
+      if (depth) replies.push({event, depth});
+      last = Math.max(last, event.time);
+      for (const node of children.sort(reverse)) stack.push({node, depth:depth + 1});
+    }
+    threads.push({root, missingParent:root.parent, last, replies});
+  }
+  if (visited !== index.size) throw Error('Cyclic reply chain.');
+  return threads.sort((a, b) => b.last - a.last || byId(a.root, b.root));
+}

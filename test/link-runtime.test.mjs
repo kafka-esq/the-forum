@@ -2,6 +2,8 @@ import test from 'node:test';
 import {privateAddress,linkedServer} from '../src/link-server.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomInt } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { request as http } from 'node:http';
 import { request as https } from 'node:https';
@@ -15,20 +17,30 @@ const prefix = executable ? [] : [resolve(import.meta.dirname, '..', 'peer.mjs')
 const host = '127.0.0.1';
 const openssl = spawnSync('openssl', ['version'], {stdio:'ignore'});
 
-// Both listeners use the same IP. Distinct ports let the test check that a
-// credential accepted at one origin has no meaning at the other.
-async function ports() {
-  const reserved = [];
-  try {
-    for (let i = 0; i < 4; i++) {
-      const server = createServer();
-      await new Promise((ok, fail) => server.once('error', fail).listen(0, host, ok));
-      reserved.push(server);
+const close = server => new Promise(ok => server.close(ok));
+
+// Five-port blocks in 5000–11999 avoid the runtime and mesh suites and the
+// usual Linux ephemeral range. Keep the first port bound across child starts
+// and restarts so parallel copies of this test cannot take the same block.
+async function reservePorts(t) {
+  for (let trial = 0; trial < 30; trial++) {
+    const base = 5000 + 5 * randomInt(1400);
+    const reserved = [];
+    try {
+      for (let i = 0; i < 5; i++) {
+        const server = createServer(socket => socket.destroy());
+        server.listen(base + i, host);
+        await once(server, 'listening');
+        reserved.push(server);
+      }
+      t.after(() => Promise.all(reserved.filter(server => server.listening).map(close)));
+      return reserved.slice(1);
+    } catch (error) {
+      await Promise.all(reserved.map(close));
+      if (error.code !== 'EADDRINUSE') throw error;
     }
-    return reserved.map(server => String(server.address().port));
-  } finally {
-    await Promise.all(reserved.map(server => new Promise(ok => server.close(ok))));
   }
+  throw Error('Could not reserve loopback ports for the link test.');
 }
 
 function client(origin, ca) {
@@ -99,7 +111,8 @@ test('a desktop owner approves and revokes an independent HTTPS session on a pri
   execFileSync('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-days','1',
     '-subj','/CN=localhost','-addext','subjectAltName=IP:' + host,
     '-keyout',key,'-out',cert], {cwd, stdio:'pipe'});
-  const [web, tcp, second, tls] = await ports();
+  const reserved = await reservePorts(t);
+  const [web, tcp, second, tls] = reserved.map(server => String(server.address().port));
   const env = {...process.env, RELAY_HOME:join(cwd,'host'), RELAY_WEB_PORT:web, RELAY_PEER_PORT:tcp,
     FORUM_LINK_ADDRESS:host + ':' + tls, FORUM_LINK_CERT:cert, FORUM_LINK_KEY:key, FORUM_DEVICE_LIMIT:'2'};
   const localOrigin = 'http://' + host + ':' + web, remoteOrigin = 'https://' + host + ':' + tls;
@@ -159,6 +172,7 @@ test('a desktop owner approves and revokes an independent HTTPS session on a pri
     return {ticket,proof,token,id};
   }
 
+  await Promise.all(reserved.map(close));
   await start('Ash.peer.json');
   const state = await local('state', undefined, owner);
   assert.equal(state.linking, true);

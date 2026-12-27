@@ -93,6 +93,13 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .post .pic{width:2rem;font-size:.9rem;margin-bottom:1.22rem}
 .post-info{font-size:.78rem;color:var(--muted);display:flex;align-items:center;gap:.38rem;line-height:1.25;padding:.28rem .36rem 0}
 .mine .post-info{justify-content:flex-end}
+.with-copy .bubble{width:fit-content;max-width:100%;margin-left:auto}
+.with-copy .post-info{text-align:right}
+.copy-line{display:grid;min-width:0;color:var(--muted);font-size:.8rem;line-height:1.35;overflow-wrap:anywhere}
+.copy-line::before,.copy-line>span{grid-area:1/1}
+.copy-line::before{content:attr(data-size);visibility:hidden}
+.topic:has(.copy-line){grid-template-columns:minmax(0,1fr)}
+@media(max-width:360px){.topic:has(.copy-line) .pic{display:none}.topic:has(.copy-line) .cut{white-space:normal}}
 .bubble{padding:.72rem .96rem;line-height:1.45;font-size:1rem;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:var(--radius) var(--radius) var(--radius) .27rem;background:var(--other)}
 .mine .bubble{background:var(--bubble);color:#fff;border-radius:var(--radius) var(--radius) .27rem var(--radius)}
 .byline{font-weight:620;color:var(--accent);font-size:.82rem;margin:0 .47rem .27rem;overflow-wrap:anywhere}
@@ -104,6 +111,9 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .topic .body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 .topic h3{overflow-wrap:anywhere}
 .topic .tab{font-weight:500;padding:.5rem;align-items:flex-start}
+.topic .response:not([data-depth="1"]){margin-left:clamp(.9rem,4vw,2rem);border-left:2px solid var(--line)}
+.topic .response .link{padding:.3rem 0;min-height:2.2rem}
+.topic .branch-parent{display:flex;justify-content:flex-start;max-width:100%;gap:.4rem;padding:.2rem 0;font-size:.9em;color:var(--muted);font-weight:500}
 .topic .response{border-top:1px solid var(--line);padding:calc(.42rem + var(--gap)*.34) 0 0 .5rem;margin-left:.65rem;font-size:.95rem}
 .empty{padding:clamp(2.1rem,9vh,6.2rem) 1rem;display:flex;flex-direction:column;align-items:center;text-align:center;margin:auto;gap:.8rem;max-width:27rem}
 .empty>.pic{width:4.2rem;font-size:1.42rem;border-radius:1.4rem;margin-bottom:.32rem}
@@ -3053,6 +3063,42 @@ async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {
   return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover, loadCommitted };
 }
 
+// A read-only view over posts already verified, admitted and visible to this
+// reader. Never follow an ID into a different room or fetch hidden context.
+// The signed parent wins over clocks and arrival order. Rebuild on late arrivals.
+function conversationThreads(room, events) {
+  if (typeof room !== 'string' || !room) throw Error('Choose a room.');
+  const index = new Map(), roots = [];
+  for (const event of events) {
+    if (event.room === room && !index.has(event.id))
+      index.set(event.id, {event, children:[]});
+  }
+  for (const node of index.values()) {
+    const parent = index.get(node.event.parent);
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+  const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  // Push siblings in reverse order so the earliest child is visited first.
+  const reverse = (a, b) => b.event.time - a.event.time || byId(b.event, a.event);
+  const threads = [];
+  let visited = 0;
+  for (const head of roots) {
+    const root = head.event, replies = [], stack = [{node:head, depth:0}];
+    let last = root.time;
+    while (stack.length) {
+      const {node:{event, children}, depth} = stack.pop();
+      visited++;
+      if (depth) replies.push({event, depth});
+      last = Math.max(last, event.time);
+      for (const node of children.sort(reverse)) stack.push({node, depth:depth + 1});
+    }
+    threads.push({root, missingParent:root.parent, last, replies});
+  }
+  if (visited !== index.size) throw Error('Cyclic reply chain.');
+  return threads.sort((a, b) => b.last - a.last || byId(a.root, b.root));
+}
+
 // A human-readable request in ordinary private mail. A recognized reference
 // is a shortcut to look in local history, never permission to reply or fetch.
 
@@ -3143,10 +3189,11 @@ const symbols={
   copy:'M8 8h13v13H8ZM16 4V3H3v13h1',folder:'M3 5h7l2 3h9v11H3Z',
   arrive:'M4 4h16v16H4zM9 12h7M12 8l4 4-4 4',refresh:'M3 10a9 9 0 0 1 15-5l2 3M21 3v6h-6M21 14a9 9 0 0 1-15 5l-2-3M3 21v-6h6',
   help:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2q-2 1-2 3M12 17h.1',
+  reply:'M10 5 3 11l7 6M3 11h10a8 8 0 0 1 8 8',
   pencil:'M5 15L17 3l4 4L9 19l-6 2ZM15 5l4 4',
 };
 function ic(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:1.8)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+symbols[k]+'"/></svg>';}
-const logo='<svg class="logo" viewBox="0 0 44 44" fill="currentColor" aria-hidden="true"><path d="M21 21C8 21 3 15 3 4c13 0 18 6 18 17Zm2 0C23 9 30 3 41 3c0 12-6 18-18 18ZM3 41c0-12 6-18 18-18 0 12-6 18-18 18Zm20-18c12 0 18 6 18 18-12 0-18-6-18-18Z"/></svg>';
+const logo='<svg class="logo" viewBox="0 0 48 32" fill="currentColor" aria-hidden="true"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>';
 const brand='<span class="brand">'+logo+'The Forum</span>';
 const landscape=() => '<div class="scenery" aria-hidden="true">'+$('art').innerHTML+'</div>';
 function button(action,caption,style='',icon='',key=''){
@@ -3368,6 +3415,7 @@ function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
   if(r.group)return 'All 3 group members can read this';
+  if(r.peer&&links.get(r.peer)?.paused)return 'Reconnecting…';
   if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'No link here · Other tabs may sync';
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
@@ -3405,7 +3453,15 @@ function renderList(){
   }
   if(mode==='desktop')html+='<div class="bar">Your group</div>'+tab('saved','Saved posts',data?.memory?data.memory.saved.length+' saved':'','save')+
     '<a class="tab button" href="./advanced.html" id="advanced"><span class="pic">'+ic('settings')+'</span><span class="fill">Advanced view<span class="sub">Feed, votes and network</span></span>'+ic('next')+'</a>';
-  if(html!==lastList){$('list').innerHTML=html;lastList=html;}
+  if(html!==lastList){
+    // An incoming post changes the preview while the user may be choosing
+    // a room by keyboard. Keep focus only on the exact same destination.
+    const list=$('list'),active=document.activeElement;
+    const keep=list.contains(active)&&['open','jump'].includes(active.dataset.act);
+    list.innerHTML=html;lastList=html;
+    if(keep)Array.from(list.querySelectorAll('[data-act]')).find(el=>
+      el.dataset.act===active.dataset.act&&el.dataset.key===active.dataset.key)?.focus({preventScroll:true});
+  }
 }
 function showThread(id,jump='',fromHistory=false){
   const room=spaces.find(r=>r.id===id);
@@ -3430,20 +3486,47 @@ function authorName(e){
   const group=mode==='web'&&spaces.find(r=>r.id===e.room)?.group;
   return group?groupPerson(group,e.author):person(e.author);
 }
-function renderPost(e,board=false){
+const showCopyState=e=>mode==='web'&&e.author===profile.id;
+const reportedLabel='Another copy reported';
+function copyState(e,prefix=''){
+  // Reserve room for the longer label. Keep reports out of lastLog so a
+  // background update never replaces a focused button or moves a thread.
+  return '<span class="copy-line" data-size="'+prefix+reportedLabel+'"><span>'+prefix+'<span class="copy-state" data-copy-id="'+esc(e.id)+'"></span></span></span>';
+}
+function copyDetail(room,id){
+  if(!book.hasCopy(room.id,id))return 'Saved here. No other profile has reported a copy yet. Your post may already have arrived.';
+  return room.group?'At least one other approved profile in this group reported a copy. Others may still be waiting. This doesn’t tell you who read it or kept it.':
+    'Your contact’s profile reported a copy. This doesn’t tell you whether they read it or still have it.';
+}
+function refreshCopyStates(room){
+  for(const el of $('messages').querySelectorAll('.copy-state')){
+    const label=book.hasCopy(room.id,el.dataset.copyId)?reportedLabel:'Saved here';
+    if(el.textContent!==label)el.textContent=label;
+  }
+  const detail=$('copy-detail');
+  if(detail?.dataset.room===room.id){
+    const text=copyDetail(room,detail.dataset.copyId);
+    if(detail.textContent!==text)detail.textContent=text;
+  }
+}
+function renderPost(e,board=false,depth=0,parent=null){
   const own=e.author===profile.id,via=e.status==='received'?'Received':e.status==='stored'?'Stored in mailbox':e.status==='delivered'?'Delivered':e.status==='expired'?'Expired':e.status==='queued'?'Queued':'';
+  const showCopy=showCopyState(e);
   const author=own?'You':authorName(e);
-  const prev=e.parent&&all.find(p=>p.id===e.parent&&p.room===e.room);
+  const prev=board?parent:e.parent&&all.find(p=>p.id===e.parent&&p.room===e.room);
   const more=iconBtn('post-actions','Message options','more',e.id,'more');
   const attr=' id="post-'+esc(e.id)+'" tabindex="-1"';
   if(board){
     const [lead,...rest]=e.content.split('\n');
-    return '<article'+attr+' class="'+(e.parent?'response':'topic')+'"><div class="row">'+avatar(e.author,own?profile.name:author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small></span>'+more+'</div><div class="body">'+(e.parent?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
-      (!e.parent?button('reply','Reply','link','chat',e.id):'')+(e.parent?'</article>':'');
+    const context=depth>1&&prev?'<button type="button" class="branch-parent" data-act="jump" data-key="'+esc(prev.id)+'">'+ic('reply')+'<span class="cut">'+esc(authorName(prev))+' · '+esc(prev.content.slice(0,90))+'</span></button>':
+      !depth&&e.parent?'<small class="sub">Earlier post unavailable</small>':'';
+    return '<article'+attr+' data-depth="'+depth+'" class="'+(depth?'response':'topic')+'"><div class="row">'+avatar(e.author,own?profile.name:author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small>'+(showCopy?copyState(e):'')+'</span>'+more+'</div>'+context+'<div class="body">'+(depth?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
+      button('reply','Reply','link','chat',e.id)+(depth?'</article>':'');
   }
-  return '<article'+attr+' class="post '+(own?'mine':'')+'">'+(own?'':avatar(e.author,author))+'<div style="min-width:0">'+
+  const time=esc(clock(e.time))+(via?' · '+esc(via):'');
+  return '<article'+attr+' class="post '+(own?'mine':'')+(showCopy?' with-copy':'')+'">'+(own?'':avatar(e.author,author))+'<div style="min-width:0">'+
     (!own&&!current().dm&&!current().peer?'<div class="byline">'+esc(author)+'</div>':'')+
-    '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+esc(clock(e.time))+(via?' · '+esc(via):'')+'</div></div>'+more+'</article>';
+    '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+(showCopy?copyState(e,time+' · '):time)+'</div></div>'+more+'</article>';
 }
 function renderPosts(r,focus){
   const posts=rows();
@@ -3452,20 +3535,20 @@ function renderPosts(r,focus){
   if(!r)html=narrow.matches?'':emptyInvite();
   else if(!posts.length)html='<div class="empty"><span class="pic">'+ic(r.format)+'</span><h2>'+(r.format==='board'?'Start a topic':'Say hello')+'</h2><p>'+esc(blurb(r))+'.</p></div>';
   else if(r.format==='board'){
-    const byId=new Map(posts.map(e=>[e.id,e])),threads=new Map();
-    for(const e of posts){
-      let root=e;const seen=new Set();
-      while(root.parent&&byId.has(root.parent)&&!seen.has(root.id)){seen.add(root.id);root=byId.get(root.parent);}
-      if(!threads.has(root.id))threads.set(root.id,{root,list:[],last:0});
-      const t=threads.get(root.id);if(e!==root)t.list.push(e);t.last=Math.max(e.time,t.last);
+    const byId=new Map(posts.map(e=>[e.id,e]));
+    for(const {root,replies} of conversationThreads(r.id,posts)){
+      html+=renderPost(root,true);
+      for(const {event,depth} of replies)html+=renderPost(event,true,depth,byId.get(event.parent));
+      html+='</article>';
     }
-    for(const t of [...threads.values()].sort((a,b)=>b.last-a.last))html+=renderPost({...t.root,parent:null},true)+t.list.map(e=>renderPost(e,true)).join('')+'</article>';
   }else{
     let last=0;
     for(const e of posts){if(!last||!sameDay(last,e.time))html+='<div class="divider">'+esc(day(e.time))+'</div>';html+=renderPost(e);last=e.time;}
   }
-  if(lastLog!==html){$('messages').innerHTML=html;lastLog=html;}
-  if(focus||(end&&r?.format==='chat'))log.scrollTop=r?.format==='board'?0:log.scrollHeight;
+  const changed=lastLog!==html;
+  if(changed){$('messages').innerHTML=html;lastLog=html;}
+  if(mode==='web'&&r)refreshCopyStates(r);
+  if(focus||(end&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='board'?0:log.scrollHeight;
 }
 // Browser serialization rewrites SVG and entities. Comparing against innerHTML
 // would recreate buttons during a background refresh and drop keyboard focus.
@@ -3480,7 +3563,7 @@ function paint(focus=false){
   $('layout').classList.toggle('inside',inside);
   const r=current();
   renderList();
-  const status=mode==='preview'?'Practice':mode==='web'?(links.size?'Connected':'Saved on this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
+  const status=mode==='preview'?'Practice':mode==='web'?(links.size?([...links.values()].some(p=>!p.paused)?'Connected':'Reconnecting…'):'Saved on this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
   const footer='<button class="tab" data-act="settings">'+avatar(profile.id)+'<span class="fill"><span class="cut">'+esc(profile.name)+'</span><span class="sub">'+status+'</span></span></button>'+iconBtn('appearance','Appearance','paint')+iconBtn('settings','Settings','settings');
   replaceIfChanged('me',footer);
   const head=iconBtn('back','Conversations','back','','back')+(r?img(r):'')+'<div class="fill"><h2 id="conversation-name" class="cut">'+esc(r?.name||'Conversations')+'</h2><div class="sub">'+(r?.dm||r?.peer&&links.has(r.peer)?ic('lock'):'')+'<span id="audience">'+esc(r?blurb(r):'Private by invitation')+'</span></div></div><div class="actions">'+iconBtn('appearance','Appearance','paint')+iconBtn('info','Conversation details','info')+'</div>';
@@ -3491,6 +3574,7 @@ function paint(focus=false){
   else if(mode==='desktop'&&!data.online)ribbon=(data.linked||data.linking?'Group disconnected. Linked screens can still connect.':'Working offline. Posts will sync when you reconnect.')+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
   else if(r?.group)ribbon=groupRibbon(r.group);
+  else if(r?.peer&&links.get(r.peer)?.paused)ribbon='Keep writing. Posts are saved here while the connection returns.';
   else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
     button('together','Connect together','primary','qr',r.peer)+button('more-ways','More ways')+'</div>';
   else if(mode==='web'&&r?.peer){
@@ -4304,6 +4388,7 @@ function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
   const saved=data?.memory?.saved.some(s=>s.id===id);
   sheet('Message','<p class="break" data-message-preview="'+esc(event.id)+'">'+esc(event.content.slice(0,300))+'</p>'+
+   (showCopyState(event)?'<p class="sub" id="copy-detail" data-room="'+esc(event.room)+'" data-copy-id="'+esc(event.id)+'">'+esc(copyDetail(current(),id))+'</p>':'')+
    (!event.private?button('reply','Reply','secondary','chat',id):'')+
    (mode==='desktop'&&!event.private&&!localOnly&&!event.parent?button(saved?'unsave':'save',saved?'Remove from saved':'Save post','secondary','save',id):'')+
    button('copy-post','Copy text','secondary','copy',id)+
@@ -4536,28 +4621,81 @@ async function inspectCode(input,fromTab=false){
 // A group connection has no authority over a personal conversation,
 // even when both are open to the same person in this tab.
 const linkKey=(id,scope)=>scope?scope+'.'+id:id;
+// Keep trust separate from reachability. Only the same, mutually approved
+// live channel can resume. A wake-up is a hint, never permission to dial.
+function activeLink(p){
+  return !p.cancelled&&p.detach&&p.local&&p.other&&
+    links.get(linkKey(p.host.info().remote?.id,p.scope))===p;
+}
+async function catchUp(p,ask){
+  if(!activeLink(p)||p.paused)return;
+  const {remote,binding}=p.host.info();
+  if(ask&&p.resume)p.host.send({type:'RESYNC',binding,...(p.scope?{room:p.scope}:{})});
+  if(!activeLink(p))return;
+  if(p.scope)await book.syncGroup(p.scope,remote.id,true);
+  else await book.sync(remote.id,true);
+}
+function scheduleCatchUp(p,ask=true){
+  const timer=ask?'wake':'replyTimer',deadline=ask?'nextWake':'nextReply';
+  if(!activeLink(p)||p.paused||p[timer])return;
+  // A single transition may fire ICE, pageshow, visibility and online.
+  // Keep a trailing attempt for a second interruption during cooldown.
+  const wait=Math.max(0,(p[deadline]||0)-performance.now());
+  p[timer]=setTimeout(()=>{
+    p[timer]=null;
+    if(!activeLink(p)||p.paused)return;
+    p[deadline]=performance.now()+5000;
+    catchUp(p,ask).catch(()=>{
+      if(activeLink(p)){
+        dropPair(p);toast('Couldn’t refresh this connection. Check your saved conversation.');
+      }
+    });
+  },wait);
+}
+function wakeLinks(){
+  if(mode==='web'&&!document.hidden)for(const p of links.values())scheduleCatchUp(p);
+}
+document.addEventListener('visibilitychange',wakeLinks);
+window.addEventListener('online',wakeLinks);
+window.addEventListener('pageshow',e=>{if(e.persisted)wakeLinks();});
 function dropPair(p,quiet=false){
   if(!p)return;
   if(pairing===p)pairing=null;
   const id=p.host.info().remote?.id;
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
-  p.cancelled=true;clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
+  p.cancelled=true;clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
   if(!quiet&&mode==='web'&&$('layout'))paint();
 }
 function startPair(expected='',scope=''){
   if(pairing)dropPair(pairing);
   const p={expected,scope,local:false,other:false,returnTo:current()?.peer?here:''};
-  const host=createDirect({sign:book.sign,scope,onFrame:async frame=>{
+  const host=createDirect({sign:book.sign,scope,onInterrupted:paused=>{
+    if(p.cancelled)return;
+    p.paused=paused;
+    if(paused)p.detach?.pause();
+    if(pairing===p){
+      if(dialog.open&&($('matching')||$('pair-wait')||$('pair-paused')))pairSheet(p);
+      return;
+    }
+    if(!activeLink(p))return;
+    if(!paused)scheduleCatchUp(p);
+    if(mode==='web'&&$('layout'))paint();
+  },onFrame:async frame=>{
     if(p.cancelled)return;
     if(frame?.type==='READY'){
       if(frame.binding!==host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
         throw Error('Connection does not match.');
-      if(!p.other)p.groups=!scope&&frame.groups===1;
+      if(!p.other){p.groups=!scope&&frame.groups===1;p.resume=frame.resume===1;}
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(frame?.type==='RESYNC'){
+      if(!p.resume||frame.binding!==host.info().binding||frame.room!==(scope||undefined))return;
+      // A request elicits only the ordinary inventory, never another request.
+      return scheduleCatchUp(p,false);
+    }
     if(scope)await book.receiveGroup(scope,p.expected,frame);
     else await book.receive(host.info().remote.id,frame);
   },onStatus:status=>{
@@ -4600,9 +4738,10 @@ function pairSheet(p){
   const {status,binding,remote}=p.host.info();
   const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
+    if(p.paused)return sheet('Reconnecting…','<p id="pair-paused">Keep both apps open. Wait for the connection before continuing.</p>'+stop);
     if(p.local){
       sheet('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
-        '<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);
+        '<p id="pair-wait">Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);
       return;
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
@@ -4635,6 +4774,7 @@ async function attachPair(p){
     p.detach=p.scope?await book.attachGroup(p.scope,p.expected,other,send):
       p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}
+    if(p.paused)p.detach.pause();
     if(p.together&&!activeMeeting(p)){dropPair(p);return;}
     clearTimeout(p.deadline);p.code='';p.stopScan=null;
     links.set(key,p);pairing=null;closeSheet();
@@ -4886,14 +5026,14 @@ async function dispatch(action,key,review){
     case 'approve':{
       const p=pairing;
       const approved=$('matching');
-      const current=()=>p&&p===pairing&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
+      const current=()=>p&&p===pairing&&!p.paused&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
       if(!current())throw Error('Connection lost. Try a new invitation.');
       if(p.scope){
         await book.checkGroupMember(p.scope,p.expected,p.host.info().remote);
         if(!current()||!activeMeeting(p))return;
       }
       const ready=p.scope?{room:p.scope}:{groups:1};
-      if(!p.host.send({type:'READY',...ready,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
     }

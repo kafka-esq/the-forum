@@ -147,13 +147,13 @@ async function readDirect(code,scope=''){
   return {type,profile,expires};
 }
 
-function createDirect({onFrame,onStatus,sign,scope=''}){
+function createDirect({onFrame,onStatus,onInterrupted,sign,scope=''}){
   directWire.domainFor(scope);
   const label='common-room.v2', maxFrame=48*1024, high=1024*1024, low=high/2;
   const utf8=new TextEncoder();
   let pc,channel,output,local=null,remote=null,pending=null,binding=null,status='idle';
-  let timer,generation=0,accepting=false;
-  const info=()=>({local,remote,status,binding});
+  let timer,recovery,generation=0,accepting=false,interrupted=false;
+  const info=()=>({local,remote,status,binding,interrupted});
   function change(value){
     if(value===status)return;
     status=value;
@@ -161,7 +161,8 @@ function createDirect({onFrame,onStatus,sign,scope=''}){
   }
   function finish(result){
     generation++;
-    clearTimeout(timer);
+    clearTimeout(timer);clearTimeout(recovery);
+    interrupted=false;recovery=null;
     const old=pc;
     output?.stop();
     pc=channel=pending=output=null;
@@ -184,7 +185,7 @@ function createDirect({onFrame,onStatus,sign,scope=''}){
     let queued=0,watchdog;
     dc.bufferedAmountLowThreshold=low;
     function drain(){
-      if(id!==generation||!queue.length||dc.bufferedAmount>low)return;
+      if(id!==generation||interrupted||!queue.length||dc.bufferedAmount>low)return;
       if(dc.readyState!=='open')return fail();
       clearTimeout(watchdog);
       try{
@@ -199,7 +200,7 @@ function createDirect({onFrame,onStatus,sign,scope=''}){
     function arm(){
       // A stalled or suspended channel can miss the drain notification.
       watchdog=setTimeout(()=>{
-        if(id!==generation||!queue.length)return;
+        if(id!==generation||interrupted||!queue.length)return;
         if(dc.bufferedAmount<=low)drain();
         else fail();
       },15000);
@@ -215,6 +216,12 @@ function createDirect({onFrame,onStatus,sign,scope=''}){
         if(queue.length===1)arm();
         return true;
       },
+      pause(){clearTimeout(watchdog);},
+      resume(){
+        if(!queue.length)return;
+        if(dc.bufferedAmount<=low)drain();
+        else arm();
+      },
       stop(){
         clearTimeout(watchdog);
         dc.onbufferedamountlow=null;
@@ -226,8 +233,42 @@ function createDirect({onFrame,onStatus,sign,scope=''}){
     if(typeof RTCPeerConnection==='undefined')throw Error('This browser cannot make a direct connection. Try a recent browser.');
     const conn=pc=new RTCPeerConnection({iceServers:[]});
     const fail=()=>{if(id===generation)finish('failed');};
-    conn.onconnectionstatechange=()=>{if(conn.connectionState==='failed')fail();};
-    conn.oniceconnectionstatechange=()=>{if(conn.iceConnectionState==='failed')fail();};
+    // A brief route loss can recover on the original ICE transport. Never
+    // renegotiate or signal a second connection. The owner will repeat
+    // inventory exchange when this exact ordered channel is usable again.
+    let opened=false,beginFrames;
+    function routeChanged(){
+      if(id!==generation)return;
+      const ice=conn.iceConnectionState,state=conn.connectionState;
+      if(ice==='failed'||state==='failed')return fail();
+      if(ice==='closed'||state==='closed')return finish('closed');
+      if(!opened||channel?.readyState!=='open')return;
+      const lost=ice==='disconnected'||state==='disconnected';
+      const usable=(ice==='connected'||ice==='completed')&&(!state||state==='connected');
+      if(status!=='connected'){
+        // The original expiry and negotiation deadlines remain in force.
+        if(!usable)return;
+        if(!binding||!remote||!pending||Date.now()>=pending.expires)return fail();
+        clearTimeout(timer);
+        pending=null;
+        beginFrames();
+        return change('connected');
+      }
+      if(lost&&!interrupted){
+        interrupted=true;
+        output.pause();
+        const token=recovery=setTimeout(()=>{
+          if(interrupted&&token===recovery)fail();
+        },45000);
+        onInterrupted?.(true);
+      }else if(interrupted&&usable){
+        clearTimeout(recovery);recovery=null;
+        interrupted=false;
+        output.resume();
+        if(id===generation)onInterrupted?.(false);
+      }
+    }
+    conn.onconnectionstatechange=conn.oniceconnectionstatechange=routeChanged;
     function attach(dc){
       if(id!==generation||channel||dc.label!==label||!dc.ordered||
          dc.maxRetransmits!=null||dc.maxPacketLifeTime!=null){dc.close();return;}
@@ -235,16 +276,13 @@ function createDirect({onFrame,onStatus,sign,scope=''}){
       output=sender(dc,id,fail);
       dc.onclose=()=>{if(id===generation)finish('closed');};
       dc.onerror=fail;
-      dc.onopen=()=>{
-        if(id!==generation)return;
-        if(!binding||!remote||!pending||Date.now()>=pending.expires)return fail();
-        clearTimeout(timer);
-        pending=null;
-        change('connected');
-      };
-      let sequence=Promise.resolve(),waiting=0;
+      dc.onopen=()=>{opened=true;routeChanged();};
+      // The other end may already have sent its approval before this
+      // browser reports both routes ready. Hold it in the bounded sequence
+      // until the initial binding and expiry checks have passed.
+      let sequence=new Promise(resolve=>{beginFrames=resolve;}),waiting=0;
       dc.onmessage=e=>{
-        if(id!==generation||status!=='connected')return;
+        if(id!==generation||!opened)return;
         if(typeof e.data!=='string'||e.data.length>maxFrame||utf8.encode(e.data).length>maxFrame||
            ++waiting>256)return fail();
         sequence=sequence.then(async()=>{
@@ -327,11 +365,11 @@ function createDirect({onFrame,onStatus,sign,scope=''}){
     }catch(e){if(id===generation)finish('failed');throw e;}
   }
   function send(frame){
-    if(status!=='connected'||channel?.readyState!=='open')return false;
+    if(interrupted||status!=='connected'||channel?.readyState!=='open')return false;
     const target=output;
     let s;
     try {s=JSON.stringify(frame);}catch{return false;}
-    if(!s||s.length>maxFrame||target!==output)return false;
+    if(!s||s.length>maxFrame||interrupted||target!==output)return false;
     const bytes=utf8.encode(s).length;
     return bytes<=maxFrame&&target.write(s,bytes);
   }

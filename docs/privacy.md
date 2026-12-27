@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.9.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.10.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -22,6 +22,14 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.10
+
+After a brief interruption or when you return to a tab, an approved, open connection may exchange inventories again. That can tell the other device when your app is active and which posts it has. An individual group connection stays within that group. Closing the connection stops its recovery. Other approved links and tabs can still work.
+
+**Another copy reported** means another approved profile announced the ID of your post or returned your verified post in a file you imported. A peer can claim an ID without retaining the post. This is no guarantee of delivery, readership or a lasting backup. **Saved here** can also mean a report was lost. Older versions may report only when you next sync.
+
+The client keeps one local flag per reported post you wrote. It keeps no reporter list, report time or read history for this feature. Room and post IDs are visible in browser storage. Leaving a group removes its local flags in this version. Reports never affect trust or voting. Desktop private mail has separate delivery receipts.
 
 ## What changed in 2.9
 

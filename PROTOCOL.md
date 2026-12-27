@@ -1,4 +1,14 @@
-# The Forum · Text protocol 2.0.0
+# Peer-to-peer conversation protocol
+
+**Signed text · Version 2.0.0**
+
+Independent clients can exchange signed posts and catch up after time apart. The protocol specifies the records, permissions and messages they must agree on. Communities choose their names and rules. Clients choose how to present the conversation.
+
+The Forum is the reference client. A display name, website address or icon grants no authority and never identifies a signing key. Older names inside signed bytes, file prefixes and storage identifiers remain part of their existing formats.
+
+Implement the [signed post](#public-room-posts) once. Then specify how peers agree on a room, its audience and a way to exchange those posts. This document covers desktop peers. The [browser peer](docs/browser-protocol.md) and [hosted board](docs/board-protocol.md) use the same signed post but different membership and transport rules. Sharing the format alone cannot join these networks. A linked browser controls an existing desktop member.
+
+The Forum 2.10 adds [optional catch-up](docs/browser-protocol.md#resuming-a-live-connection) to mutually approved browser connections. It uses existing inventories to show when another profile reports a copy. No desktop frame or signed record changes.
 
 Client 2.6.0 adds [asking a member for one post](docs/find-post.md) using ordinary private text. A 2.5 client can read and act on it. Peer frames, routing, mailbox and signed file formats are unchanged.
 
@@ -17,7 +27,7 @@ The signed [post format](#public-room-posts) is common to three independent appl
 | Application | Exchange and scope | Reference |
 | --- | --- | --- |
 | Desktop group | Signed membership cards, pinned peer links, group spaces, ballots and opt-in mailboxes | This document and [transport](docs/transport.md) |
-| Browser pair | Separate profile per browser origin, direct WebRTC or manual exchange of encrypted updates, one chat and one board per pair | [Browser protocol](docs/browser-protocol.md) |
+| Browser peer | Separate profile per browser origin, direct WebRTC or encrypted files. Each pair has a chat and a board. Three profiles can also approve a separate group | [Browser protocol](docs/browser-protocol.md) |
 | Website discussion | Independent HTTP service, signed bylines, operator-readable posts and optional author allowlist | [Website protocol](docs/board-protocol.md) and [installation](board/README.md) |
 
 A linked browser uses the existing desktop peer’s identity, admission and state. Standalone pairs and website boards have their own keys and admission rules. There is no automatic exchange of contacts or history between applications. A browser pairing code, a desktop invitation comparison code and a website admission code serve different purposes and are never interchangeable. The standalone `Common-Room.html` is a simulation.
@@ -170,6 +180,19 @@ The room event retains the seven fields used in version 0.1.
 ```
 
 Authors advance their local timestamp on rapid consecutive writes. Peers order events by timestamp and break ties by ID. A reply can arrive first and attach when its parent appears in the same space. A peer records the immediate source locally as `via`. Forwarding preserves every field of the original post.
+
+### Building a threaded discussion
+
+A board can support replies to comments at any depth. The creator chooses the room format. Each reply names **its immediate parent** in the signed record. No server assigns a thread position. A late reply to a comment joins that branch even after someone has started a different branch.
+
+The reference function `conversationThreads(room, events)` accepts posts **after** the caller verifies signatures, applies room admission and filters out posts the reader should not see. It returns a list of topics. Each has a `root`, `last` activity time, `missingParent` (null when complete) and a list of `replies` with the original `event` and its `depth`. The function never changes signed bytes or fetches content.
+
+1. Select this room and deduplicate IDs. Connect each reply only to a visible parent in this room.
+2. Keep a branch whose parent is unavailable. Show the gap. Rebuild when the missing post returns. A reference alone never grants access to a hidden post.
+3. Walk each branch in depth-first order. Place siblings in ascending timestamp order and break ties by ascending case-sensitive ID. Detect invalid cycles. Use an explicit stack so depth does not consume the call stack.
+4. Order topics by most recent activity, then ascending root ID. The activity time is the largest timestamp in the visible branch. It comes from authors’ clocks. It confers no power, priority for replication or guarantee of freshness.
+
+The same records can support a different ranking. The [website board](docs/board-protocol.md#building-a-comment-tree) uses server arrival order to surface active topics. A client can keep a local list of followed boards, each with its own credentials. A different server or community still needs to grant access. There is no global directory, portable reputation, shared upvote tally or automatic public moderation service.
 
 ### Catching up
 

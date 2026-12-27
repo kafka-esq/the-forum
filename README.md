@@ -2,7 +2,9 @@
 
 **No influencers, no masters.**
 
-The Forum is a peer-to-peer social protocol and client for conversations that can outlive their host. Members share the work of keeping a group available. Each person chooses whom to trust. Formerly Common Room.
+**The Forum is a client for peer-to-peer conversations.** Start a chat, make a plan on a board and pick it up with another member when the organizer is away. Each person chooses whom to trust. Members share the work of keeping a conversation available.
+
+The [protocol](PROTOCOL.md) describes how different programs exchange and verify posts. A website, app or community can choose its own name and appearance. No site called The Forum has to be running for two compatible peers to talk. This project was previously called Common Room.
 
 **Private beta.** Use sample conversations. [Who can read what](docs/privacy.md) · [Technology choices and checks](docs/components.md) · [Independent mail exchange](interop/README.md)
 
@@ -10,7 +12,7 @@ The Forum is a peer-to-peer social protocol and client for conversations that ca
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.9.0
+## Start with The Forum 2.10.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -28,7 +30,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 | Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
 | Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
 
-[Try it with someone](BETA.md) · [Founding constitution](CONSTITUTION.md) · [Open charter questions](research/charter-review.md) · [Desktop protocol](PROTOCOL.md) · [Browser protocol](docs/browser-protocol.md) · [Website board protocol](docs/board-protocol.md)
+[Try it with someone](BETA.md) · [Founding constitution](CONSTITUTION.md) · [Open charter questions](research/charter-review.md) · [Protocol specification](PROTOCOL.md) · [Browser peers](docs/browser-protocol.md) · [Website boards](docs/board-protocol.md)
 
 **One group account works across screens.** A linked browser opens the same rooms, mailbox, private conversations and votes as the original computer. The computer must be running and reachable over private HTTPS. A second screen gives you no extra vote.
 
@@ -46,6 +48,12 @@ The protocol is the agreement between implementations. A network exists when com
 
 The original project code has no open-source licence grant yet. The [licence proposal](docs/precedents.md#licence-decision-pending) distinguishes the application from a future implementation kit. Included third-party software retains its own terms.
 
+### Build a discussion site
+
+Use the [website board kit](board/README.md) to host one discussion under your own title. A topic is a signed post. A comment names that topic, and a reply to a comment names the comment. [Build a tree from those records](docs/board-protocol.md#building-a-comment-tree) or read them with an [independent Python client](docs/reader.md).
+
+This is enough for a threaded discussion. A site with many communities would still need to manage discovery, subscriptions, abuse reports, moderation and its own ranking policy. Each hosted board has one operator who can read and retain its posts. Private peer groups use a different membership model.
+
 ### Start a conversation in a browser
 
 Choose a name. On the same private Wi-Fi, one person selects **Invite someone**, the other **Use an invitation**. Exchange the invitation and reply within 15 minutes. Compare the safety code in person or on a trusted call. Both approve only if it matches. You get a chat for quick messages and a board for topics and replies.
@@ -54,7 +62,9 @@ Choose a name. On the same private Wi-Fi, one person selects **Invite someone**,
 
 **Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
 
-**Coming back?** Open your saved chat or board on both devices. On the same private Wi-Fi, both choose **Connect together**. One screen shows a code first. Scan, return the reply and compare all five groups together before approving. You can also choose **Use text instead**. There’s no directory or automatic search for people nearby.
+**Brief interruption?** Keep writing. If the same connection returns, both browsers can catch up automatically. **Saved here** means the post is on this device. **Another copy reported** means one other profile has reported it at least once. It may have been deleted since. [How it works](docs/browser-protocol.md#resuming-a-live-connection).
+
+**Coming back after closing the app?** Open your saved chat or board on both devices. On the same private Wi-Fi, both choose **Connect together**. One screen shows a code first. Scan, return the reply and compare all five groups together before approving. You can also choose **Use text instead**. There’s no directory or automatic search for people nearby.
 
 If you are apart, choose **More ways → Send encrypted file**. Your contact can open the file and send one back. For a first meeting without Wi-Fi, use **Connect without Wi-Fi** and verify each other’s cards. Keep the same browser profile and site. Clearing site data can erase your identity and history.
 
@@ -64,7 +74,7 @@ In **Appearance**, match your device or choose Light or Dark. Pick Forest, Lake,
 
 Open **Conversation details → Start a group**. Choose a new chat or board and two contacts. Each guest decides whether to share their profile with the other guest. After seeing the three names, each decides whether to join. Everyone needs browser version 2.8 or later. The organizer can meet the guests one at a time. To change membership, start a fresh conversation.
 
-**Coming back without the organizer?** Open the same group on both devices. Choose **Connect together**, select each other by name and follow the prompts. In 2.9, [this connection syncs just that group](docs/first-conversation.md#come-back-without-the-organizer). Neither guest needs to add the other as a private contact. Use **Members and updates** to exchange encrypted files instead.
+**Coming back without the organizer?** Open the same group on both devices. Choose **Connect together**, select each other by name and follow the prompts. From 2.9 onward, [this connection syncs just that group](docs/first-conversation.md#come-back-without-the-organizer). Neither guest needs to add the other as a private contact. Use **Members and updates** to exchange encrypted files instead.
 
 ### Start a private desktop group
 

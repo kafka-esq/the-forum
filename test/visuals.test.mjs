@@ -25,3 +25,17 @@ test('the illustrated tour and the front page keep their images in the portable 
     }
   }
 });
+
+test('both clients use the same arcade as the install icons', () => {
+  const path=read('src/mark.svg','utf8').match(/<path [^>]* d="([^"]+)"/)[1];
+  for(const page of ['index.html','Common-Room-Client.html','Common-Room.html','advanced.html','src/setup.html']){
+    const source=read(page,'utf8');
+    assert.ok(source.includes('d="'+path+'"'),page);
+    assert.ok(!source.includes('/*arcade*/'));
+  }
+  for(const [size,name] of [[180,'apple-touch-icon'],[192,'icon-192'],[512,'icon-512']]){
+    const png=read(name+'.png');
+    assert.equal(png.readUInt32BE(16),size);
+    assert.equal(png.readUInt32BE(20),size);
+  }
+});

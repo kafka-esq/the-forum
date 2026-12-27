@@ -102,10 +102,14 @@ def run():
             expect(phone.locator('#message')).to_have_value('Secret unfinished draft')
             example.locator('#refresh').click()
             expect(example.locator('.children .copy')).to_have_text('The west picnic tables.')
-            example.locator('.children .reply').click()
+            example.locator('.thread').first.locator('article').first.locator('.reply').click()
+            post(example, 'Check the east gate as well.')
+            example.locator('.children .reply').first.click()
             post(example, 'See you there.')
             phone.locator('#refresh').click()
             expect(phone.locator('.nested .quote')).to_contain_text('Willow')
+            expect(phone.locator('.children .copy')).to_have_text([
+                'The west picnic tables.', 'See you there.', 'Check the east gate as well.'])
             for frame in [phone, example]:
                 assert frame.locator('body').evaluate('b=>b.scrollWidth <= innerWidth')
                 frame.locator('.who button').first.click()
@@ -121,7 +125,7 @@ def run():
             assert launch(server.rsplit(':', 1)[1]) == server
             desktop.reload()
             unlock(example)
-            expect(example.locator('.copy')).to_have_count(4)
+            expect(example.locator('.copy')).to_have_count(5)
             expect(example.locator('.badge').first).to_have_text('You')
             desktop.locator('.embed summary').click()
             desktop.select_option('#theme', 'dark')

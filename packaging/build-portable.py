@@ -138,7 +138,7 @@ https://github.com/kafka-esq/the-forum
         "docs/images/group-board.png", "docs/images/group-connect.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
         "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
-        "carrier.mjs", "test/board.test.mjs", "browser-tests/board.py", "docs/carriers.md",
+        "carrier.mjs", "test/board.test.mjs", "test/threads.test.mjs", "browser-tests/board.py", "docs/carriers.md",
         "docs/browser-protocol.md", "test/courier.test.mjs", "docs/qr-notices.md"
     }
     site = {name: files[name] for name in kit_files}

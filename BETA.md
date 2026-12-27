@@ -1,4 +1,4 @@
-# The Forum 2.9.0 · Private beta
+# The Forum 2.10.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -12,14 +12,16 @@
 
 1. **Find your way around.** Choose **Show me around** to rehearse, then leave the practice room. Create a name in each browser. Open **Appearance** and check the conversation with larger text, compact spacing and your preferred light or dark mode. Try a different accent or turn off landscapes.
 2. **Meet nearby.** Use the same private Wi-Fi. One person chooses **Invite someone** and privately sends the invitation. The other chooses **Use an invitation** and returns the reply. Keep both pages open. Complete the exchange within 15 minutes. Compare the full safety code together in person or by a trusted call. Stop on a mismatch. Both need to approve.
-3. **Try two rhythms.** Send a chat message in each direction. Start a topic on the shared board and reply from the other browser. Check who can read each conversation. Reload one page and confirm that your identity and history are still there. Make separate offline edits. Open the same contact on both devices and choose **Connect together** at the same time. Check that one device shows a code first, that a wrong contact’s code fails, and that no edits appear until both people confirm the new comparison. Check that each edit arrives once. Repeat with **Use text instead** and try canceling partway through. A different tab with a live link can sync the same contact’s posts.
+3. **Try two rhythms.** Send a chat message in each direction. Start a topic on the shared board. Add two replies. Reply to the first reply and check that the new comment stays with it on both screens. Select its quoted line to return to the parent. Check who can read each conversation. Reload one page and confirm that your identity and history are still there. Make separate offline edits. Open the same contact on both devices and choose **Connect together** at the same time. Check that one device shows a code first, that a wrong contact’s code fails, and that no edits appear until both people confirm the new comparison. Check that each edit arrives once. Repeat with **Use text instead** and try canceling partway through. A different tab with a live link can sync the same contact’s posts.
 4. **Try a handoff.** With a second pair of fresh browser profiles, choose **Connect without Wi-Fi** and exchange contact cards. Verify one another’s cards before accepting. Work offline, then pass an encrypted update privately to the other person. Have them import it and send an update back. Check that each message appears only once.
+
+5. **Pause and return.** On a live link, briefly interrupt Wi-Fi and post something different on each device. Restore the same Wi-Fi. Check that posts arrive once if the link survives. If it closes, try **Connect together**. Record which happened. Ask each person what **Saved here** and **Another copy reported** tell them, and whether they can tell who read a message. Disconnect deliberately and check that returning to the app leaves that link closed.
 
 Each browser profile and origin has a separate identity. Do not clear site data if you want to keep it. If the browser blocks local file access or storage, try the [installed web client](CLI.md#install-the-web-client). Direct connections depend on local network access. Guest Wi-Fi may keep devices apart. A standalone pair has its own history.
 
 ## Optional third person in the browser
 
-Use three 2.9 browser profiles. Keep the two private histories easy to recognize with different sample messages.
+Use three 2.10 browser profiles. Keep the two private histories easy to recognize with different sample messages.
 
 1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
 2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.

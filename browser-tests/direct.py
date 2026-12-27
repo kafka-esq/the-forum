@@ -59,10 +59,28 @@ async name=>{
   const box=encode(crypto.getRandomValues(new Uint8Array(32)));
   const proof=await sign(new TextEncoder().encode(JSON.stringify(['common-room.box.v1',id,box])));
   window.profile={id,box,proof,name,secret:'neverShare'};
-  window.frames=[];window.states=[];
+  window.frames=[];window.states=[];window.interruptions=[];
   // Keep the real sender for deterministic high-water and drain events.
   const proto=RTCPeerConnection.prototype,open=proto.createDataChannel;
-  proto.createDataChannel=function(...args){return window.sender=open.apply(this,args);};
+  proto.createDataChannel=function(...args){
+    window.transport=this;
+    return window.sender=open.apply(this,args);
+  };
+  // Vary the route notifications, keeping the native ICE transport and
+  // ordered data channel underneath. Never change the production script.
+  window.route=(field,value,target=transport)=>{
+    Object.defineProperty(target,field,{value,configurable:true});
+    target.dispatchEvent(new Event(field.toLowerCase()+'change'));
+  };
+  window.observeDeadline=()=>{
+    const normal=window.setTimeout;
+    window.timers=[];
+    window.setTimeout=(fn,ms,...args)=>{
+      if(ms===45000)timers.push(fn);
+      return normal(fn,ms,...args);
+    };
+    window.stopObserving=()=>{window.setTimeout=normal;};
+  };
   window.hold=()=>Object.defineProperty(sender,'bufferedAmount',{value:1024*1024,configurable:true});
   window.release=()=>{
     delete sender.bufferedAmount;
@@ -71,7 +89,7 @@ async name=>{
   window.newDirect=scope=>createDirect({scope,sign:b=>{
     window.signedFields=JSON.parse(new TextDecoder().decode(b));
     return sign(b);
-  },onFrame:f=>frames.push(f),onStatus:s=>states.push(s)});
+  },onFrame:f=>frames.push(f),onStatus:s=>states.push(s),onInterrupted:p=>interruptions.push(p)});
   window.link=newDirect();
 }
 """
@@ -142,6 +160,94 @@ def group_direct(a,b,c,pair_offer,pair_reply):
     for page in a,b:
         page.evaluate('group.close()')
     print('PASS group-only WebRTC both ways, signed local scope, matching wire digests, pair and wrong-group code rejection')
+
+def interruption(a,b):
+    def connect(hold_open=False):
+        invite=a.evaluate('link.offer(profile)')
+        if hold_open:
+            a.evaluate("route('connectionState','disconnected')")
+        reply=b.evaluate('s=>link.answer(s,profile)',invite)
+        a.evaluate('s=>link.accept(s)',reply)
+        if hold_open:
+            a.wait_for_function("sender.readyState==='open'")
+            assert a.evaluate("link.info().status==='connecting'&&!link.send({premature:true})")
+            a.evaluate("window.frames=[];sender.addEventListener('message',()=>window.early=true,{once:true})")
+            b.wait_for_function("link.info().status==='connected'")
+            assert b.evaluate("link.send({type:'READY',binding:link.info().binding})")
+            a.wait_for_function('window.early')
+            a.evaluate("route('connectionState','connecting')")
+            assert a.evaluate("link.info().status==='connecting'&&!frames.length")
+            a.evaluate("route('connectionState','connected')")
+            a.wait_for_function("frames[0]?.type==='READY'&&frames[0].binding===link.info().binding")
+        for page in (a,b):
+            page.wait_for_function("link.info().status==='connected'")
+
+    def ended():
+        b.wait_for_function("['closed','failed'].includes(link.info().status)")
+
+    a.evaluate('window.interruptions=[];window.states=[]')
+    b.evaluate('window.frames=[]')
+    connect(True)
+    binding=a.evaluate('link.info().binding')
+    # Both notifications may fire, repeat and recover in either order.
+    assert a.evaluate("""()=>{
+      observeDeadline();
+      hold();
+      if(!link.send({before:true}))return false;
+      route('iceConnectionState','disconnected');
+      route('connectionState','disconnected');
+      route('iceConnectionState','disconnected');
+      release();
+      route('connectionState','connected');
+      route('iceConnectionState','checking');
+      return link.info().interrupted&&!link.send({dropped:true})&&timers.length===1;
+    }""")
+    assert a.evaluate('interruptions')==[True]
+    assert b.evaluate('frames')==[]
+    assert a.evaluate("""()=>{
+      route('iceConnectionState','completed');
+      route('connectionState','connected');
+      timers[0]();
+      return !link.info().interrupted&&link.send({after:true});
+    }""")
+    b.wait_for_function('frames.length===2')
+    assert b.evaluate('frames')==[{'before':True},{'after':True}]
+    assert a.evaluate('interruptions')==[True,False]
+    assert a.evaluate("states.filter(s=>s==='connected').length") == 1
+    assert a.evaluate('link.info().binding')==binding
+    print('PASS simulated route interruption on real WebRTC, existing queue held and drained, new sends paused, identity unchanged')
+
+    # Force only the real expiry handler. A timer retained from an earlier
+    # interruption may neither terminate nor resume the later one.
+    assert a.evaluate("""()=>{
+      route('connectionState','disconnected');
+      timers[0]();
+      if(!link.info().interrupted||timers.length!==2)return false;
+      stopObserving();
+      window.oldTransport=transport;
+      timers[1]();
+      return link.info().status==='failed'&&!link.info().interrupted;
+    }""")
+    ended()
+    connect()
+    assert a.evaluate("""()=>{
+      route('connectionState','connected',oldTransport);
+      route('iceConnectionState','failed',oldTransport);
+      timers[1]();
+      return link.info().status==='connected'&&link.send({replacement:true});
+    }""")
+    b.wait_for_function("frames.at(-1)?.replacement")
+    assert a.evaluate('interruptions')==[True,False,True]
+    a.evaluate("route('iceConnectionState','disconnected');route('iceConnectionState','failed')")
+    assert a.evaluate("link.info().status==='failed'&&!link.send({lost:true})")
+    ended()
+    connect()
+    a.evaluate("route('connectionState','closed');route('connectionState','connected')")
+    assert a.evaluate("link.info().status==='closed'&&!link.info().interrupted")
+    assert a.evaluate('interruptions')==[True,False,True,True]
+    ended()
+    print('PASS expiry callback, stale timer and route isolation, terminal ICE failure and closed state')
+
 
 def test_direct():
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
@@ -262,6 +368,7 @@ def test_direct():
             print('PASS disconnect while stalled, stale drain isolation, bounded UTF-8 and frame-count overflow, fresh link')
             for t in pages:t.evaluate('link.close()')
             group_direct(a,b,c,invite,reply)
+            interruption(a,b)
             assert not errors,errors
         finally:
             browser.close()

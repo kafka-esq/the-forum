@@ -20,7 +20,7 @@ for (const [name, version] of Object.entries(pins)) {
 }
 NODE
 
-name=The-Forum-2.9.0-linux-x64
+name=The-Forum-2.10.0-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT

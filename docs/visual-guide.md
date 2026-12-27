@@ -4,6 +4,8 @@ Jules, Ravi and Maya put out *Field Notes*, a small independent magazine. Issue 
 
 These screenshots show the working desktop app and a linked browser with fictional people and messages. To begin with a friend in the standalone browser app, follow the [first conversation guide](first-conversation.md).
 
+The three arches identify **The Forum**. The [protocol](../PROTOCOL.md) describes how compatible programs communicate. A different app or community can have its own name, icon and look.
+
 ## On the bulletin board
 
 Jules posts the deadline on the **Bulletin board**. Ravi takes the photo credits and Maya takes the interview. Their replies stay with the original post. Maya saves it so she can check the deadline later.
@@ -53,6 +55,14 @@ A member can [mute one space or pause incoming mail](personal-controls.md) witho
 ## When an old topic disappears
 
 [Find a missing post or reply](find-post.md) under **Saved posts**. Another group member can supply it even while the author is away. You can also restore a signed file after checking who will receive it.
+
+## Follow a reply to a reply
+
+In this separate example, two people are deciding on a route. Robin asks which entrance to use on the short trail. The question stays with the short trail, even though the north trail was already suggested. Selecting the quoted line jumps to the exact parent.
+
+<img src="images/reply-branches.png" width="330" alt="Board in dark mode. A question about the entrance sits under the short trail reply, followed by the separate north trail suggestion.">
+
+The two reports here mean the other profile announced a copy of those posts. They say nothing about who read them.
 
 ## Try it with someone
 

@@ -90,6 +90,7 @@ function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
   if(r.group)return 'All 3 group members can read this';
+  if(r.peer&&links.get(r.peer)?.paused)return 'Reconnecting…';
   if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'No link here · Other tabs may sync';
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
@@ -127,7 +128,15 @@ function renderList(){
   }
   if(mode==='desktop')html+='<div class="bar">Your group</div>'+tab('saved','Saved posts',data?.memory?data.memory.saved.length+' saved':'','save')+
     '<a class="tab button" href="./advanced.html" id="advanced"><span class="pic">'+ic('settings')+'</span><span class="fill">Advanced view<span class="sub">Feed, votes and network</span></span>'+ic('next')+'</a>';
-  if(html!==lastList){$('list').innerHTML=html;lastList=html;}
+  if(html!==lastList){
+    // An incoming post changes the preview while the user may be choosing
+    // a room by keyboard. Keep focus only on the exact same destination.
+    const list=$('list'),active=document.activeElement;
+    const keep=list.contains(active)&&['open','jump'].includes(active.dataset.act);
+    list.innerHTML=html;lastList=html;
+    if(keep)Array.from(list.querySelectorAll('[data-act]')).find(el=>
+      el.dataset.act===active.dataset.act&&el.dataset.key===active.dataset.key)?.focus({preventScroll:true});
+  }
 }
 function showThread(id,jump='',fromHistory=false){
   const room=spaces.find(r=>r.id===id);
@@ -152,20 +161,47 @@ function authorName(e){
   const group=mode==='web'&&spaces.find(r=>r.id===e.room)?.group;
   return group?groupPerson(group,e.author):person(e.author);
 }
-function renderPost(e,board=false){
+const showCopyState=e=>mode==='web'&&e.author===profile.id;
+const reportedLabel='Another copy reported';
+function copyState(e,prefix=''){
+  // Reserve room for the longer label. Keep reports out of lastLog so a
+  // background update never replaces a focused button or moves a thread.
+  return '<span class="copy-line" data-size="'+prefix+reportedLabel+'"><span>'+prefix+'<span class="copy-state" data-copy-id="'+esc(e.id)+'"></span></span></span>';
+}
+function copyDetail(room,id){
+  if(!book.hasCopy(room.id,id))return 'Saved here. No other profile has reported a copy yet. Your post may already have arrived.';
+  return room.group?'At least one other approved profile in this group reported a copy. Others may still be waiting. This doesn’t tell you who read it or kept it.':
+    'Your contact’s profile reported a copy. This doesn’t tell you whether they read it or still have it.';
+}
+function refreshCopyStates(room){
+  for(const el of $('messages').querySelectorAll('.copy-state')){
+    const label=book.hasCopy(room.id,el.dataset.copyId)?reportedLabel:'Saved here';
+    if(el.textContent!==label)el.textContent=label;
+  }
+  const detail=$('copy-detail');
+  if(detail?.dataset.room===room.id){
+    const text=copyDetail(room,detail.dataset.copyId);
+    if(detail.textContent!==text)detail.textContent=text;
+  }
+}
+function renderPost(e,board=false,depth=0,parent=null){
   const own=e.author===profile.id,via=e.status==='received'?'Received':e.status==='stored'?'Stored in mailbox':e.status==='delivered'?'Delivered':e.status==='expired'?'Expired':e.status==='queued'?'Queued':'';
+  const showCopy=showCopyState(e);
   const author=own?'You':authorName(e);
-  const prev=e.parent&&all.find(p=>p.id===e.parent&&p.room===e.room);
+  const prev=board?parent:e.parent&&all.find(p=>p.id===e.parent&&p.room===e.room);
   const more=iconBtn('post-actions','Message options','more',e.id,'more');
   const attr=' id="post-'+esc(e.id)+'" tabindex="-1"';
   if(board){
     const [lead,...rest]=e.content.split('\n');
-    return '<article'+attr+' class="'+(e.parent?'response':'topic')+'"><div class="row">'+avatar(e.author,own?profile.name:author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small></span>'+more+'</div><div class="body">'+(e.parent?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
-      (!e.parent?button('reply','Reply','link','chat',e.id):'')+(e.parent?'</article>':'');
+    const context=depth>1&&prev?'<button type="button" class="branch-parent" data-act="jump" data-key="'+esc(prev.id)+'">'+ic('reply')+'<span class="cut">'+esc(authorName(prev))+' · '+esc(prev.content.slice(0,90))+'</span></button>':
+      !depth&&e.parent?'<small class="sub">Earlier post unavailable</small>':'';
+    return '<article'+attr+' data-depth="'+depth+'" class="'+(depth?'response':'topic')+'"><div class="row">'+avatar(e.author,own?profile.name:author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small>'+(showCopy?copyState(e):'')+'</span>'+more+'</div>'+context+'<div class="body">'+(depth?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
+      button('reply','Reply','link','chat',e.id)+(depth?'</article>':'');
   }
-  return '<article'+attr+' class="post '+(own?'mine':'')+'">'+(own?'':avatar(e.author,author))+'<div style="min-width:0">'+
+  const time=esc(clock(e.time))+(via?' · '+esc(via):'');
+  return '<article'+attr+' class="post '+(own?'mine':'')+(showCopy?' with-copy':'')+'">'+(own?'':avatar(e.author,author))+'<div style="min-width:0">'+
     (!own&&!current().dm&&!current().peer?'<div class="byline">'+esc(author)+'</div>':'')+
-    '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+esc(clock(e.time))+(via?' · '+esc(via):'')+'</div></div>'+more+'</article>';
+    '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+(showCopy?copyState(e,time+' · '):time)+'</div></div>'+more+'</article>';
 }
 function renderPosts(r,focus){
   const posts=rows();
@@ -174,20 +210,20 @@ function renderPosts(r,focus){
   if(!r)html=narrow.matches?'':emptyInvite();
   else if(!posts.length)html='<div class="empty"><span class="pic">'+ic(r.format)+'</span><h2>'+(r.format==='board'?'Start a topic':'Say hello')+'</h2><p>'+esc(blurb(r))+'.</p></div>';
   else if(r.format==='board'){
-    const byId=new Map(posts.map(e=>[e.id,e])),threads=new Map();
-    for(const e of posts){
-      let root=e;const seen=new Set();
-      while(root.parent&&byId.has(root.parent)&&!seen.has(root.id)){seen.add(root.id);root=byId.get(root.parent);}
-      if(!threads.has(root.id))threads.set(root.id,{root,list:[],last:0});
-      const t=threads.get(root.id);if(e!==root)t.list.push(e);t.last=Math.max(e.time,t.last);
+    const byId=new Map(posts.map(e=>[e.id,e]));
+    for(const {root,replies} of conversationThreads(r.id,posts)){
+      html+=renderPost(root,true);
+      for(const {event,depth} of replies)html+=renderPost(event,true,depth,byId.get(event.parent));
+      html+='</article>';
     }
-    for(const t of [...threads.values()].sort((a,b)=>b.last-a.last))html+=renderPost({...t.root,parent:null},true)+t.list.map(e=>renderPost(e,true)).join('')+'</article>';
   }else{
     let last=0;
     for(const e of posts){if(!last||!sameDay(last,e.time))html+='<div class="divider">'+esc(day(e.time))+'</div>';html+=renderPost(e);last=e.time;}
   }
-  if(lastLog!==html){$('messages').innerHTML=html;lastLog=html;}
-  if(focus||(end&&r?.format==='chat'))log.scrollTop=r?.format==='board'?0:log.scrollHeight;
+  const changed=lastLog!==html;
+  if(changed){$('messages').innerHTML=html;lastLog=html;}
+  if(mode==='web'&&r)refreshCopyStates(r);
+  if(focus||(end&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='board'?0:log.scrollHeight;
 }
 // Browser serialization rewrites SVG and entities. Comparing against innerHTML
 // would recreate buttons during a background refresh and drop keyboard focus.
@@ -202,7 +238,7 @@ function paint(focus=false){
   $('layout').classList.toggle('inside',inside);
   const r=current();
   renderList();
-  const status=mode==='preview'?'Practice':mode==='web'?(links.size?'Connected':'Saved on this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
+  const status=mode==='preview'?'Practice':mode==='web'?(links.size?([...links.values()].some(p=>!p.paused)?'Connected':'Reconnecting…'):'Saved on this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
   const footer='<button class="tab" data-act="settings">'+avatar(profile.id)+'<span class="fill"><span class="cut">'+esc(profile.name)+'</span><span class="sub">'+status+'</span></span></button>'+iconBtn('appearance','Appearance','paint')+iconBtn('settings','Settings','settings');
   replaceIfChanged('me',footer);
   const head=iconBtn('back','Conversations','back','','back')+(r?img(r):'')+'<div class="fill"><h2 id="conversation-name" class="cut">'+esc(r?.name||'Conversations')+'</h2><div class="sub">'+(r?.dm||r?.peer&&links.has(r.peer)?ic('lock'):'')+'<span id="audience">'+esc(r?blurb(r):'Private by invitation')+'</span></div></div><div class="actions">'+iconBtn('appearance','Appearance','paint')+iconBtn('info','Conversation details','info')+'</div>';
@@ -213,6 +249,7 @@ function paint(focus=false){
   else if(mode==='desktop'&&!data.online)ribbon=(data.linked||data.linking?'Group disconnected. Linked screens can still connect.':'Working offline. Posts will sync when you reconnect.')+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
   else if(r?.group)ribbon=groupRibbon(r.group);
+  else if(r?.peer&&links.get(r.peer)?.paused)ribbon='Keep writing. Posts are saved here while the connection returns.';
   else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
     button('together','Connect together','primary','qr',r.peer)+button('more-ways','More ways')+'</div>';
   else if(mode==='web'&&r?.peer){

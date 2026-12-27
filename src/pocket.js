@@ -182,9 +182,67 @@ async function openPocket({onChange=()=>{}}={}) {
     if(format!=='chat'&&format!=='board')throw Error('Choose chat or board.');
     return peer(id).pair[format];
   }
+  // One local bit per post we wrote. No peer list, count, timestamp or read
+  // signal. Reports belong to the device, never the signed history or files.
+  const copies=new Set(),copyStamp='forum.copy.revision';
+  let seenStamp;
+  const stamp=()=>relayEncode(nacl.randomBytes(16));
+  function clearCopies(db,room){
+    db.delete(IDBKeyRange.bound(['forum.copy',room],['forum.copy',room,[]]));
+    db.put({id:stamp()},copyStamp);
+  }
+  async function report(engine,room,ids,contact,revision){
+    const fresh=new Set();
+    for(const id of ids){
+      const event=engine.get(id);
+      if(event?.room===room&&event.author===own.id&&!copies.has(room+'.'+id))fresh.add(id);
+    }
+    if(!fresh.size)return;
+    const next=stamp();
+    try{
+      const saved=await transact(['device'],true,(get,finish,guard)=>{
+        const db=get('device');
+        const save=()=>{db.get(copyStamp).onsuccess=e=>guard(()=>{
+          for(const id of fresh){
+            const nonce=nacl.randomBytes(nacl.secretbox.nonceLength);
+            db.put({nonce,cipher:nacl.secretbox(encode(['forum.copy',room,id]),nonce,archive)},['forum.copy',room,id]);
+          }
+          const previous=e.target.result?.id;
+          // Keep one bounded change hint. A neighbouring tab can verify
+          // only new rows. A missed change or a removal forces a full read.
+          const recent=fresh.size<=128?{previous,room,ids:[...fresh]}:{};
+          db.put({id:next,...recent},copyStamp);finish({previous});
+        });};
+        if(!revision)return save();
+        // A delayed inventory cannot restore reports after another tab left.
+        db.get(['forum.group',room]).onsuccess=e=>guard(()=>{
+          if(e.target.result&&relayEncode(e.target.result.nonce)===revision)save();
+        });
+      },contact);
+      if(!saved||closed)return;
+      broadcast();
+      if(seenStamp!==saved.previous)return await refresh();
+      for(const id of fresh)copies.add(room+'.'+id);
+      seenStamp=next;notify();
+    }catch{
+      // A status is optional. Never retry a committed post or claim success
+      // for a report whose own local transaction failed.
+    }
+  }
   async function refresh(){
     const rows=await transact(['device','contacts','journal'],false,(get,finish)=>{
       const snapshot={};
+      const db=get('device');
+      db.get(copyStamp).onsuccess=e=>{
+        const hint=e.target.result;
+        snapshot.stamp=hint?.id;
+        if(snapshot.stamp===seenStamp)return;
+        if(seenStamp&&hint?.previous===seenStamp&&typeof hint.room==='string'&&
+           Array.isArray(hint.ids)&&hint.ids.length<=128&&hint.ids.every(id=>typeof id==='string')){
+          snapshot.incremental=true;snapshot.copies=[];
+          for(const id of hint.ids)db.get(['forum.copy',hint.room,id]).onsuccess=r=>snapshot.copies.push(r.target.result);
+        }else db.getAll(IDBKeyRange.bound(['forum.copy'],['forum.copy',[]])).onsuccess=r=>{snapshot.copies=r.target.result;};
+      };
       get('device').getAll(shared.stateRange).onsuccess=e=>{snapshot.groups=e.target.result;};
       get('device').get('self').onsuccess=e=>{snapshot.device=e.target.result;};
       get('contacts').getAll().onsuccess=e=>{snapshot.contacts=e.target.result;};
@@ -212,11 +270,19 @@ async function openPocket({onChange=()=>{}}={}) {
       seq=row.seq;changed=true;
       // Send only after a durable write, including messages composed by a
       // different tab. The next inventory can repair a missed announcement.
-      if(event.author===own.id){
-        try{links.get(row.peer)?.emit({type:'HAVE',room:event.room,ids:[event.id]});}catch{}
-      }
+      try{links.get(row.peer)?.emit({type:'HAVE',room:event.room,ids:[event.id]});}catch{}
     }
     if(await shared.load(rows.groups))changed=true;
+    if(rows.copies){
+      if(!rows.incremental)copies.clear();
+      for(const row of rows.copies){
+        try{
+          const [tag,room,id]=decode(nacl.secretbox.open(row.cipher,row.nonce,archive));
+          if(tag==='forum.copy')copies.add(room+'.'+id);
+        }catch{} // Damage to an optional indicator cannot lock out a profile.
+      }
+      seenStamp=rows.stamp;changed=true;
+    }
     if(changed&&ready)notify();
   }
   async function register(name){
@@ -265,10 +331,13 @@ async function openPocket({onChange=()=>{}}={}) {
     const {id}=await resolveContact();
     links.get(id)?.stop();
     const connection=delivery(send,(room,key)=>hasRoom(peer(id),room)?
-      peer(id).engine.get(key):shared.hasEvent(room,key));
+      peer(id).engine.get(key):shared.hasEvent(room,key),
+      room=>hasRoom(peer(id),room)||shared.canSync(room,id));
     connection.groups=groups===true;
     links.set(id,connection);
-    return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
+    const detach=()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
+    detach.pause=connection.pause;
+    return detach;
   }
   // Append-only storage. No whole-history snapshots and no last-writer wins.
   async function store(id,events){
@@ -308,25 +377,25 @@ async function openPocket({onChange=()=>{}}={}) {
   // An inventory can describe thousands of posts faster than a phone can
   // verify and commit them. Keep the usual HAVE/WANT/EVENT wire format but
   // request the next records only as the preceding writes complete.
-  function delivery(send,hasEvent){
+  function delivery(send,hasEvent,allowed=()=>true){
     const waiting=new Map(),outstanding=new Map();
-    let timer;
+    let timer,paused=false;
     function pump(){
       clearTimeout(timer);
-      if(!waiting.size&&!outstanding.size)return;
+      if(paused||(!waiting.size&&!outstanding.size))return;
       const now=Date.now(),batches=new Map();
       // A peer may go away or lose a copy. One missing response must not
       // stall the conversation. The next inventory can request it again.
-      for(const [key,deadline] of outstanding)if(now>=deadline)outstanding.delete(key);
+      for(const [key,{deadline}] of outstanding)if(now>=deadline)outstanding.delete(key);
       for(const [token,{key,room}] of waiting){
         if(outstanding.size>=16)break;
         waiting.delete(token);
-        if(hasEvent(room,key))continue;
-        outstanding.set(token,now+20000);
+        if(!allowed(room)||hasEvent(room,key))continue;
+        outstanding.set(token,{key,room,deadline:now+20000});
         if(!batches.has(room))batches.set(room,[]);
         batches.get(room).push(key);
       }
-      if(outstanding.size)timer=setTimeout(pump,Math.max(0,Math.min(...outstanding.values())-now));
+      if(outstanding.size)timer=setTimeout(pump,Math.max(0,Math.min(...Array.from(outstanding.values(),item=>item.deadline))-now));
       for(const [room,ids] of batches)send({type:'WANT',room,ids});
     }
     return {
@@ -340,6 +409,15 @@ async function openPocket({onChange=()=>{}}={}) {
         pump();
       },
       done(key,room){if(outstanding.delete(room+'.'+key))pump();},
+      pause(){paused=true;clearTimeout(timer);},
+      resume(){
+        paused=false;
+        // A peer on an earlier release might send no further inventory.
+        // Keep queued IDs and retry only requests still missing locally.
+        for(const [token,item] of outstanding)waiting.set(token,item);
+        outstanding.clear();
+        pump();
+      },
       stop(){clearTimeout(timer);waiting.clear();outstanding.clear();}
     };
   }
@@ -347,7 +425,11 @@ async function openPocket({onChange=()=>{}}={}) {
     const entry=peer(id);
     if(!links.has(id)||!frame)return false;
     if(frame.type==='GROUP'||!hasRoom(entry,frame.room))return shared.receive(id,frame);
-    if(frame.type!=='EVENT')return entry.engine.receive(id,frame);
+    if(frame.type!=='EVENT'){
+      const valid=await entry.engine.receive(id,frame);
+      if(valid&&frame.type==='HAVE')await report(entry.engine,frame.room,frame.ids,entry.profile);
+      return valid;
+    }
     if(frame.event?.room!==frame.room||!rooms.get(frame.room).members.includes(frame.event.author))return false;
     let event;
     try{event=await verifyPost(frame.event);}catch{return false;}
@@ -419,6 +501,7 @@ async function openPocket({onChange=()=>{}}={}) {
     if(save){
       const added=await store(from,[...items.values()]);
       result.added=added.length;
+      for(const {id} of Object.values(pair))await report(peer(from).engine,id,items.keys(),profile);
       // Only the IDs newly inserted by this transaction affect navigation.
       if(showRoom&&added.length){
         const rooms=new Set(added.map(id=>items.get(id).room));
@@ -436,7 +519,7 @@ async function openPocket({onChange=()=>{}}={}) {
     document.removeEventListener('visibilitychange',onVisible);
   }
   const shared=createGroupRooms({run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
-    boxSecret:()=>boxSecret,sign,verify,peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime});
+    boxSecret:()=>boxSecret,sign,verify,peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime,report,clearCopies});
   db.onversionchange=close;
   if(channel)channel.onmessage=refreshFromDisk;
   document.addEventListener('visibilitychange',onVisible);
@@ -451,7 +534,12 @@ async function openPocket({onChange=()=>{}}={}) {
     attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
     attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
-    sync:id=>run(async()=>{await refresh();await peer(id).engine.sync(id);await shared.sync(id);}),
+    hasCopy:(room,id)=>copies.has(room+'.'+id)&&(rooms.has(room)||!!shared.hasEvent(room,id)),
+    sync:(id,reset=false)=>run(async()=>{
+      await refresh();
+      if(reset)links.get(id)?.resume();
+      await peer(id).engine.sync(id);await shared.sync(id);
+    }),
     post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),
     events:(id,format)=>peer(id).engine.events(format===undefined?null:getRoom(id,format).id),
     makeCard,readCard,pack:(id,options)=>run(()=>pack(id,options)),

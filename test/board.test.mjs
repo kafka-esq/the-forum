@@ -2,11 +2,13 @@
 // event codec, without depending on the bundled board UI or a desktop profile.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openBoard } from '../board/server.mjs';
-import { newIdentity, relayDecode, relayEncode, signPost, verifyPost } from '../src/core.mjs';
+import { conversationThreads, newIdentity, relayDecode, relayEncode, signPost, verifyPost } from '../src/core.mjs';
 
 async function stop(board) {
   if (board.server.listening)
@@ -254,4 +256,59 @@ test('an intact last record without a newline survives the next append and resta
   await api(restored,{row:second});
   await stop(restored);
   assert.deepEqual((await api(await instance.start())).posts,[first,second]);
+});
+
+test('the independent Python reader agrees on signed threads across board pages', async t => {
+  const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  const run = promisify(execFile);
+  try {
+    await run(python, ['-B', '-c', 'import cryptography']);
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.stderr?.includes("No module named 'cryptography'"))
+      return t.skip('The optional reader needs Python and cryptography');
+    throw err;
+  }
+
+  const instance = fixture(t), seed = await instance.start({publicAccess:true});
+  const [a, b] = await Promise.all([signer(), signer()]);
+  const root = await a.row(seed, 'Jo', 'Issue one', null, 50);
+  const child = await b.row(seed, 'Ren', 'First branch', root.event.id, 20);
+  const rows = [root, await a.row(seed, 'Jo', 'Tied topic', null, 300), child,
+    await a.row(seed, 'Jo', 'Second branch', root.event.id, 20),
+    await b.row(seed, 'Ren', 'Earlier reply', root.event.id, 10)];
+  // A late reply on the next page promotes an older topic. Its parent
+  // remains on the first page despite the two authors’ clock skew.
+  while (rows.length < 100)
+    rows.push(await a.row(seed, 'Jo', 'Note ' + rows.length, null, 100));
+  let parent = child.event.id;
+  for (let depth = 2; depth <= 10; depth++) {
+    const row = await b.row(seed, 'Ren', 'Level ' + depth, parent, depth === 2 ? 300 : depth);
+    rows.push(row);
+    parent = row.event.id;
+  }
+  await stop(seed);
+  writeFileSync(join(instance.directory, 'topics.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
+  const board = await instance.start({publicAccess:true});
+  const read = async (...args) => {
+    const {stdout} = await run(python, ['-B', '-X', 'utf8', 'board/reader.py', board.address, ...args],
+      {cwd:join(import.meta.dirname, '..'), timeout:15000});
+    return stdout.trimEnd().split(/\r?\n/);
+  };
+  const numbers = new Map(rows.map(({event}, i) => [event.id, i + 1]));
+  const flat = rows.map(({event, name}, i) => {
+    const target = event.parent ? ` → #${numbers.get(event.parent)}` : '';
+    return `#${i + 1}${target}  ${name} [${event.author.slice(0, 10)}]  ${event.content}`;
+  });
+  assert.deepEqual(await read(), [board.room, ...flat]);
+
+  const expected = [board.room];
+  for (const {root, replies} of conversationThreads(board.room, rows.map(r => r.event))) {
+    expected.push(flat[numbers.get(root.id) - 1]);
+    for (const {event, depth} of replies) {
+      const prefix = '  '.repeat(Math.min(depth, 8)) + (depth > 8 ? `[depth ${depth}] ` : '');
+      expected.push(prefix + flat[numbers.get(event.id) - 1]);
+    }
+  }
+  assert.deepEqual(await read('--threads', '--room', board.room), expected);
+  await assert.rejects(read('--threads', '--room', 'board-' + 'x'.repeat(32)), {code:1, stdout:''});
 });

@@ -17,10 +17,11 @@ const symbols={
   copy:'M8 8h13v13H8ZM16 4V3H3v13h1',folder:'M3 5h7l2 3h9v11H3Z',
   arrive:'M4 4h16v16H4zM9 12h7M12 8l4 4-4 4',refresh:'M3 10a9 9 0 0 1 15-5l2 3M21 3v6h-6M21 14a9 9 0 0 1-15 5l-2-3M3 21v-6h6',
   help:'M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2q-2 1-2 3M12 17h.1',
+  reply:'M10 5 3 11l7 6M3 11h10a8 8 0 0 1 8 8',
   pencil:'M5 15L17 3l4 4L9 19l-6 2ZM15 5l4 4',
 };
 function ic(k){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:1.8)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+symbols[k]+'"/></svg>';}
-const logo='<svg class="logo" viewBox="0 0 44 44" fill="currentColor" aria-hidden="true"><path d="M21 21C8 21 3 15 3 4c13 0 18 6 18 17Zm2 0C23 9 30 3 41 3c0 12-6 18-18 18ZM3 41c0-12 6-18 18-18 0 12-6 18-18 18Zm20-18c12 0 18 6 18 18-12 0-18-6-18-18Z"/></svg>';
+const logo='<svg class="logo" viewBox="0 0 48 32" fill="currentColor" aria-hidden="true"><path d="/*arcade*/"/></svg>';
 const brand='<span class="brand">'+logo+'The Forum</span>';
 const landscape=() => '<div class="scenery" aria-hidden="true">'+$('art').innerHTML+'</div>';
 function button(action,caption,style='',icon='',key=''){

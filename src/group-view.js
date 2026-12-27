@@ -21,7 +21,7 @@ function closeDepartedGroups(){
 }
 function pairRoute(person){
   const remote=links.get(person.id);
-  const live=remote?.groups&&remote.host.info().remote;
+  const live=remote?.groups&&!remote.paused&&remote.host.info().remote;
   return live&&live.name===person.name&&live.box===person.box&&live.proof===person.proof;
 }
 const specificLink=(g,id)=>links.get(linkKey(id,g.id));
@@ -35,8 +35,13 @@ function groupRows(){
   }).join('');
 }
 function groupRibbon(g){
-  const connected=g.profiles.filter(p=>p.id!==profile.id&&(specificLink(g,p.id)||pairRoute(p))).length;
-  return '<div class="ways">'+button('group-connect',connected?connected+' connected':'Connect together',
+  const others=g.profiles.filter(p=>p.id!==profile.id);
+  const connected=others.filter(p=>{
+    const direct=specificLink(g,p.id);
+    return (direct&&!direct.paused)||pairRoute(p);
+  }).length;
+  const paused=others.some(p=>specificLink(g,p.id)?.paused||(links.get(p.id)?.groups&&links.get(p.id).paused));
+  return '<div class="ways">'+button('group-connect',connected?connected+' connected':paused?'Reconnecting…':'Connect together',
     connected?'':'primary',connected?'lock':'qr',g.id)+
     button('group-review','Members and updates','','people',g.id)+'</div>';
 }
@@ -105,6 +110,7 @@ function groupRoster(g){
   }).join('')+'</div>';
 }
 function groupRouteHint(id){
+  if(links.get(id)?.paused)return 'Private chat · Reconnecting…';
   return links.get(id)?.groups?'Private chat · Group link open here':
     links.has(id)?'Private chat · Group link unavailable':'Open private chat';
 }
@@ -120,7 +126,7 @@ function groupChoices(g,connect){
     const live=specificLink(g,p.id);
     const viaPair=pairRoute(g.profiles.find(person=>person.id===p.id));
     if(live)return tab('group-disconnect','Disconnect '+p.name,
-      viaPair?'Private chat will stay connected':'End this group connection','refresh',p.id);
+      live.paused?'Reconnecting…':viaPair?'Private chat will stay connected':'End this group connection','refresh',p.id);
     if(!connect)return '';
     if(viaPair)return '<p class="sub">'+groupName(p.name)+' is connected through your private chat.</p>';
     return tab('group-together',p.name,'Group only','qr',p.id);

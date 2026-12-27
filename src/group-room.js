@@ -2,7 +2,7 @@
 // journal. It can use a pair connection or a link limited to this room.
 // Array keys in the existing device store keep older clients compatible.
 function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,sign,verify,
-  peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime}){
+  peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime,report,clearCopies}){
   const wire=createGroupWire({sign}),entries=new Map();
   let closed=false;
   const stateKey=id=>['forum.group',id];
@@ -95,18 +95,21 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     },(_,key)=>entry.engine.get(key));
     entry.direct.get(id)?.stop();
     entry.direct.set(id,link);
-    return ()=>{
+    const detach=()=>{
       link.stop();
       if(entry.direct.get(id)===link)entry.direct.delete(id);
     };
+    detach.pause=link.pause;
+    return detach;
   }
-  async function scoped(room,id,frame){
+  async function scoped(room,id,frame,reset=false){
     // Refresh before serving even read-only requests. A different tab may
     // have left the group while this connection was asleep.
     await refresh();
     const entry=entries.get(room),link=entry?.direct?.get(id);
     if(!link||closed)return false;
     if(frame===undefined){
+      if(reset)link.resume();
       await over(entry,link,()=>entry.engine.sync(id));
       return true;
     }
@@ -194,6 +197,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
         if((row&&relayEncode(row.nonce))!==prior?.revision)return finish(false);
         // Local leave keeps a replay marker. It cannot retract other copies.
         if(!state&&row?.count){
+          clearCopies(db,id);
           db.delete(IDBKeyRange.bound(historyKey(id,1),historyKey(id,row.count)));
           db.delete(IDBKeyRange.bound(indexKey(id,''),indexKey(id,[])));
         }
@@ -302,6 +306,9 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
   }
   async function receive(from,frame){
     if(!links.get(from)?.groups)return false;
+    // A personal link may survive a group departure in another tab.
+    await refresh();
+    if(closed||!links.get(from)?.groups)return false;
     if(frame.type==='GROUP'){
       try{return await acceptState(from,frame.state);}catch{return false;}
     }
@@ -310,7 +317,11 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     return receivePost(entry,from,frame,links.get(from),personal(from));
   }
   async function receivePost(entry,from,frame,link,contact){
-    if(frame.type!=='EVENT')return over(entry,link,()=>entry.engine.receive(from,frame));
+    if(frame.type!=='EVENT'){
+      const valid=await over(entry,link,()=>entry.engine.receive(from,frame));
+      if(valid&&frame.type==='HAVE')await report(entry.engine,entry.state.id,frame.ids,contact,entry.revision);
+      return valid;
+    }
     if(frame.event?.room!==frame.room||!participant(entry.state,frame.event.author))return false;
     let event;
     try{event=await verifyPost(frame.event);}catch{return false;}
@@ -370,7 +381,10 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
       }
       const result={id,name:entry.state.name,profile:{...sender},count:items.size,
         missing:[...items.keys()].filter(k=>!entry.engine.get(k)).length};
-      if(save)result.added=await saveEvents(entry,[...items.values()]);
+      if(save){
+        result.added=await saveEvents(entry,[...items.values()]);
+        await report(entry.engine,id,items.keys(),undefined,entry.revision);
+      }
       return result;
     }
     throw Error('This group file could not be opened.');
@@ -379,6 +393,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     stateRange,load,sync,receive,
     close(){closed=true;for(const entry of entries.values())stopDirect(entry);},
     hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),
+    canSync:(room,id)=>!!pairLink(inRoom(entries.get(room),id)),
     api:{
       groups:()=>[...entries.values()].filter(e=>e.state).map(describe),
       checkGroupMember:(room,id,profile)=>run(async()=>{
@@ -386,7 +401,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
         return Object.freeze({...member});
       }),
       attachGroup:(room,id,profile,send)=>run(()=>attachGroup(room,id,profile,send)),
-      syncGroup:(room,id)=>run(()=>scoped(room,id)),
+      syncGroup:(room,id,reset=false)=>run(()=>scoped(room,id,undefined,reset)),
       receiveGroup:(room,id,frame)=>run(()=>scoped(room,id,frame??null)),
       groupEvents:id=>known(id).engine?.events()||[],
       newGroup:(ids,name,format)=>run(()=>create(ids,name,format)),

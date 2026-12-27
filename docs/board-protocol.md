@@ -1,4 +1,4 @@
-# Common Room website board API
+# Website board API
 
 A client can read and write a website board without running the desktop app. The [board service](../board/server.mjs) stores one forum. It accepts the same signed text event as the [peer protocol](../PROTOCOL.md#public-room-posts) and adds a signed display name. A board has its own room ID, membership controls and storage. Publishing to it does not send a post to a private group.
 
@@ -89,6 +89,25 @@ async function check(row, expectedRoom) {
 ```
 
 Create a dedicated board identity once with `await newIdentity()` and protect its secret locally. A writer allowlist needs the public `identity.id` only. Never send a private key, a desktop session link or a desktop profile to the board. Pass the returned row from `prepare` to the write endpoint. On reads, check both signatures and the expected room, track seen IDs and parent links, and render names and content as plain text.
+
+## Building a comment tree
+
+Use the exact post ID as the parent when replying, including when the parent is itself a comment. The board accepts an earlier post in this room. The same rule applies across page boundaries. Never accept a parent from a different room or substitute the top-level topic. Validate every row and byline before adding it to the local view.
+
+```js
+import { conversationThreads } from '/core.mjs';
+
+// Accumulate checked rows across pages for this one board.
+const topics = conversationThreads(room, checkedRows.map(row => row.event));
+for (const {root, replies} of topics) {
+  showTopic(root);
+  for (const {event, depth} of replies) showComment(event, depth);
+}
+```
+
+Here `showTopic` and `showComment` belong to your client. Render as text. Show which comment each reply addresses even on a narrow display. Keep depth in the data even if indentation stops increasing. The reference widget orders topics by server arrival. It previews the two latest replies on a long thread and restores the branch order when expanded.
+
+An independent site can list several boards and let readers follow a subset. Keep cursors, credentials, drafts and authorization separate by origin and room. Avoid merging identities by display name. Never publish a private reply just because a parent is visible elsewhere. See the [signed format and ordering rules](../PROTOCOL.md#building-a-threaded-discussion).
 
 ## Errors and limits
 

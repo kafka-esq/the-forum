@@ -1,4 +1,6 @@
-# The Forum 2 · Browser peer protocol
+# Browser peer protocol · Version 2
+
+The Forum is one implementation. Other apps, sites and communities choose their names independently. The fields and encodings below determine compatibility.
 
 Two people can exchange signed messages without running desktop software. Each pair has a chat and a board. They can connect directly on a private network, or exchange encrypted files with both devices offline. A file can carry the pair’s history or just the sender’s most recent messages. Neither path needs a shared account, directory, signaling server or relay.
 
@@ -184,6 +186,31 @@ Exchange inventories in both directions after attachment. Announce each room, in
 
 The reference transport accepts frames up to 48 KiB. At 1 MiB of buffered data, the sender holds up to another 1 MiB or 256 frames locally. At 512 KiB or less it drains the queue in order. Overflow or a 15-second stall ends the connection. Re-pair to repeat the inventory. It processes incoming frames serially and fails the link on more than 256 queued frames, invalid JSON or an unhandled receive error. Neither a local save nor a queued send confirms remote receipt. The channel uses WebRTC transport encryption. The signed posts themselves contain readable text at the endpoints.
 
+### Resuming a live connection
+
+A saved contact identifies a person’s profile. A WebRTC link supplies a temporary route. The two approvals authorize one connection and its original scope. Never persist or reuse the offer, reply or session approval as a way to open a new channel.
+
+Both sides may include numeric `resume:1` in their first matching `READY`. Preserve any existing `groups:1` or group-only `room` field. After mutual approval on that live connection, peers supporting this option may ask for an inventory in the other direction.
+
+```js
+{type:"RESYNC", binding}        // personal link
+{type:"RESYNC", binding, room}  // link limited to one group
+```
+
+Use the original session digest and exact scope. Ignore unsupported requests, a mismatched binding, a missing or wrong group, or a room on a personal request. Recheck stored membership. Respond only with the ordinary synchronization for this link. Never answer a request with another request. The reference client coalesces outgoing requests and responses independently to at most one of each per five seconds, retaining one trailing attempt.
+
+- A transient disconnected route pauses outbound delivery and request timeouts for up to 45 seconds while the original channel stays open. The comparison step still requires both approvals. A failed, closed, timed-out or explicitly disconnected channel cannot resume.
+- When the route recovers, the page returns from the background or the browser signals connectivity, refresh storage, retry outstanding missing IDs and repeat the approved inventory. Preserve waiting requests. A wake-up alone cannot add a contact, start an offer or expand the audience.
+- Ask the peer to do the same only if it negotiated the option. Older peers still receive ordinary inventory. A missed announcement in the other direction can require another sync. A closed link needs a fresh exchange or an encrypted file. There is no background discovery service.
+
+The Direct module exposes `info().interrupted` and `onInterrupted(boolean)`. Binding, channel and status stay unchanged during a pause. The reference owner calls the attachment’s `pause()` and resumes with `book.sync(id,true)` or `book.syncGroup(room,id,true)` once the route is healthy. Detach on terminal closure.
+
+### What a copy report means
+
+Announce a post with `HAVE` only after committing and checking it locally. This includes a post received from the connected peer. When a validated inventory contains the exact room and ID of a post written here, the sender can record a local flag. An approved import of the original signed post from an authorized peer can supply the same evidence, even without adding a new row. Ignore previews, sends, requests, connection state and unrelated IDs. An inventory is a peer’s assertion. A peer might know the ID without holding the text.
+
+The Forum exposes `book.hasCopy(roomId,postId)` for the current browser profile’s posts. It stores sealed flags keyed by room and event ID in the device store and a bounded revision hint for adjacent tabs. Failed writes leave the status unconfirmed. A reported copy can disappear. The flag carries no read time, reporter identity, count or power over the post. A local group departure removes its flags. This feature introduces no receipt frame or change to signed content.
+
 ## Three-person conversations
 
 A group has exactly three profiles and one fixed format. The organizer chooses two saved contacts and a title. Both guests see the title in their offers, so leave identifying details out of it. Each guest separately authorizes sharing their profile and then decides whether to join after seeing everyone. Reusing a profile links that identity across conversations. Membership never adds a personal contact.
@@ -287,7 +314,9 @@ From a Git checkout, install the locked dependency with `npm ci --ignore-scripts
 ```sh
 python3 -B browser-tests/direct.py
 python3 -B browser-tests/pocket.py
+python3 -B browser-tests/copies.py
 npm run build:web
+python3 -B browser-tests/resume.py
 python3 -B browser-tests/return.py
 python3 -B browser-tests/together.py
 python3 -B browser-tests/groups.py
@@ -299,6 +328,8 @@ python3 -B browser-tests/qr-grid.py
 ```
 
 The tests create disposable browser contexts. The default fixture supplies an actual local UDP socket’s loopback address when the test machine cannot enumerate adapters. The channel itself uses real WebRTC. Set `NATIVE_LAN=1` to omit the fixture on a machine with accessible network adapters. These scripts exercise a single host. They cannot establish reliability across physical phones, networks or operating systems.
+
+The recovery check simulates route and page visibility events over a real local channel. It withholds one announcement and one request to exercise repair. The copy check aborts real IndexedDB writes, tests a 40-post partially completed download without a second inventory and suppresses a departure signal to a stale tab.
 
 The direct and Pocket module tests bypass the user interface and its manual READY confirmation. The direct test checks signed pairing, a mismatched reply, tampering, expiration, ordered messages, closure and a new session. The Pocket test uses three identities and a second tab for one identity. It checks encrypted file import, all three small handoff sizes, replay, later arrival of a missing parent, rejection of foreign records, storage across reload and simultaneous writes. A 310-message backlog spans three inventory pages, followed by live posts in both directions.
 

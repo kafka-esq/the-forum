@@ -1,5 +1,44 @@
 # Release record
 
+## The Forum 2.10.0 · Private beta · 2026-12-27 UTC
+
+### Catch up after a short interruption
+
+Keep writing while a live browser connection says **Reconnecting…**. On return the app checks what is missing on the original, mutually approved link. A group-only link still carries just that group. Closing the link ends recovery. After a reload, a terminal failure or a long interruption, use **Connect together** or a private encrypted file. There is no background directory or signaling service.
+
+**Saved here** means this browser has a post. **Another copy reported** means an approved peer announced the post ID or sent back the signed post in a file you imported. Reports may be missing, outdated or false. They cannot tell you who read a post or how many copies remain. See [privacy](docs/privacy.md#what-changed-in-210) and the [optional recovery exchange](docs/browser-protocol.md#resuming-a-live-connection).
+
+### Build a threaded discussion
+
+The [protocol](PROTOCOL.md#building-a-threaded-discussion) keeps each signed reply connected to its immediate parent. A late parent reunites a branch. In The Forum, choose **Reply** under a comment and select the quoted line to jump back to it. The [website kit](board/README.md) can use a community’s own name. Its [Python reader](docs/reader.md) can display the same branches with `--threads`. The three-arch icon belongs to The Forum. The protocol and other clients can be named independently.
+
+The hosted board is one operator-readable discussion. A multi-community site still needs discovery, subscriptions, abuse handling and a ranking policy. Standalone browser peers, desktop groups and hosted boards share signed posts but have separate membership and transport rules.
+
+**Upgrading from 2.9.** Keep your existing browser profile and origin. Complete the update online and verify your existing conversations offline. Keep the old standalone file until you have checked your data. Existing posts initially show **Saved here** until a peer reports them. Back up a stopped desktop peer before upgrading in place.
+
+### Checks on one Linux x64 host
+
+| Check | Result |
+| --- | --- |
+| Source and packages | 168 tests passed on Node 24.24.0 and 26.15.1 and in the extracted portable kit. The Linux executable passed 34 and the website kit passed 21. No tests skipped. |
+| [Live recovery](browser-tests/resume.py) and [groups](browser-tests/group-return.py) | Two Chromium profiles kept the original approval through simulated connection changes. A missed announcement, unanswered request and group reply recovered without a second negotiation. Mismatched requests were ignored and a deliberate disconnect stayed closed. |
+| [Storage](browser-tests/copies.py) | Aborted writes produced no premature confirmation. A 40-post transfer resumed without a second inventory. A tab that missed a group departure refused to serve the old group and kept its private link. |
+| [Replies](test/threads.test.mjs) and [independent client](test/board.test.mjs) | All 720 replay orders of one six-post example agreed. A synthetic 40,000-post chain traversed without recursion. Python and JavaScript agreed on 109 signed posts across two HTTP pages. |
+| [Propagation](bench/propagation.mjs) | `node bench/propagation.mjs 3000 210 slow` used real signed posts and virtual connections. In one run, 3,000 simulated peers experienced 6,402 disconnections and returns plus a network split. All 89,970 expected deliveries of 30 posts arrived, with zero duplicate stores. The 95th percentile was 16.4 seconds of simulated time. This is a routing exercise, separate from the browser tests. |
+| [Installation](browser-tests/web-upgrade.py) and [desktop](browser-tests/upgrade.py) | An interrupted install kept 2.9 offline. On retry the new icons, existing pair and group data, subsequent sync and offline reopening were checked. Mixed standalone versions exchanged posts. Desktop profiles, saved posts, mail and a pending mailbox survived upgrade. |
+| Distribution | 32 Chromium scripts plus web and Linux upgrades. Checked extracted manifests, documentation links and a clean repeat build of all four downloads with the same toolchain. |
+
+Physical phone sleep, real Wi-Fi roaming, camera use, background behavior across operating systems and independent security review are outstanding. This build is for sample data on a trusted network. No service was deployed.
+
+### SHA-256
+
+```text
+c50dc7eaa9d7d4b6b049a8f3d086ff5a8587449a2ca5ca1106452f15c8e5bfd6  The-Forum-2.10.0-linux-x64.tar.xz
+5c9c266bfdfa4f6a73fd698ef62c57e226a49b1ce04aa3b8de7f6179724da60e  The-Forum-2.10.0-portable.zip
+e507365d2b4c13519ac7e5f0e5f36d499913a8be7993e30634aae79d0a2a83c2  The-Forum-2.10.0-website.zip
+c6d912773010954727d474e6bf1709f6727a170e41ccbcacb2b91e93ad267d80  The-Forum-Client-2.10.0.html
+```
+
 ## The Forum 2.9.0 · Private beta · 2026-12-27 UTC
 
 ### Meet again in one group

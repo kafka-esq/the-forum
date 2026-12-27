@@ -1,3 +1,4 @@
+import { conversationThreads } from './src/core.mjs';
 import { handoffSource } from './src/handoff.mjs';
 // Produces two standalone pages. Only the sandbox contains multiple local identities.
 import { createHash } from 'node:crypto';
@@ -12,11 +13,12 @@ write(new URL('Memory-Lab.html',import.meta.url),
   lab.replace(engine, () => '// BEGIN MEMORY ENGINE\n'+memory+'// END MEMORY ENGINE'));
 const edition = JSON.parse(file('package.json')).version.split('.').slice(0,2).join('.');
 if(!/^\d+\.\d+$/.test(edition)) throw Error('Invalid app version.');
-const shell = file('src/shell.html').replace('/*edition*/',edition).replace('/*styles*/', () => file('src/styles.css'));
+const arcade = file('src/mark.svg').match(/<path [^>]* d="([Mm0-9a-zA-Z. ,-]+)"/)[1];
+const shell = file('src/shell.html').replace('/*arcade*/',arcade).replace('/*edition*/',edition).replace('/*styles*/', () => file('src/styles.css'));
 for(const demo of [false,true]) {
   const js = [
     'const DEMO = '+demo+';',
-    ...(demo ? [file('src/core.mjs').replace(/^export\s+/gm,''), memory, governance, file('src/simulator.js')] : []),
+    ...(demo ? [file('src/core.mjs').replace(/^export\s+/gm,''), memory, governance, file('src/simulator.js')] : [conversationThreads.toString()]),
     file('src/ui.js')
   ].join('\n');
   if(/<\/script/i.test(js)) throw Error('Unexpected script delimiter');
@@ -34,7 +36,7 @@ for(const desktop of [true,false]){
     file('src/post-request.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),
     file('src/record.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),
     ...(desktop?[]:[file('src/direct.js'),file('src/group-wire.js'),file('src/group-room.js'),file('src/pocket.js'),file('src/courier.mjs').replace(/^export\s+/gm,'')]),
-    ...['screen','conversation','record-view','find-post','ask-member','desktop','pair',...(desktop?['link-view']:['together','group-view']),'client'].map(name=>file('src/'+name+'.js'))].join('\n');
+    ...['screen','conversation','record-view','find-post','ask-member','desktop','pair',...(desktop?['link-view']:['together','group-view']),'client'].map(name=>file('src/'+name+'.js').replace('/*arcade*/',arcade))].join('\n');
   if(/<\/script/i.test(logic+nacl))throw Error('Unexpected script delimiter');
   const page=client.replace('/*nacl*/',()=>nacl).replace('/*logic*/',()=>logic);
   write(new URL(desktop?'index.html':'Common-Room-Client.html',import.meta.url),page);

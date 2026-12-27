@@ -1,4 +1,6 @@
-# Put a Forum discussion on a website
+# Add a discussion board to your website
+
+Choose a title with `BOARD_TITLE`. The embedded discussion can carry the name of your site or community. This service implements the [website board API](../docs/board-protocol.md) with the shared signed post format.
 
 The board lets visitors start topics and reply without an account. It runs as a separate website service, with its own identities and storage. The browser signs each post. The server and every reader check the signatures before displaying the discussion.
 

@@ -206,8 +206,26 @@ def check():
             click(b,'reply','.topic')
             post(b,'The short trail.')
             expect(a.locator('.topic .response')).to_contain_text('The short trail.')
-            fits(b)
-            print('PASS live chat, quoted reply, board topic and nested response through real WebRTC')
+            # Add a sibling before replying to the first branch. Both peers
+            # must locate the exact parent independently of arrival order.
+            a.locator('.topic > [data-act=reply]').click()
+            post(a,'The north trail.')
+            expect(b.locator('.response')).to_have_count(2)
+            b.locator('.response').first.locator('[data-act=reply]').click()
+            post(b,'Which entrance?')
+            branches=['The short trail.', 'Which entrance?', 'The north trail.']
+            for t in pages:
+                expect(t.locator('.response .body')).to_have_text(branches)
+                expect(t.locator('.response[data-depth="2"] .branch-parent')).to_contain_text(branches[0])
+                t.locator('.branch-parent').click()
+                expect(t.locator('.response').first).to_be_focused()
+                fits(t)
+            if os.getenv('FORUM_BRANCH_SCREENSHOT')=='1':
+                expect(b.locator('.topic .copy-state')).to_have_text(['Another copy reported']*2)
+                b.locator('#conversation-name').click()
+                path=Path(__file__).resolve().parents[1]/'docs'/'images'/'reply-branches.png'
+                b.locator('.topic').screenshot(path=str(path), animations='disabled',caret='hide')
+            print('PASS chat quote, two branches, reply to a reply and parent navigation on live WebRTC')
             for t in pages:
                 t.context.set_offline(True)
                 t.reload()
@@ -217,7 +235,7 @@ def check():
                 click(t,'more-ways','#ribbon')
                 expect(t.locator('#sheet')).to_contain_text('encrypted file')
                 t.click('#dismiss')
-                expect(t.locator('.topic .response')).to_contain_text('The short trail.')
+                expect(t.locator('.response .body')).to_have_text(branches)
                 room(t,'River' if t==b else 'Robin')
                 expect(t.locator('#messages')).to_contain_text('See you at ten.')
                 assert t.evaluate("""async ()=> (await Promise.all((await caches.keys()).map(async k=>
@@ -280,7 +298,8 @@ def check():
                 event.value.save_as(f)
                 report=json.loads(f.read_text())
                 assert report['format']=='common-room.posts.v1'
-                assert len(report['events'])==4
+                assert len(report['events'])==5
+                assert 'Which entrance?' not in f.read_text()
                 assert all(e['author']==report['author'] and set(e)=={'id','author','room','time','content','parent','signature'} for e in report['events'])
                 assert 'The short trail.' not in f.read_text()
                 print('PASS author-only export with signed records and no other person’s text')

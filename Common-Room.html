@@ -359,8 +359,8 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
 </head>
 <body>
 <header class="top">
- <div class="brand"><svg viewBox="0 0 36 30" width="35" height="30" fill="none" aria-hidden="true"><path d="M5 15 14 5 31 15 22 25ZM14 5l8 20" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="5" cy="15" r="4"/><circle cx="14" cy="5" r="4"/><circle cx="31" cy="15" r="4"/><circle cx="22" cy="25" r="4"/></g></svg>The Forum</div>
- <a class="soft" id="simple" href="/" hidden>Simple view</a><span class="tag" id="edition">v2.9</span><div class="spacer"></div>
+ <div class="brand"><svg viewBox="0 0 48 32" width="35" height="30" fill="currentColor" aria-hidden="true"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</div>
+ <a class="soft" id="simple" href="/" hidden>Simple view</a><span class="tag" id="edition">v2.10</span><div class="spacer"></div>
  <a class="text-btn" id="lab" href="Memory-Lab.html" target="_blank" rel="noopener noreferrer" aria-label="Network lab" title="Explore the simulated network"></a>
  <button class="soft" id="unlock-peer" hidden>Unlock</button>
  <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
@@ -710,6 +710,42 @@ async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {
     store(checked,null);
   }
   return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover, loadCommitted };
+}
+
+// A read-only view over posts already verified, admitted and visible to this
+// reader. Never follow an ID into a different room or fetch hidden context.
+// The signed parent wins over clocks and arrival order. Rebuild on late arrivals.
+function conversationThreads(room, events) {
+  if (typeof room !== 'string' || !room) throw Error('Choose a room.');
+  const index = new Map(), roots = [];
+  for (const event of events) {
+    if (event.room === room && !index.has(event.id))
+      index.set(event.id, {event, children:[]});
+  }
+  for (const node of index.values()) {
+    const parent = index.get(node.event.parent);
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+  const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  // Push siblings in reverse order so the earliest child is visited first.
+  const reverse = (a, b) => b.event.time - a.event.time || byId(b.event, a.event);
+  const threads = [];
+  let visited = 0;
+  for (const head of roots) {
+    const root = head.event, replies = [], stack = [{node:head, depth:0}];
+    let last = root.time;
+    while (stack.length) {
+      const {node:{event, children}, depth} = stack.pop();
+      visited++;
+      if (depth) replies.push({event, depth});
+      last = Math.max(last, event.time);
+      for (const node of children.sort(reverse)) stack.push({node, depth:depth + 1});
+    }
+    threads.push({root, missingParent:root.parent, last, replies});
+  }
+  if (visited !== index.size) throw Error('Cyclic reply chain.');
+  return threads.sort((a, b) => b.last - a.last || byId(a.root, b.root));
 }
 
 // A private index for one reader. Only verified public events enter this module.
@@ -1963,16 +1999,10 @@ function renderFeed(jump){
       day=ds;return title+message(e,true);
     }).join('');
   } else {
-    const threads=new Map();
-    for(const e of posts){
-      let t=e;
-      for(let i=0;i<posts.length&&map.has(t.parent);i++)t=map.get(t.parent);
-      if(!threads.has(t.id))threads.set(t.id,{t,list:[],last:t.time});
-      const group=threads.get(t.id);group.last=Math.max(group.last,e.time);if(e!==t)group.list.push(e);
-    }
-    feed.innerHTML='<div class="board-meta minor">'+threads.size+' topic'+(threads.size===1?'':'s')+' · Latest activity first</div>'+[...threads.values()].sort((a,b)=>b.last-a.last).map(({t,list})=>{
+    const threads=conversationThreads(room,posts);
+    feed.innerHTML='<div class="board-meta minor">'+threads.length+' topic'+(threads.length===1?'':'s')+' · Latest activity first</div>'+threads.map(({root:t,replies:list})=>{
       const open=unfolded.get(state.me+t.id)??true;
-      return '<section class="topic" data-root="'+t.id+'">'+message(t,false)+(list.length?'<button class="fold" aria-expanded="'+open+'" data-thread="'+t.id+'">'+(open?'Hide':'Show')+' '+list.length+' '+(list.length===1?'reply':'replies')+'</button>'+(open?'<div class="branch">'+list.map(e=>message(e,e.parent!==t.id)).join('')+'</div>':''):'')+'</section>';
+      return '<section class="topic" data-root="'+t.id+'">'+message(t,false)+(list.length?'<button class="fold" aria-expanded="'+open+'" data-thread="'+t.id+'">'+(open?'Hide':'Show')+' '+list.length+' '+(list.length===1?'reply':'replies')+'</button>'+(open?'<div class="branch">'+list.map(({event,depth})=>message(event,depth>1)).join('')+'</div>':''):'')+'</section>';
     }).join('');
   }
   if(jump)feed.scrollTop=isChat?feed.scrollHeight:0;

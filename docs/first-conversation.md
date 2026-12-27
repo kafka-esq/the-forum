@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.9 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.10 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -13,6 +13,12 @@
 3. The other person opens the link, or chooses **I have an invitation** and scans, pastes or opens the file. Check who sent it. The name shown is the name they chose. If you were expecting them, enter a nickname, choose **Review invitation** and prepare your reply. **Decline** leaves a new browser without a profile. An invitation includes local connection information. Keep it private.
 4. Send the reply back. The person who started selects **I have their reply** and opens it. Compare all five groups of the code in person or by a trusted call. If any differ, cancel. If they agree, both choose **The codes match**. An invitation expires in 15 minutes.
 5. Try a chat message like “Are you still coming on Thursday?” Open the other conversation marked **Board** and post “Thursday agenda” on the first line. Put the plan below it. The other person can reply under that topic.
+
+## If the connection drops
+
+Keep both apps open. While **Reconnecting…** is showing, you can still post. If the same link returns, the apps check what each missed. If the link closes, use **Connect together**. Your contact stays saved.
+
+Your own posts start with **Saved here**. **Another copy reported** means at least one other profile reported having the post. It might be just one person in a group of three. Nobody has to open the message for that to happen. Select **Message options** for details.
 
 ## Come back later
 
@@ -50,7 +56,7 @@ The three of you get a new, empty chat or board. Your earlier conversations stay
 
 ## Come back without the organizer
 
-Once the group is open, any two members with version 2.9 can meet directly. You can do this without adding each other as personal contacts.
+Once the group is open, any two members with version 2.9 or later can meet directly. You can do this without adding each other as personal contacts.
 
 1. Open the **same group** on both devices. Choose **Connect together** above the posts. If you see a connection count there, select it to see who is connected.
 2. On the same private Wi-Fi, choose each other by name. Look for **Group only**. If two groups have the same name, check the short code beside it.

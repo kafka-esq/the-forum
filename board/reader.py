@@ -69,10 +69,39 @@ def unique(pairs):
     return data
 
 
-def read(base, room=None):
+def thread_lines(events, lines):
+    """Group verified rows without changing their original numbers."""
+    heads, latest, children, labels = {}, {}, {}, {}
+    for event, line in zip(events, lines):
+        ident, parent, time = event['id'], event['parent'], event['time']
+        # Board pages always put parents before their replies, even when
+        # the authors' clocks disagree. check() enforces that constraint.
+        root = ident if parent is None else heads[parent]
+        heads[ident] = root
+        latest[root] = max(latest.get(root, 0), time)
+        labels[ident] = line
+        if parent is not None:
+            children.setdefault(parent, []).append((time, ident))
+
+    result = []
+    for root in sorted(latest, key=lambda key: (-latest[key], key)):
+        stack = [(root, 0)]
+        while stack:
+            ident, depth = stack.pop()
+            # Keep even a 10,000-post chain readable in a narrow terminal.
+            indent = '  ' * min(depth, 8)
+            if depth > 8:
+                indent += f'[depth {depth}] '
+            result.append(indent + labels[ident])
+            for _, child in sorted(children.get(ident, ()), reverse=True):
+                stack.append((child, depth + 1))
+    return result
+
+
+def read(base, room=None, *, threads=False):
     base = origin(base)
     http = build_opener(ProxyHandler({}), NoRedirect())
-    headers, seen, lines = {}, {}, []
+    headers, seen, lines, events = {}, {}, [], []
     while True:
         req = Request(base + '/posts?after=' + str(len(seen)), headers=headers)
         try:
@@ -99,9 +128,12 @@ def read(base, room=None):
         require(type(posts) is list and len(posts) <= 100)
         require(type(page['next']) is int and type(page['total']) is int)
         require(len(seen) + len(posts) == page['next'] <= page['total'] <= 10000)
-        lines.extend(check(row, room, seen) for row in posts)
+        for row in posts:
+            lines.append(check(row, room, seen))
+            if threads:
+                events.append(row['event'])
         if page['next'] == page['total']:
-            return room, lines
+            return room, thread_lines(events, lines) if threads else lines
         require(posts)
 
 
@@ -109,9 +141,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('origin', help='Board origin, e.g. http://127.0.0.1:8090')
     parser.add_argument('--room', help='Expected board ID, checked on every page')
+    parser.add_argument('--threads', action='store_true', help='Group replies beneath topics, latest activity first')
     args = parser.parse_args()
     try:
-        board, rows = read(args.origin, args.room)
+        board, rows = read(args.origin, args.room, threads=args.threads)
     except HTTPError as exc:
         parser.exit(1, f'Board returned HTTP {exc.code}. Check the origin and invitation.\n')
     except (OSError, EOFError, ValueError, TypeError, RecursionError, getpass.GetPassWarning, InvalidSignature):

@@ -13,4 +13,6 @@ For a remote board, supply its exact HTTPS origin, such as `https://discussion.e
 
 The first line gives the room ID. You can pin a known room by appending `--room` and the full ID to your command. A reply marked `#2 → #1` refers to the first row in this reading. Each display name is followed by the start of its signing key. Key prefixes and names are only visual hints.
 
+Add `--threads` to put topics with the latest activity first. Replies appear beneath their parents, oldest sibling first. After eight levels the reader prints the exact depth to keep lines short. Row numbers still follow the original board order, so `#2 → #1` means the same thing in either view.
+
 The reader verifies the event digest, both Ed25519 signatures, board identity, unique IDs and earlier reply targets before displaying any rows. It reads at most 10,000 posts and keeps them in memory. Terminal output may remain in scrollback. An operator can withhold posts and a valid signature alone cannot identify a human.

@@ -198,28 +198,81 @@ async function inspectCode(input,fromTab=false){
 // A group connection has no authority over a personal conversation,
 // even when both are open to the same person in this tab.
 const linkKey=(id,scope)=>scope?scope+'.'+id:id;
+// Keep trust separate from reachability. Only the same, mutually approved
+// live channel can resume. A wake-up is a hint, never permission to dial.
+function activeLink(p){
+  return !p.cancelled&&p.detach&&p.local&&p.other&&
+    links.get(linkKey(p.host.info().remote?.id,p.scope))===p;
+}
+async function catchUp(p,ask){
+  if(!activeLink(p)||p.paused)return;
+  const {remote,binding}=p.host.info();
+  if(ask&&p.resume)p.host.send({type:'RESYNC',binding,...(p.scope?{room:p.scope}:{})});
+  if(!activeLink(p))return;
+  if(p.scope)await book.syncGroup(p.scope,remote.id,true);
+  else await book.sync(remote.id,true);
+}
+function scheduleCatchUp(p,ask=true){
+  const timer=ask?'wake':'replyTimer',deadline=ask?'nextWake':'nextReply';
+  if(!activeLink(p)||p.paused||p[timer])return;
+  // A single transition may fire ICE, pageshow, visibility and online.
+  // Keep a trailing attempt for a second interruption during cooldown.
+  const wait=Math.max(0,(p[deadline]||0)-performance.now());
+  p[timer]=setTimeout(()=>{
+    p[timer]=null;
+    if(!activeLink(p)||p.paused)return;
+    p[deadline]=performance.now()+5000;
+    catchUp(p,ask).catch(()=>{
+      if(activeLink(p)){
+        dropPair(p);toast('Couldn’t refresh this connection. Check your saved conversation.');
+      }
+    });
+  },wait);
+}
+function wakeLinks(){
+  if(mode==='web'&&!document.hidden)for(const p of links.values())scheduleCatchUp(p);
+}
+document.addEventListener('visibilitychange',wakeLinks);
+window.addEventListener('online',wakeLinks);
+window.addEventListener('pageshow',e=>{if(e.persisted)wakeLinks();});
 function dropPair(p,quiet=false){
   if(!p)return;
   if(pairing===p)pairing=null;
   const id=p.host.info().remote?.id;
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
-  p.cancelled=true;clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
+  p.cancelled=true;clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
   if(!quiet&&mode==='web'&&$('layout'))paint();
 }
 function startPair(expected='',scope=''){
   if(pairing)dropPair(pairing);
   const p={expected,scope,local:false,other:false,returnTo:current()?.peer?here:''};
-  const host=createDirect({sign:book.sign,scope,onFrame:async frame=>{
+  const host=createDirect({sign:book.sign,scope,onInterrupted:paused=>{
+    if(p.cancelled)return;
+    p.paused=paused;
+    if(paused)p.detach?.pause();
+    if(pairing===p){
+      if(dialog.open&&($('matching')||$('pair-wait')||$('pair-paused')))pairSheet(p);
+      return;
+    }
+    if(!activeLink(p))return;
+    if(!paused)scheduleCatchUp(p);
+    if(mode==='web'&&$('layout'))paint();
+  },onFrame:async frame=>{
     if(p.cancelled)return;
     if(frame?.type==='READY'){
       if(frame.binding!==host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
         throw Error('Connection does not match.');
-      if(!p.other)p.groups=!scope&&frame.groups===1;
+      if(!p.other){p.groups=!scope&&frame.groups===1;p.resume=frame.resume===1;}
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(frame?.type==='RESYNC'){
+      if(!p.resume||frame.binding!==host.info().binding||frame.room!==(scope||undefined))return;
+      // A request elicits only the ordinary inventory, never another request.
+      return scheduleCatchUp(p,false);
+    }
     if(scope)await book.receiveGroup(scope,p.expected,frame);
     else await book.receive(host.info().remote.id,frame);
   },onStatus:status=>{
@@ -262,9 +315,10 @@ function pairSheet(p){
   const {status,binding,remote}=p.host.info();
   const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
+    if(p.paused)return sheet('Reconnecting…','<p id="pair-paused">Keep both apps open. Wait for the connection before continuing.</p>'+stop);
     if(p.local){
       sheet('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
-        '<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);
+        '<p id="pair-wait">Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);
       return;
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
@@ -297,6 +351,7 @@ async function attachPair(p){
     p.detach=p.scope?await book.attachGroup(p.scope,p.expected,other,send):
       p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}
+    if(p.paused)p.detach.pause();
     if(p.together&&!activeMeeting(p)){dropPair(p);return;}
     clearTimeout(p.deadline);p.code='';p.stopScan=null;
     links.set(key,p);pairing=null;closeSheet();

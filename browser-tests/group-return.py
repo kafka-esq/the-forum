@@ -7,6 +7,7 @@ from playwright.sync_api import expect
 
 from groups import (CURRENT, PRIVATE, TOPIC, assert_reply, create, first, fits,
                     isolated, join, post, reply, run, setup, show_list)
+from resume import COPIED, ROUTES, SAVED
 from together import QR, SCAN, paste, scan
 
 
@@ -20,6 +21,7 @@ PLACE = 'At the library.'
 NOTE = 'I can review the proof.'
 EXTRA = 'The second draft is ready.'
 OTHER = 'Only for the second board'
+DELAYED = 'I will bring the index.'
 
 
 def opening(left, right):
@@ -58,6 +60,36 @@ def confirm(left, right, room, check, images=False):
         expect(page.locator(CURRENT)).to_have_attribute('data-key', room)
         expect(page.locator('#write')).to_be_visible()
         fits(page)
+
+
+def recover(ash, mira, group):
+    # On the guests' only live route, the latest connection belongs to
+    # this board. The rejected cross-board attempt may also have made one.
+    counts = {}
+    for page in ash, mira:
+        counts[page] = page.evaluate('room=>{outage.scope=room;return outage.count()}', group)
+        page.evaluate("outage.route('iceConnectionState','disconnected')")
+        expect(page.locator(CONNECT)).to_contain_text('Reconnecting…')
+    reply(mira, 'See you there.', DELAYED)
+    report = mira.locator('.response').filter(has_text=DELAYED).locator('.copy-state')
+    expect(report).to_have_text(SAVED)
+    expect(ash.locator('#messages')).not_to_contain_text(DELAYED)
+    expect(ash.locator('#write')).to_have_value(DRAFT)
+    for page in ash, mira:
+        page.evaluate("outage.route('iceConnectionState','connected')")
+    assert_reply(ash, 'See you there.', DELAYED)
+    expect(report).to_have_text(COPIED, timeout=12000)
+    expect(ash.locator('#write')).to_have_value(DRAFT)
+    expect(ash.locator('#replying')).to_contain_text(TOPIC)
+    for page in ash, mira:
+        expect(page.locator(CONNECT)).to_contain_text('1 connected')
+        expect(page.locator(CURRENT)).to_have_attribute('data-key', group)
+        expect(page.locator('#sheet')).to_be_hidden()
+        expect(page.locator('#messages')).not_to_contain_text(DRAFT)
+        assert page.evaluate('outage.count()') == counts[page]
+        assert page.evaluate('outage.requests>0 && !outage.outOfScope')
+        isolated(page)
+    print('PASS a group-only outage recovered one saved post, reported its copy and kept the reply draft private')
 
 
 def check(host, ash, mira, base):
@@ -127,6 +159,8 @@ def check(host, ash, mira, base):
 
     # Both guests are already members of both boards. Same names and keys
     # alone must not admit the code from the other board.
+    for page in ash, mira:
+        page.evaluate(ROUTES)
     first.open_room(ash, second)
     guests = ((ash, 'Mira'), (mira, 'Ash'))
     sender, reader = opening(*guests)
@@ -161,6 +195,7 @@ def check(host, ash, mira, base):
     post(mira, 'See you there.')
     expect(ash.locator('.topic h3')).to_have_count(3, timeout=12000)
     expect(ash.locator('#write')).to_have_value(DRAFT)
+    recover(ash, mira, group)
     for page, only in ((ash, EXTRA), (mira, OTHER)):
         first.open_room(page, second)
         expect(page.locator('.topic h3')).to_have_text(only)
@@ -171,6 +206,9 @@ def check(host, ash, mira, base):
         assert first.counts(page) == [1, 1]
         expect(page.locator(first.ROOMS)).to_have_count(4)
         expect(page.locator('.topic h3')).to_have_count(3)
+        assert_reply(page, 'See you there.', DELAYED)
+        if page is mira:
+            expect(page.locator('.response').filter(has_text=DELAYED).locator('.copy-state')).to_have_text(COPIED)
         assert_reply(page, TOPIC, NOTE)
         assert_reply(page, LATER, PLACE)
         isolated(page)

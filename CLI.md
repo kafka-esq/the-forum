@@ -1,4 +1,4 @@
-# Run The Forum 2.9.0
+# Run The Forum 2.10.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -121,6 +121,8 @@ Use this for people you already know. Each person runs their own local peer. The
 The recipient can choose any positive target copy count, initially three. Each eligible peer can hold one copy per message. The sender and recipient do not count. Set a host budget up to 10,240 KiB of pending envelopes. Disabling hosting or reducing the limit may remove pending copies. Policy updates reach disconnected peers on reconnection.
 
 ## Data, privacy and upgrades
+
+From 2.9, keep the browser profile and origin. Install 2.10 online, then reopen offline and check the same conversations. Keep the original standalone file until you confirm your identity and posts. Earlier browser posts begin with **Saved here** until a peer reports a copy. Open links retry catch-up after a temporary interruption. After closing both apps, use **Connect together**. On desktop, stop and back up the peer before starting 2.10 with the same data directory. Refresh linked screens. No key conversion is needed.
 
 From 2.8, keep your existing browser profile and origin. Complete the app update online. Check your group and earlier posts after reopening offline. Preserve the original standalone file until you can see your existing identity. Both participants need 2.9 for a live connection limited to one group. A person using 2.8 can still use a personal connection or a group update file. The data format stays the same. Stop and back up your desktop peer before reopening the same data directory with 2.9.
 

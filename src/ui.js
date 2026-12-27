@@ -539,16 +539,10 @@ function renderFeed(jump){
       day=ds;return title+message(e,true);
     }).join('');
   } else {
-    const threads=new Map();
-    for(const e of posts){
-      let t=e;
-      for(let i=0;i<posts.length&&map.has(t.parent);i++)t=map.get(t.parent);
-      if(!threads.has(t.id))threads.set(t.id,{t,list:[],last:t.time});
-      const group=threads.get(t.id);group.last=Math.max(group.last,e.time);if(e!==t)group.list.push(e);
-    }
-    feed.innerHTML='<div class="board-meta minor">'+threads.size+' topic'+(threads.size===1?'':'s')+' · Latest activity first</div>'+[...threads.values()].sort((a,b)=>b.last-a.last).map(({t,list})=>{
+    const threads=conversationThreads(room,posts);
+    feed.innerHTML='<div class="board-meta minor">'+threads.length+' topic'+(threads.length===1?'':'s')+' · Latest activity first</div>'+threads.map(({root:t,replies:list})=>{
       const open=unfolded.get(state.me+t.id)??true;
-      return '<section class="topic" data-root="'+t.id+'">'+message(t,false)+(list.length?'<button class="fold" aria-expanded="'+open+'" data-thread="'+t.id+'">'+(open?'Hide':'Show')+' '+list.length+' '+(list.length===1?'reply':'replies')+'</button>'+(open?'<div class="branch">'+list.map(e=>message(e,e.parent!==t.id)).join('')+'</div>':''):'')+'</section>';
+      return '<section class="topic" data-root="'+t.id+'">'+message(t,false)+(list.length?'<button class="fold" aria-expanded="'+open+'" data-thread="'+t.id+'">'+(open?'Hide':'Show')+' '+list.length+' '+(list.length===1?'reply':'replies')+'</button>'+(open?'<div class="branch">'+list.map(({event,depth})=>message(event,depth>1)).join('')+'</div>':''):'')+'</section>';
     }).join('');
   }
   if(jump)feed.scrollTop=isChat?feed.scrollHeight:0;

@@ -1,4 +1,4 @@
-import {newIdentity,signPost,verifyPost,relayEncode,relayDecode} from '/core.mjs';
+import {newIdentity,signPost,verifyPost,relayEncode,relayDecode,conversationThreads} from '/core.mjs';
 
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
@@ -290,7 +290,18 @@ function start(){
           const toggle=button('Show '+(thread.length-3)+' earlier replies',()=>{expanded.add(id);render();},'thread-toggle');
           block.append(toggle);
         }
-        for(const row of thread.slice(fold?-2:1))children.append(article(row));
+        // The compact preview shows the two latest arrivals. The full
+        // discussion keeps each reply with its own branch, even across pages.
+        if(fold){
+          for(const row of thread.slice(-2))children.append(article(row));
+        }else{
+          const [tree]=conversationThreads(room,thread.map(row=>row.event));
+          for(const {event,depth} of tree.replies){
+            const row=article(byId.get(event.id));
+            row.dataset.depth=depth;
+            children.append(row);
+          }
+        }
         block.append(children);
       }
       fragment.append(block);
