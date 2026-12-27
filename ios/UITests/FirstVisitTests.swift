@@ -30,19 +30,17 @@ final class FirstVisitTests: XCTestCase {
         nickname.typeText("River")
         let submit = web.buttons["Continue"]
         XCTAssertTrue(submit.waitForExistence(timeout: 10))
-        if submit.isHittable {
-            submit.tap()
-        } else {
-            // Return submits the same form when the keyboard covers Continue.
-            nickname.typeText("\n")
-        }
+        XCTAssertTrue(nickname.value as? String == "River", "Nickname was not entered")
+        // Return submits the actual form even if the software keyboard has
+        // just resized the view and the button is still moving.
+        nickname.typeText("\n")
 
-        assertProfileHome(app)
+        assertProfileHome(app, stage: "Registration")
         let before = comparisonLabel(in: app)
         app.terminate()
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 15))
         app.launch()
-        assertProfileHome(app)
+        assertProfileHome(app, stage: "Reopening")
         let after = comparisonLabel(in: app)
         // Check the on-screen fingerprint without printing either value.
         XCTAssertTrue(!before.isEmpty && before == after, "The saved contact comparison changed")
@@ -69,10 +67,31 @@ final class FirstVisitTests: XCTestCase {
     }
 
     @MainActor
-    private func assertProfileHome(_ app: XCUIApplication) {
+    private func assertProfileHome(_ app: XCUIApplication, stage: String) {
         let web = app.webViews.firstMatch
-        XCTAssertTrue(web.buttons["Invite someone"].waitForExistence(timeout: 30),
-                      "The invitation screen did not open")
+        let invite = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Invite someone")).firstMatch
+        guard invite.waitForExistence(timeout: 30) else {
+            // Return only a known category, never a hierarchy or screen contents.
+            let labels = web.descendants(matching: .any).allElementsBoundByIndex.map { $0.label }
+            let signs = [
+                ("can’t create a profile", "unsupported signing"),
+                ("Couldn’t save your profile", "save failed"),
+                ("Your profile was saved", "saved but could not reopen"),
+                ("Can’t open your profile", "storage unavailable"),
+                ("Open in a browser", "unsupported environment"),
+                ("Continue as", "profile requires confirmation"),
+                ("Enter a name", "name required"),
+                ("Still saving", "save pending"),
+                ("Saving profile", "save started"),
+                ("Hi, River", "home heading without invite action"),
+                ("Settings", "settings available without invite action"),
+                ("Continue", "still at setup"),
+                ("Leave example", "still in practice")
+            ]
+            let reason = signs.first { sign in labels.contains { $0.contains(sign.0) } }?.1 ?? "no known screen"
+            XCTFail("\(stage) did not reach invitations (\(reason))")
+            return
+        }
         // Accept either the welcome heading or the saved-profile footer.
         // Do not open or log a contact code to check the visible profile.
         let profile = web.descendants(matching: .any).matching(NSPredicate(

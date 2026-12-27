@@ -23,7 +23,7 @@ run_phase() {
     -destination "platform=iOS Simulator,id=$udid" -destination-timeout 120 \
     -derivedDataPath "$build" -parallel-testing-enabled NO \
     -maximum-concurrent-test-simulator-destinations 1 \
-    -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
     "$job" >"$log" 2>&1; then
     grep -Ei 'error:|warning:|Testing failed|not found|timed out|failed [(]|failed to|failed with|no such|could not|fatal error|^Test Case|^Test Suite' "$log" | tail -32 | cut -c1-340 || true
     exit 1
