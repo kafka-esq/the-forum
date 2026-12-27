@@ -36,6 +36,32 @@ The [repeatable check](https://github.com/kafka-esq/the-forum/actions/runs/52107
 
 In the [3,000-caller simulation](https://github.com/kafka-esq/the-forum/blob/ab505a3fe6cb30b52e5ba3cdaca0efbf4267eb8b/research/discovery-load.mjs), all 1,500 pairs saw the same first row when the same three offers arrived in opposite orders. With one extra, different offer on each side, 896 pairs still saw the same first row. All 1,500 pairs kept the same relative order for their shared offers. These counts measure list order only. The [browser checks](https://github.com/kafka-esq/the-forum/actions/runs/52110255321) covered two helpers named River, large text on a narrow screen, withdrawal during selection and explicit approval of another connection.
 
+**When friends have no helper in common.** Ash knows River, and Mira knows Jo. River and Jo already have a private connection. In the [four-person experiment](https://github.com/kafka-esq/the-forum/blob/eb8cd8d17bdc65c075f3c5ea86c89b4a2c5e2687/research/paired-helpers.md), River and Jo each choose whether to help. Ash and Mira have already checked one another’s contact cards. They compare a fresh code before approving the conversation.
+
+```mermaid
+sequenceDiagram
+    participant A as Ash
+    participant R as River
+    participant J as Jo
+    participant M as Mira
+    R->>J: Ask to help together
+    J->>R: Accept this request
+    R->>J: Confirm
+    R->>A: Offer the path
+    J->>M: Offer the path
+    A->>R: Encrypted request
+    M->>J: Encrypted request
+    J->>R: Pass the request
+    R->>A: Return matching packet
+    R->>J: Return matching packet
+    J->>M: Pass it to Mira
+    Note over A,M: Both friends compare and approve
+```
+
+The [test run](https://github.com/kafka-esq/the-forum/actions/runs/52112753635) used four Chromium processes on one computer. Ash and Mira exchanged 22 signed posts including a reply. Jo stopped helping and all three private connections still worked in both directions. Separate tests interrupted 750 simulated paths in batches of 30. Either volunteer could withdraw. Both can observe traffic timing and volume.
+
+The driver provided the three connections and simulated the decisions. People still need a way to find and agree on a path. This experiment has no ordinary client controls, public directory or automatic forwarding.
+
 **iPhone preview.** The [native project](https://github.com/kafka-esq/the-forum/tree/9eff4c7bc9b49a8d10b28728376d461437a02d11/ios) bundles the regular browser client separately from the volunteer trial. On an [iPhone 16 simulator running iOS 18.5](https://github.com/kafka-esq/the-forum/actions/runs/52102462215), a new profile retained the same contact comparison through a full process restart. The test opened the Files picker for a contact card, swiped down to cancel and repeated the export. Each time iOS confirmed cancellation, the temporary folder was gone and the original card returned. Saving to a provider, offline file import on a phone, a signed installation and an upgrade on physical hardware remain open.
 
 ### Release checks
