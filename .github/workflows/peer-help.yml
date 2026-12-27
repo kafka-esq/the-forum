@@ -30,12 +30,14 @@ jobs:
       - name: Check reproducibility and the forwarding budget
         run: |
           git diff --exit-code
-          node --test research/helper-check.mjs research/volunteer-check.mjs
+          node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs
           node research/helper-load.mjs
+          node research/match-load.mjs
           node --test
       - name: Introduce two people and carry a separate conversation
         run: |
           python -Bu browser-tests/peer-help.py
+          python -Bu browser-tests/helper-match.py
           python -Bu browser-tests/bridge.py
           python -Bu browser-tests/volunteer.py --same-host
       - name: Keep existing direct, site and terminal clients working

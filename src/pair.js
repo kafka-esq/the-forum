@@ -385,6 +385,7 @@ function startPair(expected='',scope=''){
         throw Error('Connection does not match.');
       if(!p.other){
         p.supported=!DESKTOP&&!scope&&!p.via&&frame.help===1;
+        p.canMatch=p.supported&&frame.helpMatch===1;
         p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;

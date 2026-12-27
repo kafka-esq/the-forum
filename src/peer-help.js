@@ -13,7 +13,12 @@ function helperChanged(){
     if(!dialog.open)return;
     const stop=dialog.querySelector('[data-act=helper-stop]');
     const use=dialog.querySelector('[data-act=helper-use]');
-    if(stop&&reviews.get(stop)!==helpers.hosting()||
+    const hosted=stop&&helpers.hosting();
+    if(hosted?.matching&&hosted.pair&&reviews.get(stop)===hosted&&$('help-waiting')){
+      // Keep focus on the stop control when the match arrives.
+      $('help-waiting').innerHTML=helperStatus(hosted);
+    }
+    if(stop&&reviews.get(stop)!==hosted||
        use&&!helpers.offers().includes(reviews.get(use)?.offer)){
       sheet('Offer ended','<p role="status">This offer is no longer available.</p>'+button('close','Done','primary'));
     }
@@ -28,7 +33,7 @@ function updateHelper(p){
   const controller=p.supportStop=new AbortController();
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
-    signal:controller.signal,
+    matching:p.canMatch===true,signal:controller.signal,
     send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
   });
   helpers.attach(link);
@@ -53,11 +58,15 @@ function helperTab(){
   return helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
     tab('helper-open','Help two people connect','Experimental · One temporary route','people');
 }
+function helperStatus(hosted){
+  if(hosted.matching&&!hosted.pair)return 'Waiting for two people to choose each other. Only the contacts you selected can use this offer.';
+  const [a,b]=(hosted.pair||hosted.links).map(link=>groupName(person(link.peer)));
+  return a+' and '+b+(hosted.matching?' requested the same connection. Their offer ends when you stop.':' can use your offer now.');
+}
 function helperPanel(){
   const hosted=helpers.hosting();
   if(hosted){
-    const [a,b]=hosted.links.map(link=>groupName(person(link.peer)));
-    sheet('Helping two people','<p role="status">'+a+' and '+b+' can use your offer now.</p>'+
+    sheet('Helping two people','<p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
       '<p>'+(hosted.mode==='carry'?'You can carry encrypted traffic for up to five minutes. Stopping ends their temporary route.':
         'The introduction ends when the connection details pass through or after one minute. They can stay connected directly.')+'</p>'+
       '<p class="sub">Keep this screen or the app open. Your own conversations stay connected if you stop helping.</p>'+
@@ -71,23 +80,57 @@ function helperPanel(){
       '<p>They also need each other’s saved contact cards. Check with both before offering to help.</p>'+button('close','Done','primary'));
     return;
   }
+  const matchable=available.filter(link=>link.matching).length>=3;
   sheet('Help two people connect',
-    '<p>Ask both people first. They’ll each need the other’s contact card.</p>'+
-    '<fieldset class="group-picker stack tight"><legend>Choose two connected people</legend>'+
+    (matchable?'<p>Pick two people, or choose up to eight and help the first two who ask for each other.</p>':
+      '<p>Ask both people first. They’ll each need the other’s contact card.</p>')+
+    '<fieldset class="group-picker stack tight"><legend>'+(matchable?'Choose connected people':'Choose two connected people')+'</legend>'+
     available.map(link=>'<label class="row"><input type="checkbox" name="helper-person" value="'+esc(link.peer)+'"'+
-      (available.length===2?' checked':'')+'>'+groupName(person(link.peer))+'</label>').join('')+'</fieldset>'+
+      (available.length===2?' checked':'')+'>'+groupName(person(link.peer))+
+      (matchable&&!link.matching?'<span class="sub">Pair only</span>':'')+'</label>').join('')+'</fieldset>'+
+    (matchable?'<p class="sub" role="status" id="help-count"></p>':'')+
     '<p class="sub">You can see when they connect and how much data passes through. Their messages stay encrypted. Stop at any time.</p>'+
-    '<p>On shared Wi-Fi, introduce them for up to a minute. They can keep talking after you leave.</p>'+
+    (matchable?'<div class="stack tight" id="help-any" hidden><p>The first pair to choose each other can send encrypted messages for up to five minutes.</p>'+
+      button('helper-window','Review offer','primary','people')+'</div>':'')+
+    '<div class="stack tight" id="help-two"><p>On shared Wi-Fi, introduce them for up to a minute. They can keep talking after you leave.</p>'+
     button('helper-meet','Introduce only','secondary','people')+
     '<p>Across networks, carry encrypted traffic for up to five minutes. Budget 4 MiB plus overhead.</p>'+
-    button('helper-carry','Carry messages','secondary','lock')+button('close','Cancel','link'));
+    button('helper-carry','Carry messages','secondary','lock')+'</div>'+button('close','Cancel','link'));
   const inputs=[...dialog.querySelectorAll('[name=helper-person]')];
   const actions=[...dialog.querySelectorAll('[data-act=helper-carry],[data-act=helper-meet]')];
   const selected=()=>available.filter((_,i)=>inputs[i].checked);
-  const changed=()=>{for(const el of actions)el.disabled=selected().length!==2;};
+  const open=dialog.querySelector('[data-act=helper-window]');
+  const changed=()=>{
+    const choices=selected(),n=choices.length;
+    for(const el of actions)el.disabled=n!==2;
+    if(!open)return;
+    $('help-any').hidden=n<3;
+    $('help-two').hidden=n!==2;
+    const old=choices.some(link=>!link.matching);
+    open.disabled=n<3||n>8||old;
+    $('help-count').textContent=n>8?'Choose at most eight people.':
+      n>=3&&old?'Choose two people, or remove those marked “Pair only”.':
+      n<2?'Choose at least two people.':n+' selected · One connection';
+  };
+  if(open)reviews.set(open,selected);
   for(const el of actions)reviews.set(el,selected);
   for(const el of inputs)el.onchange=changed;
   changed();
+}
+function reviewWindow(links){
+  if(links.length<3||links.length>8||links.some(link=>!link.matching||liveSupport(link)!==link))
+    return helperPanel();
+  const names=links.map(link=>'<li>'+groupName(person(link.peer))+'</li>').join('');
+  sheet('Help the first pair?',
+    '<p>These contacts will see your offer. Each sees only your name.</p><ul class="tight">'+names+'</ul>'+
+    '<p>For the next five minutes, the first two who choose each other can use your connection. You’ll see the pair, timing and traffic volume.</p>'+
+    '<p class="sub">Their messages stay encrypted. Allow 4 MiB plus overhead. You can stop at any time.</p>'+
+    button('helper-allow','Offer help for five minutes','primary','people')+button('close','Cancel','link'));
+  reviews.set(dialog.querySelector('[data-act=helper-allow]'),links);
+}
+function liveSupport(link){
+  const p=links.get(link.peer);
+  return p&&!p.paused&&activeLink(p)?p.support:null;
 }
 function helperRoute(){
   const offers=helpers.offers();
@@ -97,9 +140,13 @@ function helperChoice(offer,target){
   const via=person(offer.link.peer);
   const carry=offer.mode==='carry';
   sheet('Connect with '+person(target)+'?',
-    '<p>'+groupName(via)+' offered to help. Check with them that you and '+groupName(person(target))+' are the intended pair.</p>'+
-    '<p>'+(carry?'For up to five minutes, your helper can pass encrypted messages. The connection ends when they stop.':
-      'Your helper can pass encrypted connection details for one minute. A direct connection shares your local network address with your contact and can continue without the helper.')+'</p>'+
+    (offer.matching?
+      '<p>'+groupName(via)+' can help one pair. Ask '+groupName(person(target))+' to choose the same helper now.</p>'+
+      '<p>We’ll wait 20 seconds for a match. Your helper sees that you asked. The request leaves out your contact’s name. A match reveals the pair.</p>'+
+      '<p class="sub">Your helper can carry encrypted messages for up to five minutes. Another pair may connect first.</p>':
+      '<p>'+groupName(via)+' offered to help. Check with them that you and '+groupName(person(target))+' are the intended pair.</p>'+
+      '<p>'+(carry?'For up to five minutes, your helper can pass encrypted messages. The connection ends when they stop.':
+        'Your helper can pass encrypted connection details for one minute. A direct connection shares your local network address with your contact and can continue without the helper.')+'</p>')+
     '<p class="sub">The helper sees who connects, when and how much data moves. You both compare a code and approve before your chat and board sync.</p>'+
     button('helper-use','Connect via '+via,'primary','lock')+button('close','Cancel','link'));
   reviews.set(dialog.querySelector('[data-act=helper-use]'),{offer,target});
@@ -112,7 +159,7 @@ function helperAction(action,review){
     const offers=helpers.offers();
     if(offers.length===1)return helperChoice(offers[0],target);
     sheet('Choose a helper','<p>Confirm the offer with your helper first.</p>'+offers.map(o=>
-      tab('helper-pick',person(o.link.peer),o.mode==='carry'?'Carry messages':'Introduce only','people')).join('')+
+      tab('helper-pick',person(o.link.peer),o.matching?'Help the first pair':o.mode==='carry'?'Carry messages':'Introduce only','people')).join('')+
       button('close','Cancel','link'));
     dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target}));
     return;
@@ -122,6 +169,12 @@ function helperAction(action,review){
   if(action==='helper-stop'){
     if(helpers.hosting()===review)review.stop();
     return closeSheet();
+  }
+  if(action==='helper-window')return reviewWindow(review());
+  if(action==='helper-allow'){
+    if(review.some(link=>liveSupport(link)!==link))return helperPanel();
+    helpers.available(review);
+    return helperPanel();
   }
   if(action==='helper-meet'||action==='helper-carry'){
     const pair=review();

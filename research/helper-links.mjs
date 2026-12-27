@@ -9,6 +9,7 @@ export function helperLinks({onChange = () => {}} = {}) {
   let host = null, use = null, closing = false;
   const invalid = () => Error('This helper connection is unavailable.');
   const require = ok => { if (!ok) throw invalid(); };
+  const period = () => Math.floor(Date.now()/300000);
   const modeOK = mode => mode === 'carry' || mode === 'meet';
   const idOK = id => typeof id === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(id);
   const exact = (obj, ...keys) => obj && Object.getPrototypeOf(obj) === Object.prototype &&
@@ -25,23 +26,23 @@ export function helperLinks({onChange = () => {}} = {}) {
     try { return active(link) && link.send(frame) === true; }
     catch { return false; }
   }
-  function expires(mode, stop) {
-    const ms = mode === 'meet' ? 60000 : 300000;
+  function deadline(ms, stop) {
     const wall = Date.now() + ms, mono = performance.now() + ms;
     const timer = setTimeout(stop, ms);
     return {expired:() => Date.now() >= wall || performance.now() >= mono,
       clear:() => clearTimeout(timer)};
   }
+  const expires = (mode, stop) => deadline(mode === 'meet' ? 60000 : 300000, stop);
   function refresh() {
     for (const [link, arm] of attached) if (!active(link)) arm.detach();
-    if (host && (host.clock.expired() || host.gate.info().closed)) host.stop();
+    host?.refresh();
     if (use?.clock.expired()) use.stop();
     for (const item of offers.values()) if (item.clock.expired()) item.stop();
   }
   // A browser pause can end the temporary route while the parent chat
   // survives. Keep the replay and burst counters until the parent closes.
   function interrupt(link) {
-    if (host?.arms.has(link)) host.stop();
+    host?.remove(link);
     if (use?.link === link) use.stop();
     offers.get(link)?.stop();
   }
@@ -54,7 +55,7 @@ export function helperLinks({onChange = () => {}} = {}) {
       if (!arm) return;
       arm.signal.removeEventListener('abort', detach);
       attached.delete(link);
-      if (host?.arms.has(link)) host.stop();
+      host?.remove(link, false);
       if (use?.link === link) use.stop(false);
       offers.get(link)?.stop(false);
     };
@@ -78,32 +79,93 @@ export function helperLinks({onChange = () => {}} = {}) {
   const rowOK = (mode, row) => exact(row, 'slot', 'side', 'data') && idOK(row.slot) &&
     (row.side === 0 || row.side === 1) && packet(mode, row.data);
 
-  function offer(pair, mode) {
+  function offer(pair, mode) { return serve(pair, mode, false); }
+  function available(candidates) { return serve(candidates, 'carry', true); }
+  function serve(candidates, mode, matching) {
     refresh();
-    require(!closing && !host && modeOK(mode) && Array.isArray(pair) &&
-      pair.length === 2 && pair.every(active));
-    const links = Object.freeze([...pair]);
+    require(!closing && !host && modeOK(mode) && Array.isArray(candidates));
+    const links = Object.freeze([...candidates]);
+    require((matching ? links.length >= 3 && links.length <= 8 : links.length === 2) &&
+      links.every(link => active(link) && (!matching || link.matching === true)) &&
+      new Set(links).size === links.length);
     const lease = Array.from(crypto.getRandomValues(new Uint8Array(16)),
       n => n.toString(16).padStart(2, '0')).join('');
-    const gate = openVolunteer({links, approved:true, ...(mode === 'meet' ?
-      {lifetimeMs:60000, maxRequests:6, maxWaiting:1, maxBytes:180000} : {})});
+    // The first caller may choose the contact just before a five-minute
+    // boundary. Fix the common hello period for this single, fresh offer.
+    // Host and recipients still enforce independent real-time deadlines.
+    const timing = matching ? {period:period()} : {};
+    const limits = mode === 'meet' ?
+      {lifetimeMs:60000, maxRequests:6, maxWaiting:1, maxBytes:180000} : {};
     const life = new AbortController(), arms = new Map();
-    const view = Object.freeze({links, mode, stop:() => stop()});
-    let advertised = false, replies = 0;
-    const state = host = {lease, arms, view, gate, stop, clock:expires(mode, () => stop())};
+    let selected = null, selectedSlot = null, advertised = false, replies = 0;
+    const offerView = {links, mode, stop:() => stop()};
+    const view = Object.freeze(matching ?
+      {...offerView, matching:true, get pair() { return selected; }} : offerView);
+    let gate = matching ? null : openVolunteer({links, approved:true, ...limits});
+    const state = host = {lease, arms, view, stop, remove, seek, refresh:recheck,
+      clock:expires(mode, () => stop())};
+    function recheck() {
+      if (state.clock.expired() || gate?.info().closed) return stop();
+      if (!gate) for (const [link, arm] of arms) {
+        if (arm.wait?.expired()) remove(link);
+      }
+    }
+    // Before a match each contact spends only their own place in the
+    // offer. Cancelling, pausing or losing one cannot eject another pair.
+    function remove(link, notify = true) {
+      const arm = arms.get(link);
+      if (host !== state || !arm) return;
+      if (gate) return stop(notify ? undefined : link);
+      arms.delete(link);
+      arm.wait?.clear();
+      if (notify && arm.sent) send(link, stopFrame(lease));
+      if (arms.size < 2) stop();
+    }
+    function seek(link, frame) {
+      const arm = arms.get(link);
+      if (host !== state || !matching || gate || !arm || arm.wait) return;
+      if (!exact(frame, 'type', 'lease', 'slot') || !idOK(frame.slot)) return remove(link);
+      // One existing hello slot per candidate. No recipient ID, direction
+      // or message until two different legs ask for the same slot.
+      arm.slot = frame.slot;
+      arm.wait = deadline(20000, () => remove(link));
+      for (const [other, candidate] of arms) {
+        if (link === other || candidate.slot !== arm.slot) continue;
+        if (candidate.wait.expired()) { remove(other); return; }
+        const chosen = Object.freeze([other, link]);
+        if (state.clock.expired() || !chosen.every(active)) return stop();
+        selected = chosen;
+        selectedSlot = arm.slot;
+        gate = openVolunteer({links:selected, approved:true});
+        const unused = [];
+        for (const [leg, pending] of arms) {
+          pending.wait?.clear();
+          if (!chosen.includes(leg)) unused.push(leg);
+        }
+        arms.clear();
+        for (const leg of chosen) prepare(leg, true);
+        for (const leg of unused) send(leg, stopFrame(lease));
+        for (const leg of chosen) {
+          if (host !== state || !send(leg, {type:'HELPMATCH', lease})) return stop();
+        }
+        if (host === state) onChange();
+        return;
+      }
+    }
     function stop(skip, complete = false) {
       if (host !== state) return;
       host = null;
       state.clock.clear();
-      gate.close();
+      gate?.close();
       life.abort();
       for (const [link, arm] of arms) {
-        arm.calls.clear();
+        arm.calls?.clear();
+        arm.wait?.clear();
         if (!complete && link !== skip && arm.sent) send(link, stopFrame(lease));
       }
       if (advertised) onChange();
     }
-    function prepare(link) {
+    function prepare(link, sent = false) {
       let key = 0;
       const calls = new Map();
       const codec = volunteerFrames({signal:life.signal, stop:() => stop(),
@@ -111,6 +173,8 @@ export function helperLinks({onChange = () => {}} = {}) {
         deliver(message) {
           require(exact(message, 'key', 'row') && message.key === ++key &&
             rowOK(mode, message.row) && calls.size < (mode === 'meet' ? 1 : 4));
+          if (matching && key === 1)
+            require(message.row.slot === selectedSlot && message.row.data.length === 96);
           const call = new AbortController();
           calls.set(key, call);
           const n = key;
@@ -127,13 +191,16 @@ export function helperLinks({onChange = () => {}} = {}) {
           }, () => { if (calls.delete(n)) stop(); });
         }
       });
-      arms.set(link, {codec, calls, sent:false});
+      arms.set(link, {codec, calls, sent});
     }
-    for (const link of links) prepare(link);
+    for (const link of links) {
+      if (matching) arms.set(link, {sent:false});
+      else prepare(link);
+    }
     for (const [link, arm] of arms) {
       arm.sent = true;
       const sequence = ++attached.get(link).sent;
-      if (!send(link, {type:'HELPOFFER', lease, mode, sequence}) || host !== state) {
+      if (!send(link, {type:matching ? 'HELPWINDOW' : 'HELPOFFER', lease, mode, sequence, ...timing}) || host !== state) {
         stop();
         throw invalid();
       }
@@ -145,8 +212,11 @@ export function helperLinks({onChange = () => {}} = {}) {
 
   function invited(link, frame) {
     const {mode, lease, sequence} = frame;
+    const matching = frame.type === 'HELPWINDOW';
+    if (matching && (link.matching !== true || mode !== 'carry' ||
+        !Number.isSafeInteger(frame.period) || Math.abs(frame.period-period()) > 1)) return;
     const arm = attached.get(link);
-    if (!exact(frame, 'type', 'lease', 'mode', 'sequence') || !modeOK(mode) ||
+    if (!exact(frame, 'type', 'lease', 'mode', 'sequence', ...(matching ? ['period'] : [])) || !modeOK(mode) ||
         !Number.isSafeInteger(sequence) || sequence <= arm.seen ||
         lease === host?.lease || lease === use?.lease || offers.has(link) || use?.link === link) return;
     arm.seen = sequence;
@@ -156,8 +226,8 @@ export function helperLinks({onChange = () => {}} = {}) {
     arm.arrivals = arm.arrivals.filter(t => now - t < 60000);
     if (arm.arrivals.length >= 6 || arm.arrivals.filter(t => now - t < 5000).length >= 3) return;
     arm.arrivals.push(now);
-    const view = Object.freeze({link, mode});
-    const item = {view, link, mode, lease, stop, clock:expires(mode, () => item.stop())};
+    const view = Object.freeze(matching ? {link, mode, matching:true} : {link, mode});
+    const item = {view, link, mode, lease, stop, period:frame.period, clock:expires(mode, () => item.stop())};
     function stop(notify = true) {
       if (offers.get(link) !== item) return;
       offers.delete(link);
@@ -176,7 +246,7 @@ export function helperLinks({onChange = () => {}} = {}) {
     const {link, lease, mode} = item;
     const life = new AbortController(), calls = new Map();
     let key = 0;
-    const state = use = {link, lease, stop, clock:item.clock};
+    const state = use = {link, lease, stop, clock:item.clock, matched:!view.matching};
     offers.delete(link);
     // Preserve the original offer deadline. Transfer its ownership from
     // the invitation list to the active use without renewing the lease.
@@ -185,6 +255,7 @@ export function helperLinks({onChange = () => {}} = {}) {
       if (use !== state) return;
       use = null;
       state.clock.clear();
+      state.wait?.finish(false);
       for (const call of calls.values()) call.finish();
       if (notify && !state.complete) send(link, stopFrame(lease));
       life.abort();
@@ -199,10 +270,42 @@ export function helperLinks({onChange = () => {}} = {}) {
         calls.get(message.key)?.finish(message.value);
       }
     });
+    // The initial lookup carries only the existing, offer-specific hello
+    // slot. The encrypted hello and side stay here until the helper replies.
+    async function match(row, signal) {
+      require(!state.wait && row.data.length === 96);
+      await new Promise((resolve, reject) => {
+        function cancel() { stop(); }
+        function finish(ok) {
+          if (!state.wait) return;
+          const {clock} = state.wait;
+          state.wait = null;
+          clock.clear();
+          signal.removeEventListener('abort', cancel);
+          if (ok && !clock.expired() && !state.clock.expired() && active(link)) {
+            state.matched = true;
+            resolve();
+          } else reject(invalid());
+        }
+        state.wait = {finish, clock:deadline(20000, cancel)};
+        signal.addEventListener('abort', cancel, {once:true});
+        if (!send(link, {type:'HELPSEEK', lease, slot:row.slot})) stop();
+      });
+    }
     async function exchange(row, signal) {
       refresh();
       require(use === state && active(link) && signal instanceof AbortSignal &&
         !signal.aborted && rowOK(mode, row));
+      if (!state.matched) {
+        row = {...row};
+        // An abort after the match reply but before this continuation
+        // must release the other endpoint and the volunteer as well.
+        try {
+          await match(row, signal);
+          refresh();
+          require(use === state && !signal.aborted && active(link));
+        } catch (error) { stop(); throw error; }
+      }
       if (calls.size >= (mode === 'meet' ? 1 : 4) || key >= (mode === 'meet' ? 3 : 512)) {
         stop();
         throw invalid();
@@ -231,7 +334,9 @@ export function helperLinks({onChange = () => {}} = {}) {
         if (!codec.write({key:n, row})) stop();
       });
     }
-    const path = Object.freeze({origin:'https://help-' + lease + '.invalid',
+    const path = Object.freeze({
+      origin:'https://' + (view.matching ? 'match-' : 'help-') + lease + '.invalid',
+      ...(view.matching ? {period:item.period} : {}),
       exchange, signal:life.signal, stop:() => stop()});
     onChange();
     return path;
@@ -245,16 +350,19 @@ export function helperLinks({onChange = () => {}} = {}) {
     const {type, lease, ...body} = frame;
     const serving = host?.lease === lease && host.arms.get(link);
     const receiving = use?.lease === lease && use.link === link;
-    if (type === 'HELPOFFER') invited(link, frame);
+    if (type === 'HELPOFFER' || type === 'HELPWINDOW') invited(link, frame);
+    else if (type === 'HELPSEEK' && serving) host.seek(link, frame);
+    else if (type === 'HELPMATCH' && receiving && exact(frame, 'type', 'lease'))
+      use.wait?.finish(true);
     else if (type === 'HELPSTOP' && exact(frame, 'type', 'lease')) {
-      if (serving) host.stop(link);
+      if (serving) host.remove(link, false);
       else if (receiving) use.stop(false);
       else if (offers.get(link)?.lease === lease) offers.get(link).stop(false);
-    } else if (type === 'HELPCANCEL' && serving && exact(frame, 'type', 'lease', 'key')) {
+    } else if (type === 'HELPCANCEL' && serving?.calls && exact(frame, 'type', 'lease', 'key')) {
       const call = serving.calls.get(frame.key);
       if (call) { serving.calls.delete(frame.key); call.abort(); }
     } else if (type === 'HELP1') {
-      const codec = serving ? serving.codec : receiving ? use.codec : null;
+      const codec = serving ? serving.codec : receiving && use.matched ? use.codec : null;
       codec?.read({type, ...body});
     }
     return true;
@@ -270,7 +378,7 @@ export function helperLinks({onChange = () => {}} = {}) {
       for (const arm of attached.values()) arm.detach();
     } finally { closing = false; }
   }
-  return Object.freeze({attach, offer, use:choose, receive, interrupt, close,
+  return Object.freeze({attach, offer, available, use:choose, receive, interrupt, close,
     hosting() { refresh(); return host?.view ?? null; },
     offers() { refresh(); return Array.from(offers.values(), item => item.view); }
   });

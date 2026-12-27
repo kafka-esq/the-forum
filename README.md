@@ -6,7 +6,7 @@
 
 The [protocol](PROTOCOL.md) describes how different programs exchange and verify posts. A website, app or community can choose its own name and appearance. No site called The Forum has to be running for two compatible peers to talk. This project was previously called Common Room.
 
-**Browser trial on this branch.** [Help two people connect](research/volunteers.md) with two already open private conversations. Introduce them and leave, or carry encrypted traffic for up to five minutes. All three people choose. Opening the app never volunteers a device. Use fresh test profiles and sample messages. The release downloads below are the regular beta and do not include this experiment.
+**Browser trial on this branch.** [Help two people connect](research/volunteers.md) using existing private connections. Pick two friends to introduce or offer a small circle of friends a connection for the first pair who choose each other. One volunteer can carry encrypted traffic for up to five minutes. Opening the app never volunteers a device. Use fresh test profiles and sample messages. The release downloads below are the regular beta and do not include this experiment.
 
 **Private beta.** Use sample conversations. [Who can read what](docs/privacy.md) · [Technology choices and checks](docs/components.md) · [Independent mail exchange](interop/README.md)
 

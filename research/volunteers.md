@@ -28,18 +28,37 @@ Open the local address printed by the server in each test profile. A static inst
 
 River knows the selected pair and observes timing and traffic volume. A site carrying either link can see that link’s network metadata. A direct connection can reveal local network details to the other endpoint. A volunteer can drop, delay or record traffic. The volunteer receives encrypted packets and no chat keys, moderation authority or vote. Do not assume anonymity. A compromised client or device can disclose its own data.
 
+## Offer help without picking the pair
+
+Suppose River is also connected privately to Kiran. River has time to help one pair, but doesn't know who needs it. The other three can ask independently without handing River their address books.
+
+1. **River** chooses **+ → Help two people connect** and selects three to eight contacts. Each needs a live, approved personal connection to River. Leave out anyone marked **Pair only**. Check the names under **Review offer** and choose **Offer help for five minutes**.
+2. **Ash** opens the saved chat with Mira and chooses **Try a helper → Connect via River**. **Mira** does the same in the chat with Ash. They have about 20 seconds to choose the same helper. An offer in a chat says only that River volunteered. It gives no indication that the other person is available.
+3. If **Kiran** asked for Ash first, Kiran still waits until someone chooses Kiran back. The first mutual request gets the only route. Everyone else loses that offer. Ash and Mira compare and approve the fresh code as before. Their time and traffic allowance comes from River’s original offer.
+4. Anyone can stop. Before a match, cancelling or timing out uses up just that person’s chance. If two or more people remain, they can still match. After a match, closing either link to River ends the route. A new pair needs a new offer.
+
+| River reviews the names | Ash chooses River in Mira’s chat |
+| --- | --- |
+| <img src="../docs/images/match-confirm.png" width="278" alt="River can confirm or cancel an offer to Ash, Mira and Kiran"> | <img src="../docs/images/match-ask.png" width="278" alt="Ash learns about the wait and what River will see before requesting a connection to Mira"> |
+
+Each contact sees River’s offer without a list of recipients. River can tell who asks, when and which pair matches. The request leaves out the target’s name. People may still infer relationships from timing or a small circle. A match consumes the offer even if the pair then cancels. Use this with people you trust.
+
 ## What we tested in the interface
 
 Run with Python, Playwright and Chromium after building the web client above. Set CHROMIUM to the executable path when needed.
 
 ~~~sh
-node --test research/helper-check.mjs research/volunteer-check.mjs
+node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs
 node research/helper-load.mjs
+node research/match-load.mjs
 python3 -Bu browser-tests/peer-help.py
+python3 -Bu browser-tests/helper-match.py
 python3 -Bu browser-tests/bridge.py
 ~~~
 
 - [Three profiles](../browser-tests/peer-help.py) uses two real WebRTC channels with loopback candidates. It checks withdrawal before use, the point at which offline posts sync, unsent drafts, traffic observed by River and a direct chat after River closes the browser context. Looking for sample text is a regression check. Independent security review is still needed.
+- [Four profiles](../browser-tests/helper-match.py) uses three approved WebRTC links on one machine. An earlier unmatched request does not capture the route. Two people with clocks just either side of a five-minute boundary connect, compare, approve and exchange posts. The test also checks withdrawal and that the original links still work.
+- [Competing requests](match-load.mjs) simulates 600 independent offers to four contacts each, 3,000 peers in all. Forty offers run at a time using ordered in-memory links. In 150 circles nobody chose each other and no connection formed. In each of the other 450 offers a single pair connected despite other requests, competition between two pairs, or withdrawals and lost links. The pairs received 900 exact test payloads.
 - [Mixed connections](../browser-tests/bridge.py) uses a static installation for Ash and disables WebRTC for Mira. River has a direct link to Ash and an opted-in site link to Mira. The test checks cancellation while one person is waiting, then a fresh offer, two-way chat, a board topic and a reply. Ending the temporary link leaves the two original conversations available.
 - [Concurrent routes](helper-load.mjs) simulates 3,000 peers in 1,000 isolated trios in a single Node process. The outer links are ordered in-memory queues and start already approved. The two endpoints use the actual encrypted exchange with fresh disposable keys and a fixed clock for the first time window. A quarter of the trios lose one leg after a request arrives but before its match. The other 750 trios exchange one test payload each way, including some large enough to require two fragments. The run checks 1,500 exact deliveries, 250 explicit withdrawals and 500 dropped links after connection. Every stopped route must refuse new sends. This measures isolation and cleanup under the scripted schedule. It does not measure network throughput or the likelihood of connecting in the wild.
 - These tests run on one computer. Separate origins and browser contexts do not establish reach across real carriers, background reliability, battery cost or independent security. [Wire format and limits](helper-wire.md) describes the trial for other implementers.
@@ -52,7 +71,7 @@ python3 -Bu browser-tests/bridge.py
 | Carry a live conversation | Pass opaque packets between two existing links | Both links must be open, and the helper must agree |
 | Hold something for later | Keep an encrypted copy until the recipient returns | Separate permission for storage and a retrieval path. This experiment holds no offline mail |
 
-[BitTorrent’s distributed directory](https://www.bittorrent.org/beps/bep_0005.html) separates finding a peer from obtaining the file. For a private conversation, publishing who is looking for whom would defeat part of the purpose. Here we start from two existing private links. How people find a mutual helper without giving an observer a list of contacts remains open.
+[BitTorrent’s distributed directory](https://www.bittorrent.org/beps/bep_0005.html) separates finding a peer from obtaining the file. For a private conversation, publishing who is looking for whom would defeat part of the purpose. Here a volunteer announces availability to selected contacts. People who have no connection in common still need a way to meet.
 
 ## Earlier experiments below the interface
 
@@ -79,8 +98,8 @@ A helper sees its two neighbours, sizes and timing. It can obstruct delivery or 
 
 ## Limits of an offer
 
-- The experiment takes two distinct authenticated, private link handles from a trusted adapter. It requires a local decision to create a lease. An incoming message cannot name the destination.
-- The lease lasts up to five minutes. It admits up to four unmatched requests, a twenty-second wait, 512 requests and a 4 MiB budget counting each serialized row twice. Framing and network overhead are extra. All are experimental limits on one offer.
+- The experiment uses distinct authenticated, private links from a trusted adapter. Only two links carry traffic for the pair. It requires a local decision to create a lease. An incoming message cannot name the destination.
+- A carry offer lasts up to five minutes. It admits up to four unmatched requests, a twenty-second wait, 512 requests and a 4 MiB budget counting each serialized row twice. Framing and network overhead are extra. All are experimental limits on one offer.
 - Closing a link or withdrawing the offer clears unmatched traffic. Timeouts and retries need to stay visible. No automatic fallback should contact a different person.
 - Before wider testing, decide how to handle mobile suspension, the cost of repeated offers and a device budget across tabs. Test sleep, metered connections, power use and abuse on separate networks. Review the design independently before any wider use.
 

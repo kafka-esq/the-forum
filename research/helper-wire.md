@@ -5,10 +5,21 @@ This is the experimental browser extension on the [trial branch](https://github.
 ## Consent and addressing
 
 1. The first authenticated personal READY after code comparison can include numeric help equal to 1. Only two approved, compatible parents can serve as the legs of a new route. Accept this extension on existing private, ordered links only. The direct and optional site links can participate. Group links and routes formed through this extension cannot serve as another helper leg in this trial. Missing support leaves ordinary chat unchanged.
-2. One local action chooses two different connected contacts and a mode. Bind both legs to their local handles. Frames provide no destination. Keep the pair and the random offer label in memory. A new offer needs a fresh label. Matching depends on the ordered parent link as well as the label.
+2. For a named pair, one local action chooses two different connected contacts and a mode. Bind both legs to their local handles. Frames provide no destination. Keep the pair and the random offer label in memory. A new offer needs a fresh label. Matching depends on the ordered parent link as well as the label.
 3. Each recipient separately picks an existing saved contact and reviews the volunteer’s offer. The client never asks the volunteer for a list, the other contact’s name or a card. Recheck the saved keys during setup and approval. Protect offers from stale clicks by binding controls to the actual offer and local target.
-4. The endpoints run the selected exchange with their own keys. Derive the normal exchange context using the string formed from https://help- followed by the 32 lowercase hex digits of the offer label and .invalid as its origin, with no path or trailing slash. The room is empty. This string only separates sessions. Never resolve it or fetch it. Carry each exchange row through the chosen leg. A mismatch can time out or terminate the offer. Avoid revealing why.
+4. The endpoints run the selected exchange with their own keys. Derive the normal exchange context for a named pair using the string formed from https://help- followed by the 32 lowercase hex digits of the offer label and .invalid as its origin, with no path or trailing slash. The room is empty. This string only separates sessions. Never resolve it or fetch it. Carry each exchange row through the chosen leg. A mismatch can time out or terminate the offer. Avoid revealing why.
 5. Require the fresh comparison and both READYs before delivering personal chat and board history. Do not negotiate membership, group posts, further help or site END on this inner link. Pair cancellation uses the outer offer. Never select a different person, service or transport automatically.
+
+## First mutually requesting pair
+
+This optional extension adds numeric helpMatch equal to 1 alongside help in the first approved personal READY. Never upgrade a running link from a later announcement. A helper can offer a single carried route to three through eight distinct, compatible contacts. Confirm locally before sending. The offer carries no list. Its sequence uses the same per-link counter as a named offer.
+
+1. Send HELPWINDOW with a fresh shared lease and the volunteer’s current five-minute period, the integer floor of Unix milliseconds divided by 300000. Accept only the local period or an immediately adjacent period at receipt and when starting the exchange. Use the supplied period for the initial hello exchange, including the transcript. This lets callers agree across a period boundary. Always enforce expiry with local elapsed and wall clocks.
+2. Use the origin string https://match- followed by the lease and .invalid, also without a path, network request or room. A caller chooses one saved contact locally. Prepare the existing live link hello using that context. Send only its slot in HELPSEEK. Hold back the side and encrypted data. Each approved leg can ask once. The caller and volunteer independently limit the wait to 20 seconds.
+3. The first two distinct live legs with the same slot win. Send HELPSTOP to unused legs and HELPMATCH to each winner. Before a match a withdrawal, timeout or disconnect removes just its own leg. End the offer if fewer than two remain. Once matched, never replace a winner or restart the clock.
+4. Resume the existing exchange using HELP1 only after matching. The first request from each winner must use the agreed slot and contain 72 bytes of encrypted hello data (96 base64url characters). Check the ordinary opposite sides and the saved identities as for a named pair. A match alone proves neither identity nor approval.
+
+The helper observes individual requests and the winning pair. A shared label can reveal a common offer to colluding recipients. A participant can ask about a contact and learn whether they reciprocate. No destination name, contact list or general presence query is required. One winning pair can use up the offer. The volunteer may stop or decline to offer again.
 
 ## Ordered JSON frames
 
@@ -17,6 +28,9 @@ Every row below has a type and a lease. The lease is the offer label, 16 random 
 | Type | Additional fields | Purpose |
 | --- | --- | --- |
 | HELPOFFER | mode, sequence | Volunteer to each recipient. Mode is meet or carry. Sequence increases independently on each ordered leg to suppress replay. |
+| HELPWINDOW | mode, sequence, period | Volunteer to selected contacts. Mode must be carry. |
+| HELPSEEK | slot | Caller to volunteer. Existing hello slot, 32 bytes in canonical unpadded base64url. |
+| HELPMATCH | None | Volunteer to each winner. Permit the first encrypted exchange. |
 | HELP1 | n, i, last, data | A fragment of packet n. Start each direction and lease with n equal to one. Increment n on every packet. Index i and final index last are zero or one. Data contains a nonempty ASCII substring. |
 | HELPCANCEL | key | Cancel a pending exchange row by its local request number. It does not grant another request. |
 | HELPSTOP | None | End the matching offer only. Do not include a reason. |
@@ -39,4 +53,4 @@ Each unmatched row waits up to 20 seconds. A slow start, a clock difference or a
 
 These are application limits. They exclude transport framing, retransmissions and traffic already on the original chats. There is no device-wide cap across different windows. A volunteer may still observe which two contacts are active together. Encryption cannot compel forwarding, honest deletion or accurate availability claims. An introduction limits the bytes the volunteer agrees to carry. The volunteer cannot inspect their encrypted purpose. No offline store, public route directory or general proxy is defined here.
 
-See the [ordered link adapter](helper-links.mjs), [matching rule](volunteer.mjs), [browser controls](../src/peer-help.js) and [failure checks](helper-check.mjs).
+See the [ordered link adapter](helper-links.mjs), [matching rule](volunteer.mjs), [browser controls](../src/peer-help.js) [failure checks](helper-check.mjs) and [mutual request checks](match-check.mjs).

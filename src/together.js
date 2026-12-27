@@ -159,7 +159,7 @@ async function startRelay(p){
   focusMeeting();
   try{
     const host=await book.siteLink(p.expected,p.scope,p.pinned,{
-      signal,helperOrigin:p.path?.origin,exchange:p.path?p.path.exchange:(row,s)=>meetingRequest(row,s,true),
+      signal,helperOrigin:p.path?.origin,helperPeriod:p.path?.period,exchange:p.path?p.path.exchange:(row,s)=>meetingRequest(row,s,true),
       onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
     });
     if(!activeMeeting(p)||signal.aborted){host.close();return;}
