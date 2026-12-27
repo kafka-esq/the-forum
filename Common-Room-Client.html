@@ -17352,6 +17352,17 @@ function helperLinks({onChange = () => {}, digest} = {}) {
     require(digest && typeof lease === 'string' && /^[0-9a-f]{32}$/.test(lease));
     return String(value(['forum.two-offer.v1', lease]) % 1000000).padStart(6,'0');
   }
+  // Show common routes in the same relative order despite different local
+  // helper names and arrival times. Keep every original row, including ties.
+  function routeOrder(local, target, rows) {
+    if (!digest || !idOK(local) || !idOK(target) || rows.length < 2) return rows.slice();
+    const pair = [local, target].sort();
+    return rows.map(row => ({
+      row, score:value(['forum.two-choice.v1', ...pair, row.number])
+    })).sort((a,b) => b.score - a.score ||
+      (a.row.number < b.row.number ? -1 : a.row.number > b.row.number ? 1 : 0)
+    ).map(item => item.row);
+  }
   function snapshot(target) {
     refresh();
     const all = Array.from(offers.values()).filter(item => !target || !item.target || target === item.target);
@@ -17789,7 +17800,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
   }
   return Object.freeze({attach, offer, available, repeat, use:choose, receive, interrupt, close, refresh,
     hosting() { refresh(); return host?.view ?? null; },
-    offers:snapshot, routeNumber
+    offers:snapshot, routeNumber, routeOrder
   });
 }
 
@@ -24867,8 +24878,10 @@ function teamContacts({link:bridge,request}){
     }});
 }
 function teamSearch(){
-  const target=current()?.peer,items=teamOffers(target);
-  if(!target||!items.length||pairing)return;
+  const target=current()?.peer,offers=teamOffers(target);
+  if(!target||!offers.length||pairing)return;
+  // Only sort when opening. Later arrivals must never move a checkbox.
+  const items=helpers.routeOrder(offers[0].link.local,target,offers);
   teamPicker({title:'Find a connection with '+person(target)+'?',items,limit:3,
     lead:'<p>Compare route numbers on your call. You may see different helper names for the same route. Choose together, then try at the same time.</p>'+
       '<p class="sub">Numbers can repeat. They don’t verify anyone. If you’re unsure, ask for a new offer.</p>'+
@@ -24908,6 +24921,28 @@ window.addEventListener('pagehide',()=>{
   if(dialog.open&&$('guest-step'))closeSheet();
   closeGuest();
 });
+// A ticket can arrive before registration or before a card. Explain what
+// to share without carrying the ticket through profile or contact changes.
+function guestCards(connected=false){
+  const choose=!profile;
+  const intro=choose?'Choose a display name on this device. ':
+    connected?'Your saved friends are already connected. ':'';
+  sheet(choose?'Start with your name':'Exchange cards with your friend',
+    '<div class="stack" id="guest-step"><p>'+intro+
+    'You and your friend need to save each other’s contact cards. The helper doesn’t need either card.</p>'+
+    '<p>Send your card privately. Compare both contact codes on a trusted call before saving.</p>'+
+    '<p class="sub">Keep the helper’s invitation. Open it again after you’ve both saved the cards. If it expires, ask for a fresh one.</p>'+
+    (choose?button('guest-name','Choose a name','primary','next'):
+      button('card','Share my card','primary','share'))+
+    button('receive','Open my friend’s card','secondary','folder')+
+    button('close','Cancel','link')+'</div>');
+  if(choose)reviews.set(dialog.querySelector('[data-act=guest-name]'),()=>{
+    if(profile||!$('nickname'))return;
+    closeSheet();
+    $('nickname').focus();
+  });
+  focusMeeting();
+}
 // A guest invitation identifies a volunteer session, never the intended
 // friend. Even with one saved contact the person must choose explicitly.
 function guestPick(ticket){
@@ -24918,17 +24953,21 @@ function guestPick(ticket){
   if(!relayAvailable())throw Error('Open this invitation on your trusted Forum site with forwarding enabled.');
   if(pairing||parts.length)throw Error('Finish or cancel the current exchange first.');
   const owner=book,saved=profile?owner.contacts():[];
-  if(!saved.length)throw Error('First exchange and verify contact cards with the friend you want to reach.');
+  if(!saved.length)return guestCards();
   const contacts=saved.filter(c=>!links.has(c.id));
-  if(!contacts.length)throw Error('Your saved contacts are already connected.');
+  if(!contacts.length)return guestCards(true);
   sheet('Who do you want to reach?',
     '<div id="guest-step" class="stack"><p>Choose the friend you want to talk to. The helper sent you each a separate invitation.</p>'+
     '<p class="sub">Choosing a chat stays on this device. Check the contact code if two names look alike.</p>'+
     withContactLabels(contacts).map(c=>'<button type="button" class="tab guest-chat"><span class="pic">'+ic('chat')+'</span>'+
       '<span class="fill break">'+groupName(c.name)+'<bdi dir="ltr" class="sub">'+shortKey(c.id)+'</bdi></span>'+ic('next')+'</button>').join('')+
+    button('guest-cards','Friend missing? Exchange cards','secondary','people')+
     button('close','Cancel','link')+'</div>');
   const visible=watchStep();
   let choosing=false;
+  reviews.set(dialog.querySelector('[data-act=guest-cards]'),()=>{
+    if(!choosing&&visible()&&owner===book)guestCards();
+  });
   dialog.querySelectorAll('.guest-chat').forEach((el,i)=>{
     const peer=contacts[i];
     el.onclick=()=>handle(async()=>{

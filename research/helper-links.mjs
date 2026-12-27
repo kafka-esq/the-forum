@@ -107,6 +107,17 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
     require(digest && typeof lease === 'string' && /^[0-9a-f]{32}$/.test(lease));
     return String(value(['forum.two-offer.v1', lease]) % 1000000).padStart(6,'0');
   }
+  // Show common routes in the same relative order despite different local
+  // helper names and arrival times. Keep every original row, including ties.
+  function routeOrder(local, target, rows) {
+    if (!digest || !idOK(local) || !idOK(target) || rows.length < 2) return rows.slice();
+    const pair = [local, target].sort();
+    return rows.map(row => ({
+      row, score:value(['forum.two-choice.v1', ...pair, row.number])
+    })).sort((a,b) => b.score - a.score ||
+      (a.row.number < b.row.number ? -1 : a.row.number > b.row.number ? 1 : 0)
+    ).map(item => item.row);
+  }
   function snapshot(target) {
     refresh();
     const all = Array.from(offers.values()).filter(item => !target || !item.target || target === item.target);
@@ -544,6 +555,6 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
   }
   return Object.freeze({attach, offer, available, repeat, use:choose, receive, interrupt, close, refresh,
     hosting() { refresh(); return host?.view ?? null; },
-    offers:snapshot, routeNumber
+    offers:snapshot, routeNumber, routeOrder
   });
 }

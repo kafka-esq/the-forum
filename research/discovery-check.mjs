@@ -26,6 +26,32 @@ test('a route number uses the shared temporary offer without either volunteer’
   repeated.close();
 });
 
+test('opposite arrivals keep the original two-helper choices in a common order', t => {
+  const client = helperLinks({digest:nacl.hash});
+  t.after(() => client.close());
+  const common = ['001234','924018','230001'];
+  const make = (name,numbers) => Object.freeze(numbers.map((number,i) =>
+    Object.freeze({number, name:name+i})));
+  const a = make('left', [...common,'000000']);
+  const b = make('right', ['999999',...common.slice().reverse()]);
+  const score = n => ref(['forum.two-choice.v1', ...[id(1), id(2)].sort(), n]);
+  const order = common.slice().sort((x,y) => score(y)-score(x) || (x<y?-1:x>y?1:0));
+  for (const [who,other,rows] of [[1,2,a],[2,1,b]]) {
+    const shown = client.routeOrder(id(who),id(other),rows);
+    assert.deepEqual(shown.map(r => r.number).filter(n => common.includes(n)),order);
+    assert.equal(shown.length,rows.length);
+    for (const row of rows) assert.ok(shown.includes(row));
+  }
+  const ties = helperLinks({digest:() => new Uint8Array(64)});
+  t.after(() => ties.close());
+  const repeated = make('local',['001234','000000','001234']);
+  const shown = ties.routeOrder(id(1),id(2),repeated);
+  assert.deepEqual(shown,[repeated[1],repeated[0],repeated[2]]);
+  assert.equal(shown[1],repeated[0]);
+  assert.equal(shown[2],repeated[2]);
+  assert.deepEqual(client.offers(),[]);
+});
+
 function caller(t, who, digest = nacl.hash) {
   const local = id(who), sent = [], links = new Map();
   const client = helperLinks({digest});

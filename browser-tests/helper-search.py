@@ -217,12 +217,15 @@ def check(river, ash, mira, base):
             first.enter(user, SEARCH)
         shared = routes(ash, neighbours[0][:2])
         assert shared[:1] == first_route and routes(mira, neighbours[1][:2]) == shared
+        order = ash.locator('#sheet .team-route').all_text_contents()
+        assert order == mira.locator('#sheet .team-route').all_text_contents()
         offer(sam, lea, 'Sam', 'Lea')
         refreshed = []
         for user, local, name in zip(users, neighbours, ('Sam', 'Jo')):
             expect(user.locator('#team-new')).to_contain_text('Another offer arrived')
             expect(user.locator('[name=team-person]')).to_have_count(2)
             assert routes(user, local[:2]) == shared
+            assert user.locator('#sheet .team-route').all_text_contents() == order
             first.enter(user, CLOSE)
             expect(user.locator(SEARCH)).to_contain_text('3 offers')
             first.enter(user, SEARCH)
@@ -232,6 +235,7 @@ def check(river, ash, mira, base):
             expect(user.get_by_role('checkbox', name=name)).to_be_focused()
             fits(user)
         assert refreshed[0] == refreshed[1] and refreshed[0][:2] == shared
+        assert ash.locator('#sheet .team-route').all_text_contents() == mira.locator('#sheet .team-route').all_text_contents()
         assert seeks() == [0, 0]
         print('PASS same route numbers beside different names, no automatic selection or requests')
         first.enter(sam, STOP)

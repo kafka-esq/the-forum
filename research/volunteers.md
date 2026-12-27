@@ -170,6 +170,8 @@ Ash knows River. Mira knows Jo. River and Jo have a direct connection. The two f
 5. Compare the new five groups of characters privately. Both friends must approve before the chat and board sync. If the codes differ, cancel. Groups and invitations stay separate.
 6. Either helper can open **+ → Manage help → Stop helping**. They can carry one conversation for up to five minutes. They see their own contacts, timing and traffic volume. Comparing observations can reveal relationships. Stopping preserves the original links and saved conversations.
 
+When you open a list, routes shared with this friend appear in the same relative order on both devices. Extra offers can put a different volunteer at the top of each list. Check the actual number. The order is calculated on each device using your two contact IDs and the temporary numbers. It stays fixed while the list is open. It says nothing about which volunteers are trustworthy.
+
 **Route numbers can repeat.** They come from the temporary offer and do not identify anyone. If two rows show the same digits or no number matches, ask for another offer or use an encrypted file. You never need to read out your list of contacts. A number by itself cannot open the conversation.
 
 This trial permits one two-helper offer per direct link, including a declined or unused offer. Reconnect that link to try again. Losing a selected option closes the review. An unselected option that ends is disabled in place. A dropped route requires a fresh decision. The [paired helpers](paired-helpers.md) and [path selection](path-choice.md) notes describe the limits. There is no global search, automatic forwarding or offline mailbox in this flow.

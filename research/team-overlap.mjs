@@ -25,7 +25,9 @@ function compare(a,b,s){
 function run(scenario,common){
   seed=247;
   const counter=()=>({overlap:0,exposed:0,stopped:0});
-  const first=counter(),three=counter(),compared={...counter(),read:0};
+  const first=counter(),three=counter(),ordered=counter(),orderedThree=counter();
+  const compared={...counter(),read:0},orderedCompare={...counter(),read:0};
+  const key=n=>String(n).padStart(42,'A')+'A';
   for(let i=0;i<pairs;i++){
     const [left,right]=[2+pick(5),2+pick(5)].sort((a,b)=>a-b);
     const row=id=>({id,number:client.routeNumber((16*i+id+1).toString(16).padStart(32,'0'))});
@@ -48,15 +50,25 @@ function run(scenario,common){
     score([a.slice(0,1),b.slice(0,1)],first);
     score([a.slice(0,3),b.slice(0,3)],three);
     score(compare(a,b,compared),compared);
+    const x=client.routeOrder(key(2*i),key(2*i+1),a);
+    const y=client.routeOrder(key(2*i+1),key(2*i),b);
+    score([x.slice(0,1),y.slice(0,1)],ordered);
+    score([x.slice(0,3),y.slice(0,3)],orderedThree);
+    score(compare(x,y,orderedCompare),orderedCompare);
   }
   assert.ok(first.overlap<=three.overlap&&three.exposed<=pairs*6);
   assert.ok(compared.exposed<=pairs*2&&compared.read<=pairs*6);
-  if(!common||scenario==='withdrawn')for(const s of [first,three,compared])assert.equal(s.overlap,0);
+  assert.ok(ordered.overlap<=orderedThree.overlap);
+  assert.ok(orderedCompare.exposed<=pairs*2&&orderedCompare.read<=pairs*6);
+  if(!common||scenario==='withdrawn')
+    for(const s of [first,three,compared,ordered,orderedThree,orderedCompare])assert.equal(s.overlap,0);
   if(scenario==='duplicate')assert.equal(compared.overlap,0);
   if(scenario==='lookalike')assert.ok(compared.exposed>0);
   if(scenario==='withdrawn')assert.ok(compared.stopped>0);
   if(scenario==='one')assert.ok(compared.overlap>three.overlap);
-  console.log(JSON.stringify({scenario,pairs,first,three,compared}));
+  if(scenario==='duplicate')assert.equal(orderedCompare.overlap,0);
+  if(scenario==='lookalike')assert.ok(orderedCompare.exposed>0);
+  console.log(JSON.stringify({scenario,pairs,first,three,compared,ordered,orderedThree,orderedCompare}));
 }
 run('none',0);run('one',1);run('two',2);run('withdrawn',1);run('duplicate',1);run('lookalike',0);
 client.close();

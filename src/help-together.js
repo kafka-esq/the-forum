@@ -209,8 +209,10 @@ function teamContacts({link:bridge,request}){
     }});
 }
 function teamSearch(){
-  const target=current()?.peer,items=teamOffers(target);
-  if(!target||!items.length||pairing)return;
+  const target=current()?.peer,offers=teamOffers(target);
+  if(!target||!offers.length||pairing)return;
+  // Only sort when opening. Later arrivals must never move a checkbox.
+  const items=helpers.routeOrder(offers[0].link.local,target,offers);
   teamPicker({title:'Find a connection with '+person(target)+'?',items,limit:3,
     lead:'<p>Compare route numbers on your call. You may see different helper names for the same route. Choose together, then try at the same time.</p>'+
       '<p class="sub">Numbers can repeat. They don’t verify anyone. If you’re unsure, ask for a new offer.</p>'+

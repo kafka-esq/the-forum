@@ -17,7 +17,6 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-import bridge
 import groups
 from client import fits, post
 from meet import approve, cold, first, observe, ROOT, saved_events, service
@@ -93,10 +92,79 @@ def volunteer(sites):
             reader.join(timeout=3)
 
 
+def cards_after_invitation(users, tickets, seen):
+    def review(page, ticket, *, new=False):
+        if new:
+            first.enter(page, '#client [data-act=paste-invite]')
+        else:
+            ui.plus(page)
+            first.enter(page, SHEET % 'receive')
+        page.fill('#input-code', ticket)
+        first.enter(page, '#paste button')
+        title = 'Start with your name' if new else 'Exchange cards with your friend'
+        expect(page.locator('#sheet-title')).to_have_text(title)
+        expect(page.locator('#sheet-title')).to_be_focused()
+        expect(page.locator('#guest-step')).to_contain_text('helper doesn’t need either card')
+        expect(page.locator('#input-code, #guest-ticket, #guest-reply, .guest-chat')).to_have_count(0)
+        assert ticket not in page.locator('#sheet-body').inner_text()
+        fits(page)
+
+    cards = []
+    for page, ticket, name in zip(users, tickets, ('Ash', 'Mira')):
+        page.fill('#nickname', name)
+        review(page, ticket, new=True)
+        assert first.counts(page) == [0, 0]
+        first.enter(page, SHEET % 'guest-name')
+        expect(page.locator('#nickname')).to_be_focused()
+        expect(page.locator('#nickname')).to_have_value(name)
+        first.register(page, name)
+        review(page, ticket)
+        assert first.counts(page) == [1, 0]
+        first.enter(page, SHEET % 'card')
+        expect(page.locator('#sheet-title')).to_have_text('My contact card')
+        code = page.input_value('#outgoing')
+        assert code.startswith('CRC2.')
+        cards.append((code, page.inner_text('#sheet .pair-code')))
+        page.keyboard.press('Escape')
+        expect(page.locator('#sheet')).to_be_hidden()
+    rooms = []
+    for page, ticket, (code, check) in zip(users, tickets, reversed(cards)):
+        review(page, ticket)
+        first.enter(page, SHEET % 'receive')
+        expect(page.locator('#input-code')).to_have_value('')
+        page.fill('#input-code', code)
+        first.enter(page, '#paste button')
+        expect(page.locator(SHEET % 'add-card')).to_be_visible()
+        assert page.inner_text('#sheet .pair-code') == check
+        assert first.counts(page) == [1, 0]
+        first.enter(page, SHEET % 'add-card')
+        expect(page.locator('#sheet-title')).to_have_text('Contact saved')
+        first.enter(page, SHEET % 'close')
+        expect(page.locator(ui.OFF)).to_be_visible()
+        assert first.counts(page) == [1, 1]
+        rooms.append(page.locator(groups.CURRENT).get_attribute('data-key'))
+    assert rooms[0] and rooms[0] == rooms[1]
+    # The only saved friend might be someone else. Never preselect them.
+    page = users[0]
+    ui.plus(page)
+    first.enter(page, SHEET % 'receive')
+    page.fill('#input-code', tickets[0])
+    first.enter(page, '#paste button')
+    expect(page.locator('.guest-chat')).to_have_count(1)
+    first.enter(page, SHEET % 'guest-cards')
+    expect(page.locator('#sheet-title')).to_have_text('Exchange cards with your friend')
+    first.enter(page, SHEET % 'close')
+    expect(page.locator('#guest-step')).to_have_count(0)
+    assert all(first.counts(p) == [1, 1] for p in users)
+    assert not any(seen), 'Opening a ticket or exchanging contact cards contacted a relay.'
+    print('PASS invitation before profile, two local cards, missing friend, no relay or saved helper')
+    return cards, rooms[0]
+
+
 def check(users, sites):
     ash, mira = users
     seen = []
-    for page, name, site in zip(users, ('Ash', 'Mira'), sites):
+    for page, site in zip(users, sites):
         page.add_init_script("""{
             window.rtcAttempts = 0;
             window.RTCPeerConnection = window.webkitRTCPeerConnection = class {
@@ -106,10 +174,10 @@ def check(users, sites):
         seen.append(observe(page, site))
         page.goto(site)
         page.wait_for_function('navigator.serviceWorker.controller !== null')
-        first.register(page, name)
-    cards = [ui.card(page) for page in users]
-    room = bridge.add(ash, cards[1])
-    assert room and bridge.add(mira, cards[0]) == room
+    with volunteer(sites) as (send, receive):
+        tickets = receive('Invite 1', 'Invite 2')
+        cards, room = cards_after_invitation(users, tickets, seen)
+        send('stop')
     ids = cold.public_ids(ash)
     assert len(ids) == 2 and cold.public_ids(mira) == ids[::-1]
 

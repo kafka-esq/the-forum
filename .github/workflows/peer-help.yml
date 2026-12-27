@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15]
+        os: [windows-2025, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
@@ -68,7 +68,7 @@ jobs:
         run: |
           git diff --exit-code --stat
           python -Bu browser-tests/helper-search.py
-      - name: Set up the first two connections and check the offline fallback
+      - name: Open a guest invitation before registration and check both cards and the offline fallback
         run: |
           node --test research/guest-check.mjs research/help-window-check.mjs
           python -Bu browser-tests/help-window.py
