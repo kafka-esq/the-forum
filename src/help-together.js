@@ -64,11 +64,22 @@ function teamReceive(link,frame){
   teamInbox.set(link,row);
   helperChanged();
 }
+function twoSiteHelp(){
+  if(!relayAvailable())return '';
+  return '<details id="team-sites"><summary>Helping across two sites?</summary>'+
+    '<p>Ask both friends first. You’ll see who connects, when and how much data moves.</p>'+
+    '<ol class="stack tight"><li>Open each trusted trial site in its own tab on this computer. Use separate test profiles. Both sites need forwarding.</li>'+
+    '<li>Use <b>Nearby</b> to connect the two tabs. Copy the invitation text to the other tab and bring the reply back. Check both codes.</li>'+
+    '<li>In each tab, connect to one friend using <b>Connect via this site</b>. Your friends need each other’s verified cards too.</li>'+
+    '<li>In the first tab, choose <b>Work with another helper</b> and select your other profile. In the other tab choose <b>Review help request</b>.</li>'+
+    '<li>Ask your friends to open their chat and choose <b>Find a connection</b>. They should compare their codes privately.</li></ol>'+
+    '<p class="sub">Keep both tabs open. Each site sees network addresses and traffic timing. Choose <b>Stop helping</b> in either tab to end the offer.</p></details>';
+}
 function teamMenu(){
   return '<div id="helper-requests" class="stack tight" aria-live="polite">'+
     button('helper-team-requests','Review help requests','secondary','people')+
     button('helper-team-partner','Work with another helper','secondary','people')+
-    '<p class="sub" id="team-needs-direct" hidden>Connect directly to the other helper using Nearby. Each friend can connect via their own site with a compatible trial app. Reconnect after each two-helper offer, even if declined.</p></div>';
+    '<p class="sub" id="team-needs-direct" hidden>Connect directly to the other helper using Nearby. Each friend can connect via their own site with a compatible trial app. Reconnect after each two-helper offer, even if declined.</p></div>'+twoSiteHelp();
 }
 function refreshHelpMenu(){
   const entry=$('helper-tab'),panel=$('helper-requests');
@@ -147,7 +158,7 @@ function teamPicker({title,lead,items,limit,details,label,valid,available,submit
       (number?'<bdi class="team-route" dir="ltr">Route '+esc(number.slice(0,3))+' '+esc(number.slice(3))+'</bdi>':'')+
       groupName(person(link.peer))+'<span class="sub" dir="ltr">'+esc(shortKey(link.peer))+'</span></span></label>').join('')+'</fieldset>'+
     '<p class="sub" id="team-count" role="status"></p>'+details+button('helper-team-confirm',label,'primary','people'):
-    '<p>You need a fresh direct connection with at least one other person first.</p>')+
+    '<p>Connect to a friend first. Use Nearby or, on a compatible trial site, Connect via this site. Reconnect after a previous offer.</p>')+
     (request?button('helper-team-decline','Decline','secondary'):'')+button('close','Cancel','link'));
   if(request)reviews.set(dialog.querySelector('[data-act=helper-team-decline]'),request);
   if(!items.length)return;

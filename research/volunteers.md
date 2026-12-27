@@ -166,6 +166,8 @@ Suppose Ash and Mira use different trusted Forum sites. Neither can make a direc
 
 For this private exercise use fictional profiles, sample messages and two trusted sites running this trial with forwarding enabled. The sites see network addresses, timing and traffic volume. Keep a separate private call open to compare codes. Stop if a code differs. If the friends can both use one trusted site, **Connect via this site** is simpler.
 
+Open **+ → Help two people connect → Helping across two sites?** for a short version of this guide. Opening the guide does not contact either site or offer help.
+
 1. Open one site in each tab. Use separate test profiles. In this example you’re River on Ash’s site and Jo on Mira’s site. The two profiles stay separate. You don’t need the desktop helper or Node.js on your computer.
 2. Connect your two tabs directly. In River’s tab choose **+ → Nearby**. Copy just the invitation text. In Jo’s tab open the invitation on Jo’s site and copy the reply back to River. Compare the codes in both tabs and approve on each. Keep both open.
 3. River and Ash exchange contact cards on their own site if needed. Verify the cards, choose **Connect via this site** together and compare and approve the new code. Repeat with Jo and Mira on the second site. These are regular personal connections. Use fresh test profiles to keep other chats separate.
@@ -173,7 +175,7 @@ For this private exercise use fictional profiles, sample messages and two truste
 
 If a tab cannot make the direct connection, the site connections alone cannot bridge the gap. Try the [guest invitation window](guest.md) on a trusted computer or exchange encrypted files. Closing a tab may take time to register elsewhere. Choose **Stop helping** before leaving. Either friend can disconnect.
 
-The [automated exercise](../browser-tests/team-sites.py) runs two local relay servers and uses a loopback WebRTC fixture on one computer. Run `python3 -Bu browser-tests/team-sites.py` after building the trial website. A successful run cannot tell us whether a phone will keep both tabs awake or whether someone can do this without guidance.
+The [automated exercise](../browser-tests/team-sites.py) runs two local relay servers on one computer. Run `python3 -Bu browser-tests/team-sites.py` after building the trial website to use loopback candidates. Run `NATIVE_LAN=1 python3 -Bu browser-tests/team-sites.py` to let Chromium discover its own candidates without the loopback fixture. Both runs deliberately disable direct connections for the two friends. A successful run cannot tell us whether a phone will keep both tabs awake or whether someone can do this without guidance.
 
 ## When there is no common helper
 

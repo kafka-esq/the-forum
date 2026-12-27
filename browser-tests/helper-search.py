@@ -83,6 +83,7 @@ def expiry(host, ash, mira, base, view='setup'):
     legs = groups.setup(host, ash, mira, base)
     ui.manage(ash)
     expect(ash.locator('#helper-progress')).to_contain_text('1 of 2')
+    expect(ash.locator('#team-sites')).to_have_count(0)
     expect(ash.locator(REQUESTS)).to_be_hidden()
     ask(host, 'Ash', 'Mira')
     expect(ash.locator(REQUESTS)).to_be_visible()
@@ -95,6 +96,7 @@ def expiry(host, ash, mira, base, view='setup'):
         first.enter(ash, REQUESTS)
         first.enter(ash, PICK)
         expect(ash.locator(OK)).to_have_count(0)
+        expect(ash.locator('#sheet')).to_contain_text('Connect to a friend first')
         ash.locator(ui.SHEET % 'helper-team-decline').focus()
     else:
         ash.locator(REQUESTS).focus()

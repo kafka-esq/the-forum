@@ -131,6 +131,7 @@ jobs:
           python -Bu browser-tests/helper-restart.py --silent
           python -Bu browser-tests/bridge.py
           python -Bu browser-tests/team-sites.py
+          NATIVE_LAN=1 python -Bu browser-tests/team-sites.py
           python -Bu browser-tests/volunteer.py --same-host
       - name: Keep existing direct, site and terminal clients working
         run: |

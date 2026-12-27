@@ -3,7 +3,8 @@
 Run npm run build:web, then python3 -Bu browser-tests/team-sites.py.
 The volunteer opens both origins in one Chromium context. Only those two
 tabs can use WebRTC. Each caller uses only their own site's relay.
-The servers, the UDP fixture and all four profiles are on one machine.
+The servers and all four profiles are on one machine. With NATIVE_LAN=1
+the two tabs use Chromium's own WebRTC candidates without the test fixture.
 """
 from importlib import import_module
 import os
@@ -90,6 +91,15 @@ def scenario(helpers, a, b, sites, withdraw):
         page.goto(site)
         page.wait_for_function('navigator.serviceWorker.controller !== null')
         first.register(page, name)
+    # Opening the guide on a fresh profile should leave the network idle.
+    ui.manage(left)
+    expect(left.locator('#helper-progress')).to_contain_text('0 of 2')
+    first.enter(left, '#team-sites summary')
+    expect(left.locator('#team-sites ol')).to_contain_text('Work with another helper')
+    fits(left)
+    assert not any(seen.values())
+    first.enter(left, team.CLOSE)
+    print('PASS keyboard guide opened before the first connection without any relay request')
     middle = groups.pair(left, right, sites[1])
     local = site_link(left, ash, sites[0], seen)
     remote = site_link(right, mira, sites[1], seen)
@@ -162,13 +172,16 @@ def scenario(helpers, a, b, sites, withdraw):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable assertions.')
+    native = os.environ.get('NATIVE_LAN') == '1'
     with patch.dict(os.environ, FORUM_RELAY='1'), meet.service() as site_a, meet.service() as site_b, \
             sync_playwright() as pw, pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),
-                                                       args=launch_options) as browser:
+                                                       args=[] if native else launch_options) as browser:
         assert site_a != site_b
         for cancel in True, False:
             with browser.new_context() as tabs, \
                     browser.new_context(viewport={'width': 320, 'height': 820}, is_mobile=True) as first_user, \
                     browser.new_context(viewport={'width': 390, 'height': 820}, is_mobile=True) as second_user:
-                tabs.add_init_script(loopback_fixture)
+                if not native:
+                    tabs.add_init_script(loopback_fixture)
                 scenario(tabs, first_user, second_user, (site_a, site_b), cancel)
+        print('PASS both scenarios with', 'standard Chromium WebRTC' if native else 'loopback candidates')
