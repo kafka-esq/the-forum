@@ -53,5 +53,6 @@ if [ "$phase" != build ]; then
     exit 1
   }
   echo 'PASS iPhone first visit, process restart and contact comparison'
-  echo 'PASS Files picker opened, cancelled, reopened and cancelled again'
+  grep -E '^FORUM_CHECK (picker [12] (button|gesture)|(cancelled|dismissed) [12] cleaned)$' "$log" || true
+  echo 'PASS Files picker opened and dismissed twice with verified cleanup and the original card'
 fi

@@ -67,7 +67,6 @@ final class FirstVisitTests: XCTestCase {
     private func tryExportTwice(_ app: XCUIApplication, comparison: String) {
         // The contact card is already open. Never choose a folder or save
         // to a sync provider. The picker must be reusable after cancelling.
-        var bothShowedSave = true
         for attempt in 1...2 {
             let web = app.webViews.firstMatch
             let save = web.buttons["Save as a file"].firstMatch
@@ -77,44 +76,56 @@ final class FirstVisitTests: XCTestCase {
                           "Cannot reach Save as a file")
             save.tap()
             let filesSave = app.buttons["Save"].firstMatch
-            // Files can finish loading after the presenting animation.
-            // A Close control behind the picker is never enough.
-            let deadline = ProcessInfo.processInfo.systemUptime + 105
-            var dismissal: XCUIElement?
-            repeat {
-                dismissal = filesCancel(in: app, web: web)
-                if dismissal != nil && filesSave.exists { break }
-                if ProcessInfo.processInfo.systemUptime >= deadline { break }
-                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.35))
-            } while true
-            guard let cancel = dismissal else {
-                let snapshot = app.debugDescription
-                let stages = ["navigation", "approved", "handoff", "accepted", "destination",
-                              "filename", "staging", "writing", "written", "presenting", "presented"]
-                let step = stages.first { snapshot.contains("forum-export-" + $0) } ?? "no navigation"
-                let failure = snapshot.contains("Couldn’t save the file")
-                print("FORUM_CHECK export \(step) alert=\(failure)")
+            // Wait for the real Files view. Never tap Save, a file, or a
+            // control identified only by its location in the hierarchy.
+            guard filesSave.waitForExistence(timeout: 105) else {
                 pickerState(app)
-                XCTFail("No hittable Files cancel or close control on attempt \(attempt)")
+                XCTFail("No Save action in Files on attempt \(attempt)")
                 return
             }
-            let ready = filesSave.exists
-            bothShowedSave = bothShowedSave && ready
-            print("FORUM_CHECK picker \(attempt) save=\(ready)")
-            cancel.tap()
-            // Only the active picker's delegate emits this unique marker.
-            // A closed web sheet or a stale callback cannot pass this test.
-            let marker = "forum-export-cancelled-\(attempt)"
-            let cancelled = app.descendants(matching: .any).matching(identifier: marker).firstMatch
-            XCTAssertTrue(cancelled.waitForExistence(timeout: 20), "Files did not confirm cancellation")
-            print("FORUM_CHECK cancelled \(attempt)")
+            let bar = app.navigationBars.firstMatch
+            let deadline = ProcessInfo.processInfo.systemUptime + 12
+            var cancel: XCUIElement?
+            repeat {
+                cancel = filesCancel(in: app)
+                if cancel != nil || ProcessInfo.processInfo.systemUptime >= deadline { break }
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.35))
+            } while true
+            guard filesSave.exists else {
+                XCTFail("Files closed before dismissal")
+                return
+            }
+            if let cancel {
+                print("FORUM_CHECK picker \(attempt) button")
+                cancel.tap()
+            } else if app.navigationBars.count == 1 && bar.isHittable && !save.isHittable {
+                // Only swipe the native navigation bar while Files covers the card.
+                print("FORUM_CHECK picker \(attempt) gesture")
+                bar.swipeDown()
+            } else {
+                pickerState(app)
+                XCTFail("No native picker dismissal action on attempt \(attempt)")
+                return
+            }
+            // Never count a disappearing view alone. The active controller
+            // must have indicated cancellation or completed dismissal, and
+            // the temporary export directory must be gone.
+            let names = ["forum-export-cancelled-\(attempt)", "forum-export-dismissed-\(attempt)"]
+            let ended = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier IN %@", names as NSArray)).firstMatch
+            guard ended.waitForExistence(timeout: 25) else {
+                pickerState(app)
+                XCTFail("No verified picker dismissal and cleanup on attempt \(attempt)")
+                return
+            }
+            let cause = ended.identifier == names[0] ? "cancelled" : "dismissed"
+            print("FORUM_CHECK \(cause) \(attempt) cleaned")
             XCTAssertTrue(filesSave.waitForNonExistence(timeout: 15), "Files did not dismiss")
             XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 15),
                           "Contact card did not return")
             let returned = visibleComparison(in: web)
             XCTAssertTrue(!returned.isEmpty && returned == comparison, "Contact card changed after cancelling")
         }
-        XCTAssertTrue(bothShowedSave, "Files did not expose Save on both attempts")
     }
 
     // Restrict logs to categories and counts. Never report UI text,
@@ -122,28 +133,33 @@ final class FirstVisitTests: XCTestCase {
     @MainActor
     private func pickerState(_ app: XCUIApplication) {
         let buttons = app.buttons
+        let bars = app.navigationBars
+        let snapshot = app.debugDescription
+        let stages = ["navigation", "approved", "handoff", "accepted", "destination",
+                      "filename", "staging", "writing", "written", "presenting", "presented",
+                      "cleanup-failed", "cancelled", "dismissed", "saved"]
+        let stage = stages.first { snapshot.contains("forum-export-" + $0) } ?? "unknown"
+        print("FORUM_CHECK export \(stage) alert=\(snapshot.contains("Couldn’t save the file"))")
+        print("FORUM_CHECK bar save=\(bars.buttons["Save"].exists) close=\(bars.buttons["Close"].exists) cancel=\(bars.buttons["Cancel"].exists)")
+        print("FORUM_CHECK bar hittable=\(bars.firstMatch.exists && bars.firstMatch.isHittable)")
         print("FORUM_CHECK picker buttons=\(buttons.count) bars=\(app.navigationBars.count) toolbars=\(app.toolbars.count)")
         print("FORUM_CHECK controls save=\(buttons["Save"].firstMatch.exists) cancel=\(buttons["Cancel"].firstMatch.exists) close=\(buttons["Close"].firstMatch.exists)")
         print("FORUM_CHECK surfaces alerts=\(app.alerts.count) sheets=\(app.sheets.count) progress=\(app.activityIndicators.count)")
     }
 
     @MainActor
-    private func filesCancel(in app: XCUIApplication, web: XCUIElement) -> XCUIElement? {
-        // Files may expose an X as Close. Never choose Save, a button by
-        // position, or the web sheet's identically named dismissal control.
-        let name = #"(Cancel|Close)( Button)?"#
-        let named = NSPredicate(format: "label MATCHES[c] %@ OR (label == '' AND identifier MATCHES[c] %@)",
-                                name, name)
-        for bar in [app.navigationBars, app.toolbars] {
-            let action = bar.buttons.matching(named).firstMatch
-            if action.exists && action.isHittable { return action }
+    private func filesCancel(in app: XCUIApplication) -> XCUIElement? {
+        // Match the same identifying properties as the diagnostic queries.
+        // The web sheet behind Files has a Close button of its own.
+        for container in [app.navigationBars, app.toolbars] {
+            for name in ["Cancel", "Close", "Dismiss"] {
+                let actions = container.buttons.matching(identifier: name)
+                for action in actions.allElementsBoundByAccessibilityElement {
+                    if action.isEnabled && action.isHittable { return action }
+                }
+            }
         }
-        let actions = app.buttons.matching(named)
-        guard actions.firstMatch.exists else { return nil }
-        let excluded = web.exists ? web.buttons.matching(named).allElementsBoundByIndex.map { $0.frame } : []
-        return actions.allElementsBoundByAccessibilityElement.first { action in
-            action.isHittable && !excluded.contains { $0.intersects(action.frame) }
-        }
+        return nil
     }
 
     @MainActor

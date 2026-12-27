@@ -5,10 +5,10 @@ import WebKit
 /// WebKit writes one temporary file. The Files picker copies it to the
 /// user's destination. Neither the recovery key nor a path crosses a bridge.
 @MainActor
-final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
+final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
     private weak var presenter: UIViewController?
     #if targetEnvironment(simulator)
-    private var cancellations = 0
+    private var abandonedExports = 0
     #endif
     private var current: WKDownload?
     private var staged: URL?
@@ -125,7 +125,14 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
         current = nil
         let panel = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
         panel.delegate = self
-        panel.isModalInPresentation = true
+        // Allow the usual sheet gesture only if we can observe the result.
+        // Don't replace a presentation delegate owned by the system.
+        if let presentation = panel.presentationController, presentation.delegate == nil {
+            presentation.delegate = self
+            panel.isModalInPresentation = false
+        } else {
+            panel.isModalInPresentation = true
+        }
         picker = panel
         stage("presenting")
         presenter.present(panel, animated: true) { [weak self, weak panel] in
@@ -146,11 +153,29 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        abandon(controller, reason: "cancelled")
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        guard let controller = picker,
+              presentationController.presentedViewController === controller else { return }
+        abandon(controller, reason: "dismissed")
+    }
+
+    private func abandon(_ controller: UIDocumentPickerViewController, reason: String) {
+        // UIKit can report both callbacks. Ignore repeats and old pickers.
         guard controller === picker else { return }
+        #if targetEnvironment(simulator)
+        let folder = staged?.deletingLastPathComponent()
+        #endif
         clear()
         #if targetEnvironment(simulator)
-        cancellations += 1
-        stage("cancelled-\(cancellations)")
+        guard let folder, !FileManager.default.fileExists(atPath: folder.path) else {
+            stage("cleanup-failed")
+            return
+        }
+        abandonedExports += 1
+        stage("\(reason)-\(abandonedExports)")
         #endif
     }
 
