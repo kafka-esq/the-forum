@@ -1,5 +1,40 @@
 # Release record
 
+## The Forum 2.22.1 · Private beta · 2026-12-27
+
+### Start nearby or far away
+
+Choose **Nearby** for a direct invitation on the same private Wi-Fi. Choose **Far away** to exchange verified contact links or cards. For live chat across different networks, both people need the same trusted site with forwarding enabled. Choose **Connect together → Connect via this site**. Waiting sends no alert. With a standalone download or different schedules, exchange encrypted files privately.
+
+### What changed after a simulated trial
+
+An AI acting as three fictional visitors found a reply banner that still quoted the original meeting time. We reproduced that error. Replies now quote the current plan, including changes that arrive while typing. **Update topic** opens the current text for editing. The original remains available. A long topic stays intact until the author shortens it to fit an update.
+
+**Save in Settings** takes you to the draft choice. Drafts stay temporary by default. Cancelling at the code screen no longer sends the other person straight to Wi-Fi or clock troubleshooting. A cancellation and a lost connection can look the same.
+
+The trial was partly guided. It provides no evidence of human adoption. A changed plan can still be missed while looking at another conversation. A disconnected relay can look active until the outstanding request times out. Cold restarts still require coordination and another approval.
+
+### Can a third peer carry the conversation?
+
+The [volunteer experiment](research/volunteers.md) ran three isolated Chromium processes on one machine. Two signed WebRTC links carried a separate encrypted session. The endpoints verified 22 posts including a reply, with a batch larger than one outer frame. One approval alone withheld posts. Disconnecting a leg stopped both endpoints. The volunteer knew its neighbours and could see sizes and timing. The test supplied contacts and approvals. No client participates automatically. Finding a mutually reachable peer on independent networks remains open.
+
+A [separate follow-up experiment](https://github.com/kafka-esq/the-forum/blob/105b70b6b3d486dea884052e4a980c30e5bc99cb/research/volunteers.md) tried a lighter role. A helper matched six setup requests, then its browser exited before either contact approved the conversation. The contacts exchanged a signed post and reply directly. Three local trials passed. This requires a usable direct route, prior contact cards and two existing links to the helper. The follow-up test lives on the research branch.
+
+### Release checks
+
+- [Tested source](https://github.com/kafka-esq/the-forum/tree/45b728f5c15a0bcbd6c05efdca9412563d0bcd67) · [Hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52087770469)
+- 218 Node tests, 34 tests against the packaged Linux executable, and eight research checks passed locally. Fresh builds matched all six files below byte for byte. Browser and terminal checks used fictional data. A local HTTPS relay carried a conversation without a direct route.
+- There has been no public deployment. Physical-device trials, voluntary return and independent security and privacy review remain outstanding.
+
+```text
+f906f15ec35303f63ed1381fff3a9e40b7b5e4f7dc2bf0dfc3c119a80d95f7ce  The-Forum-2.22.1-portable.zip
+a7ca3bc3faa235809f0c0f4ccdc650f86cadc16ffcceee254fd04af32773155d  The-Forum-2.22.1-website.zip
+e27923cb8bd6c30a303fcad96b4d0ba3f5dab8052095c3686ef67bf2430df25f  The-Forum-2.22.1-linux-x64.tar.xz
+239c902031eebb58c76f017cbeec5b1db8008b0f4d1a8188659b5f1b9cdaf1e4  The-Forum-2.22.1-protocol-kit.zip
+5d76e947d52345b5b5bfe8785af17d16b83f8c91dc80da94592ff77a175a3dfa  The-Forum-Device-Check-2.22.1.html
+ed4bb1bafde4a3fd3e0bb344658a375cf4b270ca8da187799a3f0f104fd20041  The-Forum-2.22.1-client.html
+```
+
 ## The Forum 2.22.0 · Private beta · 2026-12-27
 
 ### Keep a changing plan easy to find
