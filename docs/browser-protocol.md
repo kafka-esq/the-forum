@@ -13,7 +13,8 @@ The browser peer implementation is called **Pocket** in the source. It shares th
 | Both people have a private network and can leave the app open | Signed invitation, then a signed reply | Live WebRTC exchange plus missing chat and board posts |
 | People can transfer files at different times | Each person approves the other’s signed contact card, then exchanges encrypted updates | Signed events, including replies. Each person exports an update to send their own changes. |
 | Two saved contacts want to meet | Exchange introductions and approvals on live links with the organizer, together or at different times | Once all three join, share group posts on approved links or by encrypted file. |
-| Two members return to the same active group | Both choose Connect together from inside the group on 2.9 | Only that group’s posts, without creating a personal contact |
+| Both already know each other on a site offering [optional reconnection](#optional-same-site-exchange) | Both request a short-lived exchange, compare the code and approve | Same direct connection as QR or text. No posts travel through the helper. |
+| Two members return to the same active group | Both choose Connect together from inside the group on 2.9 or later | Only that group’s posts, without creating a personal contact |
 | Neither person can reach the other | Write locally | The device keeps its own changes until the next successful exchange. |
 
 **Check the first contact independently.** A signature ties a record to a key. People may share a name or have several keys. Compare the signing key directly with its owner in person or through a separate trusted channel. Anyone can create a new identity. Treat a new key as a new contact. Share codes privately, especially when using a third-party messaging app or shared clipboard.
@@ -174,12 +175,27 @@ The codes are signed, readable session information. They include names, keys, lo
 
 ### Returning to a saved contact
 
-**Connect together** is an optional user interface over the same two signed descriptions. It requires two already saved profiles, two explicit starts and a working direct route. Use the existing invitation workflow with earlier versions. There are no new message types, discovery broadcasts or additional services.
+**Connect together** is an optional user interface over the same two signed descriptions. It requires two already saved profiles, two explicit starts and a working direct route. Use the existing invitation workflow with earlier versions. The manual path requires no additional services. Starting in 2.14 an operator may also offer the encrypted exchange below. It changes neither WebRTC messages nor group membership.
 
 1. Locally select the other profile. Whichever signing ID sorts first sends the offer. Compare the canonical unpadded base64url strings in ascending ASCII order, case-sensitive, without locale sorting. The other side waits for the offer. This ordering only decides who shows a code first.
 2. Keep the pending exchange tied to that selection. Accept only the expected kind of signed description and compare the remote signing ID, name, box key and proof against the saved profile before applying it. An unexpected link or reply in another tab must never switch this contact. QR and pasted codes follow the same checks. The sender verifies the reply belongs to the pending offer.
 3. Require the same independent comparison and matching READY frames below. Recheck local storage and the saved profile at attachment. Never enroll or replace a contact on this path. Close or cancel ends a pending attempt. The reference client also cancels an unfinished attempt after 15 minutes.
 4. A signed offer is readable and contains no recipient ID. Someone with a copy can inspect and attempt to answer it until it expires. Treat only a validated reply as a candidate for the selected connection. Closing ends this local attempt and cannot erase already shared codes.
+
+### Optional same-site exchange
+
+**Experimental, version 1.** This is a carrier for the signed codes above. Require explicit selection by each participant on each attempt, an existing pinned contact or existing member of one active group, and a trusted site. Never start on launch, navigation, group selection or reload. Accept no host URL from invitations or peer input. The reference site advertises support with `<meta name="forum-meet" content="1">` at its root. The static client does not advertise it. QR, pasted codes and encrypted files remain independent.
+
+Use canonical unpadded base64url for binary fields. Compare the two signing IDs as above, assigning side 0 to the smaller ID. Reject matching signing IDs or box keys. Use a fresh attempt for each contact and group. Define `origin` as the exact serialized HTTPS origin with no path (HTTP loopback for local testing only), `room` as the active group ID or the empty string for a personal link.
+
+1. Use the existing local box secret and pinned remote box public key with TweetNaCl `scalarMult`. Reject an all-zero result. Use those 32 bytes as HKDF input with SHA-256, salt UTF-8 `common-room.meet.v1` and info the UTF-8 compact JSON array `[origin,room,lowerId,higherId,phase,...arguments]`. Derive 96 bytes separately for each phase. Split into three 32-byte fields in order, the slot, side 0 sending key and side 1 sending key.
+2. For each exchange choose a fresh random 24-byte nonce. Send a JSON object with exactly `slot` (encoded), `side` (number) and `data` (encoded concatenation of nonce and TweetNaCl secretbox output under this side’s sending key). Use same-origin `POST /meet`, `application/json`, no credentials, redirects or caching, maximum 45,000 bytes. Set the referrer policy to strict-origin. Send no raw names, keys, room IDs or descriptions.
+3. Match opposite sides at equal slots. Hold a single unmatched request for up to 20 seconds, dropping on disconnect. On a match answer each request with status 200 and only the other side’s `{"data":"…"}`. Status 204 means no match, 409 means duplicate side, 429 means full. Only retry a 204 during phase 0. Fail closed on a malformed, oversized, unexpected or unauthenticated response. The packet before encoding occupies 72 to 32,808 bytes. Open it with the opposite sending key.
+4. Phase 0 arguments contain only `floor(UnixMilliseconds/300000)`. Both send independent random 32-byte challenges. Reject identical challenges. Allow at most three attempts, recalculating the time window and generating a fresh challenge each time. For each later phase use the two encoded challenges as separate arguments in side order.
+5. Phase 1 carries the signed offer from side 0 and exactly 32 zero bytes from side 1. Phase 2 carries exactly 32 zero bytes from side 0 and the signed answer from side 1. Encode the complete ASCII `CR2.g…` or `CR2.p…` string, appending zero bytes to the smallest multiple of 2,048 that fits, at most 32,768 bytes. Require canonical padding and exact placeholders. Apply all existing signature, pin, role, scope, description and response-binding checks. A challenge alone proves no new identity.
+6. Stop on cancellation, loss of scope or request failure. The client bounds signaling and initial connection together at 90 seconds. Only offer comparison after completing all three exchanges and opening the direct channel. Require both approvals before reconciling any posts. A retry or manual fallback starts over.
+
+The operator can correlate addresses, timing, sizes and identical first slots in a five-minute interval. Key compromise can expose recorded descriptions. Operator-supplied client code must itself be trustworthy. A meeting never establishes presence elsewhere, grants membership or authorizes sending posts. There is no offline queue. The original manual path works across sites and versions.
 
 ### Description handling
 
@@ -361,13 +377,16 @@ python3 -B browser-tests/travel.py
 python3 -B browser-tests/group-travel.py
 python3 -B browser-tests/one-post.py
 # Use two extracted website builds for the interrupted-upgrade check.
-# python3 -B browser-tests/profile-upgrade.py /path/to/2.12/web /path/to/2.13/web
+# python3 -B browser-tests/profile-upgrade.py /path/to/2.13/web /path/to/2.14/web
 python3 -B browser-tests/resume.py
 python3 -B browser-tests/cold-start.py
 python3 -B browser-tests/web-drafts.py
 python3 -B browser-tests/follow.py
 python3 -B browser-tests/return.py
 python3 -B browser-tests/together.py
+node packaging/build-web.mjs
+python3 -B browser-tests/meet.py
+node bench/meet.mjs
 python3 -B browser-tests/groups.py
 python3 -B browser-tests/group-chat.py
 python3 -B browser-tests/group-sync.py

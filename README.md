@@ -12,7 +12,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.13.0
+## Start with The Forum 2.14.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -71,7 +71,7 @@ Choose a name. On the same private Wi-Fi, one person selects **Invite someone**,
 
 **Brief interruption?** Keep writing. If the same connection returns, both browsers can catch up automatically. **Saved here** means the post is on this device. **Another copy reported** means one other profile has reported it at least once. It may have been deleted since. [How it works](docs/browser-protocol.md#resuming-a-live-connection).
 
-**Coming back after closing the app?** Open your saved chat or board on both devices. On the same private Wi-Fi, both choose **Connect together**. One screen shows a code first. Scan, return the reply and compare all five groups together before approving. You can also choose **Use text instead**. There’s no directory or automatic search for people nearby.
+**Coming back after closing the app?** Open your saved chat or board on both devices. On the same private Wi-Fi, both choose **Connect together**. If you both see **Connect without scanning**, you can choose it to skip exchanging QR codes. [The optional site](docs/meet.md) sees both network addresses and timing. You can always use QR or text instead. Compare all five groups of the new code together before approving. There’s no directory or automatic search for people nearby.
 
 If you are apart, choose **More ways → Send encrypted file**. Your contact can open the file and send one back. For a first meeting without Wi-Fi, use **Connect without Wi-Fi** and verify each other’s cards. Keep the same browser profile and site. Clearing site data can erase your identity and history.
 

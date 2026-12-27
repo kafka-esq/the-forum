@@ -254,7 +254,8 @@ function dropPair(p,quiet=false){
   const id=p.host.info().remote?.id;
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
-  p.cancelled=true;clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
+  p.cancelled=true;clearTimeout(p.meetDeadline);p.controller?.abort();
+  clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
   if(!quiet&&mode==='web'&&$('layout'))paint();
 }
 function startPair(expected='',scope=''){
@@ -292,7 +293,8 @@ function startPair(expected='',scope=''){
     if(p.cancelled)return;
     if(status==='connected'){
       if(p.together&&!activeMeeting(p)){dropPair(p);return;}
-      p.stopScan?.();pairSheet(p);
+      p.stopScan?.();
+      pairSheet(p);
     }
     if(status==='closed'||status==='failed'){
       const was=links.get(linkKey(host.info().remote?.id,scope))===p;
@@ -325,9 +327,11 @@ async function offer(expected='',groupContact=''){
 }
 function pairSheet(p){
   if(pairing!==p||p.cancelled)return;
+  if(p.assisted&&!p.signalled)return;
   const {status,binding,remote}=p.host.info();
   const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
+    clearTimeout(p.meetDeadline);
     if(p.paused)return sheet('Reconnecting…','<p id="pair-paused">Keep both apps open. Wait for the connection before continuing.</p>'+stop);
     if(p.local){
       sheet('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+

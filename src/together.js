@@ -24,7 +24,7 @@ window.addEventListener('pagehide',()=>{
 function checkMeetingMember(p,peer){
   return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
 }
-async function together(expected,scope=''){
+async function together(expected,scope='',manual=false){
   if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
   const g=scope?groupById(scope):null;
   if(scope?(here!==scope||g?.status!=='active'):expected!==current()?.peer)return;
@@ -50,6 +50,12 @@ async function together(expected,scope=''){
   try{
     await checkMeetingMember(p,pinned);
     if(!activeMeeting(p))return;
+    if(!manual&&document.querySelector('meta[name="forum-meet"][content="1"]')&&
+        window.isSecureContext&&['http:','https:'].includes(location.protocol)&&
+        ['/','/index.html'].includes(location.pathname)){
+      p.pinned=pinned;
+      return meetingChoice(p);
+    }
     if(p.first)p.code=await p.host.offer(profile);
     if(activeMeeting(p))meetingSheet(p);
   }catch(e){
@@ -57,7 +63,92 @@ async function together(expected,scope=''){
   }
 }
 const meetingStop=()=>button('cancel-pair','Cancel','link');
+function focusMeeting(){
+  const title=$('sheet-title');
+  title.tabIndex=-1;title.focus({preventScroll:true});
+}
+const manualChoice=()=>button('meet-manual','Use QR or text','secondary','qr');
+function meetingChoice(p){
+  sheet('Connect with '+p.member,
+    '<p>On the same Wi-Fi, both choose <b>Connect without scanning</b>. Then compare a short code.</p>'+
+    (p.scope?'<p class="break">Only <b>'+groupName(p.title)+'</b> will sync after you both confirm.</p>':
+      '<p>Your chat, board and shared groups sync after you both confirm.</p>')+
+    '<p class="sub">This site passes encrypted connection details between you. It sees both network addresses and when you connect. Use QR or text to skip the site.</p>'+
+    button('meet','Connect without scanning','primary')+manualChoice()+meetingStop());
+  for(const el of dialog.querySelectorAll('[data-act=meet],[data-act=meet-manual]'))reviews.set(el,p);
+  focusMeeting();
+}
+function manualMeeting(p){
+  if(!p||!dialog.open||p!==reviews.get(dialog.querySelector('[data-act=meet-manual]')))return;
+  if(pairing){
+    if(!activeMeeting(p)||p.assisted)return;
+    dropPair(p);
+  }else if(!p.cancelled||!p.assisted)return;
+  return together(p.expected,p.scope,true);
+}
+async function meetingRequest(row,signal){
+  const res=await fetch('/meet',{method:'POST',body:JSON.stringify(row),signal,
+    headers:{'Content-Type':'application/json'},mode:'same-origin',credentials:'omit',
+    referrerPolicy:'strict-origin',cache:'no-store',redirect:'error'});
+  if(res.status===204)return null;
+  if(res.status!==200||res.headers.get('Content-Type')?.split(';')[0]!=='application/json')throw Error();
+  const reader=res.body.getReader(),bytes=new Uint8Array(45000);
+  let size=0;
+  for(;;){
+    const {value,done}=await reader.read();
+    if(done)break;
+    if(size+value.length>bytes.length){await reader.cancel();throw Error();}
+    bytes.set(value,size);size+=value.length;
+  }
+  const reply=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)));
+  if(Object.keys(reply).length!==1||typeof reply.data!=='string')throw Error();
+  return reply.data;
+}
+async function startMeeting(p){
+  if(!activeMeeting(p)||p.assisted||p!==reviews.get(dialog.querySelector('[data-act=meet]')))return;
+  p.assisted=true;
+  p.controller=new AbortController();
+  const {signal}=p.controller;
+  const stop=()=>{
+    if(!activeMeeting(p))return;
+    dropPair(p);
+    meetingFailed(p);
+  };
+  p.meetDeadline=setTimeout(stop,90000);
+  window.addEventListener('offline',stop,{signal});
+  sheet('Connecting with '+p.member,'<p id="meet-wait" role="status">Ask them to choose <b>Connect without scanning</b> now. Keep both screens open.</p>'+meetingStop());
+  focusMeeting();
+  async function verify(code,type){
+    const remote=code===undefined?null:await readDirect(code,p.scope);
+    if(remote&&remote.type!==type)throw Error();
+    await checkMeetingMember(p,remote?remote.profile:p.pinned);
+    if(!activeMeeting(p)||signal.aborted)throw Error();
+  }
+  try{
+    await book.meet(p.expected,p.scope,p.pinned,{
+      signal,
+      exchange:async row=>{await verify();return meetingRequest(row,signal);},
+      offer:async()=>{await verify();return p.host.offer(profile);},
+      answer:async code=>{await verify(code,'offer');return p.host.answer(code,profile);},
+      accept:async code=>{await verify(code,'answer');return p.host.accept(code);}
+    });
+    await verify();
+    p.signalled=true;
+    pairSheet(p);
+  }catch{stop();}
+  finally{window.removeEventListener('offline',stop);}
+}
 function meetingFailed(p,reason){
+  if(p.assisted){
+    sheet('Couldn’t connect','<p id="meet-problem" role="alert">Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.</p>'+
+      manualChoice()+(p.scope?button('group-connect','Try again','secondary','refresh',p.scope)+
+        button('group-review','Share a group update','secondary','folder',p.scope):
+        button('together','Try again','secondary','refresh',p.expected)+
+        button('pack','Send an encrypted file','secondary','folder',p.expected))+meetingStop());
+    reviews.set(dialog.querySelector('[data-act=meet-manual]'),p);
+    focusMeeting();
+    return;
+  }
   sheet('Connection ended','<p>'+esc(reason||'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.')+'</p>'+
     (p.scope?button('group-connect','Try again','primary','refresh',p.scope)+
       button('group-review','Share a group update','secondary','folder',p.scope):
@@ -82,8 +173,7 @@ function meetingSheet(p){
     '<p class="sub">Codes share your name and local network details. This link syncs only after you both confirm.</p>'+
     (receive?button('together-scan',p.first?'Scan their reply':'Scan their code','primary','qr'):'')+
     details+meetingStop());
-  const title=$('sheet-title');
-  title.tabIndex=-1;title.focus({preventScroll:true});
+  focusMeeting();
   if(receive)$('paste').onsubmit=e=>{
     e.preventDefault();
     const text=$('input-code').value;

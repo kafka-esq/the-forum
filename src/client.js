@@ -103,6 +103,8 @@ async function dispatch(action,key,review){
     case 'reconnect':return offer(current()?.peer);
     case 'more-ways':return moreWays();
     case 'together':return together(key||current()?.peer);
+    case 'meet':return startMeeting(review);
+    case 'meet-manual':return manualMeeting(review);
     case 'together-scan':return scanMeeting(pairing);
     case 'together-copy':return copyMeeting(pairing);
     case 'switch-together':case 'switch-offer':
@@ -128,8 +130,8 @@ async function dispatch(action,key,review){
       const approved=$('matching');
       const current=()=>p&&p===pairing&&!p.paused&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
       if(!current())throw Error('Connection lost. Try a new invitation.');
-      if(p.scope){
-        await book.checkGroupMember(p.scope,p.expected,p.host.info().remote);
+      if(p.together){
+        await checkMeetingMember(p,p.host.info().remote);
         if(!current()||!activeMeeting(p))return;
       }
       const ready=p.scope?{room:p.scope}:{groups:1};

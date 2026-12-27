@@ -16088,6 +16088,94 @@ function websiteTopics(boards){
   return result;
 }
 
+// An optional carrier for the same signed WebRTC codes used by the scanner.
+// Call only for an explicitly selected, pinned peer. No directory or polling
+// on page load. The service sees a short-lived slot, role and opaque bytes.
+
+
+async function exchangeMeeting({me,peer,room='',secret,nacl,origin,signal,
+    exchange,offer,answer,accept,now=Date.now}){
+  const invalid=()=>Error('The exchange did not match. Try again or use QR or text.');
+  const check=()=>{if(signal.aborted)throw Error('Connection cancelled.');};
+  check();
+  const site=new URL(origin);
+  if(site.origin!==origin||!(site.protocol==='https:'||
+    site.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(site.hostname)))throw invalid();
+  const a=me.id,b=peer.id;
+  relayDecode(a,32);relayDecode(b,32);
+  if(a===b||me.box===peer.box)throw invalid();
+  if(room!=='')relayDecode(room,32);
+  const side=a<b?0:1;
+  const context=[origin,room,...[a,b].sort()];
+  const shared=nacl.scalarMult(secret,relayDecode(peer.box,32));
+  const api=relayCrypto(),utf8=new TextEncoder();
+  const salt=utf8.encode('common-room.meet.v1');
+  let material;
+  try{
+    if(!shared.some(x=>x))throw invalid();
+    material=await api.importKey('raw',shared,'HKDF',false,['deriveBits']);
+  }finally{shared.fill(0);}
+  // One 32-byte rendezvous tag and two directional secretbox keys. Separate
+  // phases and both fresh challenges bind a reply to this attempt alone.
+  async function round(phase,args,payload){
+    check();
+    const info=utf8.encode(JSON.stringify([...context,phase,...args]));
+    const keys=new Uint8Array(await api.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},material,768));
+    try{
+      check();
+      const slot=relayEncode(keys.subarray(0,32));
+      const outgoing=keys.subarray(32+side*32,64+side*32);
+      const incoming=keys.subarray(64-side*32,96-side*32);
+      const nonce=nacl.randomBytes(24),packet=new Uint8Array(payload.length+40);
+      packet.set(nonce);packet.set(nacl.secretbox(payload,nonce,outgoing),24);
+      const data=await exchange({slot,side,data:relayEncode(packet)},signal);
+      check();
+      if(data===null&&phase===0)return null;
+      if(typeof data!=='string'||data.length<96||data.length>43744||!/^[\w-]+$/.test(data))throw invalid();
+      const bytes=Uint8Array.from(atob(data.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+      if(relayEncode(bytes)!==data)throw invalid();
+      const plain=nacl.secretbox.open(bytes.subarray(24),bytes.subarray(0,24),incoming);
+      if(!plain)throw invalid();
+      return plain;
+    }finally{keys.fill(0);}
+  }
+  const padding=new Uint8Array(32);
+  function encodeCode(text){
+    if(typeof text!=='string'||text.length>32768||!/^CR2\.[gp][\w-]+$/.test(text))throw invalid();
+    const bytes=new Uint8Array(2048*Math.ceil(text.length/2048));
+    bytes.set(utf8.encode(text));
+    return bytes;
+  }
+  function code(bytes){
+    if(bytes.length%2048!==0)throw invalid();
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes).replace(/\0+$/,'');
+    if(!nacl.verify(encodeCode(text),bytes))throw invalid();
+    return text;
+  }
+  // Only an unmatched hello can retry. Neither signed description is
+  // reusable in another attempt, including a retry after a lost response.
+  let challenges;
+  for(let attempt=0;attempt<3;attempt++){
+    const mine=nacl.randomBytes(32);
+    const other=await round(0,[Math.floor(now()/300000)],mine);
+    if(!other)continue;
+    if(other.length!==32||nacl.verify(mine,other))throw invalid();
+    challenges=(side?[other,mine]:[mine,other]).map(relayEncode);
+    break;
+  }
+  if(!challenges)throw Error('Both people need to start at the same time.');
+  check();
+  const sent=side===0?encodeCode(await offer()):padding;
+  const first=await round(1,challenges,sent);
+  if(side===0&&!nacl.verify(first,padding))throw invalid();
+  check();
+  const reply=side===1?encodeCode(await answer(code(first))):padding;
+  const last=await round(2,challenges,reply);
+  check();
+  if(side===0)await accept(code(last));
+  else if(!nacl.verify(last,padding))throw invalid();
+}
+
 // One browser pair. Signed, expiring descriptions are exchanged out of band.
 // Private identity keys never leave the caller. This file has no imports so
 // it can also run from a downloaded client on a supported browser.
@@ -17765,6 +17853,12 @@ async function openPocket({onChange=()=>{}}={}) {
     if(closed)throw Error('Reopen this profile.');
     return saved;
   }
+  // Never hold the store's write queue while waiting for the other person.
+  async function meet(id,room,pin,{signal,exchange,offer,answer,accept}){
+    const approved=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
+    return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
+      origin:location.origin,signal,exchange,offer,answer,accept});
+  }
   async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');
     const {id}=await resolveContact();
@@ -17992,7 +18086,7 @@ async function openPocket({onChange=()=>{}}={}) {
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
-    checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
+    meet,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
     attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
     attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
@@ -19626,7 +19720,8 @@ function dropPair(p,quiet=false){
   const id=p.host.info().remote?.id;
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
-  p.cancelled=true;clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
+  p.cancelled=true;clearTimeout(p.meetDeadline);p.controller?.abort();
+  clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
   if(!quiet&&mode==='web'&&$('layout'))paint();
 }
 function startPair(expected='',scope=''){
@@ -19664,7 +19759,8 @@ function startPair(expected='',scope=''){
     if(p.cancelled)return;
     if(status==='connected'){
       if(p.together&&!activeMeeting(p)){dropPair(p);return;}
-      p.stopScan?.();pairSheet(p);
+      p.stopScan?.();
+      pairSheet(p);
     }
     if(status==='closed'||status==='failed'){
       const was=links.get(linkKey(host.info().remote?.id,scope))===p;
@@ -19697,9 +19793,11 @@ async function offer(expected='',groupContact=''){
 }
 function pairSheet(p){
   if(pairing!==p||p.cancelled)return;
+  if(p.assisted&&!p.signalled)return;
   const {status,binding,remote}=p.host.info();
   const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
+    clearTimeout(p.meetDeadline);
     if(p.paused)return sheet('Reconnecting…','<p id="pair-paused">Keep both apps open. Wait for the connection before continuing.</p>'+stop);
     if(p.local){
       sheet('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
@@ -19784,7 +19882,7 @@ window.addEventListener('pagehide',()=>{
 function checkMeetingMember(p,peer){
   return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
 }
-async function together(expected,scope=''){
+async function together(expected,scope='',manual=false){
   if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
   const g=scope?groupById(scope):null;
   if(scope?(here!==scope||g?.status!=='active'):expected!==current()?.peer)return;
@@ -19810,6 +19908,12 @@ async function together(expected,scope=''){
   try{
     await checkMeetingMember(p,pinned);
     if(!activeMeeting(p))return;
+    if(!manual&&document.querySelector('meta[name="forum-meet"][content="1"]')&&
+        window.isSecureContext&&['http:','https:'].includes(location.protocol)&&
+        ['/','/index.html'].includes(location.pathname)){
+      p.pinned=pinned;
+      return meetingChoice(p);
+    }
     if(p.first)p.code=await p.host.offer(profile);
     if(activeMeeting(p))meetingSheet(p);
   }catch(e){
@@ -19817,7 +19921,92 @@ async function together(expected,scope=''){
   }
 }
 const meetingStop=()=>button('cancel-pair','Cancel','link');
+function focusMeeting(){
+  const title=$('sheet-title');
+  title.tabIndex=-1;title.focus({preventScroll:true});
+}
+const manualChoice=()=>button('meet-manual','Use QR or text','secondary','qr');
+function meetingChoice(p){
+  sheet('Connect with '+p.member,
+    '<p>On the same Wi-Fi, both choose <b>Connect without scanning</b>. Then compare a short code.</p>'+
+    (p.scope?'<p class="break">Only <b>'+groupName(p.title)+'</b> will sync after you both confirm.</p>':
+      '<p>Your chat, board and shared groups sync after you both confirm.</p>')+
+    '<p class="sub">This site passes encrypted connection details between you. It sees both network addresses and when you connect. Use QR or text to skip the site.</p>'+
+    button('meet','Connect without scanning','primary')+manualChoice()+meetingStop());
+  for(const el of dialog.querySelectorAll('[data-act=meet],[data-act=meet-manual]'))reviews.set(el,p);
+  focusMeeting();
+}
+function manualMeeting(p){
+  if(!p||!dialog.open||p!==reviews.get(dialog.querySelector('[data-act=meet-manual]')))return;
+  if(pairing){
+    if(!activeMeeting(p)||p.assisted)return;
+    dropPair(p);
+  }else if(!p.cancelled||!p.assisted)return;
+  return together(p.expected,p.scope,true);
+}
+async function meetingRequest(row,signal){
+  const res=await fetch('/meet',{method:'POST',body:JSON.stringify(row),signal,
+    headers:{'Content-Type':'application/json'},mode:'same-origin',credentials:'omit',
+    referrerPolicy:'strict-origin',cache:'no-store',redirect:'error'});
+  if(res.status===204)return null;
+  if(res.status!==200||res.headers.get('Content-Type')?.split(';')[0]!=='application/json')throw Error();
+  const reader=res.body.getReader(),bytes=new Uint8Array(45000);
+  let size=0;
+  for(;;){
+    const {value,done}=await reader.read();
+    if(done)break;
+    if(size+value.length>bytes.length){await reader.cancel();throw Error();}
+    bytes.set(value,size);size+=value.length;
+  }
+  const reply=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)));
+  if(Object.keys(reply).length!==1||typeof reply.data!=='string')throw Error();
+  return reply.data;
+}
+async function startMeeting(p){
+  if(!activeMeeting(p)||p.assisted||p!==reviews.get(dialog.querySelector('[data-act=meet]')))return;
+  p.assisted=true;
+  p.controller=new AbortController();
+  const {signal}=p.controller;
+  const stop=()=>{
+    if(!activeMeeting(p))return;
+    dropPair(p);
+    meetingFailed(p);
+  };
+  p.meetDeadline=setTimeout(stop,90000);
+  window.addEventListener('offline',stop,{signal});
+  sheet('Connecting with '+p.member,'<p id="meet-wait" role="status">Ask them to choose <b>Connect without scanning</b> now. Keep both screens open.</p>'+meetingStop());
+  focusMeeting();
+  async function verify(code,type){
+    const remote=code===undefined?null:await readDirect(code,p.scope);
+    if(remote&&remote.type!==type)throw Error();
+    await checkMeetingMember(p,remote?remote.profile:p.pinned);
+    if(!activeMeeting(p)||signal.aborted)throw Error();
+  }
+  try{
+    await book.meet(p.expected,p.scope,p.pinned,{
+      signal,
+      exchange:async row=>{await verify();return meetingRequest(row,signal);},
+      offer:async()=>{await verify();return p.host.offer(profile);},
+      answer:async code=>{await verify(code,'offer');return p.host.answer(code,profile);},
+      accept:async code=>{await verify(code,'answer');return p.host.accept(code);}
+    });
+    await verify();
+    p.signalled=true;
+    pairSheet(p);
+  }catch{stop();}
+  finally{window.removeEventListener('offline',stop);}
+}
 function meetingFailed(p,reason){
+  if(p.assisted){
+    sheet('Couldn’t connect','<p id="meet-problem" role="alert">Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.</p>'+
+      manualChoice()+(p.scope?button('group-connect','Try again','secondary','refresh',p.scope)+
+        button('group-review','Share a group update','secondary','folder',p.scope):
+        button('together','Try again','secondary','refresh',p.expected)+
+        button('pack','Send an encrypted file','secondary','folder',p.expected))+meetingStop());
+    reviews.set(dialog.querySelector('[data-act=meet-manual]'),p);
+    focusMeeting();
+    return;
+  }
   sheet('Connection ended','<p>'+esc(reason||'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.')+'</p>'+
     (p.scope?button('group-connect','Try again','primary','refresh',p.scope)+
       button('group-review','Share a group update','secondary','folder',p.scope):
@@ -19842,8 +20031,7 @@ function meetingSheet(p){
     '<p class="sub">Codes share your name and local network details. This link syncs only after you both confirm.</p>'+
     (receive?button('together-scan',p.first?'Scan their reply':'Scan their code','primary','qr'):'')+
     details+meetingStop());
-  const title=$('sheet-title');
-  title.tabIndex=-1;title.focus({preventScroll:true});
+  focusMeeting();
   if(receive)$('paste').onsubmit=e=>{
     e.preventDefault();
     const text=$('input-code').value;
@@ -20802,6 +20990,8 @@ async function dispatch(action,key,review){
     case 'reconnect':return offer(current()?.peer);
     case 'more-ways':return moreWays();
     case 'together':return together(key||current()?.peer);
+    case 'meet':return startMeeting(review);
+    case 'meet-manual':return manualMeeting(review);
     case 'together-scan':return scanMeeting(pairing);
     case 'together-copy':return copyMeeting(pairing);
     case 'switch-together':case 'switch-offer':
@@ -20827,8 +21017,8 @@ async function dispatch(action,key,review){
       const approved=$('matching');
       const current=()=>p&&p===pairing&&!p.paused&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
       if(!current())throw Error('Connection lost. Try a new invitation.');
-      if(p.scope){
-        await book.checkGroupMember(p.scope,p.expected,p.host.info().remote);
+      if(p.together){
+        await checkMeetingMember(p,p.host.info().remote);
         if(!current()||!activeMeeting(p))return;
       }
       const ready=p.scope?{room:p.scope}:{groups:1};

@@ -346,6 +346,12 @@ async function openPocket({onChange=()=>{}}={}) {
     if(closed)throw Error('Reopen this profile.');
     return saved;
   }
+  // Never hold the store's write queue while waiting for the other person.
+  async function meet(id,room,pin,{signal,exchange,offer,answer,accept}){
+    const approved=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
+    return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
+      origin:location.origin,signal,exchange,offer,answer,accept});
+  }
   async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');
     const {id}=await resolveContact();
@@ -573,7 +579,7 @@ async function openPocket({onChange=()=>{}}={}) {
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
-    checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
+    meet,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
     attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
     attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),

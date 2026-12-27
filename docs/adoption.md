@@ -27,6 +27,8 @@ Include a keyboard user, a screen reader user, people who use larger text and pe
 
 ## Current evidence
 
+For 2.14, separately ask willing pairs returning to a saved conversation whether to let their private site pass encrypted connection details. Explain the address and timing exposure before the trial. Declining is a valid result. Keep the QR and text route available. Observe whether they choose the same conversation, recognize who will see posts, compare the final code and notice a missed change without prompting. Record a stopped attempt separately from a successful return. Never collect connection details or codes.
+
 In 2.13 the scripted trial switched between two programs with the organizer offline. Two members exchanged individual replies. The owner retained one private contact, two identically named boards, one pending invitation and a local departure. A second trial delivered a reply before its parent. These checks establish behavior on a single test host. In a voluntary field session, ask which file someone would give a friend who missed a post, and who else could eventually read it. Stop if someone tries to share a backup or mistake a group reply for a private message. Keep test material fictional.
 
 In 2.12 a pair of persistent Chromium profiles reopened three times after both processes exited and their web host stopped. The optional nested draft kept its reply target. The other profile retained no unsent text by default. The test used a loopback aid to connect. A [device worksheet](device-check.html) now distinguishes physical and simulated sessions and treats voluntary return as a separate question. No participant reports are recorded here.

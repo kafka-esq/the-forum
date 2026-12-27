@@ -83,6 +83,7 @@ Choose Link to my computer for your main group, inbox and vote.
 See docs/linked-devices.md for the required private HTTPS setup.
 For public reading choose Website boards. See docs/website-boards.md.
 For an offline two-device worksheet open docs/device-check.html.
+For optional reconnection without scanning see docs/meet.md.
 Standalone conversations have their own browser identity and history. Keep using
 the same browser profile. Clearing its storage can erase your history.
 
@@ -143,6 +144,8 @@ https://github.com/kafka-esq/the-forum
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
         "docs/website-boards.md", "docs/images/website-boards.png", "docs/device-check.html",
         "src/follow.mjs", "test/follow.test.mjs",
+        "docs/meet.md", "docs/images/meet.png", "src/meet-server.mjs", "test/meet-server.test.mjs",
+        "src/meet.mjs",
         "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "test/threads.test.mjs", "browser-tests/board.py", "docs/carriers.md",
         "docs/browser-protocol.md", "test/courier.test.mjs", "docs/qr-notices.md"
@@ -193,6 +196,10 @@ for storage limits. Browser data loss can destroy keys and conversations.
 The browser app supports pairs and three-person conversations. It is
 separate from the website board. Never add third-party scripts.
 See docs/carriers.md for transfers over a text link.
+
+For optional reconnection without scanning on the same private site,
+read docs/meet.md before trying node src/meet-server.mjs on loopback.
+The host can see which addresses meet and when. Use only sample data.
 
 TweetNaCl.js is bundled in the browser client. See TWEETNACL-LICENSE.txt.
 See docs/qr-notices.md for QR library credits and licences.

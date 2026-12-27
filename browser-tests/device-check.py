@@ -51,6 +51,11 @@ def exercise(browser):
         expect(page.locator('#heading')).to_be_focused()
         if name == 'Return':
             expect(page.locator('#switch0')).to_be_disabled()
+            expect(page.locator('#meet0')).to_have_value('untested')
+            page.select_option('#meet0', 'failed')
+            expect(page.locator('#reconnect0')).to_have_value('untested')
+            page.select_option('#reconnect0', 'pass')
+            expect(page.locator('#totals')).to_contain_text('5 tested')
         fits(page)
     expect(page.locator('#returning')).to_have_count(0)
     expect(page.locator('#save')).to_be_disabled()
@@ -66,6 +71,7 @@ def exercise(browser):
     report = json.loads(data)
     assert set(report) == {'format', 'build', 'mode', 'devices', 'checks', 'elapsed', 'returning'}
     assert report['mode'] == 'simulated' and report['returning'] == 'unknown'
+    assert report['checks']['meet'] == ['failed'] and report['checks']['reconnect'] == ['pass']
     assert report['checks']['board'] == ['skipped', 'blocked']
     assert report['checks']['install'] == ['pass', 'help']
     assert all(set(row) == {'os', 'version', 'browser'} for row in report['devices'])
@@ -98,6 +104,7 @@ def exercise(browser):
         lambda d: d['devices'][0].update(version='OutOfScope'),
         lambda d: d['checks'].update(install=['OutOfScope', 'pass']),
         lambda d: d['checks'].update(camera=['pass', 'pass']),
+        lambda d: d['checks'].update(meet=['pass', 'pass']),
         lambda d: d.update(returning='both'),
         lambda d: d.update(build='0.0.0'),
         lambda d: d['checks'].pop('restore')
@@ -109,6 +116,9 @@ def exercise(browser):
     load(b' ' * 16385)
     load(data, True)
     expect(page.locator('#install1')).to_have_value('help')
+    page.get_by_role('button', name='Return', exact=True).click()
+    expect(page.locator('#meet0')).to_have_value('failed')
+    expect(page.locator('#reconnect0')).to_have_value('pass')
     expect(page.locator('#kind')).to_contain_text('Simulation')
     page.reload()
     expect(page.locator('#work')).to_be_hidden()
@@ -133,6 +143,8 @@ def exercise(browser):
         fits(page)
         page.get_by_role('button', name='Return', exact=True).click()
         assert page.locator('#switch0').is_enabled() == (first == 'Android')
+        for field in ['#meet0', '#reconnect0']:
+            expect(page.locator(field)).to_have_value('untested')
         fits(page)
         page.click('#review')
         expect(page.locator('#returning')).to_have_value('unknown')

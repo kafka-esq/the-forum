@@ -1,5 +1,42 @@
 # Release record
 
+## The Forum 2.14.0 · Private beta · 2026-12-26 Winnipeg
+
+### Return to a conversation without scanning
+
+After quitting the browser, two people can open their saved conversation and both choose **Connect together → Connect without scanning** on a [private site offering the option](docs/meet.md). Compare five groups of characters directly and approve on both screens. The same choice works between two members of one active group while the organizer is away. Starting from that group keeps private conversations separate.
+
+[The optional helper](docs/browser-protocol.md#optional-same-site-exchange) passes encrypted connection details for the selected pair. It can associate network addresses, timing, sizes and repeated starts. The other person learns network details before confirmation. The site supplies the app and must be trusted. Recorded connection details lack forward secrecy. No directory, background search or unattended approval. The helper cannot wake a closed browser or provide a missing network route.
+
+Keep using the original site and browser profile. [QR, text and encrypted files](docs/first-conversation.md#come-back-later) remain available without the helper. Scan-free reconnection requires the same participating site and a working direct path. No membership or storage migration is required. Static installations and standalone HTML keep the manual choices.
+
+### Verification on one Linux x64 host
+
+| Check | Evidence |
+| --- | --- |
+| [Return after quitting](browser-tests/meet.py) | Closed two browser processes, reopened offline, made different board edits, quit and returned. Observed no meeting POST before explicit selection. Three encrypted rounds without cookies, separate histories until both approvals, one copy of each edit afterward. Guests also synced one board with the organizer offline. |
+| Interruption | Fixed a pending request that could linger when the browser reported going offline. Cancellation and offline status now end the wait. A simulated 503 led to successful reconnection by QR images. |
+| [Local service](test/meet-server.test.mjs) | Tried the extracted website kit behind a disposable local HTTPS proxy pinned for the trial, with HTTPS invitation links. Verified optional mode on and off at the same origin, including offline access to the saved contact, board and manual route. |
+| [Load](bench/meet.mjs) | `node bench/meet.mjs 5000` matched 5,000 simulated pairs in waves of 20 with 30,000 successful POSTs, 250 cancellations followed by fresh starts, 250 capacity refusals and zero requests left waiting. Real loopback HTTP and encryption, synthetic descriptions and selections, fixed clock. |
+| [Upgrades](browser-tests/profile-upgrade.py) | Interrupted and retried 2.13 → 2.14. Identity, chat, board, pending post and draft target survived. Exchanged single replies between the 2.14 website and Python kit, restored into 2.13 and returned. The Linux executable migrated from 2.13 with membership, trust, board history and queued private mail intact. |
+| Regression | 196 tests passed on each of Node 24 and 26. All 41 Chromium scripts passed under the local test configuration. JavaScript and Python exchanged signed private mail. Ran admission and deputy simulations. |
+| Distribution | Passed 196 tests in the extracted portable build, 43 in the website kit, 35 in the protocol kit and 34 against the Linux executable. No skips. Repeated builds with the same tools matched byte for byte. Verified package manifests and local documentation links. |
+
+WebRTC tests used real Chromium data channels with loopback candidates supplied by the test harness. In a separate run without that fixture, the first invitation could not get a local candidate on this loopback-only machine. Native Wi-Fi and physical devices remain unverified.
+
+Use fictional messages. [Physical trials and independent review](docs/review.md), [licensing approval](docs/rights.md), complete cross-client operation and voluntary adoption remain open. No live public service was deployed.
+
+### SHA-256
+
+```text
+036c832c4103512ba387b8f545639a0b58c2fe9f96d947fc55772b67ff55f3ff  The-Forum-2.14.0-linux-x64.tar.xz
+d6176b189416175c7c8016d1ae9563b0b8ad3ee1f03248742c7fab4ba141cccb  The-Forum-2.14.0-portable.zip
+624509f585af59c32510b99c2da0fb2c5fc46e71ec2ecae524361030a4c2a423  The-Forum-2.14.0-protocol-kit.zip
+45891a4c3819616429eb44bb328f2759684e936213e4e8150eba74982f4e2d43  The-Forum-2.14.0-website.zip
+9fdb907a1c64d0f1d653ed645ce0ffa4e564f303bc2d53fa72ea4f3d94ae1b90  The-Forum-Client-2.14.0.html
+c2864d65c00d7d1ea94674d7d5d44aa9df6affae25ece2cd38fb2f1e7b748300  The-Forum-Device-Check-2.14.0.html
+```
+
 ## The Forum 2.13.0 · Private beta · 2026-12-26 Winnipeg
 
 ### Send an encrypted copy of one message

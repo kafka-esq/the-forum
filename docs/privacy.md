@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.13.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.14.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -59,11 +59,17 @@ The connection count shows other members directly linked to this group in this t
 
 A [group of three](first-conversation.md#bring-one-more-person) starts empty. Avoid identifying the other guest in the title. Ask who else will be invited before agreeing to an introduction. The app holds back each guest’s profile until both agree. The organizer already knows both people and could share that information independently. Public keys can identify you across conversations, even under a pseudonym. Compare keys independently if you need to verify the other guest.
 
-You can decline to join after an introduction. **Leave group** removes this browser’s copy of the posts and saves a marker against replay. It cannot withdraw a signature, notify others, revoke a member’s keys or erase exported files. Anyone who has received a copy can keep it. Start a new group to change the audience. Group updates contain the whole group history available to the sender. Only send them to the intended person.
+You can decline to join after an introduction. **Leave group** removes this browser’s copy of the posts and saves a marker against replay. It cannot withdraw a signature, notify others, revoke a member’s keys or erase exported files. Anyone who has received a copy can keep it. Start a new group to change the audience. A full group update includes the history available to the sender. A single-post file can carry just the chosen post. Only send them to the intended person.
+
+## Optional connection without scanning in 2.14
+
+[The hosting site](meet.md) can associate two addresses with a meeting, see timing and message sizes and link repeated attempts during a five-minute window. A proxy or access log can keep that information. Choose QR or text to avoid asking the site to pass the codes. Opening the website itself still contacts its operator. Reopening a conversation sends no meeting request.
+
+On the optional route, the app encrypts connection details to a saved peer. The helper has no post or profile directory. Compromise of a long-lived key can expose recorded exchanges, and a hostile site could change the app itself. The other person can see local network information **before** final confirmation. Check the five groups of characters independently. Both must approve before this connection can carry posts. No independent review has established the safety of this design.
 
 ## What changed in 2.7
 
-[Connect together](first-conversation.md) requires a saved contact on both sides. Both people explicitly start the exchange. Scanning a valid code for that contact can start a direct connection and reveal local network details. The offer itself is readable. Show it only to the intended person. Both people must compare and approve before this link exchanges chat and board posts. This feature adds no public directory, background discovery or service for passing codes.
+[Connect together](first-conversation.md) requires a saved contact on both sides. Both people explicitly start the exchange. Scanning a valid code for that contact can start a direct connection and reveal local network details. The offer itself is readable. Show it only to the intended person. Both people must compare and approve before this link exchanges chat and board posts. The manual route uses no public directory, background discovery or service for passing codes.
 
 The browser saves the last selected room ID and remembers a board preference under that board’s ID. Someone with local access may infer which rooms were used. These hints contain no drafts or message text. Closing a tab can lose an unfinished browser draft. **Other tabs may sync** means that posting here can send a message immediately through another tab in the same browser profile. Disconnect or close every live tab for that contact if you want to work offline.
 

@@ -1,6 +1,6 @@
 # Independent review and field trials
 
-**Status for 2.13.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+**Status for 2.14.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
 
 ## Review materials
 
@@ -15,6 +15,7 @@ An independent reviewer should be able to read and run the code, choose addition
 | Area | Required evidence | Example checks in the source distribution |
 | --- | --- | --- |
 | Identity and recovery | Verify ownership and contact pins, explicit approval, fresh destination, interrupted writes, duplicate attempts, backup scope, post-commit recovery, cloned-key risk and inability to revoke old copies | `browser-tests/travel-storage.py`, `browser-tests/travel.py`, `test/backup.test.mjs` |
+| Optional [reconnection](meet.md) | Review origin isolation, address and timing disclosure, long-term box key use, fresh attempts, direction and group separation, bounded request lifetimes and the two approvals. Verify the proxy and cached shell independently. | `test/meet.test.mjs`, `test/meet-server.test.mjs`, `browser-tests/meet.py`, `bench/meet.mjs` |
 | Reopening and consent | Check that restarting restores only the right local context. Verify no posting without user action, stale-tab behavior and opt-out. Separate intentional disconnection from a short outage. | `browser-tests/cold-start.py`, `browser-tests/web-drafts.py`, `browser-tests/resume.py` |
 | Moving an existing group | Verify all three consent records, membership pins, pending decisions and local departures. Check that opening a single signed reply cannot silently send history or create a new contact. Review terminal handling of keys and interrupted output saves. | `browser-tests/group-travel.py`, `browser-tests/one-post.py`, `browser-tests/group-interop.py` |
 | Group and linked access | Review introduction, membership, leader replacement, local departure, link approval, revocation, offline caches and gaps in appeal or removal procedures. | `browser-tests/group-sync.py`, `browser-tests/linked.py`, `test/governance.test.mjs` |

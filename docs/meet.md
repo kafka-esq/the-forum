@@ -1,0 +1,40 @@
+# Reconnect without scanning
+
+Two people who already know each other can reopen their conversation, choose **Connect together → Connect without scanning**, compare one code and both approve. They can also select one another inside a shared group to sync just that group. The organizer can be offline. First introductions still use the ordinary invitation or contact card.
+
+<img src="images/meet.png" width="320" alt="A saved contact can use the site, switch to QR or text, or cancel.">
+
+## Decide whether to use the site
+
+Both people need the same trusted installation and a working direct network route. The helper passes encrypted details for a fresh connection. It sees network addresses, who connects at the same time, sizes and timing. First requests for the same pair and conversation can be linked within five minutes. The other person learns local network details before approval. Compare the five groups of characters directly with them and cancel if any differ.
+
+Use **Use QR or text** to avoid this exchange. If the other device has no such choice, use the manual route on both. If the network prevents direct connections or you are never online together, [pass an encrypted file](first-conversation.md#other-ways-to-catch-up). Keep the original installation and browser profile. Moving to a new address can make your conversations appear missing.
+
+## Try privately on one computer
+
+Use fictional messages only. This is an unaudited private beta. From the website kit root with Node.js 24 or later, run the following command.
+
+```sh
+node src/meet-server.mjs
+```
+
+From a source checkout run `npm ci` first. From the checkout or portable kit run `node packaging/build-web.mjs` before starting the helper. It uses the generated `dist/web/` there and the bundled `web/` in the website kit. No external runtime packages are needed by the helper.
+
+Open the printed loopback address using two separate browser profiles. Follow the [first conversation guide](first-conversation.md) to save a contact, quit both browsers, reopen the same address, then test reconnection. A browser may prevent direct links between profiles on one computer. The command never listens on the LAN. Use Ctrl+C to stop. Reopening the cached app may still show the choice after shutdown. Choose the manual route. Never clear site data as a way to switch modes.
+
+## Private operator setup
+
+Use a dedicated private HTTPS origin, restricted to consenting testers, with a browser-trusted certificate. Keep the same origin for upgrades. Review the supplied code and the existing site before switching. Anybody who can change the client or worker can access sensitive page data. Keep boards, accounts, third-party scripts and other applications on separate origins.
+
+1. On the reverse proxy machine start a single helper process. Replace the example with your exact existing private origin, including any nondefault port and no trailing slash.
+
+   ```sh
+   FORUM_ORIGIN=https://forum.example.test PORT=8092 node src/meet-server.mjs
+   ```
+
+2. Forward the site root to `http://127.0.0.1:8092`. Preserve the external Host and Origin. Keep isolation at the network boundary. The helper rejects cookies and authorization headers on meeting requests. Do not expose the archive, source, logs or any other paths. Serve the shell and its service worker together through the helper.
+3. Allow same-origin JSON POSTs to `/meet` only. Disable proxy caching, retry, recording of bodies and access logs for this private service. Set bounded connections, body limits and rate limits at the edge. Allow replies to wait more than 20 seconds. The helper limits an unmatched request to 20 seconds, 256 total unmatched and 64 per socket address. A single proxy shares the 64-request limit. Forwarded addresses are ignored. There is no shared store across processes.
+4. With both users’ permission, check that opening the conversation makes no meeting request. Cancel a waiting request, confirm neither device received posts, then try together and compare the code. Verify the other device sees a new reply once. Repeat inside a group. Stop the helper and verify the cached client can use QR or text.
+5. To remove the option, serve the original static web build at the same origin. Reopen the app online to receive the changed worker. Verify local history and offline use before discarding any previous installation.
+
+The helper neither stores posts nor opens peer connections. It holds pending requests in memory. A proxy or modified operator can still retain traffic. Recorded signaling lacks forward secrecy if a long-term box key is lost. It cannot wake a closed browser, traverse arbitrary networks or replace a lost profile. Read the [exchange specification](browser-protocol.md#optional-same-site-exchange) before making a compatible client.

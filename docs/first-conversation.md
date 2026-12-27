@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.13 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.14 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -25,13 +25,17 @@ Your own posts start with **Saved here**. **Another copy reported** means at lea
 Reopen the same installation in the same browser profile. Messages you posted while apart can be waiting there. For unfinished replies, turn on **Settings → Keep unfinished messages** before typing. Wait for **Draft saved here** before quitting. The text and reply target stay in this browser. Turning it off removes saved drafts. Text still open in other tabs can remain visible there. A new browser or site may look empty. Keep the original profile and its site data.
 
 1. Open each other’s saved chat or board on the same private Wi-Fi. Both choose **Connect together**. If you see a list on your phone, tap the conversation first.
-2. One person sees a square. The other chooses **Scan their code**, then **Use camera** or **Choose image**. If there’s more than one square, show each one using **Next**.
+2. If you both see **Connect without scanning**, you can choose it together and go straight to step 4. [The site](meet.md) sees both network addresses and when you connect. To skip the site, choose **Use QR or text** if offered. One person sees a square. The other chooses **Scan their code**, then **Use camera** or **Choose image**. If there’s more than one square, show each one using **Next**.
 3. A reply appears. The person who went first chooses **Scan their reply**. Without a camera, use **Use text instead** on both devices. Send each code privately and paste it on the screen you already have open.
 4. Compare all five groups of the new code together. Cancel if they differ. If they match, both confirm. Keep both screens open until you can see each other’s changes. The chat and board both sync.
 
 <img src="images/connect-together.png" width="320" alt="The person going second can scan a contact’s code, use text instead or cancel.">
 
 *The second person’s screen, using sample data. Both start the same way.*
+
+<img src="images/meet.png" width="320" alt="A saved contact can choose to connect without scanning, use QR or text, or cancel.">
+
+*Optional on a private site. If you don’t see this choice, the QR and text instructions still work.*
 
 **No link here** describes this tab. Another tab in this browser can still send what you post. You can close the other tabs to keep working disconnected. An earlier connection may already have sent changes.
 
@@ -60,7 +64,7 @@ Once the group is open, any two members with version 2.9 or later can meet direc
 
 1. Open the **same group** on both devices. Choose **Connect together** above the posts. If you see a connection count there, select it to see who is connected.
 2. On the same private Wi-Fi, choose each other by name. Look for **Group only**. If two groups have the same name, check the short code beside it.
-3. Show and scan the codes or choose **Use text instead**. Compare all five blocks and the group name together. Both choose **The codes match**. Any posts you each wrote while apart can now catch up.
+3. Choose **Connect without scanning** if both of you see and want it. Otherwise show and scan the codes or choose **Use text instead**. Compare all five blocks and the group name together. Both choose **The codes match**. Any posts you each wrote while apart can now catch up.
 4. To end that connection, select the connection count and **Disconnect** beside the person’s name. Messages you already shared stay on their device.
 
 <img src="images/group-connect.png" width="300" alt="Connect together in Field Notes. Ash can choose Mira or River to sync just the group.">
