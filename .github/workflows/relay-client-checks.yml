@@ -114,5 +114,6 @@ jobs:
       - name: Verify the executable, release checksums and regression tests
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          python -m pip install 'cryptography>=40'
           sh packaging/build-linux.sh
           git diff --exit-code --stat
