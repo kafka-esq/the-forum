@@ -4,11 +4,11 @@ set -eu
 exec python3 - <<'PY'
 import json, re, subprocess, sys
 
-def xcrun(*args, boot=False):
+def xcrun(*args):
     try:
         result = subprocess.run(["xcrun", *args], check=True, text=True,
-                                stdout=sys.stderr if boot else subprocess.PIPE,
-                                timeout=180 if boot else 60)
+                                stdout=subprocess.PIPE,
+                                timeout=60)
         return result.stdout
     except (OSError, subprocess.SubprocessError) as exc:
         sys.exit(f"iOS Simulator command failed: {exc}")
@@ -37,7 +37,5 @@ if not choices:
     sys.exit("No available iPhone 16 or 17 on a supported stable iOS runtime.")
 os, _, name, udid = max(choices)
 print(f"{name} on iOS {'.'.join(map(str, os))}", file=sys.stderr)
-# -b starts a shut-down simulator. Wait for readiness even if boot has started.
-xcrun("simctl", "bootstatus", udid, "-b", boot=True)
 print(udid)
 PY
