@@ -1,5 +1,34 @@
 # Release record
 
+## The Forum 2.19.1 · Private beta · 2026-12-26 Winnipeg
+
+### Pick up an invitation in the second tab
+
+Creating a profile in one tab used to leave the second tab stuck on the nickname screen. Reloading could lose the pending invitation. The second tab now offers **Continue as** with the saved name. Continuing checks the profile again and opens the invitation for review. It never approves a contact. Declining dismisses the invitation and leaves the saved identity alone. The pending link stays in memory and still expires under the existing rules.
+
+In the [terminal group menu](interop/live.md#use-membership-files), entering an invalid number or opening a missing, damaged or wrong-recipient file now lets you try again. A stale profile or failed import still stops the session. Saving a file still needs your confirmation.
+
+### Evidence
+
+The [tested build](https://github.com/kafka-esq/the-forum/commit/96ce145cb72b24a726da3c09aa43f009b391f78d) passed all seven [hosted jobs](https://github.com/kafka-esq/the-forum/actions/runs/52062414210). The same four archives, standalone browser client and device worksheet were built locally with matching SHA-256 digests.
+
+- The [two-tab regression test](browser-tests/welcome-race.py) reproduced the original dead end before the fix. It checked keyboard review with a 320-pixel viewport, no duplicate contact after reload, and declining after a conflicting registration without a cross-tab notification channel.
+- The [terminal exercise](browser-tests/consent-session.py) recovered from a typo, a missing file and a file for someone else without another unlock. [Session tests](interop/test_live_group_session.py) covered stale profiles, failed writes and cancellation.
+- The upgrade test interrupted installation over 2.19.0 and verified offline restoration and drafts. The restart checks again covered Chromium on hosted Windows, macOS and Ubuntu, plus Firefox and WebKit on Ubuntu. The terminal and invitation regression tests ran on Linux. The browser tests use fictional profiles.
+- Additional local Chromium checks covered simultaneous profile restores, stale edits after opting out of draft storage, a group-only outage and a board reply without the organizer. The website board kept nested replies through refresh and required confirmation for a wider audience. A separate reader could reopen offline and stopped requesting a removed board. The [device worksheet](docs/device-check.html) ran offline at 200% text. These were scripted checks using Chromium 143 on Linux.
+- Source passed 215 Node and 78 Python checks. The extracted protocol kit passed 35 Node and 78 Python checks. The website passed 47 Node checks and the compiled Linux executable passed 34 checks. These suites overlap.
+
+Use the 2.19.0 build instructions below with this [source revision](https://github.com/kafka-esq/the-forum/tree/96ce145cb72b24a726da3c09aa43f009b391f78d). The same [rights proposal](docs/rights.md) and [release limits](docs/beta-checklist.md) apply. No new licence, independent review, physical-device results, adoption finding or public deployment is claimed.
+
+```text
+e44ccfcb4511256327897b884bedede4f5ca954048ad70bcc16ea1aaafcca086  Common-Room-Client.html
+c3c189d11147c847ce05f5e1b29fc810643e10cfecc5fc21c01bc8b20dca50fa  docs/device-check.html
+4b0e55c5ec41adf01409068147dbc4e5c04d103432325e104b6276f051154cd3  The-Forum-2.19.1-linux-x64.tar.xz
+bbd7605a96fa92e3f7fef0bbf7e1f8377181af1d867d4dad1bcb2b838bb33a7d  The-Forum-2.19.1-portable.zip
+de09afcf304648e7332ad4a6ce1cd314fedf1aec19e0a1e0c98465a17c2022aa  The-Forum-2.19.1-protocol-kit.zip
+6282482d536bf35bef7839f5aab7257879dbcc030fd2cc967fd564c421be6418  The-Forum-2.19.1-website.zip
+```
+
 ## The Forum 2.19.0 · Private beta · 2026-12-26 Winnipeg
 
 ### Come back to a group invitation
