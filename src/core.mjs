@@ -298,3 +298,19 @@ export function conversationThreads(room, events) {
   if (visited !== index.size) throw Error('Cyclic reply chain.');
   return threads.sort((a, b) => b.last - a.last || byId(a.root, b.root));
 }
+
+// An optional board convention over already verified posts. The literal
+// first line lets older readers display the correction as an ordinary reply.
+export const topicUpdatePrefix = 'Topic update:\n';
+export function topicUpdate(root, replies) {
+  if (root.parent !== null || root.private) return null;
+  let latest = null;
+  for (const {event} of replies) {
+    if (event.room !== root.room || event.parent !== root.id || event.author !== root.author ||
+        event.private || !event.content.startsWith(topicUpdatePrefix) ||
+        !event.content.slice(topicUpdatePrefix.length).trim()) continue;
+    if (!latest || event.time > latest.time || (event.time === latest.time && event.id > latest.id))
+      latest = event;
+  }
+  return latest;
+}

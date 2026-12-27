@@ -180,3 +180,77 @@ def accept(store, peer_id, state):
         return False
     store.save_group(updated)
     return True
+
+
+class RelayMembership:
+    """One saved pair, one connection. Only the organizer talks to each guest."""
+
+    def __init__(self, store, peer):
+        self.store = store
+        self.me, self.peer = store.owner[1], peer
+        self.tracked = {self.me: set(), peer: set()}
+        self.sent = {}
+
+    def available(self, creator, room):
+        rooms = self.tracked[creator]
+        return room in rooms or len(rooms) < 8
+
+    def states(self, selected=None):
+        self.store.verify_current()
+        for room, state, _, _ in self.store.data[6]:
+            if not state or (selected is not None and room != selected):
+                continue
+            creator = state['creator']
+            if creator not in self.tracked or not self.available(creator, room):
+                continue
+            joined = {j['id'] for j in state['joins']}
+            if len(joined) == 3:
+                # Reply to a still-pending peer or a local join only.
+                # Initial sync and RESYNC never enumerate old memberships.
+                if selected is None:
+                    continue
+            elif creator == self.me:
+                # Send the invitation only to a guest who has not replied.
+                # Do not echo a partial roster back to the first guest.
+                if len(state['introductions']) < 3:
+                    if self.peer in _profiles(state):
+                        continue
+                elif self.peer in joined:
+                    continue
+            elif len(state['introductions']) == 3 and self.me not in joined:
+                continue
+            outgoing = visible(self.store, room, self.peer)
+            if outgoing:
+                # A resync may find new approvals. One ordered link needs
+                # each visible set of signers only once, including the final.
+                mark = (set(_profiles(outgoing)), joined)
+                if self.sent.get(room) == mark:
+                    continue
+                self.tracked[creator].add(room)
+                self.sent[room] = mark
+                yield outgoing, None
+
+    def receive(self, state, notice):
+        """Return whether the verified sender still needs a reply."""
+        try:
+            room, creator = state['id'], state['creator']
+            if creator not in self.tracked or not self.available(creator, room):
+                return False
+            complete = len(state['introductions']) == 3
+            if creator == self.me and complete and not any(j['id'] == self.peer for j in state['joins']):
+                return False
+            update = pending_update(self.store, self.peer, state)
+        except (Refuse, InvalidSignature, ValueError, TypeError, KeyError):
+            return False
+        if update:
+            self.store.save_group(update)
+            notice(room)
+        # A restored peer may still be waiting even when its valid state
+        # adds nothing here. No final in response to a final or a lone offer.
+        if update or len(state['introductions']) >= 2:
+            self.tracked[creator].add(room)
+        if len(state['joins']) == 3:
+            return False
+        if creator == self.me:
+            return update is not None or room in self.store.rooms
+        return complete and room in self.store.rooms and all(j['id'] != self.me for j in state['joins'])

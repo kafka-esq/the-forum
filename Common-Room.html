@@ -360,7 +360,7 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
 <body>
 <header class="top">
  <div class="brand"><svg viewBox="0 0 48 32" width="35" height="30" fill="currentColor" aria-hidden="true"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</div>
- <a class="soft" id="simple" href="/" hidden>Simple view</a><span class="tag" id="edition">v2.21</span><div class="spacer"></div>
+ <a class="soft" id="simple" href="/" hidden>Simple view</a><span class="tag" id="edition">v2.22</span><div class="spacer"></div>
  <a class="text-btn" id="lab" href="Memory-Lab.html" target="_blank" rel="noopener noreferrer" aria-label="Network lab" title="Explore the simulated network"></a>
  <button class="soft" id="unlock-peer" hidden>Unlock</button>
  <button class="text-btn" id="mailbox" hidden aria-label="Mailbox settings" title="Mailbox settings"></button>
@@ -446,8 +446,8 @@ pre{white-space:pre-wrap;font:12px/1.6 var(--mono);overflow-wrap:anywhere}
  <div id="modbody"></div>
 </dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<script type="module">/* Source code and licences for The Forum 2.21.2
-https://github.com/kafka-esq/the-forum/tree/source/2.21.2
+<script type="module">/* Source code and licences for The Forum 2.22.0
+https://github.com/kafka-esq/the-forum/tree/source/2.22.0
 
 The Forum software licences
 
@@ -1707,6 +1707,22 @@ function conversationThreads(room, events) {
   }
   if (visited !== index.size) throw Error('Cyclic reply chain.');
   return threads.sort((a, b) => b.last - a.last || byId(a.root, b.root));
+}
+
+// An optional board convention over already verified posts. The literal
+// first line lets older readers display the correction as an ordinary reply.
+const topicUpdatePrefix = 'Topic update:\n';
+function topicUpdate(root, replies) {
+  if (root.parent !== null || root.private) return null;
+  let latest = null;
+  for (const {event} of replies) {
+    if (event.room !== root.room || event.parent !== root.id || event.author !== root.author ||
+        event.private || !event.content.startsWith(topicUpdatePrefix) ||
+        !event.content.slice(topicUpdatePrefix.length).trim()) continue;
+    if (!latest || event.time > latest.time || (event.time === latest.time && event.id > latest.id))
+      latest = event;
+  }
+  return latest;
 }
 
 // A private index for one reader. Only verified public events enter this module.

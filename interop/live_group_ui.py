@@ -17,7 +17,7 @@ def _profiles(row):
     return row[2] or [record['profile'] for record in row[1]['introductions']]
 
 
-def _entries(store, peer):
+def _entries(store, peer, session=None):
     if peer is not None:
         if peer not in store.people:
             return
@@ -26,6 +26,11 @@ def _entries(store, peer):
         if row[1] is None:
             continue
         stage = groups.status(store, row)
+        if session and session.sync.membership:
+            if stage == 'active' or row[1]['creator'] not in (store.owner[1], peer):
+                continue
+            if not session.membership.available(row[1]['creator'], row[0]):
+                continue
         if peer is not None:
             # A guest reviews an invitation with its organizer. A saved contact
             # with the same ID but different profile is a separate context.
@@ -36,8 +41,8 @@ def _entries(store, peer):
         yield stage, row
 
 
-def summary(store, peer=None):
-    stages = [stage for stage, _ in _entries(store, peer)]
+def summary(store, peer=None, session=None):
+    stages = [stage for stage, _ in _entries(store, peer, session)]
     parts = ['Manage groups']
     offers, reviews = stages.count('offer'), stages.count('review')
     if offers:
@@ -160,7 +165,7 @@ def _send(store, row, choose):
 def _options(store, session):
     peer = session.contact.other if session is not None else None
     order = tuple(STAGES)
-    entries = sorted(_entries(store, peer), key=lambda item: order.index(item[0]))
+    entries = sorted(_entries(store, peer, session), key=lambda item: order.index(item[0]))
     options = [(f"{STAGES[stage]} · {display(row[1]['name'])} · {row[1]['format']} · {row[0][:8]}",
                 row[0]) for stage, row in entries]
     if session is None:

@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.21.2 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.22.0 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -13,6 +13,16 @@
 3. The other person opens the link, or chooses **I have an invitation** and scans, pastes or opens the file. Check who sent it. The name shown is the name they chose. If you were expecting them, enter a nickname, choose **Review invitation** and prepare your reply. **Decline** leaves a new browser without a profile. An invitation includes local connection information. Keep it private.
 4. Send the reply back. The person who started selects **I have their reply** and opens it. Compare all five groups of the code in person or by a trusted call. If any differ, cancel. If they agree, both choose **The codes match**. An invitation expires in 15 minutes.
 5. Try a chat message like “Are you still coming on Thursday?” Open the other conversation marked **Board** and post “Thursday agenda” on the first line. Put the plan below it. The other person can reply under that topic.
+
+Use **Send** on any screen. On boards and in narrow chats, Enter adds a line. In a wide chat, Enter sends and Shift + Enter adds a line. Ctrl + Enter or ⌘ + Enter sends in either format.
+
+## Change the plan
+
+Open **Message options** on your board topic and choose **Update topic**. Write the whole current plan, starting with the new headline. Send it, then reconnect or share an update so the other person gets it. Ask them to confirm the new time if it matters.
+
+<img src="images/topic-update.png" width="300" alt="Supper on Thursday at seven appears above a folded Original topic and the Reply button.">
+
+The original stays under **Original topic**. A regular reply leaves the heading alone. Older clients and the terminal can show the update as a reply. When sending one post by file, choose the update itself. The other person also needs the original to see the new heading.
 
 ## Keep a reply with the right conversation
 
@@ -117,10 +127,14 @@ Choose **Disconnect** in conversation details to stop this link. After closing t
 
 The three of you get a new, empty chat or board. Your earlier conversations stay between the original two people. For live introductions, use browser version 2.8 or later, or use the [terminal client](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md#start-or-join-a-group). Membership files need version 2.18 or later on both ends.
 
+**In different places?** On a private site offering a relay, the organizer can connect separately with each saved contact. On version 2.22.0 or later, both select **Exchange pending group invitations and decisions** while comparing codes in their private chat. Each connection can carry pending invitations between those two people. If either leaves it unchecked, the chat and board still work. Group posts always need their own connection on this route.
+
 1. In your private chat, open **Conversation details → Start a group**. If you have one contact, choose **Connect with one more person** and complete the invitation and safety check with them.
 2. Pick a name like “Field Notes”. Both guests see it in the invitation, so leave their names out. Choose **Chat** or **Board** and check the two names under **Review invitations**. The people and format are fixed. Select **Create and invite**. Either connect directly or [send invitations as files](#invite-people-at-different-times).
 3. Each guest opens the request under **Group invitations**. Ask the organizer who else is invited. **Allow introduction** lets the organizer share your nickname and public keys with that person. They may recognize you elsewhere. You can decline.
 4. Once both agree, review all three names. Open a name to check its keys. Choose **Join group** if you want to take part. The conversation opens when everyone joins. If you’re waiting, reconnect with the organizer through your private chat using **Connect together**.
+
+If someone declines, the app keeps their choice private. The organizer sees the same waiting screen as when someone is away. Open the invitation and choose **Stop waiting** to remove your copy. Keep any follow-up voluntary. A new invitation starts over.
 
 <img src="images/group-board.png" width="330" alt="The Field Notes board tells Ash and Mira that all three members can read their discussion of the next issue.">
 

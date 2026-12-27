@@ -142,7 +142,7 @@ def pair(a,b):
     for t in [a,b]:
         t.wait_for_selector('#write')
         expect(t.locator('#audience')).to_have_text('Connected · Encrypted between your devices')
-        expect(t.locator('#write')).to_have_attribute('aria-describedby','conversation-name audience')
+        expect(t.locator('#write')).to_have_attribute('aria-describedby','conversation-name audience send-hint')
         fits(t)
     print('PASS two private browser profiles, signed offer and answer, matching safety code and two approvals')
 

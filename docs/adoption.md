@@ -4,6 +4,28 @@
 
 Run the browser trial first with two friends. If everyone wants to, try starting a separate conversation with a third friend. Record this step and the desktop community trial separately.
 
+## First trial · What time is supper?
+
+Can two people who agreed on a time still find the **same, current time** tomorrow? A message can reach both phones and still leave two people with different plans.
+
+Invite two willing first-time users who know each other to use their own phones on the same trusted Wi-Fi. Agree in advance on a private check-in the next day. Use a fictional supper, disposable nicknames and a test profile each person can reopen. Supply the same trusted private build. Explain the privacy limits, including that a direct connection can reveal local network addresses. Keep invitations private, compare the full safety code together before approving and stop on a mismatch. Anyone can stop or skip the follow-up. Give no tour, guide or button names.
+
+1. **Plan together.** Ask “Can you get in touch here and agree on a time for supper? Leave the plan somewhere you’ll both be able to find it.” Let them choose where. Check that both have the same starting plan.
+2. **Change one thing.** If comfortable doing so, the person who received the plan takes their phone offline briefly. Check the connection has dropped. Privately ask the person who posted the plan to move supper an hour later in the app. Don’t tell the other person the new time. Let them choose how to make the change.
+3. **Catch up.** Have the person who went offline restore connectivity. Ask both to reconnect and carry on. Watch whether they wait, repeat a post or ask for help. Record separately whether the revision was sent and whether it appeared on each phone. Leave their chosen way of communicating intact. If they also settle it outside the app, record that.
+4. **Ask separately tomorrow.** Before reminding either person of the change, ask “What time is supper?” Then ask “Can you check in the app? What told you that was the current plan?” Let both answer before discussing either response. Distinguish what they recalled from what they found. Never request a screenshot.
+
+Keep aggregate counts of pairs who started, reached each step unaided and both found the updated time unaided. Keep missed check-ins distinct from stale answers. For a wrong answer, distinguish a change left unsent, a missing copy, an older time that looked current and an unknown cause. Keep the actual times, messages, names and contact details out of the notes. A scheduled check-in measures whether people can recover the plan. Ask about voluntary reuse separately on a later, naturally occurring occasion.
+
+### Follow-up checks, with fresh consent
+
+Wait until after the next-day answers. Use separate fictional examples so these checks can’t teach someone how to find the first plan.
+
+- **A correction or a suggestion?** Have the author change a board topic while a friend proposes another time in a reply. Ask each person which time the author chose, where the earlier one went and how they can tell who made each change.
+- **Was that sent?** On a narrow screen and with a physical keyboard when available, let people write in chat and on a board. Ask what they expect Enter to do, then what actually reached the other person. Ask where a half-written reply would go if they cancelled it and what would survive closing the tab. Record what they noticed before offering help.
+- **Who can see this?** With three willing testers on a private site that supports forwarding, explain what the operator can observe before anyone opts in. Can people distinguish sending invitations over a private connection, allowing an introduction, joining and exchanging group posts? Ask who could eventually read a post and who has a copy right now.
+- **When nothing comes back.** Let guests decline privately or leave an invitation unanswered. Ask the organizer what a waiting screen means and how they would stop waiting. Silence can have several explanations. Don’t ask who declined, seek a reason or prompt a repeat invitation.
+
 ## What would change our minds?
 
 | Question | Observe with consent | If it fails |

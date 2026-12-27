@@ -395,6 +395,10 @@ async function openPocket({onChange=()=>{}}={}) {
       peer(id).engine.get(key):shared.hasEvent(room,key),
       room=>hasRoom(peer(id),room)||(groups===true&&shared.canSync(room,id)),send.paged);
     connection.groups=groups===true;
+    // This is deliberately disjoint from groups. Never grant the post engine
+    // a group route on a paged personal connection.
+    if(!connection.groups&&send.paged===true&&send.membership===true)
+      connection.membership=new Map();
     links.set(id,connection);
     const detach=()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
     detach.pause=connection.pause;
@@ -655,6 +659,7 @@ async function openPocket({onChange=()=>{}}={}) {
       const pages=links.get(id)?.inventory;
       if(pages){
         const {engine,pair}=peer(id);
+        await shared.syncMembership(id);
         return pages.start(engine,[pair.chat.id,pair.board.id]);
       }
       await peer(id).engine.sync(id);await shared.sync(id);

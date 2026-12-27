@@ -22,7 +22,8 @@ An interrupted 2.21.1 installation may have left an extra hard link to the profi
 | --- | --- |
 | Meet a new person | A name and public keys, local connection details, then a new chat and board once both approve |
 | Exchange contact cards | A nickname, public keys and proof, shared by you outside the app. Saving the card makes no connection. |
-| Connect together or use the site with a saved contact | Missing posts in your private chat and board together, including offline changes |
+| Connect together or Connect via this site with a saved contact | Missing posts in your private chat and board together, including offline changes |
+| Connect via this site with group invitations | The same chat and board, plus pending invitations and decisions if both people opt in. Group posts stay separate. |
 | Connect and sync shared groups | The pair’s chat and board, plus invitations, decisions and posts from groups shared with that saved contact. Direct connections only. |
 | Open an active group | Posts from that group only. Every member can read and forward them. This never creates a private contact. |
 | Work offline | No active connection. Your messages can travel when you connect later. |
@@ -77,9 +78,9 @@ Card exchange works offline. The terminal checks the signed `CRC2.` card inside 
 
 1. In the terminal, choose **Exchange contact cards**. Send only the `CRC2.` line privately. Never send your profile or recovery key. After choosing a nickname on HTTPS, the browser user can select **Make a contact link** to include the site address or **Other ways to connect → Share my card** for a plain card.
 2. Paste their card or link. For a new contact, check the name and enter all five groups they read to you in person or on a trusted call. Each person saves the other’s card. For an exact match with a saved contact, type `open` to see your options. Press Enter to cancel. Neither action starts a connection or joins a group.
-3. Choose **Connect via this site**. Existing contacts can select their chat and board or one current group and member. In the browser start from **Connect together** in that conversation. In the terminal type only the private site origin, for example `https://forum.example.test`. HTTP is limited to local testing on one computer. Do not paste a link from an invitation.
+3. Choose **Connect via this site** for your chat and board or for one current group and member. For [group setup](#start-or-join-a-group), open the saved contact and choose **Connect via this site with group invitations** instead. In the browser start from **Connect together** in that conversation. In the terminal type only the private site origin, for example `https://forum.example.test`. HTTP is limited to local testing on one computer. Do not paste a link from an invitation.
 4. Check the site. It sees both network addresses, timing and traffic volume. It can retain packets and serve modified browser code. Type `connect` only if you accept that. This starts a request even if the other person never turns up. Prefer direct or offline exchange if you do not want forwarding.
-5. Compare the **new session code** on both screens, independently of the site. Enter all five groups read by the other person. In the browser choose **The codes match**. If anything differs, cancel. Both people must approve before posts can sync. Keep both programs open.
+5. Compare the **new session code** on both screens, independently of the site. Enter all five groups read by the other person. If anything differs, cancel. To exchange pending decisions, the browser user checks **Exchange pending group invitations and decisions** before choosing **The codes match**. Both people must approve before posts can sync. Keep both programs open.
 
 Use the same commands below for either route. If an established link ends, you can keep writing in the open conversation. When the terminal says **Saved on this device**, leave that post in place. The other profile may already have a copy. Type `/quit`, reopen the same profile and reconnect with a new comparison. Group management also requires reopening. If the program stops with a storage error, open the profile offline and check its history before trying the post again. The site holds no offline mail for this conversation. A copy report, a sent request and text in a local terminal are different from a message being read. The client never reconnects on its own.
 
@@ -100,7 +101,7 @@ python3 -B interop/live.py open "$HOME/forum-trial"
 | `/chat Can we meet on Friday?` | Send a chat message |
 | `/post Friday agenda` | Start a board topic |
 | `/reply 3 I can bring the notes.` | Reply under post 3 in its original room |
-| `/groups` | Review group invitations and decisions during an opted-in direct connection |
+| `/groups` | Review group invitations and decisions on a direct or site connection where both people enabled them |
 | `/history` | Show the selected conversation again |
 | `/quit` | Close this session and keep local changes |
 
@@ -108,12 +109,18 @@ Use short, single-line messages. Terminal line limits vary. A local save cannot 
 
 ## Start or join a group
 
-The organizer needs two saved contacts. Guests only need the organizer. You can use a browser at either end or run three terminals. Use a direct connection with Chromium installed or [exchange membership files](#use-membership-files) without a browser. A link through the site can carry the posts of an active group, but cannot settle membership.
+The organizer needs two saved contacts. Guests only need the organizer. You can use a browser at either end or run three terminals. Choose how to pass invitations and decisions between the organizer and each guest.
+
+- **Through a private site.** In the terminal choose **Connect via this site with group invitations**. In the browser choose **Connect together → Connect via this site** and check **Exchange pending group invitations and decisions** while comparing codes. When both people opt in, the connection carries pending steps with this contact, including previously saved decisions. The pair’s own chat and board sync too. Group posts stay separate.
+- **Directly.** With Chromium installed, choose **Connect and sync shared groups**. Another terminal chooses the same option. A browser uses **Connect together** with QR or text. This also syncs posts in shared active groups.
+- **At different times.** [Exchange membership files](#use-membership-files). This also works when a client lacks the site option or you want to send just one group’s decision.
+
+If only one person enables invitations on the site, the chat and board still work. To change the choice, reconnect and compare a fresh code. The terminal needs no browser for site or file exchanges.
 
 1. **Organize.** Open your profile. Choose **Manage groups → Start a group**, pick two different people and choose chat or board for everyone. Both guests see the title before they agree. Leave sensitive details out of it. Check the names and codes, then type `create`.
-2. **Exchange invitations.** Choose a saved conversation with the organizer or guest. Choose **Connect and sync shared groups** and compare codes as above. Another terminal must choose the same option. A browser contact uses **Connect together** with QR or text. Leave the link open. At the terminal, type `/groups`.
+2. **Exchange invitations.** Open the saved conversation with the organizer or guest. Choose one of the live options above, compare codes and keep both clients open. At the terminal, type `/groups` and choose the invitation. On the site link this menu shows only pending steps with this contact.
 3. **Decide who can see you.** A guest can type `introduce` to let the organizer share their name and public keys with the other guest. That person is still unnamed. Press Enter to defer. Once both guests agree, review all three names and codes. Only type `join` if you want to share posts with everyone.
-4. **Catch up.** If connecting one at a time, the organizer should reconnect with each guest after both introductions, then return to anyone still waiting after the last approval. A guest who has yet to receive the final agreement still sees **Waiting**. An interruption keeps decisions already saved. Reopen the same profile and repeat step 2.
+4. **Catch up.** A terminal can connect to one guest at a time. For example, collect the first guest’s introduction, then connect to the second guest for their introduction and roster review. Return to the first guest for their review. Reconnect with anyone still waiting for the final agreement. A guest who has yet to receive the final agreement still sees **Waiting**. An interruption keeps decisions already saved. Reopen the same profile and repeat step 2. A restored guest may need to review the roster again.
 5. **Talk.** After everyone agrees, close the session with `/quit`. Open the profile again and select **Group only**. Write offline or connect to a member, even if the organizer is away. This leaves your private chat separate and never adds a personal contact.
 
 **Decide later or leave.** From the opening menu choose **Manage groups**. You can introduce yourself or join offline and send your decision by file or at the next shared connection. Type `dismiss` on a proposal or `leave` on an active group to remove it and its posts from this profile. Replayed offers for that same group stay dismissed here. Other people keep their copies. Earlier backups can predate the dismissal. To change who belongs, start a new group.
@@ -147,8 +154,9 @@ Quit the terminal program first. Keep the working directory intact. In an empty 
 ## Limits and review
 
 - Direct links use manual codes. The site route supports encrypted forwarding for saved peers only. Neither route wakes a closed program, performs background sync, joins a desktop community or grants a website-board account.
-- Groups have three fixed members. A terminal can accept up to eight unanswered invitations per organizer. The default personal link exchanges only private chat and board posts. A terminal that omits group support can still use the private link.
+- Groups have three fixed members. A terminal can keep up to eight unanswered invitations per organizer. The terminal’s default connection with a saved contact exchanges only private chat and board posts.
+- An opted-in site connection handles up to eight distinct groups per organizer, including replies for the same groups. It skips completed groups at startup. If another invitation is missing, resolve pending offers and reconnect, or use a membership file. Guests exchange decisions with the organizer only. The [protocol](../docs/browser-protocol.md#pending-invitations-over-a-relay) defines when a member can return a missing final agreement.
 - One working profile per directory and one live connection per session. Every change replaces the encrypted file after writing a fresh encrypted copy. This favors small conversations. Full history rewrites cost more as the file grows. Browser backup limits apply, including 16 MiB and 20,000 posts. Keep space for two copies.
 - The key, messages and codes may appear on screen. Terminal capture, browser debugging, tracing, extensions and device access can disclose sensitive information. Do not record sessions. The client has not been independently audited.
 
-For the wire format read [browser protocol](../docs/browser-protocol.md). For file-only exchange see [Python offline client](pocket.md). The full repository includes [live protocol checks](../browser-tests/live-interop.py) and [interactive terminal checks](../browser-tests/live-terminal.py). They use disposable identities, simulated input and local WebRTC. Tests can supply loopback addresses on hosts with no network adapter. No test addresses are embedded in the client. Separate checks cover new [cards](../browser-tests/relay-cards.py), [browser and Python](../browser-tests/relay-interop.py), [two terminals](../browser-tests/relay-terminal.py) and a [local HTTPS proxy](../browser-tests/relay-https.py).
+For the wire format read [browser protocol](../docs/browser-protocol.md). For file-only exchange see [Python offline client](pocket.md). The full repository includes [live protocol checks](../browser-tests/live-interop.py) and [interactive terminal checks](../browser-tests/live-terminal.py). They use disposable identities, simulated input and local WebRTC. Tests can supply loopback addresses on hosts with no network adapter. No test addresses are embedded in the client. Separate checks cover new [cards](../browser-tests/relay-cards.py), [browser and Python](../browser-tests/relay-interop.py), [group invitations with two terminal guests](../browser-tests/relay-membership-interop.py), [two terminals](../browser-tests/relay-terminal.py) and a [local HTTPS proxy](../browser-tests/relay-https.py).

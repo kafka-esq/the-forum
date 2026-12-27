@@ -298,7 +298,7 @@ async function inspectCode(input,fromTab=false){
   const replace=type==='offer'&&pending?'<p class="notice">Preparing this reply will cancel your current invitation'+
     (pending.expected?' with '+esc(person(pending.expected)):'')+'.</p>':'';
   reviewSheet({code,peer:other,type,pending},type==='offer'?'Connect with '+other.name+'?':'Reply from '+other.name,
-    describeCard(other)+replace+'<p>Confirm the invitation came from '+esc(other.name)+'. You’ll compare a shared code before any conversation is exchanged.</p><p class="sub">A direct connection reveals your local network address to the other device. Only continue with someone you know.</p>'+
+    describeCard(other)+replace+'<p>Confirm the '+(type==='offer'?'invitation':'reply')+' came from '+esc(other.name)+'. You’ll compare a shared code before any conversation is exchanged.</p><p class="sub">A direct connection reveals your local network address to the other device. Only continue with someone you know.</p>'+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(other.id)+'</div></details>'+
     button('accept-direct',type==='offer'?'Prepare my reply':'Check connection','primary','check')+button('close','Cancel','link'));
 }
@@ -371,7 +371,11 @@ function startPair(expected='',scope=''){
     if(frame?.type==='READY'){
       if(frame.binding!==p.host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
         throw Error('Connection does not match.');
-      if(!p.other){p.groups=!scope&&!p.relay&&frame.groups===1;p.resume=frame.resume===1;}
+      if(!p.other){
+        p.groups=!scope&&!p.relay&&frame.groups===1;
+        p.remoteMembership=!!(p.relay&&p.expected&&!scope&&frame.membership===1);
+        p.resume=frame.resume===1;
+      }
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
@@ -443,7 +447,9 @@ function pairSheet(p){
     const route=p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
     show('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
-        p.relay?'<p class="sub">Only your chat and board will sync, including posts written offline.</p>':
+        p.relay?'<p class="sub">Your chat and board will sync, including posts written offline.</p>'+
+          '<label class="row"><input id="relay-membership" type="checkbox" aria-describedby="membership-detail"><span>Exchange pending group invitations and decisions</span></label>'+
+          '<p class="sub" id="membership-detail">Only if you both choose this, for this connection. You still approve introductions and joining separately. Group posts stay separate.</p>':
         '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
@@ -468,6 +474,7 @@ async function attachPair(p){
     const old=links.get(key);if(old)dropPair(old);
     const send=frame=>p.host.send(frame);
     send.paged=p.relay===true;
+    p.membership=send.membership=p.allowMembership===true&&p.remoteMembership===true;
     p.detach=p.scope?await book.attachGroup(p.scope,p.expected,other,send):
       p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}
@@ -492,6 +499,8 @@ async function attachPair(p){
     if(foreground)showThread(resume||savedRoom(other.id));
     else toast('Connected. Your conversation is in the list.');
     await book.sync(other.id);
+    if(p.allowMembership&&!p.membership&&activeLink(p))
+      toast('Chat and board connected. To exchange invitations, both people must choose that option.');
     if(foreground&&p.groupContact&&p.groupContact!==other.id&&!p.cancelled&&current()?.peer===other.id&&!dialog.open){
       if(!p.groups)toast('Both people need a version with group support to start a group.');
       else newGroupForm([p.groupContact,other.id]);

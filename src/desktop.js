@@ -324,7 +324,7 @@ function info(){
   if(!r)return settings();
   if(mode==='web'&&r.group)return groupReview(r.id);
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
@@ -335,8 +335,10 @@ function info(){
 function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
   const saved=data?.memory?.saved.some(s=>s.id===id);
+  const topic=topicForUpdate(event);
   sheet('Message','<p class="break" data-message-room="'+esc(event.room)+'" data-message-preview="'+esc(event.id)+'">'+esc(event.content.slice(0,300))+'</p>'+
    (showCopyState(event)?'<p class="sub" id="copy-detail" data-room="'+esc(event.room)+'" data-copy-id="'+esc(event.id)+'">'+esc(copyDetail(current(),id))+'</p>':'')+
+   (topic?button('update-topic','Update topic','secondary','',topic.id):'')+
    (!event.private?button('reply','Reply','secondary','chat',id):'')+
    (mode==='desktop'&&!event.private&&!localOnly&&!event.parent?button(saved?'unsave':'save',saved?'Remove from saved':'Save post','secondary','save',id):'')+
    (mode==='web'&&event.signature?button('share-post','Send one encrypted message','secondary','lock',id):'')+

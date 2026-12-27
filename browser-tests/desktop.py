@@ -127,7 +127,7 @@ def run(browser, home):
         print('PASS custom appearance persisted locally across reload')
 
         expect(sam.locator('#audience')).to_have_text('All 3 group members can read this')
-        expect(sam.locator('#write')).to_have_attribute('aria-describedby', 'conversation-name audience')
+        expect(sam.locator('#write')).to_have_attribute('aria-describedby', 'conversation-name audience send-hint')
         sam.click('#title [data-act=info]')
         expect(sam.locator('#sheet-body')).to_contain_text('Each link between devices is encrypted')
         sam.click('#dismiss')

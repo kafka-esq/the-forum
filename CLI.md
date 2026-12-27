@@ -1,4 +1,4 @@
-# Run The Forum 2.21.2
+# Run The Forum 2.22.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 

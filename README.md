@@ -12,7 +12,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.21.2
+## Start with The Forum 2.22.0
 
 **Upgrade before testing with more than one conversation.** In 2.21.1 a late connection, file import or space creation could switch where you were typing. New text could reach the wrong person if you pressed Send. Keep your original profile and [make a backup](docs/first-conversation.md) before changing downloads. The fix cannot recall a message already sent.
 
@@ -22,34 +22,40 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 Keep the same browser origin and profile or desktop data directory to keep your identity. Existing file names, CLI commands, wire identifiers and storage keys retain the Common Room spelling for compatibility. A new host or a separate download can have different browser storage.
 
+**Can we start a group on our phones?** Yes. Three people can start a chat or board in their browsers. Once everyone joins, any two can keep talking while the organizer is away. No desktop app is needed.
+
+For **four or more people**, or for community voting and offline mailboxes, each member currently needs a desktop peer. A phone can control that member’s running peer. The standalone browser and terminal use a [membership agreement](docs/browser-protocol.md#consent-records) for exactly three people. The shared post format works across programs, but those clients cannot yet join a larger desktop community independently.
+
 | I want to… | Start here | Where it lives |
 | --- | --- | --- |
 | Talk with one person | Open `Common-Room-Client.html` or install the [browser client](CLI.md#install-the-web-client) from a trusted HTTPS site | Each browser keeps its own identity, chat and board |
 | Help a friend find our chat again | [Make a contact link](docs/first-conversation.md#share-a-contact-link) on your trusted HTTPS site | A match opens a choice to return to the last shared chat or board on that device |
-| Invite a third friend | [Start a separate chat or board](docs/first-conversation.md#bring-one-more-person) with two saved contacts | Three browser profiles. Earlier private messages stay separate |
-| Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
-| Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
+| Start a group of three on phones or computers | In a private chat, open **Conversation details → [Start a group](docs/first-conversation.md#bring-one-more-person)** and choose two contacts | Each person can use a browser. Earlier private messages stay separate |
+| Start a community for four or more, or use voting and mailboxes | Run a [desktop peer](CLI.md#separate-computers-on-a-trusted-private-lan) for each member | Members share signed posts over a private network. The organizer can go offline |
+| Use my desktop community on a phone | [Link the phone](docs/linked-devices.md) with a one-time QR code | My own desktop peer stays online and signs for me |
 | Check a post after time offline | [Select **No copy reported**](docs/first-conversation.md#check-sharing) beneath the conversation | A local list of your posts. Selecting one takes you back to it without sending anything |
 | Pass along one message offline | [Message options → Send one encrypted message](docs/first-conversation.md#send-one-message-offline) | Only a profile already in that conversation can be chosen |
 | Move my browser profile | [Save a private file and a separate key](docs/first-conversation.md#move-your-browser-profile) before changing devices | Restore into an empty profile. Keep only one copy in use |
-| Move a group account | [Save and check a backup](docs/backup.md) in desktop Settings, then restore it on a fresh computer | One active profile at a time. Keep the old computer stopped |
+| Move a desktop account | [Save and check a backup](docs/backup.md) in desktop Settings, then restore it on a fresh computer | One active profile at a time. Keep the old computer stopped |
 | Find a missing group post or reply | [Ask one person privately, ask the group or restore a signed file](docs/find-post.md) | Saved posts → Missing posts on desktop and linked screens |
 | Take a break from someone | [Mute in one space, pause incoming mail or keep a signed post](docs/personal-controls.md) | Personal choices shared with your linked screens |
 | Follow public websites | [Website boards → Follow a board](docs/website-boards.md) | Read several sites together offline. Open the original site to reply |
 | Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
 | Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
 
+**Did the plan change?** On your own board topic, open **Message options → Update topic**. Post the whole new plan. People who receive the update in the main client see it at the top and can open **Original topic**. Other clients can show it as an ordinary reply.
+
 **Building a different client?** A discussion site can group signed posts into topics and nested replies, choose how to sort them and give each community its own style. The [website kit](board/README.md) has one readable board per service. Readers can follow public sites individually and read their topics together. Shared discovery, content voting and server-to-server federation remain open. Community elections are separate from ranking posts.
 
 **Can’t get everyone online at once?** The organizer and each guest can [exchange membership files](docs/first-conversation.md#invite-people-at-different-times) using the browser or [Python terminal](interop/live.md#use-membership-files). Guests first decide whether to share their name and public keys. They see the full roster before deciding whether to join. Anyone holding a file can see the two public IDs. Send it privately. If someone steps away, the rest can finish later. Reopen **Group invitations** or **Members and updates**.
 
-**Use different programs together.** The [Python terminal client](interop/live.md) can meet someone using the browser, post, reply, close, work offline and reconnect. In an existing group, two guests can sync only that group while the organizer is away. Python implements the protocol separately. A direct WebRTC link uses Chromium. Two terminals or a terminal and browser can also [exchange contact cards and use the private relay](interop/live.md#connect-through-a-private-site). On this route Python needs no browser. On a direct connection, either program can [organize a group or review an invitation](interop/live.md#start-or-join-a-group). Each guest can say yes to an introduction and still decline membership. [Offline transfer](interop/pocket.md#continue-your-own-browser-conversations) remains available.
+**Use different programs together.** The [Python terminal client](interop/live.md) can meet someone using the browser, post, reply, close, work offline and reconnect. In an existing group, two guests can sync only that group while the organizer is away. Python implements the protocol separately. A direct WebRTC link uses Chromium. Two terminals or a terminal and browser can also [exchange contact cards and use the private relay](interop/live.md#connect-through-a-private-site). On this route Python needs no browser. On a direct connection or a personal relay where both people enable invitations, either program can [organize a group or review an invitation](interop/live.md#start-or-join-a-group). Each guest can say yes to an introduction and still decline membership. [Offline transfer](interop/pocket.md#continue-your-own-browser-conversations) remains available.
 
 [Try it with someone](BETA.md) · [Two-device worksheet](docs/device-check.html) · [External review plan](docs/review.md) · [Founding constitution](CONSTITUTION.md) · [Open charter questions](research/charter-review.md) · [Protocol specification](PROTOCOL.md) · [Browser peers](docs/browser-protocol.md) · [Website boards](docs/board-protocol.md)
 
-**One group account works across screens.** A linked browser opens the same rooms, mailbox, private conversations and votes as the original computer. The computer must be running and reachable over private HTTPS. A second screen gives you no extra vote.
+**Use your desktop account on another screen.** A linked browser opens the same rooms, mailbox, private conversations and votes as the original computer. The computer must be running and reachable over private HTTPS. A second screen gives you no extra vote.
 
-The standalone app can also create an independent profile for pairs and groups of three without running a desktop peer. Choose **Link to my computer** to use an existing group instead. Pairing with another person never grants access to their account. Website boards still use separate identities. Full interoperability between all modes remains unfinished.
+The standalone app can also create an independent profile for pairs and groups of three without running a desktop peer. Choose **Link to my computer** to use your existing desktop account instead. Pairing with another person never grants access to their account. Website boards still use separate identities. Full interoperability between all modes remains unfinished.
 
 [What if a majority mutes one member?](bench/Review-24.md) · [Earlier stress tests](bench/Review-22.md) · [What works and what needs testing](docs/beta-checklist.md) · [Exchange updates with a Python client](interop/pocket.md)
 
@@ -87,7 +93,7 @@ Choose a name. On the same private Wi-Fi, one person selects **Invite someone**,
 
 **Meeting from different places?** On a trusted HTTPS site, choose [Make a contact link](docs/first-conversation.md#share-a-contact-link) or **Other ways to connect → Share my card**. Exchange cards privately and compare both codes on a trusted call. A saved link can help you find your last conversation again.
 
-**Can’t connect directly?** On a [private site offering forwarding](docs/meet.md#optional-live-relay), both choose **Connect together → Connect via this site** and compare the new code. The site can observe addresses, timing and traffic volume. A personal connection carries your encrypted chat and board. For one existing group, connect inside that group. The option is off by default and requires two open clients.
+**Can’t connect directly?** On a [private site offering forwarding](docs/meet.md#optional-live-relay), both choose **Connect together → Connect via this site** and compare the new code. The site can observe addresses, timing and traffic volume. A personal connection carries your encrypted chat and board. You can both opt in to exchanging pending group invitations and decisions for this session. To share group posts, connect inside that group. The option is off by default and requires two open clients.
 
 If you’re online at different times, choose **More ways → Send encrypted file**. Your contact can open the file and send one back. In the downloaded browser app, start with **Connect without Wi-Fi → Share my card** and verify each other’s codes. Keep the same browser profile and site. Clearing site data can erase your identity and history.
 

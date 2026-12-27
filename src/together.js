@@ -83,14 +83,14 @@ function relayAvailable(){
   return !!document.querySelector('meta[name="forum-relay"][content="1"]');
 }
 function siteChoice(p){
-  return '<p class="sub">On different networks? This site can pass encrypted '+(p.scope?'posts from this group only':'messages from your chat and board only')+'. It sees both network addresses, timing and traffic volume.</p>'+
+  return '<p class="sub">On different networks? This site can pass encrypted '+(p.scope?'posts from this group only':'messages from your chat and board. Group invitations are optional')+'. It sees both network addresses, timing and traffic volume.</p>'+
     button('via-relay','Connect via this site','secondary','lock');
 }
 function meetingChoice(p){
   if(relayAvailable()){
     sheet('Connect with '+p.member,
       (p.scope?'<p>Only <b>'+groupName(p.title)+'</b> will sync.</p>':'')+
-      '<p>Both choose the same option, then compare a code before messages sync.</p>'+
+      '<p>Ask them to open this conversation too. Both choose the same option, then compare a code before messages sync.</p>'+
       '<p class="sub">On the same Wi-Fi, connect directly. This site sees addresses and timing while it passes encrypted connection details.</p>'+
       button('meet','Connect without scanning','primary')+
       siteChoice(p)+'<p class="sub">To skip the site, exchange codes directly on your Wi-Fi.</p>'+

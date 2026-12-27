@@ -52,18 +52,20 @@ class Sync:
     """
 
     def __init__(self, binding, rooms, send, on_attach, on_event, scope='', paged=False,
-                 group_states=None, on_group=None):
+                 group_states=None, on_group=None, *, membership=False):
         self._binding = _identifier(binding)
         require(type(scope) is str and 1 <= len(rooms) <= 2)
         require(type(paged) is bool)
         if scope:
             require(len(rooms) == 1 and scope in rooms, "Select only the approved group.")
-        # Group consent is a bilateral option on a direct personal link.
-        # It can never extend a site relay or a single-room link.
-        require((group_states is None and on_group is None) or
-                (not scope and not paged and callable(group_states) and callable(on_group)))
+        # Direct groups can carry posts. A separate relay option carries
+        # signed membership decisions only, never a third inventory.
+        require(type(membership) is bool)
+        require((not membership and group_states is None and on_group is None) or
+                (not scope and paged == membership and callable(group_states) and callable(on_group)))
         self._group_states, self._on_group = group_states, on_group
-        self.groups = False
+        self._offer_membership = membership
+        self._peer_membership = self.membership = self.groups = False
         self._scope = scope
         self._rooms = {}
         for room, events in rooms.items():
@@ -99,6 +101,8 @@ class Sync:
         ready = dict(type='READY', binding=self._binding, resume=1)
         if self._scope:
             ready['room'] = self._scope
+        elif self._offer_membership:
+            ready['membership'] = 1
         elif self._group_states:
             ready['groups'] = 1
         self._emit(ready)
@@ -108,6 +112,7 @@ class Sync:
     def _attach(self):
         if not self.active and self._local and self._remote:
             require(self._on_attach() is not False, 'Could not attach this connection.')
+            self.membership = self._offer_membership and self._peer_membership
             self.active = True
             self._inventory()
 
@@ -118,7 +123,7 @@ class Sync:
             room = _identifier(state['id'])
             require(selected is None or room == selected)
             self._emit(dict(type='GROUP', state=state))
-            if posts is not None and room not in self._rooms:
+            if self.groups and posts is not None and room not in self._rooms:
                 self._rooms[room] = {p['id']: dict(p) for p in posts}
                 if selected is not None:
                     for frame in self._pages(room):
@@ -126,9 +131,9 @@ class Sync:
 
     @_action
     def changed(self, room, *, joined=False):
-        require(self.active and self.groups)
+        require(self.active and (self.groups or self.membership))
         self._announce(_identifier(room))
-        if joined and room in self._rooms and self._resume:
+        if self.groups and joined and room in self._rooms and self._resume:
             # An older backup may have needed fresh consent when this peer
             # already sent its inventory. Ask once the local decision is durable.
             self._need_inventory = True
@@ -144,7 +149,7 @@ class Sync:
                 yield dict(type='HAVE', room=room, ids=ids[start:start + PAGE])
 
     def _inventory(self):
-        if self.groups:
+        if self.groups or self.membership:
             self._announce()
         if not self._paged:
             for frame in self._pages():
@@ -216,7 +221,8 @@ class Sync:
             require(self._same_link(frame), "This approval belongs to a different connection.")
             if not self._remote:
                 self._remote = True
-                self.groups = (self._group_states is not None and
+                self._peer_membership = type(frame.get('membership')) in (int, float) and frame['membership'] == 1
+                self.groups = (not self._paged and self._group_states is not None and
                                type(frame.get('groups')) in (int, float) and frame['groups'] == 1)
                 self._resume = type(frame.get('resume')) in (int, float) and frame['resume'] == 1
                 self._attach()
@@ -229,7 +235,8 @@ class Sync:
             return
 
         if kind == 'GROUP':
-            require(self.groups and frame.keys() == {'type', 'state'} and type(frame['state']) is dict)
+            require((self.groups or self.membership) and frame.keys() == {'type', 'state'}
+                    and type(frame['state']) is dict)
             if self._on_group(frame['state']):
                 self.changed(frame['state']['id'])
             return

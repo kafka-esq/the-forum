@@ -62,6 +62,7 @@ async function dispatch(action,key,review){
     case 'more-copies':return refreshSharing(true);
     case 'locate-copy':return locateCopy(key);
     case 'post-actions':return messageMenu(key);
+    case 'update-topic':return beginTopicUpdate(key);
     case 'share-post':if(mode==='web')return sharePost(key);
       return;
     case 'protections':return showProtections();
@@ -148,7 +149,9 @@ async function dispatch(action,key,review){
         await checkMeetingMember(p,p.host.info().remote);
         if(!current()||!activeMeeting(p))return;
       }
-      const ready=p.scope?{room:p.scope}:p.relay?{}:{groups:1};
+      // This choice is per contact and per session. It never enables group posts.
+      p.allowMembership=!!(p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
+      const ready=p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
       if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;

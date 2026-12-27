@@ -129,6 +129,41 @@ function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,ident
   function announce(entry,to){
     links.get(to)?.emit({type:'GROUP',state:visibleState(entry,to)});
   }
+  // A site-relayed personal link may opt in to *pending* introductions and
+  // decisions. It is never in routes(), which would allow group post traffic.
+  // Reserve at most eight distinct conversations per organizer per session.
+  function track(link,s){
+    const rooms=link.membership;
+    if(!rooms.has(s.id)){
+      let count=0;
+      for(const row of rooms.values())if(row.creator===s.creator)count++;
+      if(count>=8)return null;
+      rooms.set(s.id,{creator:s.creator});
+    }
+    const row=rooms.get(s.id);
+    return row.creator===s.creator?row:null;
+  }
+  function offerMembership(entry,to,finish=false){
+    const link=links.get(to),s=entry.state,self=me().id;
+    if(!link?.membership||!s||to===self||!same(personal(to),list(entry).find(p=>p.id===to)))return;
+    if(active(s)&&!finish)return;
+    if(s.creator===self){
+      // Never echo the two-person fragment to a guest who already agreed.
+      if(!full(s)&&participant(s,to))return;
+      if(!active(s)&&s.joins.some(j=>j.id===to))return;
+    }else if(s.creator!==to||!participant(s,self)||(full(s)&&!s.joins.some(j=>j.id===self)))return;
+    const row=track(link,s);
+    if(!row)return;
+    const state=visibleState(entry,to);
+    // Signatures merge monotonically. Coalesce replays, including repeated
+    // pending requests against an already completed roster.
+    const mark=JSON.stringify([introIDs(state),state.joins.map(j=>j.id)]);
+    if(row.mark!==mark&&link.emit({type:'GROUP',state}))row.mark=mark;
+  }
+  function syncMembership(to){
+    if(!links.get(to)?.membership)return;
+    for(const entry of entries.values())if(entry.state&&!active(entry.state))offerMembership(entry,to);
+  }
   async function sync(to){
     if(!links.get(to)?.groups)return;
     for(const entry of entries.values()){
@@ -167,6 +202,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,ident
     for(const row of rows){
       const {id,count}=row,revision=relayEncode(row.nonce);
       let entry=entries.get(id);
+      const prior=entry?.state;
       const updated=entry?.revision!==revision;
       if(updated){stopDirect(entry);entry=await install(row,revision);}
       if(!Number.isSafeInteger(count)||count<entry.count||(!entry.engine&&count))throw stale();
@@ -185,9 +221,14 @@ function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,ident
         }
       }
       entries.set(id,entry);changed=true;
-      if(updated&&entry.state)for(const to of routes(entry)){
-        announce(entry,to);
-        if(entry.engine)await syncPair(entry,to);
+      if(updated&&entry.state){
+        for(const to of routes(entry)){
+          announce(entry,to);
+          if(entry.engine)await syncPair(entry,to);
+        }
+        const finishing=prior&&!active(prior)&&(prior.creator===me().id||
+          !prior.joins.some(j=>j.id===me().id));
+        for(const p of list(entry))offerMembership(entry,p.id,!!finishing);
       }
     }
     return changed;
@@ -275,7 +316,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,ident
     validateProfiles(state,null);
     if(!await change(id,prior,state))throw stale();
   }
-  async function acceptState(from,input,{file=false,save=true}={}){
+  async function acceptState(from,input,{file=false,save=true,membership=null}={}){
     const incoming=await wire.inspect(input),id=incoming.id,self=me();
     const creator=incoming.creator,guest=creator!==self.id;
     // Files travel only along the two organizer/guest relationships.
@@ -285,6 +326,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,ident
     // committed state. Never overwrite or resurrect a local dismissal.
     for(let attempt=0;attempt<3;attempt++){
       await refresh();
+      if(membership&&(closed||links.get(from)!==membership))return false;
       const prior=entries.get(id);
       if(prior&&!prior.state)return false;
       const sender=personal(from);
@@ -297,7 +339,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,ident
         if(from!==creator||!guest||incoming.introductions.length!==1||incoming.nonce)return false;
         // Bound unattended requests per approved contact, including on restart.
         if([...entries.values()].filter(e=>e.state?.creator===creator&&!participant(e.state,self.id)).length>=8)return false;
-        if(entries.size>=500)return false;
+        if(entries.size>=500||membership&&!track(membership,incoming))return false;
         if(!save||await change(id,null,incoming,null,sender))return result(true);
         continue;
       }
@@ -312,18 +354,35 @@ function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,ident
         if(!full(incoming)||(!full(s)&&from!==creator))return false;
         if(!same(self,participant(incoming,self.id)))return false;
       }
+      if(membership&&!track(membership,incoming))return false;
       // A newer copy of our own profile may already have joined. An older
       // restored copy still needs local roster review before activating.
       const next=merge(s,{...incoming,joins:incoming.joins.filter(j=>j.id!==self.id)});
       if(s.introductions.length===next.introductions.length&&s.joins.length===next.joins.length)return result(false);
       const checked=await wire.inspect(next,prior.targets||undefined);
       validateProfiles(checked,prior.targets);
+      if(membership&&(closed||links.get(from)!==membership))return false;
       if(!save||await change(id,prior,checked,prior.targets,sender))return result(true);
     }
     return false;
   }
   async function receive(from,frame){
-    if(!links.get(from)?.groups)return false;
+    const link=links.get(from);
+    if(link?.membership){
+      if(frame.type!=='GROUP'||Object.keys(frame).length!==2||!Object.hasOwn(frame,'state'))return false;
+      const s=frame.state;
+      let accepted;
+      try{accepted=await acceptState(from,s,{file:true,membership:link});}catch{return false;}
+      if(!accepted||closed||links.get(from)!==link)return false;
+      // A returning member may have missed the last decision. Answer their
+      // verified pending state without enumerating any completed groups.
+      const entry=entries.get(accepted.id);
+      if(entry?.state&&active(entry.state)&&!active(s)&&
+         (s.creator===me().id||full(s)&&!s.joins.some(j=>j.id===me().id)))
+        offerMembership(entry,from,true);
+      return true;
+    }
+    if(!link?.groups)return false;
     // A personal link may survive a group departure in another tab.
     await refresh();
     if(closed||!links.get(from)?.groups)return false;
@@ -464,7 +523,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,ident
     throw Error('This group file could not be opened.');
   }
   return {
-    stateRange,stateKey,historyKey,indexKey,load,sync,receive,packPost,
+    stateRange,stateKey,historyKey,indexKey,load,sync,syncMembership,receive,packPost,
     activeRevision:id=>entries.get(id)?.engine?entries.get(id).revision:null,
     close(){closed=true;for(const entry of entries.values())stopDirect(entry);},
     hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),

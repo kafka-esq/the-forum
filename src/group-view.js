@@ -40,12 +40,15 @@ function groupRows(){
     return tab('group-review',g.name,next+' · '+groupFormat(g),'people',g.id);
   }).join('');
 }
-function groupRibbon(g){
-  const others=g.profiles.filter(p=>p.id!==profile.id);
-  const connected=others.filter(p=>{
+function groupConnections(g){
+  return g.profiles.filter(p=>p.id!==profile.id).filter(p=>{
     const direct=specificLink(g,p.id);
     return (direct&&!direct.paused)||pairRoute(p);
   }).length;
+}
+function groupRibbon(g){
+  const others=g.profiles.filter(p=>p.id!==profile.id);
+  const connected=groupConnections(g);
   const paused=others.some(p=>specificLink(g,p.id)?.paused||(links.get(p.id)?.groups&&links.get(p.id).paused));
   return '<div class="ways">'+button('group-connect',connected?connected+' connected':paused?'Reconnecting…':'Connect together',
     connected?'':'primary',connected?'lock':'qr',g.id)+
@@ -95,7 +98,8 @@ function newGroupForm(ids=[],name='',format='chat'){
         '<p class="break"><b>'+groupName(name)+'</b> · '+groupFormat(settings)+' for three</p>'+
         groupRoster({profiles:[profile,...invitees],creator:profile.id})+
         '<p>Both people will see your name, your public keys and this group name. Keep their names out of the title.</p>'+
-        '<p class="sub">Each person can agree to an introduction, then decide whether to join. Connect live or send each guest a private membership file. The group starts empty when everyone joins.</p>'+
+        '<p class="sub">Each guest approves an introduction and then decides whether to join. The group starts empty.</p>'+
+        (relayAvailable()?'<p class="sub">For a chat via this site, both people must enable invitations when comparing codes. You can also share a membership file privately.</p>':'')+
         button('group-create','Create and invite','primary','people')+button('group-edit','Edit','secondary')+button('close','Cancel','link')+'</div>');
       groupPanels.set($('group-preview'),settings);
       groupFocus();
@@ -168,6 +172,7 @@ async function sharePost(id){
 }
 function groupRouteHint(id){
   if(links.get(id)?.paused)return 'Private chat · Reconnecting…';
+  if(links.get(id)?.membership)return 'Via this site · Invitations enabled';
   if(links.get(id)?.relay)return 'Via this site · Chat and board only';
   return links.get(id)?.groups?'Private chat · Group link open here':
     links.has(id)?'Private chat · Group link unavailable':'Open private chat';
@@ -177,7 +182,7 @@ function groupRoutes(g){
   const routes=groupProfiles(g).filter(p=>p.id!==profile.id&&contacts.some(c=>c.id===p.id));
   if(!routes.length)return '';
   return '<div class="stack tight"><p class="sub">'+(relayAvailable()?
-    'For live invitations, choose <b>Connect together</b> in your private chat on the same Wi-Fi. A chat connected via this site can’t carry invitations. You can exchange membership files instead.':
+    'In your private chat, choose <b>Connect together</b>. If you use this site, both select <b>Exchange pending group invitations and decisions</b> when comparing codes.':
     'Together now? Open the private chat below and choose <b>Connect together</b> over Wi-Fi.')+'</p>'+
     routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
 }
@@ -246,6 +251,11 @@ function membershipOptions(g,highlight=false,completeFrom=null){
     recipients.map(send).join('')+
     (known?'<details id="group-resend"><summary>Need another copy?</summary>'+send(known)+'</details>':'')+
     (active?'':button('receive','Open membership file','link','folder'))+'</div>';
+  if(!active&&recipients.every(p=>{
+    const link=links.get(p.id);
+    return link?.membership&&!link.paused;
+  }))return '<p>Invitations and decisions can travel through your open chats. Group posts stay separate.</p>'+
+    '<details id="group-files"><summary>Use files instead</summary>'+choices+'</details>';
   const label=highlight?(mine?'Send the final agreement':'Send your decision to the organizer'):
     (mine?'Send another copy of the final agreement':'Send another copy of my decision');
   return active?'<details id="group-files"'+(highlight?' open':'')+'><summary>'+
@@ -269,7 +279,7 @@ function groupReview(id,handoff=false,completeFrom=null){
       button('group-join','Join group','primary','check',id);
   }else if(active){
     html+=membershipOptions(g,handoff,completeFrom)+(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
-      '<p>All three members can read and share posts. Connect directly in this group or through a private chat you both approve.</p>'+
+      '<p>All three members can read and share posts. Open a connection in this group to share posts. Direct Wi-Fi chats can also carry shared groups. Private chats via this site never carry group posts.</p>'+
       groupRoster(g)+'<div id="group-live" class="stack tight"></div>'+
       (here===id?button('group-connect','Connect together','secondary','qr',id):'')+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
       groupProfiles(g).filter(p=>p.id!==profile.id).map(p=>button('group-pack','Send to '+p.name,'secondary break','lock',p.id)).join('')+
@@ -278,6 +288,7 @@ function groupReview(id,handoff=false,completeFrom=null){
     const joining=g.introduced.length===3;
     html+='<p role="status"><b>'+(joining?g.joined.length+' of 3 have joined':'Waiting for introductions')+'</b></p>'+
       '<p>'+(joining?'The group opens when all three join.':mine?'Each person can agree to an introduction before reviewing the group.':'You allowed an introduction. You’ll review everyone once both agree.')+'</p>'+
+      '<p class="sub">Someone may be offline or may have declined privately. You can stop waiting here and start a fresh invitation. Other copies may still be waiting.</p>'+
       (g.profiles.length===3?groupRoster(g):'')+
       membershipOptions(g);
   }
@@ -401,5 +412,5 @@ async function groupAction(action,key){
   else return;
   showBook();
   if(dialog.open&&(panel.isConnected||groupPanels.get($('group-panel'))?.id===id))
-    groupReview(id,action==='group-join'&&!links.get(g.creator)?.groups);
+    groupReview(id,action==='group-join'&&!links.get(g.creator)?.groups&&!links.get(g.creator)?.membership);
 }

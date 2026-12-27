@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { conversationThreads, newIdentity, signPost, verifyPost } from '../src/core.mjs';
+import { topicUpdate, topicUpdatePrefix, conversationThreads, newIdentity, signPost, verifyPost } from '../src/core.mjs';
 
 const room = 'discussion';
 const reply = (event, depth) => ({ event, depth });
@@ -47,6 +47,38 @@ test('a signed reference cannot join two rooms or change the other room’s acti
   ]);
   assert.deepEqual(conversationThreads('private', events), [topic(privatePost)]);
   assert.deepEqual(conversationThreads('empty', events), []);
+});
+
+test('only the author can update the title, using a direct signed reply on the same board', async () => {
+  const [a,b] = await Promise.all([newIdentity(),newIdentity()]);
+  const root = await signPost(a,room,'Supper at six',null,10);
+  const plain = await signPost(a,room,'Is seven all right?',root.id,15);
+  const change = topicUpdatePrefix+'Supper at seven';
+  const others = [
+    plain,
+    await signPost(b,room,change,root.id,30),
+    await signPost(a,'elsewhere',change,root.id,31),
+    await signPost(a,room,change,plain.id,32),
+    await signPost(a,room,'I wrote\n'+change,root.id,33)
+  ].map(event=>reply(event,1));
+  assert.equal(topicUpdate(root,others),null);
+  assert.equal(topicUpdate(plain,others),null);
+  const update = await signPost(a,room,change,root.id,20);
+  assert.equal(topicUpdate(root,[...others,reply(update,1)]),update);
+  assert.deepEqual(await verifyPost(root),root);
+  assert.deepEqual(await verifyPost(update),update);
+  assert.equal(root.content,'Supper at six');
+});
+
+test('board updates converge on timestamp then ID after reordering and replay', async () => {
+  const author = await newIdentity();
+  const root = await signPost(author,room,'The plan',null,10);
+  const edits = await Promise.all(['One','Two','Three'].map((text,i)=>
+    signPost(author,room,topicUpdatePrefix+text,root.id,i===0?15:20)));
+  const expected = edits[1].id>edits[2].id?edits[1]:edits[2];
+  for (const rows of [edits,edits.slice().reverse(),[edits[2],...edits,edits[0]]]) {
+    assert.equal(topicUpdate(root,rows.map(event=>reply(event,1))),expected);
+  }
 });
 
 // These fixtures exercise ordering and traversal after signature verification.

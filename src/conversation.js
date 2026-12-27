@@ -83,10 +83,10 @@ function openShell(){
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
    '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
-   '<form id="composer"><div id="post-status" class="row" hidden><span role="status" class="fill">Saved on this device. Refresh to see your post.</span>'+button('refresh-posts','Refresh','link','refresh')+'</div><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
+   '<form id="composer"><div id="post-status" class="row" hidden><span role="status" class="fill">Saved on this device. Refresh to see your post.</span>'+button('refresh-posts','Refresh','link','refresh')+'</div><div id="send-hint" class="sub"></div><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience send-hint" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
   $('search').oninput=()=>{search=$('search').value;renderList();};
-  $('write').oninput=()=>{drafts.set(here,{text:$('write').value,parent:reply});if(mode==='desktop')cacheDraft();else if(mode==='web')saveWebDraft();sizeComposer();};
+  $('write').oninput=()=>{drafts.set(here,{text:composerText(),parent:reply});if(mode==='desktop')cacheDraft();else if(mode==='web')saveWebDraft();sizeComposer();};
   $('write').onkeydown=e=>{
     if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&(e.ctrlKey||e.metaKey||(!narrow.matches&&current()?.format==='chat'))){
       e.preventDefault();if(!$('deliver').disabled)$('composer').requestSubmit();
@@ -113,12 +113,13 @@ function emptyInvite(){
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
+  if(r.group&&!groupConnections(r.group))return 'For all 3 members · No live group link here';
   if(r.group)return ([...links.values()].some(p=>p.scope===r.id&&p.relay)?'Via this site · ':'')+'All 3 group members can read this';
   if(r.peer&&links.get(r.peer)?.paused)return 'Reconnecting…';
   if(r.peer){
     const link=links.get(r.peer);
     if(!link)return 'No link here · Other tabs may sync';
-    if(link.relay)return 'Via this site · Encrypted chat and board only';
+    if(link.relay)return link.membership?'Via this site · Chat, board and invitations':'Via this site · Encrypted chat and board only';
     return link.groups?'Connected · Encrypted between your devices':'Connected · Encrypted chat and board only';
   }
   if(localOnly)return 'Saved group copy · Drafts stay here';
@@ -146,7 +147,7 @@ function renderList(){
     for(const r of list){
       const last=latest.get(r.id);
       const unread=r.dm&&data?.private?Math.max(0,(incomingById.get(r.dm)||0)-(data.private.seen?.[r.dm]||0)):0;
-      const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
+      const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':r.format==='board'&&last.parent?authorName(last)+' · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
       html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+(r.group?groupFormat(r.group)+' · ':'')+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
       if(unconfirmed.has(r.id))html+=sharingButton(r,unconfirmed.get(r.id));
     }
@@ -195,7 +196,7 @@ function showThread(id,jump='',fromHistory=false){
     const item=document.getElementById('post-'+jump);
     // A board topic contains all its replies. Center its own heading,
     // not a descendant several screens below the selected post.
-    const target=item?.querySelector(':scope > .row')||item;
+    const target=item?.querySelector(':scope > .row,:scope > .topic-update')||item;
     target?.scrollIntoView({block:target.clientHeight>$('log').clientHeight?'start':'center'});
     item?.focus({preventScroll:true});
   }
@@ -297,7 +298,17 @@ function refreshCopyStates(room){
     if(detail.textContent!==text)detail.textContent=text;
   }
 }
-function renderPost(e,board=false,depth=0,parent=null){
+function ownTopic(id){
+  return current()?.format==='board'&&all.find(e=>e.id===id&&e.room===here&&e.parent===null&&
+    e.author===profile.id&&!e.private);
+}
+function topicForUpdate(event){
+  if(localOnly||event.author!==profile.id||current()?.format!=='board'||event.private)return;
+  if(event.parent===null)return event;
+  const root=ownTopic(event.parent);
+  if(root&&topicUpdate(root,[{event}]))return root;
+}
+function renderPost(e,board=false,depth=0,parent=null,update=null){
   const own=e.author===profile.id,via=e.status==='received'?'Received':e.status==='stored'?'Stored in mailbox':e.status==='delivered'?'Delivered':e.status==='expired'?'Expired':e.status==='queued'?'Queued':'';
   const showCopy=showCopyState(e);
   const author=own?'You':authorName(e);
@@ -305,10 +316,22 @@ function renderPost(e,board=false,depth=0,parent=null){
   const more=iconBtn('post-actions','Message options','more',e.id,'more');
   const attr=' id="post-'+esc(e.id)+'" tabindex="-1"';
   if(board){
-    const [lead,...rest]=e.content.split('\n');
+    const header=(post,menu)=>'<div class="row">'+avatar(post.author,own?profile.name:author)+
+      '<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(post.time))+' · '+esc(clock(post.time))+'</small>'+
+      (showCopyState(post)?copyState(post):'')+'</span>'+menu+'</div>';
+    const body=text=>{
+      const [lead,...rest]=text.split('\n');
+      return '<div class="body"><h3>'+esc(lead)+'</h3>'+esc(rest.join('\n'))+'</div>';
+    };
     const context=depth>1&&prev?'<button type="button" class="branch-parent" data-act="jump" data-key="'+esc(prev.id)+'">'+ic('reply')+'<span class="cut">'+esc(authorName(prev))+' · '+esc(prev.content.slice(0,90))+'</span></button>':
       !depth&&e.parent?'<small class="sub">Earlier post unavailable</small>':'';
-    return '<article'+attr+' data-depth="'+depth+'" class="'+(depth?'response':'topic')+'"><div class="row">'+avatar(e.author,own?profile.name:author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small>'+(showCopy?copyState(e):'')+'</span>'+more+'</div>'+context+'<div class="body">'+(depth?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
+    const content=update?
+      '<article class="topic-update" id="post-'+esc(update.id)+'" tabindex="-1">'+
+      header(update,iconBtn('post-actions','Message options','more',update.id,'more'))+
+      '<b class="update-label">Updated by the author</b>'+body(update.content.slice(topicUpdatePrefix.length).trim())+'</article>'+
+      '<details class="original"><summary>Original topic</summary>'+header(e,more)+'<div class="body">'+esc(e.content)+'</div></details>':
+      header(e,more)+context+(depth?'<div class="body">'+esc(e.content)+'</div>':body(e.content));
+    return '<article'+attr+' data-depth="'+depth+'" class="'+(depth?'response':'topic')+'">'+content+
       button('reply','Reply','link','chat',e.id)+(depth?'</article>':'');
   }
   const time=esc(clock(e.time))+(via?' · '+esc(via):'');
@@ -341,8 +364,9 @@ function renderPosts(r,focus){
   else if(r.format==='board'){
     const byId=new Map(posts.map(e=>[e.id,e]));
     for(const {root,replies} of conversationThreads(r.id,posts)){
-      html+=renderPost(root,true);
-      for(const {event,depth} of replies)html+=renderPost(event,true,depth,byId.get(event.parent));
+      const update=topicUpdate(root,replies);
+      html+=renderPost(root,true,0,null,update);
+      for(const {event,depth} of replies)if(event!==update)html+=renderPost(event,true,depth,byId.get(event.parent));
       html+='</article>';
     }
   }else{
@@ -351,7 +375,12 @@ function renderPosts(r,focus){
   }
   const changed=lastLog!==html;
   const keep=changed&&focusedPost();
-  if(changed){$('messages').innerHTML=html;lastLog=html;restorePostFocus(keep);}
+  if(changed){
+    const expanded=Array.from($('messages').querySelectorAll('details.original[open]'),el=>el.parentElement.id);
+    $('messages').innerHTML=html;lastLog=html;
+    for(const id of expanded){const details=$(id)?.querySelector('details.original');if(details)details.open=true;}
+    restorePostFocus(keep);
+  }
   if(mode==='web'&&r)refreshCopyStates(r);
   if(focus||(end&&!keep&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='chat'?log.scrollHeight:0;
 }
@@ -371,7 +400,7 @@ function paint(focus=false){
   const status=mode==='preview'?'Practice':mode==='web'?(links.size?([...links.values()].some(p=>!p.paused)?'Connected':'Reconnecting…'):'Saved on this device'):localOnly?'Offline copy':!data.online?'Offline':data.neighbours.length?'Connected':'Waiting for peers';
   const footer='<button class="tab" data-act="settings">'+avatar(profile.id)+'<span class="fill"><span class="cut">'+esc(profile.name)+'</span><span class="sub">'+status+'</span></span></button>'+iconBtn('appearance','Appearance','paint')+iconBtn('settings','Settings','settings');
   replaceIfChanged('me',footer);
-  const head=iconBtn('back','Conversations','back','','back')+(r?img(r):'')+'<div class="fill"><h2 id="conversation-name" class="cut">'+esc(r?.name||'Conversations')+'</h2><div class="sub">'+(r?.dm||r?.peer&&links.has(r.peer)?ic('lock'):'')+'<span id="audience">'+esc(r?blurb(r):'Private by invitation')+'</span></div></div><div class="actions">'+iconBtn('appearance','Appearance','paint')+iconBtn('info','Conversation details','info')+'</div>';
+  const head=iconBtn('back','Conversations','back','','back')+(r?img(r):'')+'<div class="fill"><h2 id="conversation-name" class="cut">'+esc(r?.name||'Conversations')+'</h2><div class="sub">'+(r?.dm||r?.peer&&links.has(r.peer)?ic('lock'):'')+'<span id="audience">'+esc(r?blurb(r):'Private by invitation')+'</span></div></div><div class="actions">'+iconBtn('appearance','Appearance','paint')+(r?iconBtn('info','Conversation details','info'):'')+'</div>';
   replaceIfChanged('title',head);
   let ribbon='';
   if(mode==='preview')ribbon='Try a message. Only you can see this example.'+button('end-demo','Leave example');
@@ -403,7 +432,12 @@ function paint(focus=false){
     if(!r){$('write').value='';reply=null;}
   }
   composer.hidden=!r;
-  if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
+  if(r){
+    const hint=!narrow.matches&&r.format==='chat'?'Enter sends · Shift + Enter adds a line':
+      narrow.matches?'Enter adds a line · Tap Send':'Enter adds a line · Ctrl or ⌘ + Enter sends';
+    if($('send-hint').textContent!==hint)$('send-hint').textContent=hint;
+  }
+  if(r){$('write').placeholder=$('write').dataset.update?'What changed?':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
   if(mode==='web'){refreshGroupReview();refreshSharing();showDraftState();}
   if(mode==='desktop'&&r)renderReply();
@@ -445,13 +479,34 @@ function saveWebDraft(){
     draftWrites.set(d,(d.text?'Draft only in this tab.':'Couldn’t clear the saved draft.')+' Check other tabs and storage before closing.');
   }).finally(()=>{if(mode==='web'&&room===here&&d===drafts.get(room))showDraftState();});
 }
+function composerText(){
+  const field=$('write');
+  return field.dataset.update&&field.value?(topicUpdatePrefix+field.value):field.value;
+}
+function editMode(updating){
+  const field=$('write');
+  field.dataset.update=updating?'yes':'';
+  field.maxLength=2000-(updating?topicUpdatePrefix.length:0);
+}
+function beginTopicUpdate(id){
+  if(!ownTopic(id)||localOnly||!dialog.open)return;
+  if($('write').value||reply)throw Error('Finish your draft or cancel the reply before updating this topic.');
+  setReply(id);
+  editMode(true);renderReply();
+  $('write').placeholder='What changed?';
+  $('write').focus();
+}
 function loadDraft(){
   const r=current();if(!r||!$('write'))return;
   const d=drafts.get(here)||(mode==='desktop'&&cacheEnabled&&!r.dm?storeGet(draftId()):null);
-  reply=d?.parent||null;$('write').value=d?.text??d?.content??'';
+  reply=d?.parent||null;
+  const text=d?.text??d?.content??'';
+  const updating=reply&&ownTopic(reply)&&text.startsWith(topicUpdatePrefix);
+  editMode(updating);
+  $('write').value=updating?text.slice(topicUpdatePrefix.length):text;
   if(mode==='web')showDraftState();
   renderReply();
-  $('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
+  $('write').placeholder=$('write').dataset.update?'What changed?':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
   sizeComposer();
 }
 // A missing parent can mean a mute on another screen, expiry, or an
@@ -481,7 +536,7 @@ function chooseReply(parent){
     '<p>Your text will stay in the writing box. Nothing will be sent.</p>'+
     (to?'<p class="help break">Reply to <bdi>'+esc(authorName(to))+'</bdi> · '+esc(to.content.slice(0,120))+'</p>':
       '<p class="sub break">It will no longer be a reply in <bdi>'+esc(current().name)+'</bdi>.</p>')+
-    button('keep-reply','Keep replying','primary')+
+    button('keep-reply',$('write').dataset.update?'Keep updating':'Keep replying','primary')+
     button('change-reply',to?'Reply here instead':'Use as new '+kind,'secondary'));
   for(const el of dialog.querySelectorAll('[data-act=keep-reply],[data-act=change-reply]'))reviews.set(el,state);
 }
@@ -495,18 +550,20 @@ function decideReply(state,change){
 function renderReply(){
   const el=$('replying'),e=replyTarget();
   el.hidden=!reply;
-  const marker=reply?(e?'shown:':'missing:')+reply:'';
+  const updating=$('write').dataset.update;
+  const marker=reply?(e?(updating?'updating:':'shown:'):'missing:')+reply:'';
   if(el.dataset.target===marker)return;
   el.dataset.target=marker;
   el.innerHTML=!reply?'':'<div class="fill">'+(e?
-    '<b>Reply to '+esc(authorName(e))+'</b><span class="cut">'+esc(e.content)+'</span>':
+    '<b>'+(updating?'Updating topic':'Reply to '+esc(authorName(e)))+'</b><span class="cut">'+esc(e.content)+'</span>':
     '<b>Reply unavailable</b><span class="sub"> Cancel the reply to use your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
-    '</div>'+iconBtn('cancel-reply','Cancel reply','close');
+    '</div>'+iconBtn('cancel-reply',updating?'Cancel update':'Cancel reply','close');
 }
 async function sendMessage(){
   if(saving||localOnly||!current()||unavailableReply()||(mode==='web'&&book.postPending(here)))return;
   const originalDraft=drafts.get(here);
-  const text=$('write').value.trim();if(!text)return;
+  if(!$('write').value.trim()||($('write').dataset.update&&!ownTopic(reply)))return;
+  const text=composerText().trim();
   const r=current(),parent=reply,author=profile.id,startedIn=mode;
   saving=true;sizeComposer();
   try{

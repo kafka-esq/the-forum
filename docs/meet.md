@@ -61,4 +61,17 @@ In step 3 also allow same-origin JSON POSTs to `/relay` of up to 90,000 bytes. P
 2. Both choose **Connect together → Connect via this site**. The first selection starts an encrypted request. No automatic fallback occurs. Compare all five groups of characters directly and approve only if they match. In a chat, check for **Via this site** and send sample posts in both directions. To sync one existing group alone, start inside the group and choose the same member on the other side.
 3. Disconnect on one side. The other side may still show connected until the next timeout. Quit, reopen offline, post separately, reopen online and reconnect. Check for one copy of each change. Try declining, canceling or switching to a file. Stop if any unexpected posts, groups or contacts appear.
 
+### Try a three-person invitation
+
+Use three disposable profiles and a neutral group title. The organizer saves each guest as a contact and each guest saves the organizer. Guests need no personal contact with each other. This trial uses the same encrypted `/relay` path. There is no additional operator setting.
+
+1. Start a group with the two guests. Open the organizer’s private chat with one guest. Both choose **Connect together → Connect via this site**. For the first check, leave **Exchange pending group invitations and decisions** unchecked on one side. Compare codes and approve. The pair’s chat and board should work and the invitation should stay with the organizer.
+2. Reconnect. This time both check the option while comparing the new code. A [terminal user](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md#start-or-join-a-group) chooses **Connect via this site with group invitations** before connecting and uses `/groups` after approval. In the browser, verify **Via this site · Chat, board and invitations**. This permission covers the pending steps between this pair for this connection only.
+3. Check that the first guest sees the title and organizer. Approve introduction to share a name and public keys with the other guest. Repeat with the second guest. Each guest must then review all three profiles and choose whether to join. If you connect one at a time, return to anyone still waiting. Previously saved decisions can travel on a fresh, mutually approved connection.
+4. After all three agree, try a sample group post. Check that it stays out of the personal relay. Open the group on two devices and approve a separate connection inside it to exchange group posts.
+
+A personal relay handles up to eight distinct groups per organizer in one session. Each recipient can also keep up to eight unanswered invitations from an organizer. Resolve outstanding offers before trying more. If either client lacks the option or the relay stops, use [membership files](browser-protocol.md#membership-files) or a direct connection with group support. A relay cannot grant membership. The clients apply the [signature and consent rules](browser-protocol.md#pending-invitations-over-a-relay).
+
+### Relay privacy
+
 The host matches simultaneous requests in memory. It forwards encrypted packets, including conversation traffic. Even without logs it can observe network addresses, timing, approximate sizes and repeated attempts. A proxy could record them. A compromised client or operator serving modified code could expose content. Session keys and the [relay protocol](browser-protocol.md#optional-live-relay) need independent review. This beta is for fictional data. Leave forwarding off unless the operator and both participants accept the trade-off.

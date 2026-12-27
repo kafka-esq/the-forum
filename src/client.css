@@ -117,6 +117,11 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .topic{border:1px solid var(--line);border-radius:var(--radius);padding:1rem 1.2rem;display:grid;gap:.64rem}
 .topic .body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 .topic h3{overflow-wrap:anywhere}
+.topic-update{display:grid;gap:.55rem;min-width:0}
+.topic-update .update-label{color:var(--high);font-size:.87rem}
+.topic .original{border-left:2px solid var(--line);padding-left:.7rem;min-width:0}
+.topic .original summary{min-height:44px;line-height:1.4;padding:.6rem 0;color:var(--muted)}
+.topic .original .body{padding-block:.4rem;color:var(--muted)}
 .topic .tab{font-weight:500;padding:.5rem;align-items:flex-start}
 .topic .response:not([data-depth="1"]){margin-left:clamp(.9rem,4vw,2rem);border-left:2px solid var(--line)}
 .topic .response .link{padding:.3rem 0;min-height:2.2rem}
@@ -226,7 +231,7 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
 }
 #post-status{flex-wrap:wrap;max-width:48rem;margin:auto;font-size:.88rem;overflow-wrap:anywhere}
 #post-status .fill{min-width:min(12rem,100%)}
-#web-draft-status{max-width:48rem;margin:0 auto .35rem;font-size:.8rem;padding-inline:.65rem;overflow-wrap:anywhere}
+#send-hint,#web-draft-status{max-width:48rem;margin:0 auto .35rem;font-size:.8rem;padding-inline:.65rem;overflow-wrap:anywhere}
 
 /* Compare the available width with the reader’s text size. A tall sticky
    heading can cover the very control the user is trying to reach. */
@@ -291,9 +296,11 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
    /* At large type, the two actions must leave space for the draft notice. */
    .statusbar .ways{column-gap:10px}
    .statusbar .ways .extra{display:none}
+   #send-hint{line-height:1.17;padding-inline:0;margin-bottom:2px}
+   #composer:has(#web-draft-status:not([hidden]),#replying:not([hidden])) #send-hint{display:none}
    #web-draft-status{line-height:1.17;padding-inline:0;margin-bottom:2px}
-   #replying[data-target^="shown:"]{margin-bottom:2px;padding-left:6px;font-size:.8rem}
-   #replying[data-target^="shown:"] .fill{display:flex;gap:.3em}
+   #replying:is([data-target^="shown:"],[data-target^="updating:"]){margin-bottom:2px;padding-left:6px;font-size:.8rem}
+   #replying:is([data-target^="shown:"],[data-target^="updating:"]) .fill{display:flex;gap:.3em}
    #replying .fill b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;max-width:75%}
    #replying:not([hidden])+.composebox textarea{max-height:max(1.7rem,14dvh)}
   }

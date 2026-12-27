@@ -63,10 +63,13 @@ def _transport(operation, *args):
 class Session:
     """No contact creation or message exchange before both approvals."""
 
-    def __init__(self, store, channel, expected=None, scope='', notify=lambda event: None, *, groups=False):
-        require(type(groups) is bool and (not groups or (not scope and expected in store.people)),
+    def __init__(self, store, channel, expected=None, scope='', notify=lambda event: None, *,
+                 groups=False, membership=False):
+        require(type(groups) is bool and type(membership) is bool and not (groups and membership))
+        require(not (groups or membership) or (not scope and expected in store.people),
                 'Choose a saved contact to exchange group invitations.')
         self.share_groups = groups
+        self.membership = live_groups.RelayMembership(store, expected) if membership else None
         self.group_notice = lambda room: None
         self.store, self.channel = store, channel
         self.expected, self.scope, self.notify = expected, scope, notify
@@ -78,13 +81,13 @@ class Session:
         self.channel.close()
 
     def offer(self):
-        require(not self.closed and not self.pending and not self.sync)
+        require(not self.closed and not self.pending and not self.sync and not self.membership)
         self.pending = issue(self.store.profile, self.store.signer,
                              self.channel.describe(), scope=self.scope)
         return self.pending['code']
 
     def respond(self, code, review):
-        require(not self.closed and not self.sync)
+        require(not self.closed and not self.sync and not self.membership)
         remote = read(invitation(code), self.pending, self.scope)
         profile = remote['profile']
         contact = self.store.contact(profile, self.expected, self.scope)
@@ -147,6 +150,9 @@ class Session:
         consent = {}
         if self.share_groups:
             consent = dict(group_states=self._visible_groups, on_group=self._accept_group)
+        elif self.membership:
+            consent = dict(membership=True, group_states=self.membership.states,
+                           on_group=lambda state: self.membership.receive(state, self.group_notice))
         self.sync = Sync(self.binding, rooms, lambda frame: _transport(self.channel.send, wire(frame).decode()),
                          attach, receive, self.scope, paged=paged, **consent)
 
@@ -165,7 +171,10 @@ class Session:
         return False
 
     def decide(self, room, action):
-        require(not self.closed and self.sync and self.sync.active and self.sync.groups)
+        require(not self.closed and self.sync and self.sync.active and (self.sync.groups or self.sync.membership))
+        if self.sync.membership:
+            require(self.membership.available(self.expected, room),
+                    'This connection has handled eight invitations. Reconnect or use a membership file.')
         require(action in ('introduce', 'join') and any(
             row[0] == room and row[1] and row[1]['creator'] == self.expected for row in self.store.data[6]))
         live_groups.decide(self.store, room, action)
@@ -197,7 +206,7 @@ class Session:
             if not self.sync.active:
                 require(self.expires > now(), 'The connection request expired.')
             pending = _transport(self.channel.poll)
-            if pending and self.share_groups:
+            if pending and (self.share_groups or self.membership):
                 self.store.verify_current()
             for raw in pending:
                 require(isinstance(raw, str) and len(raw.encode()) <= 49152)
@@ -344,6 +353,8 @@ def confirm(session, via_site=False):
     print('Compare all five groups directly with the other person.')
     if session.share_groups:
         print('Sync your chat, board, group invitations and posts in groups you share with this person.')
+    elif session.membership:
+        print('Sync chat, board and pending group invitations and decisions with this contact. No group posts.')
     else:
         print('Only this group will sync.' if session.scope else 'Your chat and board will sync.')
     print(session.compare())
@@ -363,16 +374,21 @@ def confirm(session, via_site=False):
         time.sleep(0.04)
 
 
-def site_conversation(store, expected, scope):
+def site_conversation(store, expected, scope, *, membership=False):
     from live_relay import Relay
     print('Use a private site you already trust. Never enter a personal invitation or key.')
     channel = Relay(input('Private site origin > '))
     print('Selected site', channel.origin)
     print('The site sees both network addresses, timing and traffic volume. It forwards encrypted messages.')
-    print('Only this group will sync.' if scope else 'Your chat and board will sync.')
+    if membership:
+        print('Your chat and board will sync. If both agree, exchange pending group invitations and decisions '
+              'with this contact for this connection only. No group posts.')
+    else:
+        print('Only this group will sync.' if scope else 'Your chat and board will sync.')
     require(input('Type connect to continue, or Enter to cancel > ').strip() == 'connect', 'Cancelled.')
-    print('Ask the other person to choose Connect via this site now. Press Ctrl+C to cancel.', flush=True)
-    session = Session(store, channel, expected, scope)
+    route = 'Connect via this site with group invitations' if membership else 'Connect via this site'
+    print(f'Ask the other person to choose {route} now. Press Ctrl+C to cancel.', flush=True)
+    session = Session(store, channel, expected, scope, membership=membership)
     try:
         session.relay()
         confirm(session, via_site=True)
@@ -414,7 +430,7 @@ def conversation(store, contact, session=None):
     numbers.update((e['id'], i) for i, e in enumerate(contact.posts, 1))
     for event in contact.posts:
         show(event)
-    shared = session and session.sync.groups
+    shared = session and (session.sync.groups or session.sync.membership)
     if session:
         session.notify = incoming
         if shared:
@@ -426,10 +442,14 @@ def conversation(store, contact, session=None):
                 stage = live_groups.status(store, row)
                 if seen.get(room) != stage:
                     seen[room] = stage
-                    print('Group update ·', live_group_ui.summary(store, contact.other), '· type /groups', flush=True)
+                    summary = live_group_ui.summary(store, contact.other, session)
+                    print('Group update ·', summary, '· type /groups', flush=True)
+                    if session.sync.membership and stage == 'active':
+                        print('Everyone has joined. Reopen the conversation list and choose Group only '
+                              'to read or post.', flush=True)
             session.group_notice = notice
-            print(live_group_ui.summary(store, contact.other), '· type /groups')
-        elif session.share_groups:
+            print(live_group_ui.summary(store, contact.other, session), '· type /groups')
+        elif session.share_groups or session.membership:
             print('This connection supports only your private chat and board.')
     print('Connected. Keep both clients open.' if session else 'Offline. Messages stay here until a later connection.')
     if 'chat' in rooms:
@@ -548,12 +568,14 @@ def run(args):
                   ('Connect via this site', 'site')]
         if contact and not isinstance(contact, Group):
             routes.append(('Connect and sync shared groups', 'groups'))
+            routes.append(('Connect via this site with group invitations', 'membership'))
         route = choose('How would you like to continue?', routes) if contact else 'direct'
         if route == 'offline':
             return conversation(store, contact)
-        expected, scope, first = target(store, contact, via_site=route == 'site', groups=route == 'groups')
-        if route == 'site':
-            return site_conversation(store, expected, scope)
+        site = route in ('site', 'membership')
+        expected, scope, first = target(store, contact, via_site=site, groups=route == 'groups')
+        if site:
+            return site_conversation(store, expected, scope, membership=route == 'membership')
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw, launch(pw) as browser:
             page = browser.new_page()

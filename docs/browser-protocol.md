@@ -14,6 +14,7 @@ The browser peer implementation is called **Pocket** in the source. It shares th
 | People can transfer files at different times | Each person approves the other’s signed contact card, then exchanges encrypted updates | Signed events, including replies. Each person exports an update to send their own changes. |
 | Two saved contacts want to meet | Exchange introductions and approvals on live links with the organizer, together or at different times | Once all three join, share group posts on approved links or by encrypted file. |
 | Both already know each other on a site offering [optional reconnection](#optional-same-site-exchange) | Both request a short-lived exchange, compare the code and approve | Same direct connection as QR or text. No posts travel through the helper. |
+| Saved contacts on different networks have access to the same [private relay](#optional-live-relay) | Both select the site, compare the code and approve | Private chat and board. Both can also opt in to [pending invitations](#pending-invitations-over-a-relay) for this session. |
 | Two members return to the same active group | Both choose Connect together from inside the group on 2.9 or later | Only that group’s posts, without creating a personal contact |
 | Neither person can reach the other | Write locally | The device keeps its own changes until the next successful exchange. |
 
@@ -56,6 +57,12 @@ event = {id: H(payload), room, author, time, parent, content, signature: S(paylo
 ```
 
 Require the room to belong to this pair, the author to be one of its two members, the hash to match and the signature to verify with that author’s key. Store each event ID once. Display events by ascending time and then ascending ID. Times come from participants’ clocks. A missing ID never commands deletion.
+
+### Author updates on boards
+
+The main client in 2.22.0 can show a signed correction at the head of a board topic. This optional convention adds no fields. After verification, look for a direct reply to a known root in the same board by the same signing ID. Its content must begin with the exact ASCII line `Topic update:` followed by one LF and a nonblank body. A matching reply written by hand has the same effect. Choose the greatest (time, ID) using the order above. Clock skew can affect this choice. Use the first line of the trimmed body as the new heading and show the rest beneath it.
+
+Show the original on request and retain all replies, including earlier updates. Keep the original ID as the target of topic replies. A person sharing a single post sends only the selected event. Without the original, leave an update as an ordinary reply until the root arrives. Never infer permission from display names. A client that does not implement the convention simply displays the signed reply. This cannot retract a message or change anyone else's copy of the original.
 
 ### Interoperability example
 
@@ -211,12 +218,39 @@ The operator can correlate addresses, timing, sizes and identical first slots in
 
 1. For each round use HKDF-SHA-256 as above, but salt it with the UTF-8 domain `common-room.site-link.v1`. Use compact UTF-8 JSON `[origin,room,lowerId,higherId,...parameters]` as info. Split the 96 bytes into slot, side 0 key and side 1 key. Send the same three fields as above to `POST /relay` with the same HTTP and credential rules, an independent random nonce per request, at most 90,000 bytes of JSON and a packet of 72 to 65,576 bytes before encoding. Use opposite keys to send and open. Match only within this path. Require a 200 and a valid authenticated response except for the initial 204 retry below. A request times out on the host at 20 seconds and the client at 26.
 2. **Hello.** The initial HKDF input is the same long-term box key agreement as for meeting. Parameters are `["hello",window]`, where `window=floor(UnixMilliseconds/300000)`. Exchange a fresh raw 32-byte NaCl box public key on each side. Only on 204 repeat this round up to two more times with a new key pair and recalculated window. Reject identical ephemeral keys and all-zero agreement results. Hash the compact UTF-8 JSON `[domain,origin,room,lowerId,higherId,window,lowerEphemeral,higherEphemeral]` with SHA-256. Ephemeral keys use base64url in signing ID order. Encode the digest as the session `binding`.
-3. **Open.** For all subsequent rounds use the raw ephemeral X25519 agreement result as HKDF input. Parameters `["open",binding]` carry the raw 32-byte digest in each direction. Require equality. Discard the ephemeral secret. Bound initial connection to 85 seconds. Compare the first ten digest bytes as five hexadecimal groups of four characters through another trusted channel. Require local confirmation and matching `READY` with `binding` before exchanging history. Include `resume:1` and, for a group only, the chosen `room`. Never negotiate `groups:1` on this route. A personal link can carry the pair’s chat and board only. A group link can carry that one group’s posts only. Recheck the saved keys and membership before attachment.
+3. **Open.** For all subsequent rounds use the raw ephemeral X25519 agreement result as HKDF input. Parameters `["open",binding]` carry the raw 32-byte digest in each direction. Require equality. Discard the ephemeral secret. Bound initial connection to 85 seconds. Compare the first ten digest bytes as five hexadecimal groups of four characters through another trusted channel. Require local confirmation and matching `READY` with `binding` before exchanging history. Include `resume:1` and, for a group only, the chosen `room`. Never negotiate `groups:1` on this route. A personal link carries the pair’s chat and board, with an optional [exchange of pending decisions](#pending-invitations-over-a-relay). A group link can carry that one group’s posts only. Recheck the saved keys and membership before attachment.
 4. **Transfer.** Open two independent streams. For each sending side start a counter at zero. Use parameters `["data",binding,sendingSide,counter]` and increment after each successful round, stopping before unsafe integers. The sender submits a compact UTF-8 JSON array of zero to 32 frame objects. Each frame fits 49,152 bytes. Pad the array with zero bytes to the smallest multiple of 256 that fits, up to 65,536 bytes. Send an empty array after ten idle seconds. The receiver submits 32 zero bytes on this slot, processes frames in order and then waits on the next slot. Reject unexpected contents, padding or order. A match proves only that a request waited. It gives no evidence the post reached storage. Limit the outgoing queue to 256 frames and 1 MiB.
 5. **History.** Send `HAVE` inventories in pages of at most 128 IDs with an additional positive safe integer `page` starting at 1 and increasing across rooms and fresh inventories on this connection. Include a page for an empty room. Allow one page outstanding per direction. After processing the inventory and draining the missing-post requests, reply `{type:"NEXT",room,page}`. Advance only on the exact outstanding pair of room and page. A timed-out request can be retried at the next reconciliation. NEXT grants flow control only. Keep live announcements unnumbered and group adjacent announcements only within the same room. A new synchronization request during paging schedules one further pass. Direct transports retain their existing frames.
 6. **Stop.** Cancel all pending requests and discard the session on failure, disconnect, shutdown or loss of scope. Never reuse a slot after an interrupted transfer. Reconnect with a fresh exchange and both approvals. A previously connected peer may take a timeout to notice the loss.
 
 The helper forwards ciphertext, without durable storage. It can observe both addresses, correlate first slots for a five-minute window, estimate sizes and traffic direction, and interrupt traffic. A site able to replace the client could read its data. There is no independent review of this composition. Treat this as an experimental extension. The independent Python terminal in 2.16.1 supports the same exchange and inventory pages, including connection to a 2.16 browser or another terminal. The terminal obtains the site from a user-entered origin on each attempt. It initiates no discovery requests or background connections. The linked desktop does not implement forwarding.
+
+#### Pending invitations over a relay
+
+A saved pair can agree to exchange signed [consent records](#consent-records) on their personal relay. Each person chooses on every connection. This extends the encrypted frame exchange on `/relay`. It requires no new server capability, endpoint or file format.
+
+| Local choice | First confirmation after comparing the code |
+| --- | --- |
+| Private chat and board, the default | `{type:"READY",binding,resume:1}` |
+| Also exchange pending invitations and decisions with this contact | `{type:"READY",binding,resume:1,membership:1}` |
+| One existing active group only | `{type:"READY",binding,resume:1,room}` |
+
+Require the expected binding and scope. A personal confirmation has no `room` field. Use only the first matching `READY` from the peer. Enable this exchange only after both approvals and only when both personal relay confirmations carry numeric `membership:1`. Missing, boolean, string or unknown values leave the chat and board available without invitations. A repeated confirmation cannot upgrade the session. Ignore this capability on direct and single-group connections. Never set `groups:1` on a relay or retain the choice for the next session.
+
+Send exactly `{type:"GROUP",state}` with the same verified records and recipient restrictions as [membership files](#membership-files). Omit the file envelope, local target list and all posts. Limit each exchange to the organizer and one pinned guest. Never route decisions between two guests on this relay, even if they have saved each other as contacts. Apply the following rules at attachment, during an authorized `RESYNC` and after saving a change.
+
+| Sender | Eligible pending state for this recipient |
+| --- | --- |
+| Organizer | Send an offer with only the organizer’s records to a guest who has yet to introduce themselves. Never echo a two-person fragment. After both introductions, send the full roster and nonce only to a guest whose join is still missing. |
+| Guest | Send nothing for viewing an offer. After local approval, return the two introductions to the organizer with the organizer’s join and `nonce:""`. Once the full roster arrives, send it back only after reviewing everyone and signing the local join. |
+
+Verify every signature and saved profile before merging. Save a decision before announcing it to eligible connected contacts. Preserve local dismissals. A restored guest profile must still approve its own introduction and review the roster locally, even when another copy previously joined.
+
+Do not enumerate completed memberships at attachment or on `RESYNC`. When a group first becomes active, the organizer can pass the final agreement to its guests and a guest whose own join completes the group can return it to the organizer. A member who already has the final agreement may also answer a verified pending state for that group. The organizer can answer a guest’s introduction or pending signed join. An active guest can answer a complete roster missing that guest’s join. A lone offer or a completed agreement never triggers a final reply.
+
+Track at most eight distinct group IDs per organizer per connection across sends and receives. Allow later steps for tracked IDs. Coalesce repeated copies of the same visible introduction and join signers. Keep the separate limit of eight unanswered offers per organizer across sessions. To continue after an interruption or reach additional proposals, resolve outstanding invitations, reconnect with fresh approvals or send a membership file.
+
+The pair’s only inventory rooms remain its chat and board. Even unanimous approval gives this relay no group post route. For group posts, [connect inside the active group](#connect-inside-a-group), use a direct link with negotiated group support or exchange encrypted group updates.
 
 ### Description handling
 
@@ -237,7 +271,7 @@ Each client sends the following control message over the channel only when its o
 {type:"READY", binding}
 ```
 
-Clients supporting three-person conversations send `{type:"READY", binding, groups:1}`. Enable group frames on this connection only if both sides advertise the numeric value `1`. Use the first matching confirmation from the peer. A missing or unknown value keeps the connection pair-only. Reject a `room` field on a personal connection.
+On a direct personal connection, clients opting into shared group synchronization send `{type:"READY", binding, groups:1}`. Enable group frames on this connection only if both sides advertise the numeric value `1`. Use the first matching confirmation from the peer. A missing or unknown value keeps the connection pair-only. Reject a `room` field on a personal connection.
 
 Require local approval **and** a matching incoming `READY` before attaching the remote contact or synchronizing any history. A remote confirmation can arrive first. Close on a mismatched binding or premature conversation frames. This control step belongs to [the client](https://github.com/kafka-esq/the-forum/blob/main/src/client.js) above the WebRTC transport and storage modules. An alternate client must implement it to work with the supplied interface.
 
@@ -263,7 +297,7 @@ The reference transport accepts frames up to 48 KiB. At 1 MiB of buffered data, 
 
 A saved contact identifies a person’s profile. A WebRTC link supplies a temporary route. The two approvals authorize one connection and its original scope. Never persist or reuse the offer, reply or session approval as a way to open a new channel.
 
-Both sides may include numeric `resume:1` in their first matching `READY`. Preserve any existing `groups:1` or group-only `room` field. After mutual approval on that live connection, peers supporting this option may ask for an inventory in the other direction.
+Both sides may include numeric `resume:1` in their first matching `READY`. Preserve the original scope and any negotiated direct `groups:1` or relay `membership:1` permission. After mutual approval on that live connection, peers supporting this option may ask for an inventory in the other direction.
 
 ```js
 {type:"RESYNC", binding}        // personal link
@@ -306,9 +340,9 @@ join = {id:p.id, signature:S_p(["common-room.pocket.join.v1", id, p.id])}
 - The organizer generates `nonce = B(randomBytes(32))`, computes the group ID and signs both records. Keep the target list local. Each offer carries only the organizer’s two records and `nonce:""` in place of the secret nonce. Accept a new offer only from its organizer. Pocket retains up to eight unanswered offers per organizer.
 - Send no group response just for reading an offer. On approval a guest returns the same partial state with their own introduction added. Before all three introductions exist, include only the organizer’s join, omit the other guest’s profile and keep the nonce field empty on the wire. The organizer checks guests against the original list. A guest cannot verify the complete roster commitment at this stage.
 - The organizer sends all three introductions and the original nonce once both guests agree. A guest must have authorized introduction and receive the first complete roster from the organizer. Recompute the ID from the introduced profiles and verify the local profile. Show all three profiles before adding the guest’s join signature.
-- Merge verified records by signer for the same proposal. Reject conflicting profiles or changed terms. Preserve prior approvals when replaying older states. Once introduced, resend current state on reconnection and after changes. Require all three introductions and all three joins locally before exchanging inventory, writing posts or accepting updates.
+- Merge verified records by signer for the same proposal. Reject conflicting profiles or changed terms. Preserve prior approvals when replaying older states. On direct links with negotiated group support, resend current state on reconnection and after changes. On personal relays follow the narrower [pending invitation rules](#pending-invitations-over-a-relay). Require all three introductions and all three joins locally before exchanging inventory, writing posts or accepting updates.
 
-The terminal stores a decision before announcing it. If an old profile is restored before its local join, a later signature returned by a peer does not replace a fresh roster review in that profile. Ignore posts until the local decision is recorded. After rejoining, the terminal can use a negotiated `RESYNC` to request inventory missed while awaiting consent. Restoring an old copy cannot recall earlier disclosures or restore later local dismissal markers. Use one active copy.
+The browser and terminal store a decision before announcing it. If an old profile is restored before its local join, a later signature returned by a peer does not replace a fresh roster review in that profile. Ignore posts until the local decision is recorded. After rejoining on a direct link with group support, the terminal can use a negotiated `RESYNC` to request inventory missed while awaiting consent. Restoring an old copy cannot recall earlier disclosures or restore later local dismissal markers. Use one active copy.
 
 ### Membership files
 
@@ -330,7 +364,7 @@ file = "CRJ2." + B(J([payload, S(payload)]))
 
 ### Group delivery and departure
 
-Send the consent state before the group inventory. Use the group ID as `room` in the ordinary signed events and inventory frames. Keep group history separate from each pair’s two rooms. Send to approved connected members only. Require both the immediate sender and the event author to belong to the group. Any member can forward another’s verified event. After activation the guests can continue without the organizer through a separately approved single-group link, an approved personal connection or encrypted files.
+On personal direct links with negotiated `groups:1`, send the consent state before the group inventory. Use the group ID as `room` in the ordinary signed events and inventory frames. Keep group history separate from each pair’s two rooms. Send to approved connected members only. Require both the immediate sender and the event author to belong to the group. Any member can forward another’s verified event. After activation the guests can continue without the organizer through a separately approved single-group link, a direct personal connection with group support or encrypted files.
 
 For a file, use the encrypted message envelope above with these substitutions. Generate a fresh box nonce for every file.
 
@@ -378,6 +412,7 @@ The reference browser modules share a scope with [core.mjs](https://github.com/k
 | `createDirect({sign: book.sign, onFrame, onStatus})` | Create a link. Keep the signer private to trusted client code. Preview a code with `await readDirect(code)` before accepting it. |
 | `await link.offer(book.self())`, `await link.answer(code, book.self())`, `await link.accept(reply)` | Produce the invitation, create a reply on the other device, and consume it on the original device. |
 | `await book.attach(profile, link.send, groups)` | Pin an approved profile and attach its channel. Pass `true` only for negotiated group support. For an existing pin use `book.attachSaved(peerId, profile, link.send, groups)`. Keep the returned detach function. Queue incoming frames until attachment finishes. |
+| `await book.attachSaved(peerId, profile, send, false)` on a relay | Set `send.paged = true` for relay inventory. Set `send.membership = true` only after [both approvals](#pending-invitations-over-a-relay) for this connection. Use a fresh send function for each connection. |
 | `await book.receive(peerId, frame)`, `await book.sync(peerId)` | Deliver each frame with the authenticated peer ID and start inventory exchange. Never derive the peer ID from an incoming frame. |
 | `groups()`, `await newGroup([id1, id2], name, format)` | List proposals and active groups, or create a proposal and return its ID. |
 | `await introduceGroup(id)`, `await joinGroup(id)`, `await leaveGroup(id)` | Authorize introduction, accept the reviewed roster, or dismiss locally. |
@@ -438,10 +473,12 @@ python3 -B browser-tests/meet.py
 node bench/meet.mjs
 python3 -B browser-tests/relay.py
 python3 -B browser-tests/group-relay.py
+python3 -B browser-tests/relay-invitations.py
 python3 -B browser-tests/relay-pages.py
 # New Python relay clients need aiohttp, cryptography and libsodium on POSIX.
 python3 -B browser-tests/relay-terminal.py
 python3 -B browser-tests/relay-interop.py
+python3 -B browser-tests/relay-membership-interop.py
 # These local HTTPS checks use OpenSSL.
 python3 -B browser-tests/contact-link.py
 python3 -B browser-tests/relay-cards.py

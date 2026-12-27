@@ -17,6 +17,10 @@ def show(store, *answers, session=None):
         return out.getvalue()
 
 
+def direct(contact):
+    return SimpleNamespace(contact=contact, sync=SimpleNamespace(membership=False), decide=Mock())
+
+
 class GroupMenu(unittest.TestCase):
     def setUp(self):
         self.host, self.me, self.other = map(temporary, ('Host', 'Ash', 'Ash'))
@@ -24,7 +28,7 @@ class GroupMenu(unittest.TestCase):
             attach(self.host, guest)
             attach(guest, self.host)
         self.creator = self.host.owner[1]
-        self.link = SimpleNamespace(contact=self.me.people[self.creator], decide=Mock())
+        self.link = direct(self.me.people[self.creator])
 
     def exchange(self, sender, recipient):
         state = groups.visible(sender, self.room, recipient.owner[1])
@@ -90,7 +94,7 @@ class GroupMenu(unittest.TestCase):
 
     def test_online_choices_are_scoped_and_errors_propagate(self):
         self.invite()
-        organizer = SimpleNamespace(contact=self.host.people[self.me.owner[1]])
+        organizer = direct(self.host.people[self.me.owner[1]])
         self.assertIn('Waiting', show(self.host, '1', session=organizer))
         for answer in ('', 'wrong'):
             show(self.me, answer, session=self.link)
@@ -107,7 +111,7 @@ class GroupMenu(unittest.TestCase):
         self.review()
         second = attach(self.me, self.other)
         self.assertEqual(summary(self.me, second.other), 'Manage groups')
-        hidden = show(self.me, session=SimpleNamespace(contact=second))
+        hidden = show(self.me, session=direct(second))
         self.assertNotIn('Board', hidden)
         show(self.me, '1', 'join', session=self.link)
         self.link.decide.assert_called_once_with(self.room, 'join')
