@@ -34,6 +34,18 @@ The portable archive, protocol kit and website matched the [Linux job](https://g
 
 This experiment uses the separate 2.22.3 trial branch. The regular beta is unchanged. Use fresh profiles and sample conversations. Each side still needs an existing live connection to its volunteer, and those two volunteers need a connection to each other. Real devices and unaided use need testing.
 
+### Starting with a guest invitation · Separate browser trial
+
+An invitation can arrive before a person has chosen a name or saved a friend. The [experimental client](https://github.com/kafka-esq/the-forum/tree/16f12bde895129f2d3e33908bd5d563dabc6e6b3) now offers the relevant next step. After you choose a name, the app takes you to the card exchange. Saving the card gives you a way to reopen the helper’s invitation. You can still leave an unrelated contact unselected. The app leaves the ticket out of the saved profile. Two people on different sites still need a willing volunteer and trusted sites with forwarding enabled.
+
+For friends using different volunteers, [the same shared routes now appear in a common order](bench/trials/README.md#does-a-common-order-help). Check the number and the person. No choice is automatic.
+
+[First-use exercise](bench/trials/README.md#what-if-the-invitation-arrives-before-the-first-contact) · [Browser and packaging checks](https://github.com/kafka-esq/the-forum/actions/runs/52164734747)
+
+The [guest load check](https://github.com/kafka-esq/the-forum/blob/16f12bde895129f2d3e33908bd5d563dabc6e6b3/research/guest-load.mjs) ran 64 pairs across two local sites. The sites carried 128 test payloads, including 32 large ones. After 56 deliberate stops and eight interrupted routes, both queues were empty. Rebuilding the portable archive, website and protocol kit from the extracted archive reproduced all three locally. The portable trial’s SHA-256 is `67a0770f618b4f70f32549b9674275aefac84c1fec87281f6054a22c46c524a7`.
+
+These changes are confined to the 2.22.3 volunteer trial. The 2.22.4 private beta is unchanged.
+
 ### Regular beta verification
 
 - [Tested source](https://github.com/kafka-esq/the-forum/tree/8911c95347ce91111a9da34ccf270f2cd4f5a007) · [All seven hosted jobs](https://github.com/kafka-esq/the-forum/actions/runs/52150478434)

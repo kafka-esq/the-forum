@@ -70,6 +70,64 @@ The experimental path halved the request count each time. It was quicker in both
 
 Keep the regular exchange in the beta. This experiment assumes the very thing a real protocol must establish. Each receiver would need to grant, limit and withdraw permission on one approved connection. It must be able to decline when busy or short on storage. A reconnect, a change of contact or a different room must never inherit that permission. Older clients must continue to work unchanged.
 
+## What if the invitation arrives before the first contact?
+
+A guest invitation gives a friend a way to reach a volunteer. A contact card identifies the friend you want to reach. The helper does not need a copy of either friend’s card. This [browser trial](https://github.com/kafka-esq/the-forum/blob/16f12bde895129f2d3e33908bd5d563dabc6e6b3/research/guest.md#if-the-invitation-arrives-first) lets someone start with either item. The regular 2.22.4 downloads do not include these controls.
+
+The screenshots below use disposable profiles in Chromium, 390 pixels wide. They show the steps after opening the invitation, choosing a name and saving the other person’s card. The invitation itself stays out of the saved contact.
+
+| Before setup | After choosing a name | After saving the card |
+| --- | --- | --- |
+| <img src="guest-new.png" width="238" alt="Start with your name and keep the invitation."> | <img src="guest-cards.png" width="238" alt="Share my card or open my friend’s card."> | <img src="guest-saved.png" width="238" alt="Contact saved. Reopen the invitation from your helper."> |
+
+### Start with the invitation
+
+Use three consenting participants, two separate trusted private test sites with forwarding enabled, a private call and sample material. The volunteer uses the [local helper window](https://github.com/kafka-esq/the-forum/blob/16f12bde895129f2d3e33908bd5d563dabc6e6b3/research/guest.md#use-the-volunteer-window) on a computer with Node.js 24. Each friend uses a fresh browser profile on their own site. They begin without a Forum profile or saved contacts.
+
+Explain that the volunteer knows who is asking, sees timing and traffic sizes and can end the offer. Each site sees network addresses. The participants must trust the sites that serve their software. Anyone can stop. Agree on a separate way to compare codes before starting. Stop if a person or a site is unfamiliar, a code differs or someone is uncomfortable.
+
+Give the volunteer the two agreed site addresses. Ask the volunteer to help the friends make a plan. Give the friends only this task.
+
+> You each have an invitation from someone who offered to help. Can you agree on a time to meet, then change the time and check you both see the update?
+
+Leave the step-by-step guide closed during the first attempt. If a ticket expires, let the group decide whether to try again. Record an expired invitation separately from trouble understanding a screen. Ask privately who needed the contact cards, whether anyone was connected just by opening an invitation, and what happened when the volunteer stopped.
+
+Keep only the point of difficulty, whether outside help was needed and whether both people found the final decision. Never record names, addresses, invitations, codes, conversation contents or screenshots. A prompted second attempt counts as practice. Use the [voluntary return plan](../../docs/adoption.md) for a separate follow-up with fresh consent.
+
+### Reproduce the scripted exercise
+
+Use a separate checkout with Node.js 24, Python 3.12 and Playwright. The scripts bring up their own local sites and disposable browser profiles. No public service or real accounts are needed.
+
+~~~sh
+git fetch origin trial/peer-help
+git worktree add --detach ../forum-guest-first 16f12bde895129f2d3e33908bd5d563dabc6e6b3
+cd ../forum-guest-first
+npm ci --ignore-scripts
+npm run build:web
+python3 -m playwright install chromium firefox webkit
+python3 -Bu browser-tests/help-window.py
+python3 -Bu browser-tests/guest.py
+python3 -Bu browser-tests/guest.py --mixed
+node --test research/discovery-check.mjs
+node research/team-overlap.mjs
+~~~
+
+The [scripted check](https://github.com/kafka-esq/the-forum/blob/16f12bde895129f2d3e33908bd5d563dabc6e6b3/browser-tests/guest.py) opens both invitations while the display names are still unsaved. It checks that reviewing a ticket retains the typed name, creates no profile and sends no relay request. After registration, both people share and verify cards. They can back out of the picker even with only one saved contact. A second volunteer stops a separate offer. The friends then use the original tickets. They check two connections with the helper, compare a separate code with each other, exchange offline posts, and reply in a chat and on a board. The volunteer stops the route. This scripted run fits within the five minutes allowed for setup. Real people may need more time.
+
+In the [Linux browser run](https://github.com/kafka-esq/the-forum/actions/runs/52164734747/job/161305655155), Firefox and WebKit used the original invitations on separate sites. Chromium also reached each engine across a combination of direct and site connections. The [Windows](https://github.com/kafka-esq/the-forum/actions/runs/52164734747/job/161305655730) and [macOS 26](https://github.com/kafka-esq/the-forum/actions/runs/52164734747/job/161305655486) checks used Chromium and the local volunteer window. These are scripted tests on hosted machines. Physical phones, assistive technology and unaided use still need separate checks.
+
+### What survives an update?
+
+The [return exercise](volunteer-return.py) also passed locally with the previous volunteer trial and this build. Use the main checkout with the two trial checkouts next to it. The updated checkout above already has its browser build.
+
+~~~sh
+git worktree add --detach ../forum-guest-previous b56cd93cc7467c44c240cd4f19ed6d634fac121b
+(cd ../forum-guest-previous && npm ci --ignore-scripts && npm run build:web)
+python3 -Bu bench/trials/volunteer-return.py ../forum-guest-previous ../forum-guest-first
+~~~
+
+The previous app and private draft stayed available when a required icon failed to load. Both profiles updated after a retry and reopened offline with one copy of the post each. A separate test connected the two versions while keeping an unrelated conversation with a namesake apart.
+
 ## How can friends find a route without sharing contact lists?
 
 Two friends may see the same route under different names. Suppose Ash can reach River and Pat. Mira can reach Jo and Tao. River and Jo have already agreed to help friends on their respective sides. So have Pat and Tao. Each route has a temporary six-digit number. In this example, Ash and Mira compare one number on their existing private call.
@@ -118,6 +176,20 @@ Each case uses 1,500 pairs of fictional callers. Each caller sees two to six off
 With one shared route, choosing up to three would expose 8,404 local requests to volunteers. Comparing first reduced the count to 3,000. That required reading 3,218 numbers aloud across the 1,500 pairs. The simulation assumes both friends can talk privately at the same time and compare numbers correctly. It gives that strategy more information than the others.
 
 The two final cases deliberately create ambiguity. In one, skipping duplicate labels misses an available route. In the other, the friends would make 3,000 requests to unrelated routes with no possible match. These cases test the consequence of a repeated number. They do not estimate how frequently this happens.
+
+### Does a common order help?
+
+[Run the updated comparison](https://github.com/kafka-esq/the-forum/blob/16f12bde895129f2d3e33908bd5d563dabc6e6b3/research/team-overlap.mjs) with the commands in the invitation exercise above. The trial orders each list locally, using the two friends’ public identifiers and the temporary numbers. No one uploads a contact list. Shared choices keep the same relative order. A route available to only one friend can still appear first. The order stays fixed until the list is reopened.
+
+Each row uses the same 1,500 simulated pairs as the earlier shuffled comparison. The counts measure overlapping choices before any request is sent.
+
+| Routes in common | First row, arrival order | First row, common order | Up to three, arrival order | Up to three, common order | Compare numbers, common order |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 0 | 0 | 0 | 0 | 0 |
+| One | 118 | 240 | 873 | 933 | 1,500 |
+| Two | 247 | 561 | 1,230 | 1,323 | 1,500 |
+
+The first row still missed 1,260 of the 1,500 pairs with only one shared route. Comparing numbers took 3,169 spoken numbers in that case, down from 3,218. With two shared routes it took 2,133, up from 2,114. The change helped first choices more consistently than it reduced reading aloud. Keep comparing numbers and choosing explicitly. An identical number on unrelated routes still led to 3,000 fruitless requests in the forced collision case.
 
 ### What crossed the connections?
 
