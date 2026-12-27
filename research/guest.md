@@ -40,8 +40,11 @@ From this trial checkout with Node 24, Python 3 and the browser test dependencie
 npm ci --ignore-scripts
 npm run build:web
 node --test research/guest-check.mjs
+node research/guest-load.mjs
 python3 -Bu browser-tests/guest.py
 python3 -Bu browser-tests/guest.py --mixed
 ~~~
+
+The [load check](guest-load.mjs) runs eight pairs at a time on two local relay servers for eight waves. Software makes the approval decisions. The 64 pairs send two payloads each, with 32 payloads large enough to need multiple forwarding frames. The first 56 routes close at the request of a participant. The last eight lose a site while connected. All participants must stop and both sites must clear their pending slots before the next wave.
 
 The [browser check](../browser-tests/guest.py) starts two separate relay sites on loopback and a fresh [volunteer process](guest-host.mjs). It uses disposable profiles with WebRTC disabled. The default uses Chromium, including a narrow view at 200% text. The mixed run uses Firefox and WebKit. These exercises cover software on one machine. They do not establish physical phone behavior, public internet reliability, independent security review or voluntary adoption.
