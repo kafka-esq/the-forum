@@ -36,6 +36,40 @@ With permission, invite two friends who already have a way to call each other. U
 
 Watch for a person waiting for a notification, sending the same card twice, or mistaking a saved contact for a delivered message. Stop if they are unsure about the site or a code. Ask what they expected to happen next. Count help from the facilitator separately. Record no identities, links, codes, conversation content or screenshots. A scripted exercise cannot establish that people will return by choice.
 
+## Can an approved conversation use fewer requests?
+
+The regular beta announces each new post. The other device asks for it if needed. That lets each device decide what it has room to receive. With a slow connection, the extra wait is noticeable even for a short reply.
+
+[This experiment](live-delay.py) asks what happens if both devices agree in advance to receive exactly one new chat post of up to 2,048 encoded bytes from the other person. The test supplies that agreement after normal verification, approval and initial history exchange. It makes temporary copies of the browser files and changes only the experimental copies on loopback. It uses fresh Chromium profiles for each pair. No downloaded client or protocol rule changes.
+
+From the 2.22.4 main checkout with the same tools as the card exercise, run the following.
+
+~~~sh
+npm ci --ignore-scripts
+npm run build:web
+python3 -Bu bench/trials/live-delay.py 450
+python3 -Bu bench/trials/live-delay.py 0
+~~~
+
+The timer starts at the first post after the initial exchange has settled. The second person waits to see the post before replying. Timing ends when the first person sees the reply. The two screens must each show a copy report for their own message and have two saved posts. The request count includes reporting copies. In the experimental cases an extra untimed post must use the ordinary announcement again. The check verifies that all three posts arrive.
+
+Each row is a single observation, in test order. The delay is added before forwarding each relay request. The measurements include typing and rendering but exclude connection setup and any cost of negotiating permission.
+
+| Extra wait | Method | Requests per browser | Message and reply |
+| --- | --- | ---: | ---: |
+| 450 ms | Regular | 8 | 3.70 s |
+| 450 ms | One post agreed in advance | 4 | 2.46 s |
+| 450 ms | One post agreed in advance | 4 | 2.37 s |
+| 450 ms | Regular | 8 | 4.18 s |
+| 0 ms | Regular | 8 | 0.69 s |
+| 0 ms | One post agreed in advance | 4 | 1.31 s |
+| 0 ms | One post agreed in advance | 4 | 0.61 s |
+| 0 ms | Regular | 8 | 0.74 s |
+
+The experimental path halved the request count each time. It was quicker in both delayed runs. With no added delay it was slower in one run and quicker in the other. Two observations per condition cannot establish typical performance.
+
+Keep the regular exchange in the beta. This experiment assumes the very thing a real protocol must establish. Each receiver would need to grant, limit and withdraw permission on one approved connection. It must be able to decline when busy or short on storage. A reconnect, a change of contact or a different room must never inherit that permission. Older clients must continue to work unchanged.
+
 ## Returning to a conversation when a helper changes
 
 These checks exercise two volunteer experiments. The regular downloads do not include the volunteer controls. Use fresh test profiles, sample messages and trusted source code. The scripts import software from the checkouts you supply.
