@@ -53,11 +53,35 @@ function toast(message){
 }
 const dialog=$('sheet');
 $('dismiss').innerHTML=ic('close');
+let openerPost=null;
 function sheet(title,html){
+  const nested=dialog.open;
+  if(!nested)openerPost=focusedPost();
   $('sheet-title').textContent=title;$('sheet-body').innerHTML='<div class="stack">'+html+'</div>';
   $('problem').hidden=true;
-  if(!dialog.open)dialog.showModal();
+  if(!nested)dialog.showModal();
+  else if(!dialog.contains(document.activeElement)||document.activeElement===dialog){
+    $('sheet-title').tabIndex=-1;
+    $('sheet-title').focus({preventScroll:true});
+  }
   dialog.scrollTop=0;
+}
+// Native dialogs normally restore focus. A sync can replace the original
+// article while its menu is open. Restore only that exact post and action.
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  // Some engines still report the hidden dialog heading during close.
+  if(document.activeElement===document.body||dialog.contains(document.activeElement))
+    restorePostFocus(openerPost,true);
+  openerPost=null;
+});
+// A late operation may still save its result. Only the original, visible
+// step may choose the next conversation or close what the user is doing.
+function watchStep(){
+  const panel=$('sheet-body').firstElementChild,open=dialog.open;
+  const layout=$('layout'),owner=profile?.id,client=mode;
+  return ()=>dialog.open===open&&panel===$('sheet-body').firstElementChild&&
+    layout===$('layout')&&owner===profile?.id&&client===mode;
 }
 const closeSheet=()=>dialog.close();
 $('dismiss').onclick=closeSheet;
@@ -189,21 +213,37 @@ function home(){
     ' You can review before connecting.':
     'Start with a friend. You can invite a third person into a new chat or board. Choose a nickname or open an invitation.';
   welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
-    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
+    '<form class="stack" id="register" novalidate><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
     '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+
     '<button class="primary" aria-live="polite">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
     (invitation?button('decline-invite','Decline','secondary'):
       button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr')+
       (DESKTOP?'':button('website-boards','Website boards','link','board'))+button('demo','Show me around','link','help')+button('travel-restore','Restore a profile','link','save')+button('check-record','Check a signed post','link','check')));
-  const alert=$('error');
+  const alert=$('error'),field=$('nickname');
   $('register').append(alert);
+  field.oninput=()=>{
+    if(field.hasAttribute('aria-invalid')){
+      field.removeAttribute('aria-invalid');
+      field.setAttribute('aria-describedby','local-profile');
+      alert.hidden=true;
+      $('register').append(alert);
+    }
+  };
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
     const form=e.target;
     if(!form.isConnected||form.dataset.busy||incoming!==invitation)return;
     alert.hidden=true;
-    const name=$('nickname').value.trim();
-    if(!name||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name))throw Error('Enter a display name on one line.');
+    const name=field.value.trim();
+    if(!name||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name)){
+      field.closest('label').after(alert);
+      alert.textContent=name?'Enter a display name on one line.':'Enter a name or nickname to continue.';
+      alert.hidden=false;
+      field.setAttribute('aria-invalid','true');
+      field.setAttribute('aria-describedby','error local-profile');
+      field.focus();alert.scrollIntoView({block:'nearest'});
+      return;
+    }
     if(invitation?.expires<=Date.now()){
       incoming=null;home();
       throw Error('This invitation has expired. Ask for a fresh one.');

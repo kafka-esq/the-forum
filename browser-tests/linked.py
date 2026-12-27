@@ -173,6 +173,7 @@ def linked_mute(host, phone, other, reply):
     expect(host.locator('#write')).to_have_value(draft)
     expect(host.locator('#deliver')).to_be_enabled()
     host.click('#replying [data-act=cancel-reply]')
+    host.click('#sheet [data-act=change-reply]')
     host.fill('#write', '')
     phone.bring_to_front()
     expect(phone.locator('#messages')).to_contain_text(reply)

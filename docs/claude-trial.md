@@ -1,4 +1,4 @@
-# The Forum • 2.21.1 • Simulated user trial
+# The Forum • 2.21.2 • Simulated user trial
 
 Sam wants you to use The Forum as an ordinary first-time visitor and report what actually happened. This is a private usability exercise. Label the report **AI simulation**. Never call yourself a real participant or claim adoption, device certification or a security audit.
 
@@ -47,9 +47,11 @@ Reconnect intentionally. Do both changes appear exactly once, under the intended
 
 Have River and Robin keep an earlier sample detail between themselves. Invite Jules into a separate conversation for three. Before each approval, say who appears to learn what. Let Jules decline an introduction once. Only try a fresh invitation if the UI permits it and use a distinct test conversation. After all three agree, close River’s app. Can Robin and Jules carry on, and can Jules see only the material meant for that group? Record any ambiguity before proceeding. Stop on an unexpected disclosure.
 
+**A late arrival.** If you can use a separate direct invitation between River and Jules, let River compare and approve first. Leave Jules waiting. As River, dismiss the waiting screen and start a reply to Robin. Put the cursor in the middle of a harmless draft. Now let Jules approve. Before touching River’s screen, check the conversation, quoted message, cursor and draft. Stop if anything changed unexpectedly. Otherwise finish typing and send once. Verify the result on Robin’s and Jules’s screens. Report missing evidence if you cannot establish which profile received it. Do not confuse closing a screen after approval with withdrawing consent.
+
 ### 5 • Make the controls harder to reach
 
-Use the keyboard alone to locate the plan, open message options and back out. At 200% zoom and then in a narrow window, try composing and cancelling a reply. Can you see where focus lands? Can you reach the entire action and its explanation? Check the shape and reachability of the three-dot control if it appears. Record whether clipping or overlap prevents a task. Do not claim screen-reader coverage unless a screen reader actually ran.
+Use the keyboard alone to locate the plan, open message options and back out. Have someone in a second fictional profile add a reply while the menu is open. After Escape, does Enter reopen the same message? Does cancelling a half-written reply keep the words unsent? At 200% zoom and then in a narrow window, try composing and cancelling a reply. Can you see where focus lands? Can you reach the entire action and its explanation? Check the shape and reachability of the three-dot control if it appears. Record whether clipping or overlap prevents a task. Do not claim screen-reader coverage unless a screen reader actually ran.
 
 ### 6 • A fresh return
 
@@ -57,7 +59,7 @@ With permission, reopen the same test profiles in a fresh session. Without askin
 
 ## Report to Sam in plain English
 
-Start with **AI simulation • The Forum 2.21.1** and the actual date. Name the actual environment, number of isolated profiles, route, whether the server stayed up and whether offline mode and process restarts were real. Say what you could not test.
+Start with **AI simulation • The Forum 2.21.2** and the actual date. Name the actual environment, number of isolated profiles, route, whether the server stayed up and whether offline mode and process restarts were real. Say what you could not test.
 
 For each task give one row with task, unaided / assisted / failed / blocked / untested, first expectation, actions actually taken, visible result on each relevant side, and help needed. Use “failed” for an observed mismatch and “blocked” for a missing prerequisite. Report exact counts where visible. No guessed timing. No raw logs, screen recordings, screenshots with identifiers or sensitive artifacts.
 

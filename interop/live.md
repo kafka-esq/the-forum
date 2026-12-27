@@ -6,7 +6,15 @@ This is a developer preview for fictional conversations. Use a trusted computer 
 
 ## If setup is interrupted
 
-Use a private local POSIX filesystem with hard links and directory sync. The terminal writes a complete encrypted file before publishing the profile. If setup fails, keep the original backup and key. With an empty destination path, correct the storage problem and try again. If a profile exists, try opening it with its saved key first. Never overwrite it. A forced exit during publication can leave a second link to the encrypted file. The terminal refuses a file with extra links. Keep the files private and recover from the original backup into a separate unused folder if available.
+**Keep your recovery key and any original backup.** Write down the key before confirming a new identity. Starting again with `init` creates a different identity and key.
+
+First make sure the installer has stopped. Check the folder you chose.
+
+- If it contains `profile.crb`, use `python3 -B interop/live.py open "$HOME/forum-trial"` with your own folder and saved key. Check your name and history, even if you never saw a success message.
+- If the folder is missing or empty, look for a hidden `.forum-init-…` folder beside it. A forced exit can leave an incomplete file or a complete private profile there. If you recognize the folder from this attempt, try opening it directly with the same command and key. A verified, complete profile can be used there. Keep only one copy active.
+- If you cannot verify the profile, leave the files private and untouched. Import the original backup into another unused folder if you have one. The terminal will never reuse an existing folder, even an empty one.
+
+An interrupted 2.21.1 installation may have left an extra hard link to the profile. The terminal still refuses files with extra links. Restore from the original backup if available.
 
 ## What crosses the connection
 
@@ -23,7 +31,9 @@ Each direct invitation and reply contains readable local connection information.
 
 ## Set up
 
-Use a POSIX computer with Python 3.10+, a private local filesystem with advisory locks, the libsodium shared library and Python cryptography with the raw key APIs (40+). The site route also requires aiohttp. For direct WebRTC only, install Playwright and Chromium or set `CHROMIUM` to a trusted compatible browser executable. Keep its sandbox enabled. Do not run as root. These packages are separate from the kit.
+Choose an unused destination inside a private local folder you control. Other people and sync tools must not be able to move or replace its contents during setup. The terminal writes and syncs the encrypted profile in a private temporary folder, reserves the destination and moves the whole folder into place in one operation.
+
+Use a POSIX computer with Python 3.10+, a local filesystem with advisory locks, atomic directory rename and directory sync, the libsodium shared library and Python cryptography with the raw key APIs (40+). The site route also requires aiohttp. For direct WebRTC only, install Playwright and Chromium or set `CHROMIUM` to a trusted compatible browser executable. Keep its sandbox enabled. Do not run as root. These packages are separate from the kit.
 
 From a source checkout, portable directory or protocol kit, the following example uses a new virtual environment. It downloads dependencies. Install libsodium using your system package manager if needed.
 

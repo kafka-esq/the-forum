@@ -176,8 +176,21 @@ def test(engine, root, second=None):
             assert sorted(page.locator('.bubble').all_inner_texts()) == sorted(
                 (relay.OPENING,relay.ANSWER,relay.PLAN))
             assert meet.saved_events(page,room)==[4,0]
+        # The arriving post replaces every article during an open modal.
+        # A keyboard user must land on the same message, not on the page.
+        options = a.locator('#messages [data-act=post-actions]').last
+        key = options.get_attribute('data-key')
+        assert key
+        original = a.locator(f'#messages [data-act=post-actions][data-key="{key}"]')
+        original.press('Enter')
+        expect(a.locator('#sheet')).to_be_visible()
         post(b,relay.OK)
         expect(a.locator('#messages')).to_contain_text(relay.OK,timeout=12000)
+        a.keyboard.press('Escape')
+        expect(a.locator('#sheet')).to_be_hidden()
+        expect(original).to_be_focused()
+        expect(original).to_be_in_viewport()
+        print('PASS Escape returned to the same post after a live reply redrew the conversation')
         print('PASS fresh approvals, no automatic forwarding, both offline changes and live reply')
 
 

@@ -230,6 +230,7 @@ def run(browser, home):
         check_muted(sam)
         check_reply(sam)
         sam.click('[data-act=cancel-reply]')
+        sam.click('#sheet [data-act=change-reply]')
         expect(sam.locator('#write')).to_have_value(DRAFT)
         expect(sam.locator('#deliver')).to_be_enabled()
         private_to(sam, 'Alice')

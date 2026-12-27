@@ -1,8 +1,10 @@
 """Disposable terminal profiles. No browser, network, terminal prompts or user data."""
 from concurrent.futures import ThreadPoolExecutor
+from multiprocessing import get_context
 import os
 from pathlib import Path
 import secrets
+import signal
 import stat
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -24,6 +26,19 @@ def attach(store, member):
     contact = store.contact(member.profile)
     store.attach(contact, member.profile)
     return contact
+
+
+def kill_installer(target, data, key, after):
+    """Only the spawned installer dies. Run the actual rename for the post-save case."""
+    rename = os.rename
+
+    def stop(*args, **kwargs):
+        if after:
+            rename(*args, **kwargs)
+        os.kill(os.getpid(), signal.SIGKILL)
+
+    with patch('live_store.os.rename', stop):
+        install(target, data, key)
 
 
 def signed_group(guest, founder, other):
@@ -114,7 +129,7 @@ class LiveStore(unittest.TestCase):
 
     def test_failed_publication_removes_only_our_empty_folder(self):
         target = self.root.parent / 'fresh'
-        with patch('live_store.os.link', side_effect=OSError('disk full')):
+        with patch('live_store.os.rename', side_effect=OSError('disk full')):
             self.assertRaises(OSError, install, target, self.owner.data, self.key)
         self.assertEqual(list(target.parent.iterdir()), [self.root])
         target.mkdir()
@@ -129,30 +144,48 @@ class LiveStore(unittest.TestCase):
 
         def swap(fd):
             sync(fd)
-            scratch, = target.parent.glob('.forum-init-*')
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return
+            scratch, = target.parent.glob('.forum-init-*/profile.crb')
             scratch.unlink()
             scratch.write_bytes(other)
 
         with patch('live_store.os.fsync', side_effect=swap):
             self.assertRaises(Refuse, install, target, self.other.data, self.key)
         self.assertFalse(target.exists())
-        replacement, = target.parent.glob('.forum-init-*')
+        replacement, = target.parent.glob('.forum-init-*/profile.crb')
         self.assertEqual(replacement.read_bytes(), other)
 
     def test_first_save_never_replaces_a_competing_file(self):
         target = self.root.parent / 'fresh'
         other = self.path.read_bytes()
-        link = os.link
+        rename = os.rename
 
         def race(*args, **kwargs):
             (target / 'profile.crb').symlink_to(self.path)
-            link(*args, **kwargs)
+            rename(*args, **kwargs)
 
-        with patch('live_store.os.link', side_effect=race):
+        with patch('live_store.os.rename', side_effect=race):
             self.assertRaises(FileExistsError, install, target, self.other.data, self.key)
         self.assertTrue((target / 'profile.crb').is_symlink())
         self.assertEqual(self.path.read_bytes(), other)
         self.assertEqual(set(target.parent.iterdir()), {self.root, target})
+
+    def test_replaced_reservation_survives_cleanup(self):
+        target = self.root.parent / 'fresh'
+        moved = target.parent / 'moved'
+        listing = os.listdir
+
+        def swap(directory):
+            target.rename(moved)
+            target.mkdir(mode=0o700)
+            return listing(directory)
+
+        with patch('live_store.os.listdir', side_effect=swap):
+            self.assertRaises(Refuse, install, target, self.owner.data, self.key)
+        self.assertTrue(target.is_dir())
+        self.assertFalse(list(target.iterdir()))
+        self.assertEqual(set(target.parent.iterdir()), {self.root, target, moved})
 
     def test_only_one_concurrent_install_claims_the_destination(self):
         target = self.root.parent / 'fresh'
@@ -177,7 +210,7 @@ class LiveStore(unittest.TestCase):
             self.assertIn(restored.profile, results)
         self.assertEqual(set(target.parent.iterdir()), {self.root, target})
 
-    def test_directory_sync_failure_preserves_published_profile(self):
+    def test_staging_directory_sync_failure_does_not_claim_destination(self):
         target = self.root.parent / 'fresh'
         sync = os.fsync
 
@@ -187,11 +220,74 @@ class LiveStore(unittest.TestCase):
             sync(fd)
 
         with patch('live_store.os.fsync', side_effect=fail_directory_sync):
+            self.assertRaises(OSError, install, target, self.owner.data, self.key)
+        self.assertEqual(list(target.parent.iterdir()), [self.root])
+
+    def test_parent_sync_failure_preserves_published_profile(self):
+        target = self.root.parent / 'fresh'
+        sync = os.fsync
+
+        def fail_directory_sync(fd):
+            if os.path.samestat(os.fstat(fd), target.parent.stat()):
+                raise OSError('sync failed')
+            sync(fd)
+
+        with patch('live_store.os.fsync', side_effect=fail_directory_sync):
             with self.assertRaisesRegex(Refuse, 'Keep the key and reopen'):
                 install_profile(target, self.owner.data, self.key)
         with unlocked(target) as restored:
             self.assertEqual(restored.profile, self.owner.profile)
         self.assertEqual(set(target.parent.iterdir()), {self.root, target})
+
+    def test_cleanup_after_rename_cannot_delete_the_profile(self):
+        target = self.root.parent / 'fresh'
+        rename = os.rename
+
+        def interrupt(*args, **kwargs):
+            rename(*args, **kwargs)
+            raise KeyboardInterrupt
+
+        with patch('live_store.os.rename', side_effect=interrupt):
+            self.assertRaises(KeyboardInterrupt, install, target, self.owner.data, self.key)
+        with unlocked(target) as restored:
+            self.assertEqual(restored.profile, self.owner.profile)
+        self.assertEqual(set(target.parent.iterdir()), {self.root, target})
+
+    def test_process_death_before_and_after_directory_publication(self):
+        contact = attach(self.owner, self.peer)
+        topic = self.owner.write(contact, contact.rooms['board'], 'Test topic')
+        reply = self.owner.write(contact, contact.rooms['board'], 'Test reply', topic['id'])
+        original = self.path.read_bytes()
+        for after in (False, True):
+            with self.subTest(after_rename=after), TemporaryDirectory() as parent:
+                target = Path(parent) / 'fresh'
+                process = get_context('spawn').Process(
+                    target=kill_installer, args=(target, self.owner.data, self.key, after))
+                process.start()
+                try:
+                    process.join(timeout=15)
+                    self.assertEqual(process.exitcode, -signal.SIGKILL)
+                finally:
+                    if process.is_alive():
+                        process.kill()
+                        process.join()
+                    process.close()
+                if after:
+                    self.assertEqual(list(target.parent.iterdir()), [target])
+                    saved = target
+                else:
+                    self.assertEqual(list(target.iterdir()), [])
+                    with self.assertRaisesRegex(Refuse, 'Keep your key'), unlocked(target):
+                        self.fail('Opened an empty reservation')
+                    saved, = target.parent.glob('.forum-init-*')
+                    self.assertRaises(FileExistsError, install, target, self.other.data, self.key)
+                self.assertEqual(stat.S_IMODE(saved.stat().st_mode), 0o700)
+                self.assertEqual((saved / 'profile.crb').stat().st_nlink, 1)
+                with unlocked(saved) as restored:
+                    self.assertEqual(restored.profile, self.owner.profile)
+                    self.assertEqual(list(restored.posts.values()), [topic, reply])
+                    self.assertEqual(list(restored.people), [contact.other])
+                self.assertEqual(self.path.read_bytes(), original)
 
     def test_reading_an_invitation_does_not_add_a_contact(self):
         before = self.path.read_bytes()

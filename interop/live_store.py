@@ -1,5 +1,6 @@
 """One private terminal profile. Persist the browser's encrypted owner format."""
 from contextlib import contextmanager, suppress
+import errno
 import fcntl
 import os
 import secrets
@@ -34,65 +35,84 @@ def create(name):
     return [DOMAIN, now(), 0, [profile, encode(seed), encode(box.private_bytes_raw())], [], [], []]
 
 
+def _same(directory, name, info):
+    return os.path.samestat(info, os.stat(name, dir_fd=directory, follow_symlinks=False))
+
+
+def _private(info):
+    return info.st_uid == os.getuid() and info.st_mode & 0o077 == 0
+
+
 @contextmanager
-def _staged_profile(parent, raw):
-    # Complete the encrypted write before claiming the requested folder.
-    name = '.forum-init-' + secrets.token_hex(16)
-    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=parent)
-    # Keep the inode open until cleanup so a replacement cannot reuse its ID.
-    with os.fdopen(fd, 'wb') as output:
-        info = os.fstat(fd)
+def _new_folder(parent, name):
+    """Exclusively claim and lock one private directory. Never remove its contents."""
+    os.mkdir(name, 0o700, dir_fd=parent)
+    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    require(_private(info), 'Choose a private folder for the new profile.')
+    directory = None
+    try:
+        directory = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        require(os.path.samestat(info, os.fstat(directory)), 'The new folder changed during setup.')
+        fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield directory
+    finally:
+        # On success the staging name is gone and the destination has a
+        # different inode. On failure rmdir can only remove an empty folder.
+        with suppress(OSError):
+            if _same(parent, name, info):
+                os.rmdir(name, dir_fd=parent)
+        if directory is not None:
+            os.close(directory)
 
-        def unchanged():
-            return os.path.samestat(info, os.stat(name, dir_fd=parent, follow_symlinks=False))
 
-        try:
-            output.write(raw)
-            output.flush()
-            os.fsync(fd)
-            require(unchanged(), 'The new profile changed on disk. Choose a private folder.')
-            yield name, info
-        finally:
-            with suppress(FileNotFoundError):
-                if unchanged():
-                    os.unlink(name, dir_fd=parent)
+@contextmanager
+def _staged_profile(parent, name, raw):
+    with _new_folder(parent, name) as directory:
+        folder = os.fstat(directory)
+        fd = os.open('profile.crb', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+        with os.fdopen(fd, 'wb') as output:
+            original = os.fstat(fd)
+            try:
+                output.write(raw)
+                output.flush()
+                os.fsync(fd)
+                os.fsync(directory)
+                yield directory, fd
+            finally:
+                # Never follow the descriptor into a published profile, even
+                # if interrupted before rename returned to the caller.
+                with suppress(FileNotFoundError):
+                    if _same(parent, name, folder) and _same(directory, 'profile.crb', original):
+                        os.unlink('profile.crb', dir_fd=directory)
 
 
 def install(root, data, key):
     """Publish only a complete first save. Never replace an existing profile."""
     validate(data)
     raw = seal(data, key)
+    stage = '.forum-init-' + secrets.token_hex(16)
     parent = os.open(root.parent, os.O_RDONLY | os.O_DIRECTORY)
-    directory = None
     try:
-        with _staged_profile(parent, raw) as (staged, original):
-            os.mkdir(root.name, 0o700, dir_fd=parent)
-            folder = os.stat(root.name, dir_fd=parent, follow_symlinks=False)
-            try:
-                directory = os.open(root.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-                fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                require(os.path.samestat(folder, os.fstat(directory)) and
-                        folder.st_uid == os.getuid() and folder.st_mode & 0o077 == 0,
-                        'Choose a private folder for the new profile.')
-                # An exclusive link cannot replace a file that arrived meanwhile.
-                os.link(staged, 'profile.crb', src_dir_fd=parent, dst_dir_fd=directory,
-                        follow_symlinks=False)
-            except BaseException:
-                # Remove only our own empty directory. Never remove a competing file.
-                with suppress(OSError):
-                    if os.path.samestat(folder, os.stat(root.name, dir_fd=parent, follow_symlinks=False)):
-                        os.rmdir(root.name, dir_fd=parent)
-                raise
-        # The staging link is gone before another session can unlock this file.
-        saved = os.stat('profile.crb', dir_fd=directory, follow_symlinks=False)
-        require(os.path.samestat(folder, root.lstat()) and os.path.samestat(original, saved)
-                and saved.st_nlink == 1 and saved.st_mode & 0o077 == 0,
-                'The saved profile changed on disk. Keep the key and check the private folder.')
-        os.fsync(directory)
-        os.fsync(parent)
+        with _staged_profile(parent, stage, raw) as (directory, fd):
+            # Exclusive mkdir rejects pre-existing folders, even empty ones.
+            # A directory rename cannot replace a file or nonempty directory.
+            with _new_folder(parent, root.name) as reservation:
+                folder, saved = os.fstat(directory), os.fstat(fd)
+                require(_private(folder) and _private(saved) and saved.st_nlink == 1 and
+                        saved.st_size == len(raw) and _same(directory, 'profile.crb', saved) and
+                        os.listdir(directory) == ['profile.crb'] and _same(parent, stage, folder) and
+                        _same(parent, root.name, os.fstat(reservation)),
+                        'The new profile changed on disk. Choose a private folder.')
+                try:
+                    os.rename(stage, root.name, src_dir_fd=parent, dst_dir_fd=parent)
+                except OSError as error:
+                    if error.errno in (errno.ENOTEMPTY, errno.EEXIST, errno.ENOTDIR):
+                        raise FileExistsError from error
+                    raise
+            os.fsync(parent)
+            require(os.path.samestat(folder, root.lstat()) and _same(directory, 'profile.crb', saved),
+                    'The saved profile changed on disk. Keep the key and check the private folder.')
     finally:
-        if directory is not None:
-            os.close(directory)
         os.close(parent)
 
 
@@ -102,14 +122,17 @@ def unlocked(root):
     directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.fstat(directory)
-        require(info.st_uid == os.getuid() and info.st_mode & 0o077 == 0,
-                'Only you should be able to open this folder.')
+        require(_private(info), 'Only you should be able to open this folder.')
         try:
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Refuse('This profile is already open. Close the other session first.')
         path = root / 'profile.crb'
-        original = load(path, LIMIT, private=True)
+        try:
+            original = load(path, LIMIT, private=True)
+        except FileNotFoundError:
+            raise Refuse('No saved profile in this folder. Keep your key and check the '
+                         'interrupted setup instructions in interop/live.md.') from None
         data, key = read_backup(path)
 
         def verify_current():

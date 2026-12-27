@@ -37,7 +37,7 @@ jobs:
       - name: Build the previous private beta for an offline upgrade
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: d465d0465065b5774ebd2712994748d8cb675853 # 2.21.0
+          ref: cbb06045d0202022b6d0fb3828721a24d24ba4a9 # 2.21.1
           persist-credentials: false
           path: .previous-beta
       - name: Check an offline upgrade and a complete browser restart
@@ -49,6 +49,8 @@ jobs:
           python -Bu browser-tests/welcome-race.py
           python -Bu browser-tests/setup-storage.py
           python -Bu browser-tests/send-storage.py
+          python -Bu browser-tests/late-contact.py
+          python -Bu browser-tests/drafts.py
           python -Bu browser-tests/travel-storage.py
           python -Bu browser-tests/worker-install.py
           python -Bu browser-tests/worker-claim.py
@@ -150,6 +152,8 @@ jobs:
           else
             python -m playwright install ${{ matrix.engine }}
           fi
+      - name: Follow the keyboard from setup to a board reply
+        run: python -Bu browser-tests/focus.py ${{ matrix.engine }}
       - name: Test the downloaded client with and without profile storage
         if: matrix.engine == 'firefox'
         run: python -Bu browser-tests/setup-firefox.py

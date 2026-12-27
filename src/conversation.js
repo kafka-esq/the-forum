@@ -92,7 +92,13 @@ function openShell(){
       e.preventDefault();if(!$('deliver').disabled)$('composer').requestSubmit();
     }
   };
-  $('composer').onsubmit=e=>{e.preventDefault();handle(sendMessage);};
+  $('composer').onsubmit=e=>{
+    e.preventDefault();
+    const room=here,field=$('write'),parent=reply;
+    handle(()=>{
+      if(field.isConnected&&room===here&&parent===reply&&!dialog.open)return sendMessage();
+    });
+  };
   paint(true);loadDraft();
 }
 function emptyInvite(){
@@ -300,6 +306,22 @@ function renderPost(e,board=false,depth=0,parent=null){
     (!own&&!current().dm&&!current().peer?'<div class="byline">'+esc(author)+'</div>':'')+
     '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+(showCopy?copyState(e,time+' · '):time)+'</div></div>'+more+'</article>';
 }
+function focusedPost(){
+  const active=document.activeElement,article=active?.closest('#messages article');
+  if(!article||!here)return null;
+  const {act,key}=active.dataset;
+  if(active!==article&&!act)return null;
+  return {layout:$('layout'),room:here,article:article.id,act,key};
+}
+function restorePostFocus(saved,reveal=false){
+  if(!saved||saved.layout!==$('layout')||saved.room!==here||dialog.open)return;
+  const article=$(saved.article);
+  if(!article)return;
+  const target=saved.act?Array.from(article.querySelectorAll('[data-act]')).find(el=>
+    el.closest('article')===article&&el.dataset.act===saved.act&&el.dataset.key===saved.key):article;
+  target?.focus({preventScroll:true});
+  if(reveal)target?.scrollIntoView({block:'nearest'});
+}
 function renderPosts(r,focus){
   const posts=rows();
   const log=$('log'),end=log.scrollHeight-log.clientHeight-log.scrollTop<85;
@@ -318,9 +340,10 @@ function renderPosts(r,focus){
     for(const e of posts){if(!last||!sameDay(last,e.time))html+='<div class="divider">'+esc(day(e.time))+'</div>';html+=renderPost(e);last=e.time;}
   }
   const changed=lastLog!==html;
-  if(changed){$('messages').innerHTML=html;lastLog=html;}
+  const keep=changed&&focusedPost();
+  if(changed){$('messages').innerHTML=html;lastLog=html;restorePostFocus(keep);}
   if(mode==='web'&&r)refreshCopyStates(r);
-  if(focus||(end&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='chat'?log.scrollHeight:0;
+  if(focus||(end&&!keep&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='chat'?log.scrollHeight:0;
 }
 // Browser serialization rewrites SVG and entities. Comparing against innerHTML
 // would recreate buttons during a background refresh and drop keyboard focus.
@@ -355,7 +378,19 @@ function paint(focus=false){
   }
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
-  $('composer').hidden=!r;
+  // Never let keystrokes continue into a different conversation after
+  // navigation or removal of a room. A fresh selection is required.
+  const composer=$('composer');
+  if(composer.dataset.room!==here){
+    const typing=composer.contains(document.activeElement);
+    composer.dataset.room=here;
+    if(typing){
+      const title=$('conversation-name');
+      title.tabIndex=-1;title.focus({preventScroll:true});
+    }
+    if(!r){$('write').value='';reply=null;}
+  }
+  composer.hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
   if(mode==='web'){refreshGroupReview();refreshSharing();showDraftState();}
@@ -401,6 +436,40 @@ function loadDraft(){
 // incomplete offline copy. Keep the draft attached until its writer decides.
 function replyTarget(){return reply&&all.find(e=>e.id===reply&&e.room===here&&!e.private);}
 function unavailableReply(){return !!reply&&!replyTarget();}
+function setReply(parent){
+  if(parent&&!all.some(e=>e.id===parent&&e.room===here&&!e.private))
+    throw Error('That message is no longer available.');
+  closeSheet();
+  if(reply!==parent){
+    reply=parent;drafts.set(here,{text:$('write').value,parent});
+    if(mode==='desktop')cacheDraft();
+    if(mode==='web')saveWebDraft();
+    loadDraft();
+  }
+  $('write').focus();
+}
+function chooseReply(parent){
+  const text=$('write').value;
+  if(!reply||parent===reply||!text.trim())return setReply(parent);
+  const to=parent&&all.find(e=>e.room===here&&e.id===parent&&!e.private);
+  if(parent&&!to)throw Error('That message is no longer available.');
+  const kind=current().format==='board'?'topic':'message';
+  const state={parent,previous:reply,room:here,owner:profile.id,text};
+  sheet(to?'Move your reply?':'Use your draft as a new '+kind+'?',
+    '<p>Your text will stay in the writing box. Nothing will be sent.</p>'+
+    (to?'<p class="help break">Reply to <bdi>'+esc(authorName(to))+'</bdi> · '+esc(to.content.slice(0,120))+'</p>':
+      '<p class="sub break">It will no longer be a reply in <bdi>'+esc(current().name)+'</bdi>.</p>')+
+    button('keep-reply','Keep replying','primary')+
+    button('change-reply',to?'Reply here instead':'Use as new '+kind,'secondary'));
+  for(const el of dialog.querySelectorAll('[data-act=keep-reply],[data-act=change-reply]'))reviews.set(el,state);
+}
+function decideReply(state,change){
+  if(!state||!dialog.open||reviews.get(dialog.querySelector('[data-act=change-reply]'))!==state)return;
+  if(state.room!==here||state.owner!==profile.id||state.previous!==reply||state.text!==$('write').value)
+    throw Error('This draft changed. Close this window and check the conversation.');
+  if(change)return setReply(state.parent);
+  closeSheet();$('write').focus();
+}
 function renderReply(){
   const el=$('replying'),e=replyTarget();
   el.hidden=!reply;
@@ -409,7 +478,7 @@ function renderReply(){
   el.dataset.target=marker;
   el.innerHTML=!reply?'':'<div class="fill">'+(e?
     '<b>Reply to '+esc(authorName(e))+'</b><span class="cut">'+esc(e.content)+'</span>':
-    '<b>Reply unavailable</b><span class="sub"> Cancel the reply to send your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
+    '<b>Reply unavailable</b><span class="sub"> Cancel the reply to use your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
     '</div>'+iconBtn('cancel-reply','Cancel reply','close');
 }
 async function sendMessage(){

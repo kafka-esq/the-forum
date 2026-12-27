@@ -1,6 +1,6 @@
 # Independent review and field trials
 
-**Status for 2.21.1** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+**Status for 2.21.2** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
 
 ## Review materials
 
@@ -9,6 +9,8 @@ Review the exact release commit and compare artifact hashes against [the release
 Use disposable identities and fictional conversations, isolated loopback servers or an authorized private test network. The scope excludes live third-party systems, real credentials, public deployment, outreach and paid services. Do not include private keys, snapshots, codes, addresses, session URLs, screenshots of private screens or message text in reports. Agree a confidential reporting channel with the maintainer before disclosing sensitive findings. This document does not authorize a test against someone else's installation.
 
 ## What to verify
+
+**Recipient continuity.** Run the three-profile [late completion test](../browser-tests/late-contact.py) and repeat the [manual check](../BETA.md#keep-the-right-recipient) on distinct devices. Delay both approval orders and try closing the app mid-import. Verify the intended peer sees the marker once and no other chat or board contains it. Stop on an unexpected audience. Check keyboard focus after incoming edits and after dismissing a menu. For terminal setup, interrupt the process just before and after first publication in a private disposable folder. Follow [recovery guidance](../interop/live.md) and check the original identity.
 
 An independent reviewer should be able to read and run the code, choose additional checks and report directly to the maintainer. Record any involvement in implementation and other conflicts. Review both decisions and behavior. The [component map](components.md), [privacy boundaries](privacy.md), [browser protocol](browser-protocol.md) and [peer transport](transport.md) are starting points.
 

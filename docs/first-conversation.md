@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.21.1 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.21.2 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -13,6 +13,14 @@
 3. The other person opens the link, or chooses **I have an invitation** and scans, pastes or opens the file. Check who sent it. The name shown is the name they chose. If you were expecting them, enter a nickname, choose **Review invitation** and prepare your reply. **Decline** leaves a new browser without a profile. An invitation includes local connection information. Keep it private.
 4. Send the reply back. The person who started selects **I have their reply** and opens it. Compare all five groups of the code in person or by a trusted call. If any differ, cancel. If they agree, both choose **The codes match**. An invitation expires in 15 minutes.
 5. Try a chat message like “Are you still coming on Thursday?” Open the other conversation marked **Board** and post “Thursday agenda” on the first line. Put the plan below it. The other person can reply under that topic.
+
+## Keep a reply with the right conversation
+
+Close the waiting screen after you approve a direct invitation and you can keep writing elsewhere. Your approval still counts. If the other person accepts later, find the new chat in the list. Check the name at the top before sending.
+
+If you’ve already typed a reply, **Keep replying** leaves it attached to the original post. **Use as new topic** keeps the words in the box and removes the link to that post. Only Send publishes it. In a chat the second choice says **Use as new message**.
+
+<img src="images/reply-draft.png" width="300" alt="The practice board offers Keep replying and Use as new topic. Your draft stays in the writing box.">
 
 ## If setup stops
 

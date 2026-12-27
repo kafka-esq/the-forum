@@ -19,6 +19,7 @@ def run(browser, home):
         first.click('#sheet [data-act=reply]')
         first.fill('#write', 'I can bring tools')
         first.click('[data-act=cancel-reply]')
+        first.click('#sheet [data-act=change-reply]')
         first.wait_for_function('navigator.serviceWorker?.controller != null')
         first.context.set_offline(True)
         try:

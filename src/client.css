@@ -24,6 +24,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;gap
 button:not(:disabled):hover,.button:hover{background:var(--other)}button:active{transform:translateY(1px)}
 :focus-visible{outline:3px solid #ca8032;outline-offset:2px}
 button:disabled{opacity:.48;cursor:default}
+button[aria-disabled=true]{cursor:progress}
 #register[data-busy] button,#profile-trouble .primary:disabled{opacity:1;cursor:progress}
 button svg,.button svg{width:1.28rem;height:1.28rem}
 /* The hit target and its hover surface must stay square at every text size. */

@@ -184,9 +184,8 @@ function connections(){
 }
 async function inspectCode(input,fromTab=false){
   const pending=pairing,initial=profile;
-  const wasOpen=dialog.open,source=$('sheet-body').firstElementChild;
-  const leftCard=()=>outdated()||wasOpen!==dialog.open||source!==$('sheet-body').firstElementChild;
-  const outdated=()=>mode!=='web'||pending!==pairing||profile!==initial||pending?.together;
+  const visible=watchStep();
+  const outdated=()=>mode!=='web'||pending!==pairing||profile!==initial||pending?.together||!visible();
   if(outdated())return;
   if(String(input).trim().startsWith('R2.')||String(input).includes('\nR2.')){
     const result=await collectFrames(input,parts);
@@ -204,6 +203,7 @@ async function inspectCode(input,fromTab=false){
     let invitation;
     if(code.startsWith('CR2.')){
       const remote=await readDirect(code);
+      if(outdated())return;
       invitation={code,name:remote.profile.name,expires:remote.expires};
       if(remote.type==='answer'){
         if(channel)channel.postMessage({response:code});
@@ -211,7 +211,7 @@ async function inspectCode(input,fromTab=false){
       }
     }
     if(code.startsWith('CRC2.')){
-      const card=await book.readCard(code);if(leftCard())return;
+      const card=await book.readCard(code);if(outdated())return;
       invitation={code,name:card.name,card:true};
     }
     if(!invitation||profile||mode!=='web'||$('register')?.dataset.busy)return;
@@ -257,10 +257,10 @@ async function inspectCode(input,fromTab=false){
     return;
   }
   if(code.startsWith('CRC2.')){
-    const peer=await book.readCard(code);if(leftCard())return;
+    const peer=await book.readCard(code);if(outdated())return;
     if(book.contacts().some(c=>c.id===peer.id)){
       await book.checkSaved(peer.id,peer);
-      if(leftCard())return;
+      if(outdated())return;
       const name=withContactLabels(book.contacts()).find(c=>c.id===peer.id).name;
       reviewSheet({owner:book,peer},'Open your conversation?',
         '<p class="break">This card matches your saved contact <bdi>'+esc(name)+'</bdi>.</p>'+
@@ -384,14 +384,16 @@ function startPair(expected='',scope=''){
     if(status==='connected'){
       if(p.together&&!activeMeeting(p)){dropPair(p);return;}
       p.stopScan?.();
-      pairSheet(p);
+      if(p.together||p.visible?.())pairSheet(p);
+      else toast('Ready to compare codes. Choose + to resume your invitation.');
     }
     if(status==='closed'||status==='failed'){
       const was=links.get(linkKey(p.host.info().remote?.id,scope))===p;
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
       else if(p.together){if(dialog.open)meetingFailed(p);}
-      else if(mode==='web')pairFailed();
+      else if(mode==='web'&&p.visible?.())pairFailed();
+      else if(mode==='web')toast('The invitation ended. You can start a new one.');
     }
   }};
   p.host=createDirect(p.handlers);pairing=p;return p;
@@ -412,42 +414,46 @@ async function offer(expected='',groupContact=''){
   if(pairing)return choosePair(expected,false);
   sheet('Preparing invitation','<p>Finding this device on your local network…</p>');
   const p=startPair(expected);p.groupContact=groupContact;
-  try{p.code=await p.host.offer(profile);pairSheet(p);}
-  catch{if(!p.cancelled){dropPair(p);pairFailed();}}
+  p.visible=watchStep();
+  try{p.code=await p.host.offer(profile);if(p.visible?.())pairSheet(p);}
+  catch{if(!p.cancelled){dropPair(p);if(p.visible?.())pairFailed();}}
 }
 function pairSheet(p){
   if(pairing!==p||p.cancelled)return;
   if(p.assisted&&!p.signalled)return;
+  function show(title,body){
+    sheet(title,body);p.visible=watchStep();
+  }
   const {status,binding,remote}=p.host.info();
   const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
     clearTimeout(p.meetDeadline);
-    if(p.paused)return sheet('Reconnecting…','<p id="pair-paused">Keep both apps open. Wait for the connection before continuing.</p>'+stop);
+    if(p.paused)return show('Reconnecting…','<p id="pair-paused">Keep both apps open. Wait for the connection before continuing.</p>'+stop);
     if(p.local){
-      sheet('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
+      show('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
         '<p id="pair-wait">Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);
       return;
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
     const route=p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
-    sheet('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+    show('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
         p.relay?'<p class="sub">Only your chat and board will sync, including posts written offline.</p>':
         '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
-  }else if(p.together)sheet('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
+  }else if(p.together)show('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
   else if(p.code&&status==='waiting'){
     const target=p.expected?person(p.expected):'one person';
-    sheet(p.expected?'Reconnect with '+target:'Invite someone',
+    show(p.expected?'Reconnect with '+target:'Invite someone',
       '<p>Send this invitation privately to <bdi>'+esc(target)+'</bdi> on your Wi-Fi. Keep this screen open.</p>'+
       '<p class="sub">It includes your name and local connection details. They have 15 minutes to reply.</p>'+
       shareBlock(p.code,'invitation')+'<hr><p>When they send a reply, open it here to compare codes.</p>'+
       button('receive','I have their reply','secondary','arrive')+stop);
   }else if(p.code&&p.answer){
-    sheet('Send your reply to '+remote.name,'<p>This lets your devices connect. Return here after sharing to compare a code.</p>'+shareBlock(p.code,'reply')+stop);
-  }else sheet('Connecting','<p>Keep both apps open. This may take a moment.</p>'+stop);
+    show('Send your reply to '+remote.name,'<p>This lets your devices connect. Return here after sharing to compare a code.</p>'+shareBlock(p.code,'reply')+stop);
+  }else show('Connecting','<p>Keep both apps open. This may take a moment.</p>'+stop);
 }
 async function attachPair(p){
   if(!p.local||!p.other||p.cancelled||p.attaching)return;
@@ -464,18 +470,25 @@ async function attachPair(p){
     if(p.paused)p.detach.pause();
     if(p.together&&!activeMeeting(p)){dropPair(p);return;}
     clearTimeout(p.deadline);p.code='';p.stopScan=null;
-    links.set(key,p);pairing=null;closeSheet();
+    // Dismissing a direct invitation after approval leaves the agreement
+    // in place. It does not authorize a future change of writing target.
+    const foreground=p.visible?.()&&dialog.open;
+    p.visible=null;
+    links.set(key,p);pairing=null;
+    if(foreground)closeSheet();
     if(p.scope){
       // Keep the selected group, scroll position, reply target and draft.
       showBook();
-      $('ribbon')?.querySelector('[data-act=group-connect]')?.focus({preventScroll:true});
+      if(foreground)$('ribbon')?.querySelector('[data-act=group-connect]')?.focus({preventScroll:true});
       await book.syncGroup(p.scope,other.id);
       return;
     }
     const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
-    showBook();showThread(resume||savedRoom(other.id));
+    showBook();
+    if(foreground)showThread(resume||savedRoom(other.id));
+    else toast('Connected. Your conversation is in the list.');
     await book.sync(other.id);
-    if(p.groupContact&&p.groupContact!==other.id&&!p.cancelled&&current()?.peer===other.id&&!dialog.open){
+    if(foreground&&p.groupContact&&p.groupContact!==other.id&&!p.cancelled&&current()?.peer===other.id&&!dialog.open){
       if(!p.groups)toast('Both people need a version with group support to start a group.');
       else newGroupForm([p.groupContact,other.id]);
     }

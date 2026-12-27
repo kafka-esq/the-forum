@@ -30,6 +30,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;gap
 button:not(:disabled):hover,.button:hover{background:var(--other)}button:active{transform:translateY(1px)}
 :focus-visible{outline:3px solid #ca8032;outline-offset:2px}
 button:disabled{opacity:.48;cursor:default}
+button[aria-disabled=true]{cursor:progress}
 #register[data-busy] button,#profile-trouble .primary:disabled{opacity:1;cursor:progress}
 button svg,.button svg{width:1.28rem;height:1.28rem}
 /* The hit target and its hover surface must stay square at every text size. */
@@ -15629,9 +15630,9 @@ nacl.setPRNG = function(fn) {
 
 })(typeof module !== 'undefined' && module.exports ? module.exports : (self.nacl = self.nacl || {}));
 </script><script type="module">const DESKTOP = false;
-const SOURCE_VERSION = "2.21.1";
-/* Source code and licences for The Forum 2.21.1
-https://github.com/kafka-esq/the-forum/tree/source/2.21.1
+const SOURCE_VERSION = "2.21.2";
+/* Source code and licences for The Forum 2.21.2
+https://github.com/kafka-esq/the-forum/tree/source/2.21.2
 
 The Forum software licences
 
@@ -19625,11 +19626,35 @@ function toast(message){
 }
 const dialog=$('sheet');
 $('dismiss').innerHTML=ic('close');
+let openerPost=null;
 function sheet(title,html){
+  const nested=dialog.open;
+  if(!nested)openerPost=focusedPost();
   $('sheet-title').textContent=title;$('sheet-body').innerHTML='<div class="stack">'+html+'</div>';
   $('problem').hidden=true;
-  if(!dialog.open)dialog.showModal();
+  if(!nested)dialog.showModal();
+  else if(!dialog.contains(document.activeElement)||document.activeElement===dialog){
+    $('sheet-title').tabIndex=-1;
+    $('sheet-title').focus({preventScroll:true});
+  }
   dialog.scrollTop=0;
+}
+// Native dialogs normally restore focus. A sync can replace the original
+// article while its menu is open. Restore only that exact post and action.
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  // Some engines still report the hidden dialog heading during close.
+  if(document.activeElement===document.body||dialog.contains(document.activeElement))
+    restorePostFocus(openerPost,true);
+  openerPost=null;
+});
+// A late operation may still save its result. Only the original, visible
+// step may choose the next conversation or close what the user is doing.
+function watchStep(){
+  const panel=$('sheet-body').firstElementChild,open=dialog.open;
+  const layout=$('layout'),owner=profile?.id,client=mode;
+  return ()=>dialog.open===open&&panel===$('sheet-body').firstElementChild&&
+    layout===$('layout')&&owner===profile?.id&&client===mode;
 }
 const closeSheet=()=>dialog.close();
 $('dismiss').onclick=closeSheet;
@@ -19761,21 +19786,37 @@ function home(){
     ' You can review before connecting.':
     'Start with a friend. You can invite a third person into a new chat or board. Choose a nickname or open an invitation.';
   welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
-    '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
+    '<form class="stack" id="register" novalidate><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
     '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+
     '<button class="primary" aria-live="polite">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
     (invitation?button('decline-invite','Decline','secondary'):
       button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr')+
       (DESKTOP?'':button('website-boards','Website boards','link','board'))+button('demo','Show me around','link','help')+button('travel-restore','Restore a profile','link','save')+button('check-record','Check a signed post','link','check')));
-  const alert=$('error');
+  const alert=$('error'),field=$('nickname');
   $('register').append(alert);
+  field.oninput=()=>{
+    if(field.hasAttribute('aria-invalid')){
+      field.removeAttribute('aria-invalid');
+      field.setAttribute('aria-describedby','local-profile');
+      alert.hidden=true;
+      $('register').append(alert);
+    }
+  };
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
     const form=e.target;
     if(!form.isConnected||form.dataset.busy||incoming!==invitation)return;
     alert.hidden=true;
-    const name=$('nickname').value.trim();
-    if(!name||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name))throw Error('Enter a display name on one line.');
+    const name=field.value.trim();
+    if(!name||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name)){
+      field.closest('label').after(alert);
+      alert.textContent=name?'Enter a display name on one line.':'Enter a name or nickname to continue.';
+      alert.hidden=false;
+      field.setAttribute('aria-invalid','true');
+      field.setAttribute('aria-describedby','error local-profile');
+      field.focus();alert.scrollIntoView({block:'nearest'});
+      return;
+    }
     if(invitation?.expires<=Date.now()){
       incoming=null;home();
       throw Error('This invitation has expired. Ask for a fresh one.');
@@ -19919,7 +19960,13 @@ function openShell(){
       e.preventDefault();if(!$('deliver').disabled)$('composer').requestSubmit();
     }
   };
-  $('composer').onsubmit=e=>{e.preventDefault();handle(sendMessage);};
+  $('composer').onsubmit=e=>{
+    e.preventDefault();
+    const room=here,field=$('write'),parent=reply;
+    handle(()=>{
+      if(field.isConnected&&room===here&&parent===reply&&!dialog.open)return sendMessage();
+    });
+  };
   paint(true);loadDraft();
 }
 function emptyInvite(){
@@ -20127,6 +20174,22 @@ function renderPost(e,board=false,depth=0,parent=null){
     (!own&&!current().dm&&!current().peer?'<div class="byline">'+esc(author)+'</div>':'')+
     '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+(showCopy?copyState(e,time+' · '):time)+'</div></div>'+more+'</article>';
 }
+function focusedPost(){
+  const active=document.activeElement,article=active?.closest('#messages article');
+  if(!article||!here)return null;
+  const {act,key}=active.dataset;
+  if(active!==article&&!act)return null;
+  return {layout:$('layout'),room:here,article:article.id,act,key};
+}
+function restorePostFocus(saved,reveal=false){
+  if(!saved||saved.layout!==$('layout')||saved.room!==here||dialog.open)return;
+  const article=$(saved.article);
+  if(!article)return;
+  const target=saved.act?Array.from(article.querySelectorAll('[data-act]')).find(el=>
+    el.closest('article')===article&&el.dataset.act===saved.act&&el.dataset.key===saved.key):article;
+  target?.focus({preventScroll:true});
+  if(reveal)target?.scrollIntoView({block:'nearest'});
+}
 function renderPosts(r,focus){
   const posts=rows();
   const log=$('log'),end=log.scrollHeight-log.clientHeight-log.scrollTop<85;
@@ -20145,9 +20208,10 @@ function renderPosts(r,focus){
     for(const e of posts){if(!last||!sameDay(last,e.time))html+='<div class="divider">'+esc(day(e.time))+'</div>';html+=renderPost(e);last=e.time;}
   }
   const changed=lastLog!==html;
-  if(changed){$('messages').innerHTML=html;lastLog=html;}
+  const keep=changed&&focusedPost();
+  if(changed){$('messages').innerHTML=html;lastLog=html;restorePostFocus(keep);}
   if(mode==='web'&&r)refreshCopyStates(r);
-  if(focus||(end&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='chat'?log.scrollHeight:0;
+  if(focus||(end&&!keep&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='chat'?log.scrollHeight:0;
 }
 // Browser serialization rewrites SVG and entities. Comparing against innerHTML
 // would recreate buttons during a background refresh and drop keyboard focus.
@@ -20182,7 +20246,19 @@ function paint(focus=false){
   }
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
-  $('composer').hidden=!r;
+  // Never let keystrokes continue into a different conversation after
+  // navigation or removal of a room. A fresh selection is required.
+  const composer=$('composer');
+  if(composer.dataset.room!==here){
+    const typing=composer.contains(document.activeElement);
+    composer.dataset.room=here;
+    if(typing){
+      const title=$('conversation-name');
+      title.tabIndex=-1;title.focus({preventScroll:true});
+    }
+    if(!r){$('write').value='';reply=null;}
+  }
+  composer.hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
   if(mode==='web'){refreshGroupReview();refreshSharing();showDraftState();}
@@ -20228,6 +20304,40 @@ function loadDraft(){
 // incomplete offline copy. Keep the draft attached until its writer decides.
 function replyTarget(){return reply&&all.find(e=>e.id===reply&&e.room===here&&!e.private);}
 function unavailableReply(){return !!reply&&!replyTarget();}
+function setReply(parent){
+  if(parent&&!all.some(e=>e.id===parent&&e.room===here&&!e.private))
+    throw Error('That message is no longer available.');
+  closeSheet();
+  if(reply!==parent){
+    reply=parent;drafts.set(here,{text:$('write').value,parent});
+    if(mode==='desktop')cacheDraft();
+    if(mode==='web')saveWebDraft();
+    loadDraft();
+  }
+  $('write').focus();
+}
+function chooseReply(parent){
+  const text=$('write').value;
+  if(!reply||parent===reply||!text.trim())return setReply(parent);
+  const to=parent&&all.find(e=>e.room===here&&e.id===parent&&!e.private);
+  if(parent&&!to)throw Error('That message is no longer available.');
+  const kind=current().format==='board'?'topic':'message';
+  const state={parent,previous:reply,room:here,owner:profile.id,text};
+  sheet(to?'Move your reply?':'Use your draft as a new '+kind+'?',
+    '<p>Your text will stay in the writing box. Nothing will be sent.</p>'+
+    (to?'<p class="help break">Reply to <bdi>'+esc(authorName(to))+'</bdi> · '+esc(to.content.slice(0,120))+'</p>':
+      '<p class="sub break">It will no longer be a reply in <bdi>'+esc(current().name)+'</bdi>.</p>')+
+    button('keep-reply','Keep replying','primary')+
+    button('change-reply',to?'Reply here instead':'Use as new '+kind,'secondary'));
+  for(const el of dialog.querySelectorAll('[data-act=keep-reply],[data-act=change-reply]'))reviews.set(el,state);
+}
+function decideReply(state,change){
+  if(!state||!dialog.open||reviews.get(dialog.querySelector('[data-act=change-reply]'))!==state)return;
+  if(state.room!==here||state.owner!==profile.id||state.previous!==reply||state.text!==$('write').value)
+    throw Error('This draft changed. Close this window and check the conversation.');
+  if(change)return setReply(state.parent);
+  closeSheet();$('write').focus();
+}
 function renderReply(){
   const el=$('replying'),e=replyTarget();
   el.hidden=!reply;
@@ -20236,7 +20346,7 @@ function renderReply(){
   el.dataset.target=marker;
   el.innerHTML=!reply?'':'<div class="fill">'+(e?
     '<b>Reply to '+esc(authorName(e))+'</b><span class="cut">'+esc(e.content)+'</span>':
-    '<b>Reply unavailable</b><span class="sub"> Cancel the reply to send your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
+    '<b>Reply unavailable</b><span class="sub"> Cancel the reply to use your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
     '</div>'+iconBtn('cancel-reply','Cancel reply','close');
 }
 async function sendMessage(){
@@ -20803,10 +20913,12 @@ function displayDesktop(next,cached=false){
   clearHiddenPreviews();
   syncPostFinder();
   syncLocalResult();
+  const previous=here;
   if(!current())here=spaces[0]?.id||'';
   try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);
-  if(!$('layout')||!loaded)openShell();else paint();
+  if(!$('layout')||!loaded)openShell();
+  else{paint();if(previous!==here)loadDraft();}
 }
 function hideDesktop(temporary=false){
   closeSheet();$('sheet-body').replaceChildren();$('sheet-title').textContent='';$('problem').textContent='';$('toast').hidden=true;profile=data=null;search=desktopStamp='';members=[];all=[];spaces=[];loaded=false;reply=null;localOnly=false;
@@ -20864,10 +20976,21 @@ function markSeen(r){
 }
 function newSpace(){
   sheet('Create a space','<form id="new-space" class="stack"><label>Space name<input maxlength="40" name="title" placeholder="e.g. Book club" required></label><label>How will you talk?<select name="format"><option value="chat">Chat · A running conversation</option><option value="board">Board · Topics and replies</option></select></label><p class="sub">Everyone in your group will see this space. Its format stays the same for all members.</p><button class="primary">Create space</button></form>');
-  $('new-space').onsubmit=e=>{e.preventDefault();const form=new FormData(e.target);handle(async()=>{
-    const {id}=await api('rooms',{name:form.get('title'),format:form.get('format')});
-    await refreshDesktop();showThread(id);
-  });};
+  $('new-space').onsubmit=e=>{
+    e.preventDefault();
+    const form=e.target,submit=form.querySelector('button');
+    if(submit.disabled||!form.isConnected||!dialog.open)return;
+    const visible=watchStep(),access=lock,fields=new FormData(form);
+    submit.disabled=true;
+    handle(async()=>{
+      try{
+        const {id}=await api('rooms',{name:fields.get('title'),format:fields.get('format')});
+        if(access!==lock)return;
+        await refreshDesktop();
+        if(access===lock&&visible())showThread(id);
+      }finally{submit.disabled=false;}
+    });
+  };
 }
 function liveSettings(){
   return (localOnly?'<p class="help">This saved copy has no access to the live peer. Open the desktop app to send your drafts.</p>':
@@ -21245,9 +21368,8 @@ function connections(){
 }
 async function inspectCode(input,fromTab=false){
   const pending=pairing,initial=profile;
-  const wasOpen=dialog.open,source=$('sheet-body').firstElementChild;
-  const leftCard=()=>outdated()||wasOpen!==dialog.open||source!==$('sheet-body').firstElementChild;
-  const outdated=()=>mode!=='web'||pending!==pairing||profile!==initial||pending?.together;
+  const visible=watchStep();
+  const outdated=()=>mode!=='web'||pending!==pairing||profile!==initial||pending?.together||!visible();
   if(outdated())return;
   if(String(input).trim().startsWith('R2.')||String(input).includes('\nR2.')){
     const result=await collectFrames(input,parts);
@@ -21265,6 +21387,7 @@ async function inspectCode(input,fromTab=false){
     let invitation;
     if(code.startsWith('CR2.')){
       const remote=await readDirect(code);
+      if(outdated())return;
       invitation={code,name:remote.profile.name,expires:remote.expires};
       if(remote.type==='answer'){
         if(channel)channel.postMessage({response:code});
@@ -21272,7 +21395,7 @@ async function inspectCode(input,fromTab=false){
       }
     }
     if(code.startsWith('CRC2.')){
-      const card=await book.readCard(code);if(leftCard())return;
+      const card=await book.readCard(code);if(outdated())return;
       invitation={code,name:card.name,card:true};
     }
     if(!invitation||profile||mode!=='web'||$('register')?.dataset.busy)return;
@@ -21318,10 +21441,10 @@ async function inspectCode(input,fromTab=false){
     return;
   }
   if(code.startsWith('CRC2.')){
-    const peer=await book.readCard(code);if(leftCard())return;
+    const peer=await book.readCard(code);if(outdated())return;
     if(book.contacts().some(c=>c.id===peer.id)){
       await book.checkSaved(peer.id,peer);
-      if(leftCard())return;
+      if(outdated())return;
       const name=withContactLabels(book.contacts()).find(c=>c.id===peer.id).name;
       reviewSheet({owner:book,peer},'Open your conversation?',
         '<p class="break">This card matches your saved contact <bdi>'+esc(name)+'</bdi>.</p>'+
@@ -21445,14 +21568,16 @@ function startPair(expected='',scope=''){
     if(status==='connected'){
       if(p.together&&!activeMeeting(p)){dropPair(p);return;}
       p.stopScan?.();
-      pairSheet(p);
+      if(p.together||p.visible?.())pairSheet(p);
+      else toast('Ready to compare codes. Choose + to resume your invitation.');
     }
     if(status==='closed'||status==='failed'){
       const was=links.get(linkKey(p.host.info().remote?.id,scope))===p;
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
       else if(p.together){if(dialog.open)meetingFailed(p);}
-      else if(mode==='web')pairFailed();
+      else if(mode==='web'&&p.visible?.())pairFailed();
+      else if(mode==='web')toast('The invitation ended. You can start a new one.');
     }
   }};
   p.host=createDirect(p.handlers);pairing=p;return p;
@@ -21473,42 +21598,46 @@ async function offer(expected='',groupContact=''){
   if(pairing)return choosePair(expected,false);
   sheet('Preparing invitation','<p>Finding this device on your local network…</p>');
   const p=startPair(expected);p.groupContact=groupContact;
-  try{p.code=await p.host.offer(profile);pairSheet(p);}
-  catch{if(!p.cancelled){dropPair(p);pairFailed();}}
+  p.visible=watchStep();
+  try{p.code=await p.host.offer(profile);if(p.visible?.())pairSheet(p);}
+  catch{if(!p.cancelled){dropPair(p);if(p.visible?.())pairFailed();}}
 }
 function pairSheet(p){
   if(pairing!==p||p.cancelled)return;
   if(p.assisted&&!p.signalled)return;
+  function show(title,body){
+    sheet(title,body);p.visible=watchStep();
+  }
   const {status,binding,remote}=p.host.info();
   const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
     clearTimeout(p.meetDeadline);
-    if(p.paused)return sheet('Reconnecting…','<p id="pair-paused">Keep both apps open. Wait for the connection before continuing.</p>'+stop);
+    if(p.paused)return show('Reconnecting…','<p id="pair-paused">Keep both apps open. Wait for the connection before continuing.</p>'+stop);
     if(p.local){
-      sheet('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
+      show('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
         '<p id="pair-wait">Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);
       return;
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
     const route=p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
-    sheet('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+    show('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
         p.relay?'<p class="sub">Only your chat and board will sync, including posts written offline.</p>':
         '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
-  }else if(p.together)sheet('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
+  }else if(p.together)show('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
   else if(p.code&&status==='waiting'){
     const target=p.expected?person(p.expected):'one person';
-    sheet(p.expected?'Reconnect with '+target:'Invite someone',
+    show(p.expected?'Reconnect with '+target:'Invite someone',
       '<p>Send this invitation privately to <bdi>'+esc(target)+'</bdi> on your Wi-Fi. Keep this screen open.</p>'+
       '<p class="sub">It includes your name and local connection details. They have 15 minutes to reply.</p>'+
       shareBlock(p.code,'invitation')+'<hr><p>When they send a reply, open it here to compare codes.</p>'+
       button('receive','I have their reply','secondary','arrive')+stop);
   }else if(p.code&&p.answer){
-    sheet('Send your reply to '+remote.name,'<p>This lets your devices connect. Return here after sharing to compare a code.</p>'+shareBlock(p.code,'reply')+stop);
-  }else sheet('Connecting','<p>Keep both apps open. This may take a moment.</p>'+stop);
+    show('Send your reply to '+remote.name,'<p>This lets your devices connect. Return here after sharing to compare a code.</p>'+shareBlock(p.code,'reply')+stop);
+  }else show('Connecting','<p>Keep both apps open. This may take a moment.</p>'+stop);
 }
 async function attachPair(p){
   if(!p.local||!p.other||p.cancelled||p.attaching)return;
@@ -21525,18 +21654,25 @@ async function attachPair(p){
     if(p.paused)p.detach.pause();
     if(p.together&&!activeMeeting(p)){dropPair(p);return;}
     clearTimeout(p.deadline);p.code='';p.stopScan=null;
-    links.set(key,p);pairing=null;closeSheet();
+    // Dismissing a direct invitation after approval leaves the agreement
+    // in place. It does not authorize a future change of writing target.
+    const foreground=p.visible?.()&&dialog.open;
+    p.visible=null;
+    links.set(key,p);pairing=null;
+    if(foreground)closeSheet();
     if(p.scope){
       // Keep the selected group, scroll position, reply target and draft.
       showBook();
-      $('ribbon')?.querySelector('[data-act=group-connect]')?.focus({preventScroll:true});
+      if(foreground)$('ribbon')?.querySelector('[data-act=group-connect]')?.focus({preventScroll:true});
       await book.syncGroup(p.scope,other.id);
       return;
     }
     const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
-    showBook();showThread(resume||savedRoom(other.id));
+    showBook();
+    if(foreground)showThread(resume||savedRoom(other.id));
+    else toast('Connected. Your conversation is in the list.');
     await book.sync(other.id);
-    if(p.groupContact&&p.groupContact!==other.id&&!p.cancelled&&current()?.peer===other.id&&!dialog.open){
+    if(foreground&&p.groupContact&&p.groupContact!==other.id&&!p.cancelled&&current()?.peer===other.id&&!dialog.open){
       if(!p.groups)toast('Both people need a version with group support to start a group.');
       else newGroupForm([p.groupContact,other.id]);
     }
@@ -22773,13 +22909,9 @@ async function dispatch(action,key,review){
       if(!post)throw Error('That message is no longer available.');
       await navigator.clipboard.writeText(post.content);closeSheet();toast('Message copied.');return;
     }
-    case 'reply':case 'cancel-reply':
-      if(action==='reply'&&!all.some(e=>e.id===key&&e.room===here&&!e.private))
-        throw Error('That message is no longer available.');
-      closeSheet();reply=action==='reply'?key:null;drafts.set(here,{text:$('write').value,parent:reply});
-      if(mode==='desktop')cacheDraft();
-      if(mode==='web')saveWebDraft();
-      loadDraft();$('write').focus();return;
+    case 'reply':return chooseReply(key);
+    case 'cancel-reply':return chooseReply(null);
+    case 'keep-reply':case 'change-reply':return decideReply(review,action==='change-reply');
     case 'saved':return showSaved();
     case 'missing-posts':return openMissingPosts();
     case 'find-post':return findPost(key);
@@ -22835,11 +22967,13 @@ async function dispatch(action,key,review){
         if(pairing!==review.pending||!dialog.open||reviews.get(dialog.querySelector('[data-act=accept-direct]'))!==review)return;
         const p=startPair(known?review.peer.id:'');
         sheet('Preparing your reply','<p>Finding your device on the network…</p>');
-        try{p.answer=true;p.code=await p.host.answer(code,profile);pairSheet(p);}
-        catch{if(!p.cancelled){dropPair(p);pairFailed();}}
+        p.visible=watchStep();
+        try{p.answer=true;p.code=await p.host.answer(code,profile);if(p.visible?.())pairSheet(p);}
+        catch{if(!p.cancelled){dropPair(p);if(p.visible?.())pairFailed();}}
       }else{
         const p=pairing;if(!p)throw Error('Prepare a fresh invitation first.');
-        await p.host.accept(code);pairSheet(p);
+        p.visible=watchStep();
+        await p.host.accept(code);if(p.visible?.())pairSheet(p);
       }return;
     }
     case 'approve':{
@@ -22874,10 +23008,13 @@ async function dispatch(action,key,review){
       focusMeeting();return;
     }
     case 'pack':{
+      const visible=watchStep();
       let code;
       try{code=await book.pack(key);}catch(e){
+        if(!visible())return;
         sheet('Smaller update','<p>'+esc(e.message)+'</p>'+narrowOptions(key,true));return;
       }
+      if(!visible())return;
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
     case 'consent-import':{
@@ -22890,22 +23027,23 @@ async function dispatch(action,key,review){
           result.includesAllJoins?result.profile.id:null);
       return;
     }
-    case 'group-import':{
-      if(mode!=='web'||!review)throw Error('Reopen this group update.');
-      const result=await book.importGroup(review.code,{showRoom:true});
-      showBook();showThread(result.id,result.post);
-      toast(!result.added?'Already up to date.':result.added===1?'1 new group post.':result.added+' new group posts.');return;
-    }
-    case 'import':{
-      const result=await book.importPack(review.code,{showRoom:true});
-      showBook();showThread(result.room||savedRoom(result.profile.id),result.post);
-      toast(result.added===0?'Already up to date.':result.added===1?'1 new message.':result.added+' new messages.');return;
+    case 'group-import':case 'import':{
+      if(mode!=='web'||!review||!dialog.open||reviews.get(dialog.querySelector('[data-act="'+action+'"]'))!==review)return;
+      const owner=book,visible=watchStep(),group=action==='group-import';
+      const result=group?await owner.importGroup(review.code,{showRoom:true}):await owner.importPack(review.code,{showRoom:true});
+      if(mode!=='web'||owner!==book)return;
+      const follow=visible();
+      showBook();
+      if(follow)showThread(group?result.id:result.room||savedRoom(result.profile.id),result.post);
+      const noun=group?'group post':'message';
+      toast(!result.added?'Already up to date.':result.added+' new '+noun+(result.added===1?'.':'s.'));return;
     }
     case 'discard-parts':parts=[];closeSheet();return;
     case 'small-update':{
-      const n=Number($('howmany').value);
+      const visible=watchStep(),n=Number($('howmany').value),size=Number($('line-size').value);
       const code=await book.pack(key,{latest:n});
-      const lines=await splitForCarrier(code,Number($('line-size').value));
+      const lines=await splitForCarrier(code,size);
+      if(!visible())return;
       sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. The messages are encrypted between your two profiles. The complete file shows both public IDs.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
     }
     case 'download':{
@@ -22933,8 +23071,15 @@ async function dispatch(action,key,review){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');
-  if(!b||b.disabled)return;
-  handle(async()=>{if(!b.isConnected)return;b.disabled=true;try{await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));}finally{b.disabled=false;}});
+  if(!b||b.disabled||b.getAttribute('aria-disabled')==='true')return;
+  // Disabling a focused button makes Chromium forget the dialog opener.
+  // Guard repeated activation without moving the keyboard cursor.
+  b.setAttribute('aria-disabled','true');
+  handle(async()=>{
+    try{
+      if(b.isConnected&&!b.disabled)await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));
+    }finally{b.removeAttribute('aria-disabled');}
+  });
 });
 let repaintTimer,parts=[];
 async function boot(){

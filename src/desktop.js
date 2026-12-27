@@ -101,10 +101,12 @@ function displayDesktop(next,cached=false){
   clearHiddenPreviews();
   syncPostFinder();
   syncLocalResult();
+  const previous=here;
   if(!current())here=spaces[0]?.id||'';
   try{cacheEnabled=!!localStorage.getItem(publicKey());}catch{cacheEnabled=false;}
   if(cacheEnabled&&!cached)cacheDesktop(true);
-  if(!$('layout')||!loaded)openShell();else paint();
+  if(!$('layout')||!loaded)openShell();
+  else{paint();if(previous!==here)loadDraft();}
 }
 function hideDesktop(temporary=false){
   closeSheet();$('sheet-body').replaceChildren();$('sheet-title').textContent='';$('problem').textContent='';$('toast').hidden=true;profile=data=null;search=desktopStamp='';members=[];all=[];spaces=[];loaded=false;reply=null;localOnly=false;
@@ -162,10 +164,21 @@ function markSeen(r){
 }
 function newSpace(){
   sheet('Create a space','<form id="new-space" class="stack"><label>Space name<input maxlength="40" name="title" placeholder="e.g. Book club" required></label><label>How will you talk?<select name="format"><option value="chat">Chat · A running conversation</option><option value="board">Board · Topics and replies</option></select></label><p class="sub">Everyone in your group will see this space. Its format stays the same for all members.</p><button class="primary">Create space</button></form>');
-  $('new-space').onsubmit=e=>{e.preventDefault();const form=new FormData(e.target);handle(async()=>{
-    const {id}=await api('rooms',{name:form.get('title'),format:form.get('format')});
-    await refreshDesktop();showThread(id);
-  });};
+  $('new-space').onsubmit=e=>{
+    e.preventDefault();
+    const form=e.target,submit=form.querySelector('button');
+    if(submit.disabled||!form.isConnected||!dialog.open)return;
+    const visible=watchStep(),access=lock,fields=new FormData(form);
+    submit.disabled=true;
+    handle(async()=>{
+      try{
+        const {id}=await api('rooms',{name:fields.get('title'),format:fields.get('format')});
+        if(access!==lock)return;
+        await refreshDesktop();
+        if(access===lock&&visible())showThread(id);
+      }finally{submit.disabled=false;}
+    });
+  };
 }
 function liveSettings(){
   return (localOnly?'<p class="help">This saved copy has no access to the live peer. Open the desktop app to send your drafts.</p>':

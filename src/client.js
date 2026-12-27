@@ -72,13 +72,9 @@ async function dispatch(action,key,review){
       if(!post)throw Error('That message is no longer available.');
       await navigator.clipboard.writeText(post.content);closeSheet();toast('Message copied.');return;
     }
-    case 'reply':case 'cancel-reply':
-      if(action==='reply'&&!all.some(e=>e.id===key&&e.room===here&&!e.private))
-        throw Error('That message is no longer available.');
-      closeSheet();reply=action==='reply'?key:null;drafts.set(here,{text:$('write').value,parent:reply});
-      if(mode==='desktop')cacheDraft();
-      if(mode==='web')saveWebDraft();
-      loadDraft();$('write').focus();return;
+    case 'reply':return chooseReply(key);
+    case 'cancel-reply':return chooseReply(null);
+    case 'keep-reply':case 'change-reply':return decideReply(review,action==='change-reply');
     case 'saved':return showSaved();
     case 'missing-posts':return openMissingPosts();
     case 'find-post':return findPost(key);
@@ -134,11 +130,13 @@ async function dispatch(action,key,review){
         if(pairing!==review.pending||!dialog.open||reviews.get(dialog.querySelector('[data-act=accept-direct]'))!==review)return;
         const p=startPair(known?review.peer.id:'');
         sheet('Preparing your reply','<p>Finding your device on the network…</p>');
-        try{p.answer=true;p.code=await p.host.answer(code,profile);pairSheet(p);}
-        catch{if(!p.cancelled){dropPair(p);pairFailed();}}
+        p.visible=watchStep();
+        try{p.answer=true;p.code=await p.host.answer(code,profile);if(p.visible?.())pairSheet(p);}
+        catch{if(!p.cancelled){dropPair(p);if(p.visible?.())pairFailed();}}
       }else{
         const p=pairing;if(!p)throw Error('Prepare a fresh invitation first.');
-        await p.host.accept(code);pairSheet(p);
+        p.visible=watchStep();
+        await p.host.accept(code);if(p.visible?.())pairSheet(p);
       }return;
     }
     case 'approve':{
@@ -173,10 +171,13 @@ async function dispatch(action,key,review){
       focusMeeting();return;
     }
     case 'pack':{
+      const visible=watchStep();
       let code;
       try{code=await book.pack(key);}catch(e){
+        if(!visible())return;
         sheet('Smaller update','<p>'+esc(e.message)+'</p>'+narrowOptions(key,true));return;
       }
+      if(!visible())return;
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
     case 'consent-import':{
@@ -189,22 +190,23 @@ async function dispatch(action,key,review){
           result.includesAllJoins?result.profile.id:null);
       return;
     }
-    case 'group-import':{
-      if(mode!=='web'||!review)throw Error('Reopen this group update.');
-      const result=await book.importGroup(review.code,{showRoom:true});
-      showBook();showThread(result.id,result.post);
-      toast(!result.added?'Already up to date.':result.added===1?'1 new group post.':result.added+' new group posts.');return;
-    }
-    case 'import':{
-      const result=await book.importPack(review.code,{showRoom:true});
-      showBook();showThread(result.room||savedRoom(result.profile.id),result.post);
-      toast(result.added===0?'Already up to date.':result.added===1?'1 new message.':result.added+' new messages.');return;
+    case 'group-import':case 'import':{
+      if(mode!=='web'||!review||!dialog.open||reviews.get(dialog.querySelector('[data-act="'+action+'"]'))!==review)return;
+      const owner=book,visible=watchStep(),group=action==='group-import';
+      const result=group?await owner.importGroup(review.code,{showRoom:true}):await owner.importPack(review.code,{showRoom:true});
+      if(mode!=='web'||owner!==book)return;
+      const follow=visible();
+      showBook();
+      if(follow)showThread(group?result.id:result.room||savedRoom(result.profile.id),result.post);
+      const noun=group?'group post':'message';
+      toast(!result.added?'Already up to date.':result.added+' new '+noun+(result.added===1?'.':'s.'));return;
     }
     case 'discard-parts':parts=[];closeSheet();return;
     case 'small-update':{
-      const n=Number($('howmany').value);
+      const visible=watchStep(),n=Number($('howmany').value),size=Number($('line-size').value);
       const code=await book.pack(key,{latest:n});
-      const lines=await splitForCarrier(code,Number($('line-size').value));
+      const lines=await splitForCarrier(code,size);
+      if(!visible())return;
       sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. The messages are encrypted between your two profiles. The complete file shows both public IDs.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
     }
     case 'download':{
@@ -232,8 +234,15 @@ async function dispatch(action,key,review){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-act]');
-  if(!b||b.disabled)return;
-  handle(async()=>{if(!b.isConnected)return;b.disabled=true;try{await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));}finally{b.disabled=false;}});
+  if(!b||b.disabled||b.getAttribute('aria-disabled')==='true')return;
+  // Disabling a focused button makes Chromium forget the dialog opener.
+  // Guard repeated activation without moving the keyboard cursor.
+  b.setAttribute('aria-disabled','true');
+  handle(async()=>{
+    try{
+      if(b.isConnected&&!b.disabled)await dispatch(b.dataset.act,b.dataset.key,reviews.get(b));
+    }finally{b.removeAttribute('aria-disabled');}
+  });
 });
 let repaintTimer,parts=[];
 async function boot(){

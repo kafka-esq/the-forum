@@ -51,6 +51,10 @@ For the return check, let the guests decide whether to use the board for a secon
 
 With consent, offer a separate troubleshooting exercise after the unaided session. Use a disposable browser profile with storage restricted. Ask whether the participant can tell what happened, what was saved, and how to continue. Stop before changing anyone’s everyday browser settings. Record only whether they found the explanation and how much help they needed. Keep this exercise separate from a decision to return.
 
+## A late arrival
+
+After the unaided trial, ask for consent to try a deliberate interruption with fictional profiles and harmless text. Use the [recipient exercise](../BETA.md#keep-the-right-recipient). Ask who they expect to see the next message. Record hesitation or a wrong prediction separately from actual delivery. Stop if the audience changes unexpectedly. This directed task cannot show that somebody chose to come back.
+
 ## Current evidence
 
 In 2.19, [one terminal trial](../browser-tests/consent-session.py) used nine launches and nine transfers. The [earlier route](../browser-tests/consent-terminal.py) used 25 launches and ten transfers including separate visits for individual actions. These are scripted examples with different interruption and replay checks. They measure neither time saved nor the number of steps a person will need. The [scheduling model](../bench/group-schedules.mjs) compares the same groups both ways. With two inbox checks a day and reliable file delivery, sending both lists at once gave a median of 59 hours. Waiting for one decision took 68 or 70 hours depending on who went first. A smaller file count can mean more waiting. Offer both paths.
