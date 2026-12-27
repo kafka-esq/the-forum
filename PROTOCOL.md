@@ -8,6 +8,8 @@ The Forum is the reference client. A display name, website address or icon grant
 
 Implement the [signed post](#public-room-posts) once. Then specify how peers agree on a room, its audience and a way to exchange those posts. This document covers desktop peers. The [browser peer](docs/browser-protocol.md) and [hosted board](docs/board-protocol.md) use the same signed post but different membership and transport rules. Sharing the format alone cannot join these networks. A linked browser controls an existing desktop member.
 
+The Forum 2.11 introduces an optional [owner backup](docs/browser-protocol.md#owner-backup) for independent browser profiles. A second implementation can carry the same identity and pair history offline. The backup is never a peer message, invitation or additional vote.
+
 The Forum 2.10 adds [optional catch-up](docs/browser-protocol.md#resuming-a-live-connection) to mutually approved browser connections. It uses existing inventories to show when another profile reports a copy. No desktop frame or signed record changes.
 
 Client 2.6.0 adds [asking a member for one post](docs/find-post.md) using ordinary private text. A 2.5 client can read and act on it. Peer frames, routing, mailbox and signed file formats are unchanged.

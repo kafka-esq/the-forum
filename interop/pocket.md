@@ -10,6 +10,22 @@ Use a POSIX system with private file permissions, Python 3.10 or later, a mainta
 
 The Python client uses cryptography for Ed25519 signatures and X25519 key handling, and libsodium for authenticated NaCl boxes with a fresh 24-byte nonce per file. Both libraries are separate system dependencies. Review the [Apache or BSD licence choice for cryptography](https://github.com/pyca/cryptography/blob/main/LICENSE) and [libsodium’s ISC licence](https://github.com/jedisct1/libsodium/blob/master/LICENSE) before bundling either in another client.
 
+## Continue your own browser conversations
+
+Use [travel.py](travel.py) to carry your own profile between clients on a trusted POSIX device with the dependencies above, including libsodium secretbox. No network connection is necessary. This path accepts any number of saved pair contacts within the [backup limits](../docs/browser-protocol.md#owner-backup). It refuses profiles with any group records, even pending or dismissed ones, so you cannot lose them by accident. Use The Forum in a fresh browser for those profiles.
+
+1. In the standalone browser client, [save and check your encrypted backup](../docs/first-conversation.md#move-your-browser-profile). Close the original app. Put the file in a private directory outside the repository and all shared or synced folders.
+2. Run the first command below, changing the path to your own file. Type the recovery key at the hidden terminal prompt. **Keep the terminal private.** The output includes messages, contact names and full post IDs. Avoid session recording or shared scrollback.
+3. Copy just the ID of the post you want to reply to. Replace `POST_ID` below. Enter your key and reply when prompted. Both output paths must be unused.
+
+```sh
+folder="$HOME/forum-private"
+python3 -B interop/travel.py "$folder/The-Forum-Profile.forum" show
+python3 -B interop/travel.py "$folder/The-Forum-Profile.forum" reply "$folder/updated.forum" --to POST_ID --update "$folder/reply.txt"
+```
+
+Only **reply.txt** is for the other person. It is an ordinary encrypted `CRP2.` update with one new reply. Omit `--update` and its path to keep the reply offline. The original stays unchanged. Keep **both .forum files and the recovery key private**. The new file uses the same key with a fresh nonce. Restore **updated.forum** into an empty trusted browser profile to continue. Keep only one copy active. If the update cannot be saved after the new backup was written, restore the new backup and share a normal message update from there.
+
 ## Pair once
 
 Choose a new directory in a private location. Use a separate working directory for exchange files. The commands refuse to overwrite an existing profile, contact or output file.

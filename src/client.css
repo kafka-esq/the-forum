@@ -186,3 +186,7 @@ details summary{font-weight:560;font-size:.94rem;padding:.58rem 0;cursor:pointer
  .ways:has([data-act=group-connect]){column-gap:.5rem}
  .ways [data-act=group-review] svg{display:none}
 }
+#travel-key{font-size:1rem;letter-spacing:.02em;line-height:1.8;word-break:normal;user-select:all;-webkit-user-select:all;margin:0;white-space:pre-wrap}
+#travel input[type=checkbox]{margin:0}
+#travel-file{font-size:.9rem;padding:.7rem;min-inline-size:0;max-width:100%}
+#travel label{overflow-wrap:anywhere;min-width:0}

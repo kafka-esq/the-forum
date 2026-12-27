@@ -118,6 +118,35 @@ A small update can carry a reply without its parent. Preserve the signed reply a
 
 Observers can see signing IDs and file size. Exports have no expiry, revocation mechanism or forward secrecy against later compromise of either static box secret. A message file cannot restore a profile. Recipients can retain or redistribute what they receive.
 
+## Owner backup
+
+An optional offline migration format for the owner. Keep these files out of all invitation, update and peer synchronization paths. Never send one to a contact or upload it to a board. The [move guide](first-conversation.md#move-your-browser-profile) shows the user workflow. The [Python implementation](https://github.com/kafka-esq/the-forum/blob/main/interop/travel.py) implements the pair-only subset. A reader unable to preserve every record must refuse the file.
+
+| Part | Encoding in order |
+| --- | --- |
+| Header | Five bytes `43 52 42 31 0a` in hex |
+| Nonce | 24 fresh random bytes |
+| Body | NaCl [secretbox combined mode](https://doc.libsodium.org/secret-key_cryptography/secretbox) over `J(record)`, 16-byte authenticator first |
+| Recovery key, kept separately | 32 random bytes as 64 hexadecimal digits. Display in groups of eight. Accept either case and ignore ASCII whitespace in up to 256 input characters. |
+
+Each new browser snapshot generates a fresh key. A tool editing an existing snapshot can keep its key but must choose a fresh random nonce for every output. Never derive a key from a person's name, invitation code or chosen password. Reject files larger than 16 MiB including the header. Require an exact header, successful authentication and a byte-for-byte compact JSON round trip before interpreting the data.
+
+```js
+record = ["common-room.pocket.backup.v1", created, lastTime, device, contacts, events, groups]
+device = [owner, signingKey, boxSecret]
+group = [id, state, targets, posts]
+```
+
+- Use integer milliseconds from 0 through 8640000000000000 for the snapshot time and last local posting clock. Preserve the clock across moves. Require it to cover every local post. A date is a display hint and cannot prove freshness.
+- `owner` and each contact are four-field public profiles. Encode the 48-byte Ed25519 PKCS#8 private key and raw 32-byte box secret with `B`. Reproduce the owner's box proof and public box key from the private keys. Validate every pin, including the contact checks above. Reject duplicate contact IDs. An owner file preserves local contact choices. It cannot establish that someone else approved those choices.
+- `events` contains the complete signed pair posts in local journal order. Derive both rooms per contact. Require each post's room and author to match an approved pair. Verify all signed events, including group posts. Reject duplicate event IDs and duplicate room IDs. A missing parent can arrive later.
+- `groups` contains one row per group. For the organizer, save their private sorted roster in `targets` and the full local nonce in `state`, even during introductions. Guests use `targets = null` and the consent state they actually hold. Verify the [consent records](#consent-records), the local profile when disclosed and the organizer's contact pin for a guest. The organizer must retain both matching contact pins. Preserve a guest's separate personal contact choices. Accept group posts only after unanimous approval, in that group and by one of the three members. Use `[id, null, null, []]` for a local dismissal or departure. Never infer consent from a post.
+- Maximum 500 contacts, 500 group rows including dismissals and 20,000 total posts. Refuse oversize profiles intact. Omit drafts, report flags, open links, preferences and the old local storage key.
+
+In the browser use `await book.backupProfile()` to obtain `{bytes,key,info}`. Review with `await book.reviewProfile(bytes,key)`. On an existing profile this can only verify a backup for its owner. Show the returned name, fingerprint, time and counts. After confirmation call `await book.restoreProfile(bytes,key,info)` with the exact review object. A review permits one attempt for five minutes and is bound to the encrypted file digest. Cancel with `book.cancelProfileReview()`. Revalidate, seal under a fresh local key and check that all stores are empty inside the same write transaction that installs the data. Never merge, silently overwrite or automatically reconnect.
+
+A copied identity can still sign. Local review, timing and duplicate checks cannot revoke it, merge later changes or tell which snapshot is newest. Use one active copy. The format provides no protection against a compromised client, screen capture or possession of both the key and file. The app cannot promise erasure of immutable strings or copies made by the runtime.
+
 ## Live pairing
 
 Build an `RTCPeerConnection` with `iceServers: []`. The initiator creates one reliable ordered data channel labeled `common-room.v2`. Use no audio or video. Exchange the descriptions manually using the two signed codes below. Keep each original browser session alive until the exchange completes.
@@ -303,7 +332,7 @@ The browser stores one identity in IndexedDB database `common-room-pocket-v2`. T
 
 Room navigation hints in localStorage consist of the last selected room ID and a board preference keyed by the derived board ID. They can reveal usage patterns. They are optional and never authorize access. Two tabs in the same storage partition can exchange updates through the same journal. A tab without its own link can post through another tab. An approved file with new records in one room opens that room. Otherwise the app returns to the last room for this contact, defaulting to chat.
 
-**Protect the entire browser profile.** Keys share the storage origin with ciphertext. Other scripts served from that origin, a compromised update or someone controlling the browser can read messages or act as the user. Do not host unrelated scripts alongside this client. Clearing site data, private mode or [browser eviction](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction) can permanently remove keys. There is no account reset or Pocket identity restore. The local journal grows with use and reload verifies stored events. Long histories can slow startup or exhaust quota.
+**Protect the entire browser profile.** Keys share the storage origin with ciphertext. Other scripts served from that origin, a compromised update or someone controlling the browser can read messages or act as the user. Do not host unrelated scripts alongside this client. Clearing site data, private mode or [browser eviction](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction) can permanently remove keys. Only a previously saved [owner backup](#owner-backup) and its recovery key can restore an independent browser profile. There is no reset service. The local journal grows with use and reload verifies stored events. Long histories can slow startup or exhaust quota.
 
 Direct sessions require WebRTC, working local UDP routes and often mDNS. Guest Wi-Fi isolation, firewalls, sleeping devices and browser restrictions may block them. Keep both apps awake during sync. For saved contacts try Connect together after an interruption, or use a fresh invitation or an encrypted file. There is no automatic internet traversal, background push or guaranteed delivery. This implementation has received no independent security audit.
 
@@ -316,6 +345,11 @@ python3 -B browser-tests/direct.py
 python3 -B browser-tests/pocket.py
 python3 -B browser-tests/copies.py
 npm run build:web
+python3 -B browser-tests/travel-storage.py
+# The offline handoff also requires POSIX, Python cryptography and libsodium.
+python3 -B browser-tests/travel.py
+# Use two extracted website builds for the interrupted-upgrade check.
+# python3 -B browser-tests/profile-upgrade.py /path/to/2.10/web /path/to/2.11/web
 python3 -B browser-tests/resume.py
 python3 -B browser-tests/return.py
 python3 -B browser-tests/together.py

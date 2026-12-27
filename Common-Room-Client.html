@@ -191,6 +191,10 @@ details summary{font-weight:560;font-size:.94rem;padding:.58rem 0;cursor:pointer
  .ways:has([data-act=group-connect]){column-gap:.5rem}
  .ways [data-act=group-review] svg{display:none}
 }
+#travel-key{font-size:1rem;letter-spacing:.02em;line-height:1.8;word-break:normal;user-select:all;-webkit-user-select:all;margin:0;white-space:pre-wrap}
+#travel input[type=checkbox]{margin:0}
+#travel-file{font-size:.9rem;padding:.7rem;min-inline-size:0;max-width:100%}
+#travel label{overflow-wrap:anywhere;min-width:0}
 </style></head>
 <body>
 <template id="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A footbridge across a river leading to a lit cottage between the pines">
@@ -16810,7 +16814,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     throw Error('This group file could not be opened.');
   }
   return {
-    stateRange,load,sync,receive,
+    stateRange,stateKey,historyKey,indexKey,load,sync,receive,
     close(){closed=true;for(const entry of entries.values())stopDirect(entry);},
     hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),
     canSync:(room,id)=>!!pairLink(inRoom(entries.get(room),id)),
@@ -16834,6 +16838,262 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
       importGroup:code=>run(()=>unpack(code,true))
     }
   };
+}
+
+// Owner-only offline transfer. No active link, message file or invitation
+// can trigger an install. The caller must review the exact encrypted bytes.
+function createProfileTransfer({run,transact,refresh,broadcast,encode,decode,shared,
+    current,checkDevice,checkPin,peers,verifyDevice,verifyContact,pairRooms,sameProfile}){
+  const domain='common-room.pocket.backup.v1',header=new TextEncoder().encode('CRB1\n');
+  const limit=16*1024*1024,postLimit=20000,rosterLimit=500;
+  const stores=['device','contacts','journal'];
+  const wire=createGroupWire({});
+  const {stateRange,stateKey,historyKey,indexKey}=shared;
+  const invalid=()=>Error('This profile could not be verified. Check the file and recovery key.');
+  const occupied=()=>Error('Restore requires an empty browser profile. Your existing data stays here.');
+  const stale=()=>Error('Review this backup again before restoring.');
+  const tooLarge=()=>Error('This profile exceeds the backup limit. Keep the original device and its site data.');
+  const check=ok=>{if(!ok)throw invalid();};
+  const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=8640000000000000;
+  const exact=(obj,fields)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+    Object.keys(obj).length===fields.length&&fields.every(k=>Object.hasOwn(obj,k));
+  const publicFields=['id','name','box','proof'];
+  function recoveryKey(text){
+    if(typeof text!=='string'||text.length>256)throw invalid();
+    const hex=text.replace(/[ \t\r\n\f\v]/g,'');
+    if(!/^[0-9a-fA-F]{64}$/.test(hex))throw invalid();
+    return Uint8Array.from(hex.match(/../g),h=>parseInt(h,16));
+  }
+  function encrypt(bytes){
+    const key=nacl.randomBytes(32),nonce=nacl.randomBytes(24);
+    try{
+      if(bytes.length+header.length+40>limit)throw tooLarge();
+      const cipher=nacl.secretbox(bytes,nonce,key);
+      const output=new Uint8Array(header.length+nonce.length+cipher.length);
+      output.set(header);output.set(nonce,header.length);output.set(cipher,header.length+nonce.length);
+      const code=Array.from(key,n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+      return {bytes:output,key:code.match(/.{8}/g).join(' ')};
+    }finally{bytes.fill(0);key.fill(0);}
+  }
+  function open(bytes,text){
+    check(header.every((byte,i)=>bytes[i]===byte));
+    const key=recoveryKey(text),offset=header.length+24;
+    let clear;
+    try{
+      clear=nacl.secretbox.open(bytes.subarray(offset),bytes.subarray(header.length,offset),key);
+      check(clear);
+      const data=decode(clear);
+      // Reject ambiguous objects, duplicate keys and non-canonical numbers.
+      const canonical=encode(data);
+      try{check(nacl.verify(clear,canonical));}finally{canonical.fill(0);}
+      return data;
+    }finally{key.fill(0);clear?.fill(0);}
+  }
+  // Derive authority only from the original key proofs, approved contacts
+  // and signed group records. A backup cannot override local room policy.
+  async function inspect(data){
+    check(Array.isArray(data)&&data.length===7&&data[0]===domain);
+    const [,created,lastTime,keys,contacts,events,groups]=data;
+    check(time(created)&&time(lastTime)&&Array.isArray(keys)&&keys.length===3);
+    check(Array.isArray(contacts)&&contacts.length<=rosterLimit&&Array.isArray(groups)&&
+          groups.length<=rosterLimit&&Array.isArray(events)&&events.length<=postLimit);
+    const [self,secret,box]=keys;
+    check(exact(self,publicFields));
+    relayDecode(secret,48).fill(0);
+    const device={profile:self,identity:{id:self.id,secret},secret:box};
+    const own=await verifyDevice(device);
+    const approved=new Map(),routes=new Map(),seen=new Set(),rooms=new Set();
+    try{
+      for(const p of contacts){
+        check(exact(p,publicFields)&&!approved.has(p.id));
+        await verifyContact(p,self,own.secret);
+        approved.set(p.id,p);
+        for(const {id} of Object.values(await pairRooms(self.id,p.id))){
+          check(!routes.has(id));routes.set(id,p.id);
+        }
+      }
+    }finally{own.secret.fill(0);}
+    async function record(e){
+      check(e&&!seen.has(e.id)&&seen.size<postLimit);
+      await verifyPost(e);
+      check(e.author!==self.id||e.time<=lastTime);
+      seen.add(e.id);
+    }
+    for(const e of events){
+      check(e&&routes.has(e.room)&&(e.author===self.id||e.author===routes.get(e.room)));
+      await record(e);
+    }
+    let live=0,pending=0;
+    for(const row of groups){
+      check(Array.isArray(row)&&row.length===4);
+      const [id,state,targets,posts]=row;
+      relayDecode(id,32);
+      check(!rooms.has(id)&&!routes.has(id)&&Array.isArray(posts)&&posts.length+seen.size<=postLimit);
+      rooms.add(id);
+      if(state===null){check(targets===null&&!posts.length);continue;}
+      const founder=state.creator===self.id;
+      check(state.id===id&&(founder?Array.isArray(targets):targets===null));
+      const verified=await wire.inspect(state,targets??undefined);
+      const disclosed=verified.introductions.map(x=>x.profile);
+      const roster=targets||disclosed;
+      for(const member of roster){
+        if(member.id===self.id)check(sameProfile(member,self));
+        else if(founder||member.id===verified.creator)check(sameProfile(member,approved.get(member.id)));
+      }
+      // Guests hold either an offer, their own introduction, or the full roster.
+      if(!founder&&disclosed.length>1)check(disclosed.some(p=>p.id===self.id));
+      if(verified.joins.length===3)live++;
+      else{check(!posts.length);pending++;}
+      for(const event of posts){
+        check(event?.room===id&&disclosed.some(p=>p.id===event.author));
+        await record(event);
+      }
+    }
+    return {device,contacts,events,groups,routes,lastTime,
+      info:{id:self.id,name:self.name,created,contacts:contacts.length,posts:seen.size,groups:live,pending,dismissed:groups.length-live-pending}};
+  }
+  // Snapshot all stores in one read transaction. No sequence number, old
+  // storage key, report flag or live route belongs in a portable profile.
+  async function snapshot(){
+    if(!current())throw Error('Create a profile before making a backup.');
+    const raw=await transact(stores,false,(get,finish,guard)=>{
+      const db=get('device'),out={};
+      db.get('self').onsuccess=e=>{out.device=e.target.result;};
+      db.get('time').onsuccess=e=>{out.clock=e.target.result??0;};
+      get('contacts').getAll(undefined,rosterLimit+1).onsuccess=e=>{out.contacts=e.target.result;};
+      get('journal').getAll(undefined,postLimit+1).onsuccess=e=>{out.log=e.target.result;};
+      db.getAll(stateRange,rosterLimit+1).onsuccess=e=>guard(()=>{
+        out.heads=e.target.result;
+        if(out.heads.length>rosterLimit)throw tooLarge();
+        let count=0;
+        for(const row of out.heads){
+          check(Number.isSafeInteger(row.count)&&row.count>=0);
+          if((count+=row.count)>postLimit)throw tooLarge();
+          row.posts=[];
+          if(row.count)db.getAll(IDBKeyRange.bound(historyKey(row.id,1),historyKey(row.id,row.count)),
+            row.count+1).onsuccess=r=>{row.posts=r.target.result;};
+        }
+      });
+      finish(out);
+    });
+    checkDevice(raw.device);
+    const pins=new Map(raw.contacts.map(p=>[p.id,p]));
+    for(const {profile} of peers.values())checkPin(profile,pins.get(profile.id));
+    if(raw.contacts.length>rosterLimit||raw.log.length+raw.heads.reduce((n,h)=>n+h.count,0)>postLimit)
+      throw tooLarge();
+    const d=raw.device,archive=relayDecode(d.archive,32);
+    let clock=raw.clock;
+    function unseal(row){
+      const clear=nacl.secretbox.open(row.cipher,row.nonce,archive);
+      check(clear);
+      try{return decode(clear);}finally{clear.fill(0);}
+    }
+    function readPost(row){
+      const event=unseal(row);
+      if(event.author===d.profile.id)clock=Math.max(clock,event.time);
+      return event;
+    }
+    try{
+      const events=raw.log.map(row=>{
+        const event=readPost(row);
+        check(event.id===row.id);
+        return event;
+      });
+      const groups=raw.heads.map(row=>{
+        const value=unseal(row);
+        check(value.owner===d.profile.id&&value.id===row.id&&row.posts.length===row.count);
+        return [row.id,value.left?null:value.state,value.left?null:value.targets,row.posts.map(readPost)];
+      });
+      const data=[domain,Date.now(),clock,[d.profile,d.identity.secret,d.secret],raw.contacts,events,groups];
+      const {info,routes}=await inspect(data);
+      check(events.every((e,i)=>routes.get(e.room)===raw.log[i].peer));
+      return {...encrypt(encode(data)),info:{...info,canRestore:false}};
+    }finally{archive.fill(0);}
+  }
+  // Prepare fresh local storage before opening a transaction. A failed
+  // quota check, competing tab or late cancellation must leave no half user.
+  async function install(plan,stillCurrent){
+    const {device,contacts,events,groups,routes,lastTime}=plan;
+    const key=nacl.randomBytes(32),rows=[],journal=[];
+    function seal(value){
+      const nonce=nacl.randomBytes(24),plain=encode(value);
+      try{return {nonce,cipher:nacl.secretbox(plain,nonce,key)};}
+      finally{plain.fill(0);}
+    }
+    try{
+      rows.push(['self',{...device,archive:relayEncode(key)}],['time',lastTime]);
+      for(const event of events)journal.push({id:event.id,peer:routes.get(event.room),...seal(event)});
+      for(const [id,state,targets,posts] of groups){
+        const owner=device.profile.id;
+        const value=state?{id,owner,state,targets}:{id,owner,left:true};
+        rows.push([stateKey(id),{id,count:posts.length,...seal(value)}]);
+        posts.forEach((event,i)=>{
+          rows.push([historyKey(id,i+1),seal(event)],[indexKey(id,event.id),true]);
+        });
+      }
+    }finally{key.fill(0);}
+    try{
+      await transact(stores,true,(get,finish,guard)=>{
+        installing=get('device').transaction;
+        let remaining=stores.length;
+        for(const name of stores)get(name).count().onsuccess=e=>guard(()=>{
+          if(e.target.result||current())throw occupied();
+          if(--remaining)return;
+          if(!stillCurrent())throw stale();
+          for(const [k,value] of rows)get('device').add(value,k);
+          for(const p of contacts)get('contacts').add(p);
+          for(const event of journal)get('journal').add(event);
+          finish(true);
+        });
+      });
+    }finally{installing=null;}
+    broadcast();
+    await refresh();
+    return current();
+  }
+  let review,epoch=0,installing;
+  function cancelProfileReview(){
+    review=null;epoch++;
+    try{installing?.abort();}catch{} // Already committed or aborted.
+  }
+  function checkedInput(bytes){
+    if(!(bytes instanceof Uint8Array)||bytes.byteLength>limit||bytes.byteLength<=header.length+40)
+      throw invalid();
+    return new Uint8Array(bytes);
+  }
+  async function read(bytes,key){
+    try{return await inspect(open(bytes,key));}catch{throw invalid();}
+  }
+  function reviewProfile(input,key){
+    cancelProfileReview();
+    const token=epoch,bytes=checkedInput(input);
+    return run(async()=>{
+      const plan=await read(bytes,key);
+      const digest=await postDigest(bytes);
+      if(token!==epoch)throw stale();
+      const me=current();
+      if(me&&!sameProfile(me,plan.device.profile))throw Error('This file belongs to a different profile.');
+      const info=Object.freeze({...plan.info,canRestore:!me});
+      if(!me)review={digest,info,expires:Date.now()+300000};
+      return info;
+    });
+  }
+  function restoreProfile(input,key,info){
+    const prior=review;
+    cancelProfileReview();
+    const token=epoch;
+    const stillCurrent=()=>prior&&token===epoch&&prior.info===info&&Date.now()<prior.expires;
+    if(!stillCurrent())return Promise.reject(stale());
+    const bytes=checkedInput(input);
+    return run(async()=>{
+      if(current())throw occupied();
+      if(!stillCurrent()||prior.digest!==await postDigest(bytes))throw stale();
+      const plan=await read(bytes,key);
+      if(!stillCurrent())throw stale();
+      return install(plan,stillCurrent);
+    });
+  }
+  return {backupProfile:()=>run(snapshot),reviewProfile,restoreProfile,cancelProfileReview};
 }
 
 // Each saved contact gets an independent pair engine. A shared conversation
@@ -16966,13 +17226,17 @@ async function openPocket({onChange=()=>{}}={}) {
     if(!await api.verify('Ed25519',key,relayDecode(signature,64),encode(payload)))
       throw Error('The signature does not match. Ask for another copy.');
   };
-  async function checkContact(value){
+  async function verifyContact(value,self,secret){
     const {profile,key}=await directWire.checkProfile(value);
-    if(profile.id===requireMe().id||profile.box===own.box)throw Error('Ask the other person for their card.');
-    const shared=nacl.scalarMult(boxSecret,relayDecode(profile.box,32));
+    if(profile.id===self.id||profile.box===self.box)throw Error('Ask the other person for their card.');
+    const shared=nacl.scalarMult(secret,relayDecode(profile.box,32));
     const valid=shared.some(x=>x!==0);
     shared.fill(0);
     if(!valid)throw Error('Invalid contact key.');
+    return {profile,key};
+  }
+  async function checkContact(value){
+    const {profile,key}=await verifyContact(value,requireMe(),boxSecret);
     const prior=peers.get(profile.id)?.profile;
     if(prior&&(prior.box!==profile.box||prior.name!==profile.name))
       throw Error('This contact has changed. Check their original key and name before continuing.');
@@ -16988,7 +17252,7 @@ async function openPocket({onChange=()=>{}}={}) {
     if(!sameProfile(expected,stored))
       throw Error('This saved contact changed. Reopen the app and compare contact cards before continuing.');
   }
-  async function installDevice(d){
+  async function verifyDevice(d){
     const {profile}=await directWire.checkProfile(d.profile);
     if(d.identity.id!==profile.id)throw Error('The saved signing identity has changed.');
     const privateSigner=await api.importKey('pkcs8',relayDecode(d.identity.secret),'Ed25519',false,['sign']);
@@ -16996,20 +17260,28 @@ async function openPocket({onChange=()=>{}}={}) {
     const secret=relayDecode(d.secret,32);
     if(relayEncode(proof)!==profile.proof||relayEncode(nacl.box.keyPair.fromSecretKey(secret).publicKey)!==profile.box)
       throw Error('The saved identity is damaged. Keep your original browser data.');
+    return {profile,secret,privateSigner};
+  }
+  async function installDevice(d){
+    const {profile,secret,privateSigner}=await verifyDevice(d);
     archive=relayDecode(d.archive,32);
     boxSecret=secret;
     privateKey=privateSigner;
     identity=d.identity;
     own=profile;
   }
-  async function installContact(record){
-    const {profile,key}=await checkContact(record);
-    const id=profile.id, members=Object.freeze([own.id,id].sort());
+  async function pairRooms(self,id){
+    const members=Object.freeze([self,id].sort());
     const pair={};
     for(const format of ['chat','board']){
       const key=await postDigest(encode(['common-room.pocket.room.v2',members,format]));
       pair[format]=Object.freeze({id:key,name:format==='chat'?'Chat':'Board',format,members});
     }
+    return pair;
+  }
+  async function installContact(record){
+    const {profile,key}=await checkContact(record);
+    const id=profile.id,pair=await pairRooms(own.id,id);
     const engine=await createPeer({identity,rooms:[pair.chat,pair.board],
       send:(to,frame)=>links.get(to)?.emit(frame),neighbours:()=>links.has(id)?[id]:[]});
     for(const room of Object.values(pair))rooms.set(room.id,room);
@@ -17351,19 +17623,21 @@ async function openPocket({onChange=()=>{}}={}) {
   const refreshFromDisk=()=>{if(!closed)run(refresh).catch(e=>console.error(e));};
   const onVisible=()=>{if(!document.hidden)refreshFromDisk();};
   function close(){
-    closed=true;db.close();channel?.close();
+    closed=true;transfer.cancelProfileReview();db.close();channel?.close();
     for(const link of links.values())link.stop();
     links.clear();shared.close();
     document.removeEventListener('visibilitychange',onVisible);
   }
   const shared=createGroupRooms({run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
     boxSecret:()=>boxSecret,sign,verify,peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime,report,clearCopies});
+  const transfer=createProfileTransfer({run,transact,refresh,broadcast,encode,decode,shared,
+    current:()=>own,checkDevice,checkPin,peers,verifyDevice,verifyContact,pairRooms,sameProfile});
   db.onversionchange=close;
   if(channel)channel.onmessage=refreshFromDisk;
   document.addEventListener('visibilitychange',onVisible);
   try{await run(refresh);ready=true;}catch(e){close();throw e;}
   return {
-    ...shared.api,
+    ...shared.api,...transfer,
     self:()=>own,register:name=>run(()=>register(name)),sign,
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
@@ -17579,7 +17853,7 @@ function home(){
     '<button class="primary">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
     (invitation?button('decline-invite','Decline','secondary'):
       button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr')+
-      button('demo','Show me around','link','help')+button('check-record','Check a signed post','link','check')));
+      button('demo','Show me around','link','help')+button('travel-restore','Restore a profile','link','save')+button('check-record','Check a signed post','link','check')));
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
     const form=e.target;
@@ -18547,6 +18821,7 @@ function liveSettings(){
 function settings(){
   sheet('Settings','<div class="row">'+avatar(profile.id)+'<div class="fill break"><b>'+esc(profile.name)+'</b><p class="sub">'+(mode==='desktop'?'Private group':mode==='preview'?'Practice room':'This browser')+'</p></div></div>'+
     tab('appearance','Appearance','Colour, type and spacing','paint')+tab('install-help','Install','Add to this device','add')+
+    (mode==='web'?tab('travel-backup','Back up this profile','Save or check an encrypted file','save'):'')+
     (mode!=='preview'&&!localOnly?tab('export','Take my posts','Save only what you wrote','folder'):'')+
     (mode!=='preview'?tab('check-record','Check a signed post','Verify a file on this device','check'):'')+
     (mode==='desktop'?liveSettings():mode==='web'?tab('link-peer','Link to my computer','Open my existing group','qr')+tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
@@ -19498,6 +19773,176 @@ async function groupAction(action,key){
   if(panel.isConnected&&dialog.open)groupReview(id);
 }
 
+// Keep profile keys separate from the invitation, message and sharing paths.
+// A review belongs only to the open sheet and the profile that started it.
+function profileTravel(backingUp){
+  if(DESKTOP||mode!=='web'||!!profile!==backingUp||incoming)return;
+  if(!book||book.self()?.id!==profile?.id)
+    throw Error('Reopen The Forum and check the profile on this device.');
+  const owner=book;
+  const listeners=new AbortController();
+  const watch=new MutationObserver(()=>{if(!live(page))dispose();});
+  let page,bytes,secret,review;
+  const quiet=()=>button('close','Cancel','link');
+  const live=form=>!listeners.signal.aborted&&form===page&&form?.isConnected&&
+    dialog.open&&mode==='web'&&owner===book;
+  const notice='<p class="notice">Anyone with the file and key can read your messages and post as you. Never share them. You can’t reset the key or revoke a copy.</p>';
+  function forget(){
+    bytes?.fill(0);bytes=secret=review=null;
+    owner.cancelProfileReview();
+  }
+  function clearPage(){
+    if(!page)return;
+    for(const field of page.querySelectorAll('input')){field.value='';field.onchange=null;}
+    const check=page.querySelector('#travel-check');
+    if(check)check.onclick=null;
+    const key=page.querySelector('#travel-key');
+    if(key)key.textContent='';
+    page.onsubmit=null;
+    page.replaceChildren();
+  }
+  function dispose(){
+    if(listeners.signal.aborted)return;
+    listeners.abort();watch.disconnect();
+    clearPage();forget();
+  }
+  function leave(){
+    const visible=live(page);
+    dispose();
+    if(visible)closeSheet();
+  }
+  function screen(title,body,submit){
+    clearPage();
+    sheet(title,'<form id="travel" class="stack" autocomplete="off">'+body+'</form>');
+    const form=page=$('travel');
+    const gate=form.querySelector('input[type=checkbox]');
+    const action=form.querySelector('button[type=submit]');
+    if(gate){
+      action.disabled=true;
+      gate.onchange=()=>{action.disabled=!gate.checked||!!form.dataset.busy;};
+    }
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(!submit||!live(form)||form.dataset.busy||gate&&!gate.checked)return;
+      $('problem').hidden=true;
+      form.dataset.busy='1';
+      form.setAttribute('aria-busy','true');
+      action.disabled=true;
+      const inputs=form.querySelectorAll('input');
+      for(const field of inputs)field.disabled=true;
+      try{await submit(form);}
+      catch(err){if(live(form))fail(err);}
+      finally{
+        if(live(form)){
+          delete form.dataset.busy;
+          form.removeAttribute('aria-busy');
+          for(const field of inputs)field.disabled=false;
+          action.disabled=!!gate&&!gate.checked;
+        }
+      }
+    };
+    $('sheet-title').tabIndex=-1;
+    $('sheet-title').focus({preventScroll:true});
+  }
+  function checkOption(){
+    const form=page;
+    $('travel-check').onclick=()=>{if(live(form)&&!form.dataset.busy)chooseFile();};
+  }
+  function offer(){
+    screen('Back up this profile',
+      '<p>Save an encrypted file of your identity, contacts, groups and posts. Keep the recovery key somewhere separate.</p>'+
+      '<p class="sub">Drafts, connections, appearance and copy reports stay out of the file. Each backup has its own key.</p>'+
+      notice+
+      '<label class="row"><input type="checkbox" id="travel-consent" required>I’m somewhere private and ready to save a key.</label>'+
+      '<button type="submit" class="primary" id="travel-create">Create backup</button>'+
+      '<button type="button" class="secondary" id="travel-check">Check a saved backup</button>'+quiet(),async form=>{
+        const copy=await owner.backupProfile();
+        if(!live(form)){copy.bytes.fill(0);return;}
+        bytes=copy.bytes;
+        screen('Save your recovery key',
+          '<p>Write this key down or save it in a password manager. Keep it separate from the backup file. You’ll see it only here.</p>'+
+          '<pre id="travel-key" tabindex="0" dir="ltr" class="pair-code"></pre>'+
+          '<label class="row"><input type="checkbox" id="travel-saved" required>I saved this key somewhere safe.</label>'+
+          '<button type="submit" class="primary" id="travel-download">Download encrypted file</button>'+quiet(),download);
+        $('travel-key').textContent=copy.key;
+      });
+    checkOption();
+  }
+  function download(){
+    const link=document.createElement('a');
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+    link.href=url;link.download='The-Forum-Profile.forum';
+    document.body.append(link);
+    try{link.click();}
+    finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);}
+    screen('Check your backup',
+      '<p>Look for <b class="break">The-Forum-Profile.forum</b> in your downloads. Before moving, check that the file opens with the key you saved.</p>'+
+      '<p class="sub">Your current profile stays here. To move, close the original app and choose <b>Restore a profile</b> in an unused browser you trust.</p>'+
+      '<button type="button" class="primary" id="travel-check">Check this backup</button>'+
+      '<button type="submit" class="secondary">Download again</button>'+button('close','Done','link'),download);
+    checkOption();
+  }
+  function chooseFile(){
+    forget();
+    screen(backingUp?'Check a saved backup':'Restore a profile',
+      (backingUp?'<p>Verify a backup of this profile without changing any messages.</p>':
+        '<p>Only open your own backup in an app you trust. You’ll see the profile before deciding whether to restore it.</p>'+notice)+
+      '<label>Encrypted backup file<input type="file" id="travel-file" accept=".forum,application/octet-stream" required></label>'+
+      '<label>Recovery key<input type="password" id="travel-secret" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" required></label>'+
+      '<p class="sub">Use the key you saved with this backup. The Forum can’t recover a lost key.</p>'+
+      '<button type="submit" class="primary" id="travel-review">'+(backingUp?'Check backup':'Review profile')+'</button>'+quiet(),async form=>{
+        const file=$('travel-file').files[0],key=$('travel-secret').value;
+        if(!file||!file.size||file.size>16*1024*1024)throw Error('Choose a complete profile backup up to 16 MiB.');
+        const data=new Uint8Array(await file.arrayBuffer());
+        if(!live(form)){data.fill(0);return;}
+        bytes=data;
+        try{
+          const info=await owner.reviewProfile(data,key);
+          if(!live(form))return;
+          if(info.canRestore===backingUp)throw Error('This browser profile changed. Reopen the app to check it.');
+          if(backingUp)forget();
+          else{secret=key;review=info;}
+          previewBackup(info);
+        }catch(err){if(live(form))forget();throw err;}
+      });
+  }
+  function previewBackup(info){
+    const count=(n,label)=>n+' '+label+(n===1?'':'s');
+    const summary='<div id="travel-summary" class="stack tight break"><h3><bdi>'+esc(info.name)+'</bdi></h3>'+
+      '<p>'+count(info.contacts,'contact')+' · '+count(info.groups,'group')+' · '+count(info.posts,'post')+'</p>'+
+      (info.pending||info.dismissed?'<p class="sub">'+info.pending+' pending · '+info.dismissed+' left or dismissed</p>':'')+
+      '<p class="sub">Saved '+esc(new Date(info.created).toLocaleString())+'</p>'+
+      '<p class="sub">Profile fingerprint</p><div class="pair-code" dir="ltr">'+shortKey(info.id)+'</div></div>';
+    if(backingUp){
+      screen('Backup verified',summary+'<p>The key opened a backup of this profile. Nothing changed on this device.</p>'+
+        button('close','Done','primary'));
+      return;
+    }
+    screen('Restore this profile?',summary+
+      '<p>Check the name, fingerprint and date. An older file may bring back groups you left later. Newer posts may be missing.</p>'+
+      '<p class="notice">This restores a separate copy of your identity. It won’t link the devices or disable the original. Keep only one copy in use.</p>'+
+      '<label class="row"><input type="checkbox" id="travel-confirm" required>This is my backup and I’ve stopped using the original.</label>'+
+      '<button type="submit" class="primary" id="travel-install">Restore this profile</button>'+quiet(),async form=>{
+        // Every install attempt consumes its review, including an expired one.
+        try{await owner.restoreProfile(bytes,secret,review);}
+        catch(err){
+          if(live(form)){chooseFile();fail(err);}
+          return;
+        }
+        if(!live(form))return;
+        leave();
+        profile=owner.self();incoming=null;
+        showBook();toast('Profile restored. Reconnect when you’re ready.');
+      });
+  }
+  watch.observe($('sheet-body'),{childList:true});
+  watch.observe(dialog,{attributes:true,attributeFilter:['open']});
+  const options={signal:listeners.signal,capture:true};
+  for(const event of ['pagehide','popstate','hashchange'])window.addEventListener(event,leave,options);
+  dialog.addEventListener('cancel',dispose,options);
+  if(backingUp)offer();else chooseFile();
+}
+
 
 function narrowOptions(id,open=false){
   return '<details id="narrow-options" '+(open?'open':'')+'><summary>Slow connection? Send less</summary><div class="stack"><label>Include<select id="howmany"><option value="1">My last message</option><option value="5">My last 5 messages</option><option value="20">My last 20 messages</option></select></label><label>Maximum characters per part<select id="line-size"><option>160</option><option>80</option><option>512</option></select></label>'+button('small-update','Prepare small update','secondary','share',id)+'</div></details>';
@@ -19507,6 +19952,9 @@ async function dispatch(action,key,review){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
+    case 'travel-backup':case 'travel-restore':
+      if(!DESKTOP&&mode==='web')return profileTravel(action==='travel-backup');
+      return;
     case 'link-peer':return linkToPeer();
     case 'scan-link':return window.handoff.scan(text=>handle(()=>reviewDeviceLink(text)),true);
     case 'device-help':return sheet('Linked devices','<p>'+esc(data.linkUnavailable||'To use this account on your phone, enable private HTTPS on this computer first. The setup guide is in docs/linked-devices.md in the application folder.')+'</p><p class="sub">Once enabled, open this screen to show a one-time QR code. Keep your computer running and use your private network.</p>'+button('close','Done','primary'));

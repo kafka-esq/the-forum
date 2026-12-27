@@ -191,6 +191,10 @@ details summary{font-weight:560;font-size:.94rem;padding:.58rem 0;cursor:pointer
  .ways:has([data-act=group-connect]){column-gap:.5rem}
  .ways [data-act=group-review] svg{display:none}
 }
+#travel-key{font-size:1rem;letter-spacing:.02em;line-height:1.8;word-break:normal;user-select:all;-webkit-user-select:all;margin:0;white-space:pre-wrap}
+#travel input[type=checkbox]{margin:0}
+#travel-file{font-size:.9rem;padding:.7rem;min-inline-size:0;max-width:100%}
+#travel label{overflow-wrap:anywhere;min-width:0}
 </style></head>
 <body>
 <template id="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A footbridge across a river leading to a lit cottage between the pines">
@@ -3297,7 +3301,7 @@ function home(){
     '<button class="primary">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
     (invitation?button('decline-invite','Decline','secondary'):
       button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr')+
-      button('demo','Show me around','link','help')+button('check-record','Check a signed post','link','check')));
+      button('demo','Show me around','link','help')+button('travel-restore','Restore a profile','link','save')+button('check-record','Check a signed post','link','check')));
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
     const form=e.target;
@@ -4265,6 +4269,7 @@ function liveSettings(){
 function settings(){
   sheet('Settings','<div class="row">'+avatar(profile.id)+'<div class="fill break"><b>'+esc(profile.name)+'</b><p class="sub">'+(mode==='desktop'?'Private group':mode==='preview'?'Practice room':'This browser')+'</p></div></div>'+
     tab('appearance','Appearance','Colour, type and spacing','paint')+tab('install-help','Install','Add to this device','add')+
+    (mode==='web'?tab('travel-backup','Back up this profile','Save or check an encrypted file','save'):'')+
     (mode!=='preview'&&!localOnly?tab('export','Take my posts','Save only what you wrote','folder'):'')+
     (mode!=='preview'?tab('check-record','Check a signed post','Verify a file on this device','check'):'')+
     (mode==='desktop'?liveSettings():mode==='web'?tab('link-peer','Link to my computer','Open my existing group','qr')+tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
@@ -4916,6 +4921,9 @@ async function dispatch(action,key,review){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
+    case 'travel-backup':case 'travel-restore':
+      if(!DESKTOP&&mode==='web')return profileTravel(action==='travel-backup');
+      return;
     case 'link-peer':return linkToPeer();
     case 'scan-link':return window.handoff.scan(text=>handle(()=>reviewDeviceLink(text)),true);
     case 'device-help':return sheet('Linked devices','<p>'+esc(data.linkUnavailable||'To use this account on your phone, enable private HTTPS on this computer first. The setup guide is in docs/linked-devices.md in the application folder.')+'</p><p class="sub">Once enabled, open this screen to show a one-time QR code. Keep your computer running and use your private network.</p>'+button('close','Done','primary'));

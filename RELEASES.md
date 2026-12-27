@@ -1,5 +1,42 @@
 # Release record
 
+## The Forum 2.11.0 · Private beta · 2026-12-27 UTC
+
+### Keep your identity when changing browsers
+
+In a standalone browser profile choose **Settings → Back up this profile**. Save the recovery key separately from the encrypted file and check the backup before moving. Close the original. On a fresh installation, choose **Restore a profile** before creating a new one. Verify the name, fingerprint and date. [See the steps](docs/first-conversation.md#move-your-browser-profile).
+
+Treat the two pieces together like the original device. Anyone holding both can read saved conversations and sign as you. There is no remote reset, revocation or automatic synchronization between copies. Keep only one active. New messages and departures after the backup will be missing. Drafts, copy reports, appearance and live connections stay behind. The browser refuses files over 16 MiB, 500 contacts, 500 group records or 20,000 posts.
+
+### Take a conversation to another client
+
+The [owner format](docs/browser-protocol.md#owner-backup) preserves signed contacts and posts, group consent, pending invitations and local departures. The independent [Python client](interop/pocket.md#continue-your-own-browser-conversations) can read pair-only profiles, reply offline, write a new encrypted profile under the same recovery key and optionally produce one ordinary encrypted update for the contact. It refuses profiles with any group records. Never send a profile or key to the other person.
+
+**Upgrade from 2.10.** Keep the same browser origin and storage. Complete the update online before checking your conversations offline. For a separate downloaded file, keep the old file and browser data until the new installation shows your original identity. The existing desktop backup, website board, peer messages and post formats are unchanged. Restoring a browser profile cannot join a desktop group.
+
+### Checks on one Linux x64 host
+
+| Check | Result |
+| --- | --- |
+| [Client switch](browser-tests/travel.py) | Chromium → Python → a separately cached Chromium profile at 320 CSS pixels. The signed contact card matched. An offline nested reply was accepted once, then the conversation continued after a reload. |
+| [Storage](browser-tests/travel-storage.py) | Rejected damaged and inconsistent records. Cancellation and abort during journal writes left all three stores empty. A retry succeeded. Two tabs competing to restore different identities committed one complete profile. |
+| [Group consent](browser-tests/group-sync.py) | Twelve moves during setup, use and departure preserved the applicable approvals and private organizer lists. Replayed invitations did not revive dismissed or departed groups. A retained thread accepted a new reply. |
+| Browser history | One disposable pair wrote 3,000 signed posts through the browser store. Every third post was chat, with the others forming 200 board threads of ten posts each. After backup, restore into an empty store and reload, the owner, ordered IDs and parent links matched. |
+| [Propagation](bench/propagation.mjs) | `node bench/propagation.mjs 3000 211 slow` simulated 3,000 peers, 6,375 disconnections and returns and a partition. All 89,970 expected deliveries arrived with no duplicate stores. The 95th percentile was 17.4 seconds in virtual time. |
+| [Web upgrade](browser-tests/profile-upgrade.py) | An interrupted installation retained offline 2.10. Retry kept identity, pair history and copy reports. A new backup restored offline into an empty installation without old report flags. The 2.10 and 2.11 standalone files exchanged messages in both directions. |
+| Packages | 168 tests passed on Node 24.24.0 and 26.15.1 and in the extracted portable kit. The Linux executable passed 34 and the website kit passed 21. Checked 34 Chromium scripts plus the web and desktop upgrades. All four downloads rebuilt byte for byte with the same toolchain. Checked manifests and documentation links. |
+
+This is a sample-data build. Browser windows and simulated links cannot establish physical device reliability, usability, security or voluntary adoption. The next checks include file and key handling on real phones, keyboard and screen-reader use, independent review and recovery after loss of a device. No service was deployed.
+
+### SHA-256
+
+```text
+f0c6fb397d57e1f7ec837f33879b4871ada2cf7651a6adfc45944afd673b1396  The-Forum-2.11.0-linux-x64.tar.xz
+eab8f65da45b268d4826bc839e9369e455fb1b39d56ed0232238c8886d4c7c81  The-Forum-2.11.0-portable.zip
+95d65aa95e12d3d6b5c76dd336d723c78381f190239f990bf818515005f7614c  The-Forum-2.11.0-website.zip
+86d1b6dfbc7fe80d65199cefd8944475a0ee138d26b47afd4f16fcfbbc8d88f5  The-Forum-Client-2.11.0.html
+```
+
 ## The Forum 2.10.0 · Private beta · 2026-12-27 UTC
 
 ### Catch up after a short interruption

@@ -390,7 +390,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     throw Error('This group file could not be opened.');
   }
   return {
-    stateRange,load,sync,receive,
+    stateRange,stateKey,historyKey,indexKey,load,sync,receive,
     close(){closed=true;for(const entry of entries.values())stopDirect(entry);},
     hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),
     canSync:(room,id)=>!!pairLink(inRoom(entries.get(room),id)),

@@ -13,11 +13,15 @@ def exercise(browser, origin):
     errors = []
     profiles = {}
 
-    def start(name):
+    def empty():
         page = browser.new_context().new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(origin)
         page.wait_for_function('window.ready')
+        return page
+
+    def start(name):
+        page = empty()
         profiles[page] = page.evaluate('n=>p.register(n)', name)
         return page
 
@@ -25,6 +29,41 @@ def exercise(browser, origin):
         page.reload()
         page.wait_for_function('window.ready')
         assert page.evaluate('p.self()') == profiles[page]
+
+    def migrate(page):
+        # Compare public identities, rosters, approvals and signed histories.
+        # Ignore local storage order and transient delivery state.
+        state = """() => ({
+            self:p.self(),
+            contacts:Object.fromEntries(p.contacts().map(c=>[c.id,[c,p.events(c.id)]])),
+            groups:Object.fromEntries(p.groups().map(g=>[g.id,[g,p.groupEvents(g.id)]]))
+        })"""
+        before = page.evaluate(state)
+        backup = page.evaluate("""async () => {
+            const {bytes,key}=await p.backupProfile();
+            return {data:Array.from(bytes),key};
+        }""")
+        page.context.close()
+        restored = empty()
+        restored.context.set_offline(True)
+        profiles[restored] = profiles.pop(page)
+        summary = restored.evaluate("""async ({data,key}) => {
+            const bytes=Uint8Array.from(data);
+            const review=await p.reviewProfile(bytes,key);
+            if(p.self()||!review.canRestore)throw Error('Expected an empty profile');
+            await p.restoreProfile(bytes,key,review);
+            return review;
+        }""", backup)
+        assert summary['id'] == before['self']['id']
+        assert summary['contacts'] == len(before['contacts'])
+        assert summary['groups'] == sum(g['status'] == 'active' for g, _ in before['groups'].values())
+        assert summary['posts'] == sum(len(posts) for kind in ('contacts', 'groups')
+                                       for _, posts in before[kind].values())
+        assert restored.evaluate(state) == before
+        restored.context.set_offline(False)
+        reopen(restored)
+        assert restored.evaluate(state) == before
+        return restored
 
     def key(page):
         return profiles[page]['id']
@@ -118,6 +157,9 @@ def exercise(browser, origin):
         packets = connect(host, one)
         offer, = [f for _, f in packets if f['type'] == 'GROUP']
         assert not offer['state']['nonce'] and key(two) not in json.dumps(offer)
+        close(host, one)
+        one = migrate(one)
+        connect(host, one)
         assert status(one, room) == 'offer'
         rejected(one, 'p.postGroup(arg,"too early")', room)
         rejected(one, 'p.joinGroup(arg)', room)
@@ -127,16 +169,21 @@ def exercise(browser, origin):
         flush(host, one)
         close(host, one)
         reopen(host)
+        host = migrate(host)
         packets = connect(host, two)
         offered = [f for _, f in packets if f['type'] == 'GROUP' and f['state']['id'] == room]
         assert len(offered) == 1 and key(one) not in json.dumps(offered[0])
         two.evaluate('id=>p.introduceGroup(id)', room)
         flush(host, two)
+        close(host, two)
+        two = migrate(two)
+        connect(host, two)
         assert status(two, room) == 'review'
         two.evaluate('id=>p.joinGroup(id)', room)
         flush(host, two)
         close(host, two)
         reopen(one)
+        one = migrate(one)
         connect(host, one)
         assert status(one, room) == 'review'
         one.evaluate('id=>p.joinGroup(id)', room)
@@ -146,18 +193,20 @@ def exercise(browser, origin):
         assert status(one, room) == 'active'
         close(host, one)
         assert status(two, room) == 'waiting'
+        two = migrate(two)
         connect(host, two)
         assert status(two, room) == 'active'
         close(host, two)
-        return room, offer
+        return room, offer, host, one, two
 
     a, b, c, d = map(start, ('River', 'Ash', 'Mira', 'Sky'))
     for guest in (b, c, d):
         save(a, guest)
     a.evaluate("id=>p.post(id,'chat','private')", key(b))
-    room, offer = form(a, b, c, 'Workshop')
+    room, offer, a, b, c = form(a, b, c, 'Workshop')
     assert len(b.evaluate('p.contacts()')) == 1
     print('PASS one live link at a time, hidden guests, separate introductions and joins, restart and stale invitation')
+    print('PASS offline profile moves preserve offers, private invitation lists, introductions, review and pending joins')
     post = a.evaluate("id=>p.postGroup(id,'Shared plan')", room)
     for other, modern in ((d, True), (b, False)):
         frames = connect(a, other, modern)
@@ -178,7 +227,7 @@ def exercise(browser, origin):
 
     # A second group has a different pair of guests. One later saves a
     # separate personal contact with the same signing key under a new name.
-    extra, _ = form(a, d, c, 'Orchard')
+    extra, _, a, d, c = form(a, d, c, 'Orchard')
     alias = dict(profiles[c], name='A different name')
     d.evaluate('person=>p.add(person)', alias)
     reopen(d)
@@ -237,7 +286,10 @@ def exercise(browser, origin):
     b.evaluate('id=>p.leaveGroup(id)', declined)
     close(a, b)
     reopen(b)
-    connect(a, b)
+    b = migrate(b)
+    replay = connect(a, b)
+    assert any(f['type'] == 'GROUP' and f['state']['id'] == declined for _, f in replay)
+    rejected(b, 'p.introduceGroup(arg)', declined)
     close(a, b)
     assert status(b, declined) is None
     a.close()
@@ -276,16 +328,29 @@ def exercise(browser, origin):
     still_live = d.evaluate("id=>p.postGroup(id,'Tomorrow?')", extra)
     catch_up(c, d, extra)
     assert still_live in c.evaluate('id=>p.groupEvents(id)', extra)
+    reply = c.evaluate("arg=>p.postGroup(arg[0],'At noon',arg[1])", [extra, still_live['id']])
+    catch_up(c, d, extra)
     disconnect(c, d, extra)
     disconnect(b, c, room)
     close(b, c)
     reopen(c)
-    connect(b, c)
+    c = migrate(c)
+    replay = connect(b, c)
+    assert any(f['type'] == 'GROUP' and f['state']['id'] == room for _, f in replay)
     assert status(c, room) is None and status(c, extra) == 'active'
+    rejected(c, 'p.joinGroup(arg)', room)
+    rejected(c, 'p.postGroup(arg,"No longer a member")', room)
     rejected(c, 'p.importGroup(arg)', code)
     close(b, c)
+    assert reply['parent'] == still_live['id'] and reply in c.evaluate('id=>p.groupEvents(id)', extra)
+    followup = c.evaluate("arg=>p.postGroup(arg[0],'Meet outside',arg[1])", [extra, reply['id']])
+    scoped(c, d, extra)
+    catch_up(c, d, extra)
+    assert followup['parent'] == reply['id'] and followup in d.evaluate('id=>p.groupEvents(id)', extra)
+    disconnect(c, d, extra)
     assert not errors, errors
     print('PASS cross-tab leave stops one group while other conversations continue, replay and reconnection keep dismissed groups closed')
+    print('PASS moved profiles reject dismissed and left groups while a retained thread accepts and syncs new replies')
 
 
 if __name__ == '__main__':

@@ -60,7 +60,7 @@ def portable():
             raise SystemExit(f"Expected {name}@{pin}. Run npm ci --ignore-scripts.")
         runtime.update(prefix + asset for asset in ["package.json", *assets])
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    names = {"interop/README.md","interop/desktop.mjs","interop/mail.py","interop/pocket.py","interop/pocket.md"} | TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
+    names = {"interop/README.md","interop/desktop.mjs","interop/mail.py","interop/travel.py","interop/pocket.py","interop/pocket.md"} | TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
     if (ROOT / "BETA.md").exists():
         names.add("BETA.md")
     missing = set(json.loads(read("packaging/sea.json"))["assets"].values()) - names
@@ -134,7 +134,7 @@ https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(files, f"The-Forum-{version}-portable")
     kit_files = BOARD | {
-        "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/connect-together.png",
+        "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/profile-restore.png", "docs/images/connect-together.png",
         "docs/images/group-board.png", "docs/images/group-connect.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
         "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",

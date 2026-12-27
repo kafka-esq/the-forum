@@ -12,7 +12,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.10.0
+## Start with The Forum 2.11.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -24,11 +24,16 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 | Invite a third friend | [Start a separate chat or board](docs/first-conversation.md#bring-one-more-person) with two saved contacts | Three browser profiles. Earlier private messages stay separate |
 | Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
 | Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
+| Move my browser profile | [Save a private file and a separate key](docs/first-conversation.md#move-your-browser-profile) before changing devices | Restore into an empty profile. Keep only one copy in use |
 | Move a group account | [Save and check a backup](docs/backup.md) in desktop Settings, then restore it on a fresh computer | One active profile at a time. Keep the old computer stopped |
 | Find a missing group post or reply | [Ask one person privately, ask the group or restore a signed file](docs/find-post.md) | Saved posts → Missing posts on desktop and linked screens |
 | Take a break from someone | [Mute in one space, pause incoming mail or keep a signed post](docs/personal-controls.md) | Personal choices shared with your linked screens |
 | Add discussion to my website | Run the [website board kit](board/README.md) | A separate operator hosts the readable discussion |
 | Explore the ideas on my own | Open `Common-Room.html` | A local simulation with three sample identities |
+
+**Building a different client?** A discussion site can group signed posts into topics and nested replies, choose how to sort them and give each community its own style. The [website kit](board/README.md) has one readable board per service. A multi-community directory, subscriptions, content voting and federation between sites still require design and implementation. Community elections are separate from ranking posts.
+
+An independent [Python client](interop/pocket.md#continue-your-own-browser-conversations) can open an encrypted browser backup with pair conversations, write a reply offline and return it to a fresh browser under the same identity.
 
 [Try it with someone](BETA.md) · [Founding constitution](CONSTITUTION.md) · [Open charter questions](research/charter-review.md) · [Protocol specification](PROTOCOL.md) · [Browser peers](docs/browser-protocol.md) · [Website boards](docs/board-protocol.md)
 

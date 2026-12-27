@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.10 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.11 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -70,6 +70,21 @@ Only posts from that group travel over this connection. The third member can cat
 **Using different networks or version 2.8?** Open **Members and updates**, choose the other member under **Share a group update** and pass the encrypted file privately. It contains this group’s history and shows both public IDs. They select **Open update**, review it and choose **Add group posts**. Send a file back for replies. Joining a group doesn’t add contacts.
 
 **Leave group** permanently hides the group in this browser. Others keep their copies and receive no notice. Start a fresh group if you need a different audience.
+
+## Move your browser profile
+
+**Before you lose a device**, save your own copy. Do this somewhere private. Use only an app you trust. A friend never needs your backup or your recovery key.
+
+1. Open **Settings → Back up this profile → Create backup**. Save the recovery key separately, for example in a password manager. Each new browser backup has its own key.
+2. Download **The-Forum-Profile.forum**. Choose **Check this backup** and open it with the key you saved. Check your name, fingerprint, saved date and post count. Keep the original profile until the move succeeds.
+3. Close the original app on all tabs. Start The Forum in a **fresh** browser profile. Before choosing a nickname, select **Restore a profile**. Choose your file, enter the key and review the details. Cancel if anything looks wrong.
+4. Confirm the move. Check your contacts and board, then reconnect when ready. Keep only one copy in use. If you go back to the original, changes made on the new device will be missing there.
+
+<img src="images/profile-restore.png" width="320" alt="Restore a profile asks for an encrypted file and a separate recovery key before offering a review.">
+
+The snapshot includes pending invitations and records of groups you left or dismissed. An older file can bring a group back if you left later. Drafts, open connections, settings and reports of other copies stay behind. If the file exceeds 16 MiB or the app says it is too large, keep using your original profile and preserve that browser’s site data.
+
+**Anyone with the file and the key can read your saved conversations and speak as you.** There is no reset or remote way to disable the old copy. If you lose the key and still have the original profile, make a new backup. If you lose both, a message file or a friend's copy cannot give you your identity back.
 
 ## Already using the desktop app?
 

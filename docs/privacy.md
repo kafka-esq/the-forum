@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.10.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.11.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -22,6 +22,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.11
+
+The [browser backup](first-conversation.md#move-your-browser-profile) contains private signing and decryption keys, contact identities, group membership and available posts. Its file type and size are visible. Protect your downloads, synced folders, password manager and screen. Keep the file and key separate. Use a trusted installation on a private device. A site serving modified code could collect both.
+
+Recovery makes an independent copy. An old device or anyone with both pieces can continue to act as you, including after a move. Newer messages and later departures may be absent. No peer or service can replace a lost recovery key. The Python client can print conversations into terminal history and scrollback. Never include a profile, key or terminal transcript in a bug report.
 
 ## What changed in 2.10
 

@@ -7,6 +7,9 @@ async function dispatch(action,key,review){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
+    case 'travel-backup':case 'travel-restore':
+      if(!DESKTOP&&mode==='web')return profileTravel(action==='travel-backup');
+      return;
     case 'link-peer':return linkToPeer();
     case 'scan-link':return window.handoff.scan(text=>handle(()=>reviewDeviceLink(text)),true);
     case 'device-help':return sheet('Linked devices','<p>'+esc(data.linkUnavailable||'To use this account on your phone, enable private HTTPS on this computer first. The setup guide is in docs/linked-devices.md in the application folder.')+'</p><p class="sub">Once enabled, open this screen to show a one-time QR code. Keep your computer running and use your private network.</p>'+button('close','Done','primary'));

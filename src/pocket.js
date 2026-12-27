@@ -128,13 +128,17 @@ async function openPocket({onChange=()=>{}}={}) {
     if(!await api.verify('Ed25519',key,relayDecode(signature,64),encode(payload)))
       throw Error('The signature does not match. Ask for another copy.');
   };
-  async function checkContact(value){
+  async function verifyContact(value,self,secret){
     const {profile,key}=await directWire.checkProfile(value);
-    if(profile.id===requireMe().id||profile.box===own.box)throw Error('Ask the other person for their card.');
-    const shared=nacl.scalarMult(boxSecret,relayDecode(profile.box,32));
+    if(profile.id===self.id||profile.box===self.box)throw Error('Ask the other person for their card.');
+    const shared=nacl.scalarMult(secret,relayDecode(profile.box,32));
     const valid=shared.some(x=>x!==0);
     shared.fill(0);
     if(!valid)throw Error('Invalid contact key.');
+    return {profile,key};
+  }
+  async function checkContact(value){
+    const {profile,key}=await verifyContact(value,requireMe(),boxSecret);
     const prior=peers.get(profile.id)?.profile;
     if(prior&&(prior.box!==profile.box||prior.name!==profile.name))
       throw Error('This contact has changed. Check their original key and name before continuing.');
@@ -150,7 +154,7 @@ async function openPocket({onChange=()=>{}}={}) {
     if(!sameProfile(expected,stored))
       throw Error('This saved contact changed. Reopen the app and compare contact cards before continuing.');
   }
-  async function installDevice(d){
+  async function verifyDevice(d){
     const {profile}=await directWire.checkProfile(d.profile);
     if(d.identity.id!==profile.id)throw Error('The saved signing identity has changed.');
     const privateSigner=await api.importKey('pkcs8',relayDecode(d.identity.secret),'Ed25519',false,['sign']);
@@ -158,20 +162,28 @@ async function openPocket({onChange=()=>{}}={}) {
     const secret=relayDecode(d.secret,32);
     if(relayEncode(proof)!==profile.proof||relayEncode(nacl.box.keyPair.fromSecretKey(secret).publicKey)!==profile.box)
       throw Error('The saved identity is damaged. Keep your original browser data.');
+    return {profile,secret,privateSigner};
+  }
+  async function installDevice(d){
+    const {profile,secret,privateSigner}=await verifyDevice(d);
     archive=relayDecode(d.archive,32);
     boxSecret=secret;
     privateKey=privateSigner;
     identity=d.identity;
     own=profile;
   }
-  async function installContact(record){
-    const {profile,key}=await checkContact(record);
-    const id=profile.id, members=Object.freeze([own.id,id].sort());
+  async function pairRooms(self,id){
+    const members=Object.freeze([self,id].sort());
     const pair={};
     for(const format of ['chat','board']){
       const key=await postDigest(encode(['common-room.pocket.room.v2',members,format]));
       pair[format]=Object.freeze({id:key,name:format==='chat'?'Chat':'Board',format,members});
     }
+    return pair;
+  }
+  async function installContact(record){
+    const {profile,key}=await checkContact(record);
+    const id=profile.id,pair=await pairRooms(own.id,id);
     const engine=await createPeer({identity,rooms:[pair.chat,pair.board],
       send:(to,frame)=>links.get(to)?.emit(frame),neighbours:()=>links.has(id)?[id]:[]});
     for(const room of Object.values(pair))rooms.set(room.id,room);
@@ -513,19 +525,21 @@ async function openPocket({onChange=()=>{}}={}) {
   const refreshFromDisk=()=>{if(!closed)run(refresh).catch(e=>console.error(e));};
   const onVisible=()=>{if(!document.hidden)refreshFromDisk();};
   function close(){
-    closed=true;db.close();channel?.close();
+    closed=true;transfer.cancelProfileReview();db.close();channel?.close();
     for(const link of links.values())link.stop();
     links.clear();shared.close();
     document.removeEventListener('visibilitychange',onVisible);
   }
   const shared=createGroupRooms({run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
     boxSecret:()=>boxSecret,sign,verify,peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime,report,clearCopies});
+  const transfer=createProfileTransfer({run,transact,refresh,broadcast,encode,decode,shared,
+    current:()=>own,checkDevice,checkPin,peers,verifyDevice,verifyContact,pairRooms,sameProfile});
   db.onversionchange=close;
   if(channel)channel.onmessage=refreshFromDisk;
   document.addEventListener('visibilitychange',onVisible);
   try{await run(refresh);ready=true;}catch(e){close();throw e;}
   return {
-    ...shared.api,
+    ...shared.api,...transfer,
     self:()=>own,register:name=>run(()=>register(name)),sign,
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
