@@ -41,6 +41,7 @@ jobs:
           python -Bu browser-tests/peer-help.py
           python -Bu browser-tests/helper-match.py
           python -Bu browser-tests/helper-choice.py
+          python -Bu browser-tests/helper-restart.py
           python -Bu browser-tests/bridge.py
           python -Bu browser-tests/bridge.py --mixed
           python -Bu browser-tests/volunteer.py --same-host
