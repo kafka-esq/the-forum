@@ -440,6 +440,8 @@ def run(args):
         return
     with unlocked(args.folder) as store:
         print('Signed in as', label(store.owner))
+        if args.action == 'groups':
+            return live_group_ui.menu(store, choose, guided=True)
         contact = pick(store)
         if contact == 'manage':
             return live_group_ui.menu(store, choose)
@@ -471,8 +473,10 @@ def run(args):
 def main():
     parser = PrivateParser(description='Independent terminal client for Forum browser conversations.')
     sub = parser.add_subparsers(required=True, dest='action')
-    for action in ('init', 'import', 'open'):
-        task = sub.add_parser(action)
+    for action, help_text in (('init', 'Create a profile'), ('import', 'Restore a profile from backup'),
+                              ('open', 'Open a conversation or manage a group'),
+                              ('groups', 'Manage group membership files offline')):
+        task = sub.add_parser(action, help=help_text)
         task.add_argument('folder', type=Path)
         if action == 'import':
             task.add_argument('backup', type=Path)

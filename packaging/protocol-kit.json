@@ -22,6 +22,7 @@
   "interop/test_direct_wire.py",
   "interop/test_live.py",
   "interop/test_live_group_files.py",
+  "interop/test_live_group_session.py",
   "interop/test_live_group_ui.py",
   "interop/test_live_groups.py",
   "interop/test_live_membership.py",

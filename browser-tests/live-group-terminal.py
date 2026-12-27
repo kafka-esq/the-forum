@@ -21,11 +21,11 @@ NUMBER = 'Number or Enter to cancel > '
 BACK = 'or press Enter to go back > '
 
 
-def drive(kit, person, *steps):
+def drive(kit, person, *steps, action='open'):
     folder, key = person
     master, slave = pty.openpty()
     try:
-        with subprocess.Popen([sys.executable, '-Bu', 'interop/live.py', 'open', folder], cwd=kit,
+        with subprocess.Popen([sys.executable, '-Bu', 'interop/live.py', action, folder], cwd=kit,
                               stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
                               env=dict(os.environ, PYTHONUTF8='1')) as child:
             try:
@@ -43,7 +43,7 @@ def drive(kit, person, *steps):
                     output += part
                     if prompt == 'Recovery key: ':
                         assert not termios.tcgetattr(slave)[3] & termios.ECHO
-                    if prompt == NUMBER:
+                    if prompt == NUMBER and answer:
                         number, = re.findall(rb'(?m)^(\d+)\. ' + re.escape(answer.encode()), part)
                         answer = number.decode()
                     raw = (answer + '\n').encode()

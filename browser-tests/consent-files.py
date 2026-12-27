@@ -13,7 +13,8 @@ from playwright.sync_api import expect
 from client import assert_offline_app, click, fits, post
 import groups
 from groups import first
-import relay
+from membership import (IMPORT, SEND, add_second_browser, dismiss, members, pending,
+                        read, repeat, review_people)
 
 mixed = import_module('live-groups')
 from live_store import create, install, unlocked
@@ -24,8 +25,6 @@ from pocket import Refuse, make_update, open_update, unpack
 import travel
 
 ids = mixed.trial.cold.public_ids
-IMPORT = '#sheet [data-act=consent-import]'
-SEND = '#sheet [data-act=group-consent]'
 DOMAIN = 'common-room.pocket.group-consent.v1'
 
 
@@ -54,34 +53,6 @@ def reload(page):
     assert_offline_app(page)
 
 
-def dismiss(page):
-    if page.locator('#sheet').is_visible():
-        page.click('#dismiss')
-    expect(page.locator('#sheet')).to_be_hidden()
-
-
-def add_second_browser(host, guest):
-    # The organizer already knows the terminal user. Exchange a second
-    # pair of signed cards without connecting to that person or any relay.
-    guest_card, guest_code = relay.card(guest)
-    groups.show_list(host)
-    click(host, 'new')
-    click(host, 'exchange', '#sheet')
-    click(host, 'card', '#sheet')
-    host_card = host.locator('#outgoing').input_value()
-    host_code = host.locator('#sheet .pair-code').inner_text()
-    dismiss(host)
-    groups.review(host, guest_card)
-    click(guest, 'paste-invite')
-    guest.fill('#input-code', host_card)
-    first.enter(guest, '#paste button')
-    for page, code in ((guest, host_code), (host, guest_code)):
-        expect(page.locator('#sheet .pair-code')).to_have_text(code)
-        first.enter(page, '#sheet [data-act=add-card]')
-        expect(page.locator('#sheet-title')).to_contain_text('Connected with')
-        dismiss(page)
-
-
 def share(page, peer, folder, *, reopened=False):
     expect(page.locator('#group-panel')).to_be_visible()
     choice = SEND + f'[data-key="{peer}"]'
@@ -106,58 +77,6 @@ def share(page, peer, folder, *, reopened=False):
     assert body[1:3] == [ids(page)[0], peer]
     dismiss(page)
     return code
-
-
-def read(page, code, *, paste=False, reject=False, cancel=False):
-    dismiss(page)
-    if paste:
-        groups.review(page, code.decode('ascii'))
-    else:
-        groups.show_list(page)
-        click(page, 'new')
-        click(page, 'receive', '#sheet')
-        page.set_input_files('#pick-code', dict(name='renamed.txt', mimeType='text/plain', buffer=code))
-    if reject:
-        expect(page.locator('#problem')).to_be_visible()
-        expect(page.locator(IMPORT)).to_have_count(0)
-        dismiss(page)
-        return
-    expect(page.locator(IMPORT)).to_be_visible()
-    expect(page.locator('#sheet')).to_contain_text(groups.TITLE)
-    fits(page)
-    if cancel:
-        dismiss(page)
-        return
-    first.enter(page, IMPORT)
-    expect(page.locator('#group-panel')).to_be_visible()
-    fits(page)
-
-
-def repeat(page, code):
-    groups.review(page, code.decode('ascii'))
-    expect(page.locator('#sheet-title')).to_have_text('Already up to date')
-    expect(page.locator(IMPORT)).to_have_count(0)
-    dismiss(page)
-
-
-def pending(page):
-    dismiss(page)
-    groups.show_list(page)
-    first.enter(page, groups.PENDING)
-
-
-def members(page, room):
-    dismiss(page)
-    first.open_room(page, room)
-    first.enter(page, '#title [data-act=info]')
-
-
-def review_people(page):
-    expect(page.locator(groups.JOIN)).to_be_visible()
-    for name in ('Ash', 'Mira', 'River'):
-        expect(page.locator('#group-panel')).to_contain_text(name)
-    expect(page.locator(SEND)).to_have_count(0)
-    fits(page)
 
 
 def browser_host(host, mira, base, path, folder, attempts):

@@ -1,4 +1,4 @@
-# The Forum 2.18.0 · Private beta
+# The Forum 2.19.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 

@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.18 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.19 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -57,7 +57,7 @@ Choose **Disconnect** in conversation details to stop this link. After closing t
 
 ## Bring one more person
 
-The three of you get a new, empty chat or board. Your earlier conversations stay between the original two people. For live introductions, use browser version 2.8 or later, or use the [terminal client](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md#start-or-join-a-group). Membership files need version 2.18 on both ends.
+The three of you get a new, empty chat or board. Your earlier conversations stay between the original two people. For live introductions, use browser version 2.8 or later, or use the [terminal client](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md#start-or-join-a-group). Membership files need version 2.18 or later on both ends.
 
 1. In your private chat, open **Conversation details → Start a group**. If you have one contact, choose **Connect with one more person** and complete the invitation and safety check with them.
 2. Pick a name like “Field Notes”. Both guests see it in the invitation, so leave their names out. Choose **Chat** or **Board** and check the two names under **Review invitations**. The people and format are fixed. Select **Create and invite**. Either connect directly or [send invitations as files](#invite-people-at-different-times).
@@ -76,11 +76,15 @@ To send a file, open the group under **Group invitations**. Choose the button wi
 
 | Who | What to send |
 | --- | --- |
-| Organizer | Send each guest their own invitation. |
+| Organizer | Send each guest their own invitation. After sharing the first, choose **Prepare for** the other person. Check the name and code again. |
 | Each guest | Decide whether to allow an introduction. If you agree, send your introduction back. |
-| Organizer | After receiving both introductions, send the member list to each guest. |
+| Organizer | After both introductions, send the list to both guests now, or wait for one guest’s decision before preparing the other list. |
 | Each guest | Check the three names and codes. If you choose **Join group**, send your decision back, even if the group is already open for you. |
 | Organizer | Once everyone has joined, send the final agreement to anyone still waiting. You can return to it under **Members and updates → Send the final agreement**. |
+
+**Which order is easier?** If both people are ready, send both lists now. If one is away, send the list to the person who’s ready. Open their reply before making the second list. This way the second guest already has the first decision. When they join, they still need to send their own decision back. Only the first guest needs the final agreement.
+
+**Closed the app?** Return to the same site in the same browser profile. Look under **Group invitations**. If the group is already open, choose **Members and updates**. You can send your decision or another copy of the agreement there. Preparing or saving a file doesn’t deliver it.
 
 Use the latest file for that person. A duplicate is fine. If a step is missing, ask for the earlier file. A guest can decline after an introduction. Declining or leaving removes the group locally and blocks the same offer on this profile. Others retain what you already shared.
 

@@ -104,17 +104,25 @@ The organizer needs two saved contacts. Guests only need the organizer. You can 
 
 ## Use membership files
 
-Once the organizer has exchanged and verified cards with both guests, no live link or browser is needed. Open the same profile for each step. From **Manage groups** choose the group, type `send` and choose the recipient if asked. Check their identity and type `confirm` to write a new file. Use neutral filenames, keep them separate and send each file privately. The two public IDs are visible to anyone holding that file.
+Once the organizer and both guests have verified their contact cards, use the group menu to keep working offline.
 
-To receive, select **Manage groups → Open membership file**. Give the path, check the person and group, then type `save`. A duplicate does nothing. Saving a file never supplies your introduction or join signature. Choose **Manage groups** again to decide. Use Enter to defer.
+```sh
+python3 -B interop/live.py groups "$HOME/forum-trial"
+```
+
+This keeps one profile unlocked for the session. Press Enter at the main group menu to finish before stepping away. Reopen the same directory next time. The original `open` command still offers **Manage groups** for a single visit.
+
+Choose the group, type `send` and choose the recipient if asked. Check their identity and type `confirm` to write a new file. Use neutral filenames, keep them separate and send each file privately. The two public IDs are visible to anyone holding that file.
+
+To receive, select **Manage groups → Open membership file**. Give the path, check the person and group, then type `save`. A duplicate does nothing. Saving a file never supplies your introduction or join signature. The `groups` session offers the next review immediately. Press Enter to defer. With `open`, return to **Manage groups** to decide.
 
 1. The organizer creates a chat or board and sends a separate invitation to each guest.
 2. Each guest decides whether to type `introduce`. This allows sharing their name and public keys with the other guest. Send that decision back to the organizer.
-3. The organizer opens both replies and sends each guest the full list. Each guest checks all three identities before typing `join`.
+3. The organizer opens both replies and sends each guest the full list. If one guest is ready first, open their join decision before preparing the second list. This lets the second guest see all three decisions as soon as they join. Each guest checks all three identities before typing `join`.
 4. Both guests send their decisions back, even if their screen already shows an active group. The organizer returns the final agreement to anyone still waiting.
 5. Connect inside the group or [exchange encrypted posts](pocket.md#continue-a-group) separately. Membership files never carry posts. A local dismissal cannot retrieve earlier copies or notify anyone.
 
-The same files work with the 2.18 browser. Use **Use an invitation → Choose a file** there. Never share the owner profile or its recovery key. If someone is still waiting, verify which approval they lack and resend the latest applicable file. The group stays closed on any device without all three decisions.
+The same files work with browsers running 2.18 or later. Use **Use an invitation → Choose a file** there. Never share the owner profile or its recovery key. If someone is still waiting, verify which approval they lack and resend the latest applicable file. The group stays closed on any device without all three decisions.
 
 ## Move back to the browser
 

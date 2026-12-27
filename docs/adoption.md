@@ -32,6 +32,8 @@ In a separate trial with consent, let the organizer and both guests choose when 
 
 Ask the organizer to include two people who cannot be online together. Let each person choose their next step without hints. Watch for the first point at which someone believes a saved file was delivered or that their group being open means everyone is ready. Ask what each guest believes the others can see before introduction and again before joining. If they need help, record where and mark that attempt as assisted. Stop the trial if anyone is about to send a profile, key or private conversation instead of membership.
 
+With permission, try a second run with a different schedule. One group can reply in parallel, another one at a time. See whether the organizer can match the right person to each file, and whether the last guest remembers to send their decision after a break. Record extra files, requests for help and time spent waiting separately. Saving one transfer may cost an extra wait. Let the group choose the order.
+
 For the return check, let the guests decide whether to use the board for a second small task after the organizer closes the app. Record whether the choice and any later transfer were voluntary, delayed, assisted or unobserved. Never request the files or inspect the task itself. A completed setup alone cannot establish adoption.
 
 ## Current evidence
