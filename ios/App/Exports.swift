@@ -1,0 +1,133 @@
+import UIKit
+import WebKit
+
+/// Only the bundled page's approved blob downloads reach this delegate.
+/// WebKit writes one temporary file. The Files picker copies it to the
+/// user's destination. Neither the recovery key nor a path crosses a bridge.
+@MainActor
+final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
+    private weak var presenter: UIViewController?
+    private var current: WKDownload?
+    private var staged: URL?
+    private weak var picker: UIDocumentPickerViewController?
+    private static let maxBytes: Int64 = 16 * 1024 * 1024
+    private static let prefix = "ForumExport-"
+
+    // Clean up after a killed process, once even if another scene opens.
+    private static let sweep: Void = {
+        let files = FileManager.default
+        guard let entries = try? files.contentsOfDirectory(
+            at: files.temporaryDirectory, includingPropertiesForKeys: nil
+        ) else { return }
+        for url in entries where url.lastPathComponent.hasPrefix(prefix) {
+            let suffix = String(url.lastPathComponent.dropFirst(prefix.count))
+            if UUID(uuidString: suffix) != nil { try? files.removeItem(at: url) }
+        }
+    }()
+
+    init(presenter: UIViewController) {
+        self.presenter = presenter
+        super.init()
+        _ = Self.sweep
+    }
+
+    func accept(_ download: WKDownload) {
+        guard current == nil, staged == nil, picker == nil,
+              download.originalRequest?.url?.scheme == "blob" else {
+            download.cancel(nil)
+            reportFailure()
+            return
+        }
+        current = download
+        download.delegate = self
+    }
+
+    // Keep the web filename out of the path until its entire, single
+    // component matches the app's ordinary export formats.
+    static func allowedName(_ name: String) -> Bool {
+        name.utf8.count <= 100 &&
+        name.range(of: #"\A[A-Za-z0-9][A-Za-z0-9 _-]*\.(txt|json|forum)\z"#,
+                   options: .regularExpression) != nil
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String,
+                  completionHandler: @escaping @MainActor @Sendable (URL?) -> Void) {
+        guard download === current else { completionHandler(nil); return }
+        guard staged == nil, Self.allowedName(suggestedFilename),
+              response.expectedContentLength <= Self.maxBytes else {
+            completionHandler(nil)
+            fail(download)
+            return
+        }
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent(
+            Self.prefix + UUID().uuidString, isDirectory: true)
+        do {
+            try files.createDirectory(at: folder, withIntermediateDirectories: false,
+                                      attributes: [.protectionKey: FileProtectionType.complete])
+            let destination = folder.appendingPathComponent(suggestedFilename, isDirectory: false)
+            staged = destination
+            completionHandler(destination)
+        } catch {
+            completionHandler(nil)
+            fail(download)
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard download === current else { return }
+        guard let file = staged, let presenter, presenter.viewIfLoaded?.window != nil,
+              presenter.presentedViewController == nil,
+              let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              info.isRegularFile == true, let count = info.fileSize,
+              count > 0, Int64(count) <= Self.maxBytes else {
+            fail(download)
+            return
+        }
+        current = nil
+        let panel = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+        panel.delegate = self
+        panel.isModalInPresentation = true
+        picker = panel
+        presenter.present(panel, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        fail(download)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController,
+                        didPickDocumentsAt urls: [URL]) {
+        if controller === picker { clear() }
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        if controller === picker { clear() }
+    }
+
+    private func fail(_ download: WKDownload) {
+        guard download === current else { return }
+        clear()
+        reportFailure()
+    }
+
+    private func clear() {
+        current = nil
+        picker = nil
+        if let file = staged {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            staged = nil
+        }
+    }
+
+    private func reportFailure() {
+        guard let presenter, presenter.viewIfLoaded?.window != nil,
+              presenter.presentedViewController == nil else { return }
+        let notice = UIAlertController(title: "Couldn’t save the file",
+                                       message: "Check the space on this iPhone and try again.",
+                                       preferredStyle: .alert)
+        notice.addAction(UIAlertAction(title: "OK", style: .default))
+        presenter.present(notice, animated: true)
+    }
+}
