@@ -196,13 +196,23 @@ test('aborting one search clears its listeners and a concurrent attempt cannot r
   const f=await setup(t,2);
   const a=f.client(0,[0]), another=f.client(0,[1]);
   const pending=begin(a);
-  await assert.rejects(another.start(another.review()));
+  const stale=another.review();
+  await assert.rejects(another.start(stale));
   assert.ok(!f.paths[1].wires.some(w=>w.type==='TWOSEEK'));
   f.abort[0].abort();
   assert.equal(await pending,false);
-  const b=f.client(1,[1]);
-  assert.deepEqual(await Promise.all([begin(another),begin(b)]),[true,true]);
-  assert.equal(winner(f,another,b),1);
+  // The conversation signal was cancelled, invalidating its open reviews
+  // as well as the running search. Reopening needs a fresh decision.
+  assert.equal(getEventListeners(f.abort[0].signal,'abort').length,0);
+  assert.equal(another.review(),undefined);
+  await assert.rejects(another.start(stale));
+  assert.ok(f.paths[1].a.review());
+  assert.ok(!f.paths[1].wires.some(w=>w.type==='TWOSEEK'));
+  f.abort[0]=new AbortController();
+  const fresh=f.client(0,[1]), b=f.client(1,[1]);
+  await assert.rejects(fresh.start(stale));
+  assert.deepEqual(await Promise.all([begin(fresh),begin(b)]),[true,true]);
+  assert.equal(winner(f,fresh,b),1);
 });
 
 test('all 49 pairs of nonempty subsets of three paths, opposite preferences, no split choices',async t=>{
