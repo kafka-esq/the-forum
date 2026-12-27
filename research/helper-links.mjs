@@ -469,13 +469,15 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
       state.retry = deadline(20000, () => stop());
       if (!send(link, {type:'HELPAGAIN',lease})) { stop(); throw invalid(); }
     }
-    const path = Object.freeze({
-      ...(view.again ? {requestAgain, get requested() { return !!state.retry; }} : {}),
+    const path = {
       origin:'https://' + (view.matching ? 'match-' : 'help-') + lease + '.invalid',
       ...(item.period !== undefined ? {period:item.period} : {}),
-      exchange, signal:life.signal, stop:() => stop()});
+      exchange, signal:life.signal, stop:() => stop()};
     onChange();
-    return path;
+    // Keep the getter on the final object. Spreading a getter into a
+    // new object would snapshot the value before either person asks.
+    return Object.freeze(view.again ? {...path, requestAgain,
+      get requested() { return use === state && !!state.retry; }} : path);
   }
 
   function receive(link, frame) {

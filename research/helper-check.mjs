@@ -311,7 +311,10 @@ async function reserve(t) {
 
 test('two independent requests retire the old ticket and preserve one stop control',async t=>{
   const {h,a,b,x,y,start,permission,wires,incoming,outgoing}=await reserve(t);
+  assert.equal(x.requested,false);
   x.requestAgain();
+  assert.equal(x.requested,true);
+  assert.equal(y.requested,false);
   const request=wires.at(-1).frame;
   assert.deepEqual(Object.keys(request).sort(),['lease','type']);
   assert.equal(request.type,'HELPAGAIN');
@@ -322,6 +325,8 @@ test('two independent requests retire the old ticket and preserve one stop contr
   assert.ok(!x.signal.aborted && !y.signal.aborted);
   y.requestAgain();
   assert.equal(h.hosting(),permission);
+  assert.equal(x.requested,false);
+  assert.equal(y.requested,false);
   assert.equal(permission.round,2);
   assert.ok(x.signal.aborted && y.signal.aborted);
   const next=wires.filter(r=>r.frame.type==='HELPNEXT');
