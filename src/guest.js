@@ -19,22 +19,32 @@ window.addEventListener('pagehide',()=>{
 // to share without carrying the ticket through profile or contact changes.
 function guestCards(connected=false){
   const choose=!profile;
-  const intro=choose?'Choose a display name on this device. ':
-    connected?'Your saved friends are already connected. ':'';
-  sheet(choose?'Start with your name':'Exchange cards with your friend',
+  if(choose){
+    sheet('Start with your name',
+      '<div class="stack" id="guest-step"><p>Choose a name on this device. Next, exchange contact cards with your friend. The helper doesn’t need either card.</p>'+
+      '<p class="sub">Keep your invitation. You’ll need it after you save your friend’s card.</p>'+
+      button('guest-name','Choose a name','primary','next')+button('close','Cancel','link')+'</div>');
+    reviews.set(dialog.querySelector('[data-act=guest-name]'),()=>{
+      const form=$('register');
+      if(profile||!form||form.dataset.busy||!$('nickname'))return;
+      // Remember only a screen choice on this form. No ticket, site or name.
+      form.dataset.guestCards='1';
+      form.querySelector('button').innerHTML='Continue to cards'+ic('next');
+      closeSheet();
+      $('nickname').focus();
+    });
+    return focusMeeting();
+  }
+  const intro=connected?'Your saved friends are already connected. ':'';
+  sheet('Exchange cards with your friend',
     '<div class="stack" id="guest-step"><p>'+intro+
     'You and your friend need to save each other’s contact cards. The helper doesn’t need either card.</p>'+
     '<p>Send your card privately. Compare both contact codes on a trusted call before saving.</p>'+
     '<p class="sub">Keep the helper’s invitation. Open it again after you’ve both saved the cards. If it expires, ask for a fresh one.</p>'+
-    (choose?button('guest-name','Choose a name','primary','next'):
-      button('card','Share my card','primary','share'))+
+    button('card','Share my card','primary','share')+
     button('receive','Open my friend’s card','secondary','folder')+
     button('close','Cancel','link')+'</div>');
-  if(choose)reviews.set(dialog.querySelector('[data-act=guest-name]'),()=>{
-    if(profile||!$('nickname'))return;
-    closeSheet();
-    $('nickname').focus();
-  });
+  dialog.dataset.guestCards='1';
   focusMeeting();
 }
 // A guest invitation identifies a volunteer session, never the intended

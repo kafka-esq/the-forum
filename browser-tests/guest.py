@@ -117,19 +117,28 @@ def cards_after_invitation(users, tickets, seen):
         first.enter(page, SHEET % 'guest-name')
         expect(page.locator('#nickname')).to_be_focused()
         expect(page.locator('#nickname')).to_have_value(name)
+        expect(page.locator('#register button')).to_contain_text('Continue to cards')
         first.register(page, name)
-        review(page, ticket)
+        expect(page.locator('#sheet-title')).to_have_text('Exchange cards with your friend')
+        expect(page.locator('#sheet-title')).to_be_focused()
+        expect(page.locator('#guest-ticket, #guest-reply, #input-code')).to_have_count(0)
+        assert ticket not in page.locator('#sheet').inner_text()
+        if page == users[1]:
+            # A fresh ordinary card screen must forget this choice.
+            first.enter(page, SHEET % 'close')
+            ui.card(page)
+            assert page.locator('#sheet').get_attribute('data-guest-cards') is None
+            review(page, ticket)
         assert first.counts(page) == [1, 0]
         first.enter(page, SHEET % 'card')
         expect(page.locator('#sheet-title')).to_have_text('My contact card')
         code = page.input_value('#outgoing')
         assert code.startswith('CRC2.')
         cards.append((code, page.inner_text('#sheet .pair-code')))
-        page.keyboard.press('Escape')
-        expect(page.locator('#sheet')).to_be_hidden()
+        expect(page.locator(SHEET % 'card-link')).to_have_count(0)
+        fits(page)
     rooms = []
     for page, ticket, (code, check) in zip(users, tickets, reversed(cards)):
-        review(page, ticket)
         first.enter(page, SHEET % 'receive')
         expect(page.locator('#input-code')).to_have_value('')
         page.fill('#input-code', code)
@@ -139,6 +148,21 @@ def cards_after_invitation(users, tickets, seen):
         assert first.counts(page) == [1, 0]
         first.enter(page, SHEET % 'add-card')
         expect(page.locator('#sheet-title')).to_have_text('Contact saved')
+        expect(page.locator('#sheet')).not_to_contain_text('Wi-Fi')
+        fits(page)
+        expect(page.locator(SHEET % 'first-live')).to_have_count(0)
+        expect(page.locator(SHEET % 'receive')).to_have_text('Open helper invitation')
+        if page == users[1]:
+            first.enter(page, SHEET % 'card')
+            expect(page.locator('#sheet-title')).to_have_text('My contact card')
+            expect(page.locator(SHEET % 'first-live')).to_have_count(0)
+            expect(page.locator(SHEET % 'receive')).to_have_text('Open helper invitation')
+        first.enter(page, SHEET % 'receive')
+        expect(page.locator('#input-code')).to_have_value('')
+        page.fill('#input-code', ticket)
+        first.enter(page, '#paste button')
+        expect(page.locator('.guest-chat')).to_have_count(1)
+        expect(page.locator('#guest-reply')).to_have_count(0)
         first.enter(page, SHEET % 'close')
         expect(page.locator(ui.OFF)).to_be_visible()
         assert first.counts(page) == [1, 1]
@@ -155,6 +179,9 @@ def cards_after_invitation(users, tickets, seen):
     expect(page.locator('#sheet-title')).to_have_text('Exchange cards with your friend')
     first.enter(page, SHEET % 'close')
     expect(page.locator('#guest-step')).to_have_count(0)
+    # On a narrow screen the plus menu was opened from the list.
+    # Return to the saved chat explicitly before trying to post.
+    first.open_room(page, rooms[0])
     assert all(first.counts(p) == [1, 1] for p in users)
     assert not any(seen), 'Opening a ticket or exchanging contact cards contacted a relay.'
     print('PASS invitation before profile, two local cards, missing friend, no relay or saved helper')
@@ -177,7 +204,11 @@ def check(users, sites):
     with volunteer(sites) as (send, receive):
         tickets = receive('Invite 1', 'Invite 2')
         cards, room = cards_after_invitation(users, tickets, seen)
-        send('stop')
+        exchange(users, sites, seen, cards, room, tickets, send, receive)
+
+
+def exchange(users, sites, seen, cards, room, tickets, send, receive):
+    ash, mira = users
     ids = cold.public_ids(ash)
     assert len(ids) == 2 and cold.public_ids(mira) == ids[::-1]
 
@@ -203,8 +234,10 @@ def check(users, sites):
     for i, page in enumerate(users):
         post(page, ui.OFFLINE[i])
         page.fill('#write', ui.DRAFTS[i])
-    with volunteer(sites) as (send, receive):
-        ticket, _ = receive('Invite 1', 'Invite 2')
+    # Cancelling a separate offer cannot affect the original tickets.
+    with volunteer(sites) as (cancel, invites):
+        ticket, _ = invites('Invite 1', 'Invite 2')
+        assert ticket not in tickets
         ui.plus(ash)
         first.enter(ash, SHEET % 'receive')
         for code, hint in ((ticket+'!', 'full guest invitation'), ('FGR1.', 'reply for the helper')):
@@ -240,88 +273,87 @@ def check(users, sites):
         first.enter(ash, SHEET % 'close')
         blocked()
         assert not any(seen)
-        send('stop')
+        cancel('stop')
     print('PASS a damaged ticket and going offline leave no stale Connect action')
-    with volunteer(sites) as (send, receive):
-        tickets = receive('Invite 1', 'Invite 2')
-        assert tickets[0] != tickets[1]
-        replies = []
-        for page, ticket in zip(users, tickets):
-            if page == mira:
-                open_guest(page, ticket, cards[0])
-            else:
-                first.enter(page, '#ribbon [data-act=more-ways]')
-                first.enter(page, SHEET % 'guest-open')
-                page.fill('#guest-ticket', ticket)
-            first.enter(page, SHEET % 'guest-prepare')
-            reply = page.locator('#guest-reply')
-            expect(reply).to_be_visible()
-            assert reply.evaluate('el => el.readOnly')
-            expect(page.locator('#guest-step')).to_contain_text('Mira' if page == ash else 'Ash')
-            expect(page.locator('#guest-step')).to_contain_text(page.url.rstrip('/'))
-            replies.append(reply.input_value())
-            fits(page)
-        assert all(replies) and replies[0] != replies[1]
-        blocked()
-        assert not any(seen), 'Preparing a reply must not contact either relay.'
-        print('PASS saved only each other, prepared guest replies without contacting a relay')
+    assert tickets[0] != tickets[1]
+    replies = []
+    for page, ticket in zip(users, tickets):
+        if page == mira:
+            open_guest(page, ticket, cards[0])
+        else:
+            first.enter(page, '#ribbon [data-act=more-ways]')
+            first.enter(page, SHEET % 'guest-open')
+            page.fill('#guest-ticket', ticket)
+        first.enter(page, SHEET % 'guest-prepare')
+        reply = page.locator('#guest-reply')
+        expect(reply).to_be_visible()
+        assert reply.evaluate('el => el.readOnly')
+        expect(page.locator('#guest-step')).to_contain_text('Mira' if page == ash else 'Ash')
+        expect(page.locator('#guest-step')).to_contain_text(page.url.rstrip('/'))
+        replies.append(reply.input_value())
+        fits(page)
+    assert all(replies) and replies[0] != replies[1]
+    blocked()
+    assert not any(seen), 'Preparing a reply must not contact either relay.'
+    print('PASS saved only each other, prepared guest replies without contacting a relay')
 
-        for i, page in enumerate(users):
-            assert not seen[i], 'Unexpected request before explicit Start.'
-            first.enter(page, SHEET % 'guest-start')
-            send(f'{i+1} {replies[i]}')
-        comparisons = receive('Compare 1', 'Compare 2')
-        for page, code in zip(users, comparisons):
-            expect(page.locator('#guest-code')).to_be_visible(timeout=15000)
-            assert len(code.split()) == 5 and page.locator('#guest-code').inner_text().split() == code.split()
-            fits(page)
-        blocked()
-        send('carry')
-        first.enter(ash, SHEET % 'guest-approve')
-        blocked()
-        first.enter(mira, SHEET % 'guest-approve')
-        number, = receive('Carrying')
-        assert re.fullmatch(r'[0-9]{6}', number)
-        for page in users:
-            expect(page.locator('#guest-number')).to_be_visible(timeout=15000)
-            assert ''.join(page.locator('#guest-number').inner_text().split()) == number
-            expect(page.locator(USE)).to_be_enabled()
-        separate()
-        print('PASS both volunteer comparisons, no usable offer after a single approval')
+    for i, page in enumerate(users):
+        assert not seen[i], 'Unexpected request before explicit Start.'
+        first.enter(page, SHEET % 'guest-start')
+        send(f'{i+1} {replies[i]}')
+    comparisons = receive('Compare 1', 'Compare 2')
+    for page, code in zip(users, comparisons):
+        expect(page.locator('#guest-code')).to_be_visible(timeout=15000)
+        assert len(code.split()) == 5 and page.locator('#guest-code').inner_text().split() == code.split()
+        fits(page)
+    blocked()
+    send('carry')
+    first.enter(ash, SHEET % 'guest-approve')
+    blocked()
+    first.enter(mira, SHEET % 'guest-approve')
+    number, = receive('Carrying')
+    assert re.fullmatch(r'[0-9]{6}', number)
+    for page in users:
+        expect(page.locator('#guest-number')).to_be_visible(timeout=15000)
+        assert ''.join(page.locator('#guest-number').inner_text().split()) == number
+        expect(page.locator(USE)).to_be_enabled()
+    separate()
+    print('PASS both volunteer comparisons, no usable offer after a single approval')
 
-        first.enter(ash, USE)
-        expect(mira.locator(USE)).to_be_visible()
-        separate()
-        first.enter(mira, USE)
-        code = approve(ash, mira, room, None, separate)
-        assert all(code != comparison.split() for comparison in comparisons)
-        for i, page in enumerate(users):
-            expect(page.locator('#messages')).to_contain_text(ui.OFFLINE[1-i], timeout=15000)
-            expect(page.locator('#write')).to_have_value(ui.DRAFTS[i])
-        saved_friends(2)
-        ui.exchange(ash, mira, ui.CARRY)
-        saved_friends(4)
-        board = ash.locator(first.ROOMS+'[aria-current=false]').get_attribute('data-key')
-        for page in users:
-            first.open_room(page, board)
-        post(mira, TOPIC)
-        expect(ash.locator('.topic h3')).to_have_text(TOPIC, timeout=12000)
-        groups.reply(ash, TOPIC, REPLY)
-        groups.assert_reply(mira, TOPIC, REPLY)
-        saved_friends(6)
-        for page in users:
-            first.open_room(page, room)
-        print('PASS separate friend approval before offline catch-up, two-way chat and board replies')
+    first.enter(ash, USE)
+    expect(mira.locator(USE)).to_be_visible()
+    separate()
+    first.enter(mira, USE)
+    code = approve(ash, mira, room, None, separate)
+    assert all(code != comparison.split() for comparison in comparisons)
+    for i, page in enumerate(users):
+        expect(page.locator('#messages')).to_contain_text(ui.OFFLINE[1-i], timeout=15000)
+        expect(page.locator('#write')).to_have_value(ui.DRAFTS[i])
+    saved_friends(2)
+    ui.exchange(ash, mira, ui.CARRY)
+    saved_friends(4)
+    board = ash.locator(first.ROOMS+'[aria-current=false]').get_attribute('data-key')
+    for page in users:
+        first.open_room(page, board)
+    post(mira, TOPIC)
+    expect(ash.locator('.topic h3')).to_have_text(TOPIC, timeout=12000)
+    groups.reply(ash, TOPIC, REPLY)
+    groups.assert_reply(mira, TOPIC, REPLY)
+    saved_friends(6)
+    for page in users:
+        first.open_room(page, room)
+    print('PASS separate friend approval before offline catch-up, two-way chat and board replies')
 
-        send('stop')
-        for page in users:
-            expect(page.locator(ui.OFF)).to_be_visible(timeout=15000)
-            expect(page.locator(USE)).to_be_hidden()
-            expect(page.locator(ui.ROUTE)).to_be_hidden()
-            expect(page.locator('#messages .bubble')).to_have_count(4)
-            fits(page)
-        saved_friends(6)
+    send('stop')
+    for page in users:
+        expect(page.locator(ui.OFF)).to_be_visible(timeout=15000)
+        expect(page.locator(USE)).to_be_hidden()
+        expect(page.locator(ui.ROUTE)).to_be_hidden()
+        expect(page.locator('#messages .bubble')).to_have_count(4)
+        fits(page)
+    saved_friends(6)
 
+    print('PASS original invitations carried the first conversation after a second helper stopped')
     for page, requests, site in zip(users, seen, sites):
         assert page.evaluate('window.rtcAttempts') == 0
         relay.inspect(requests, site, (*ids, room, board, *tickets, *replies, *ui.PRIVATE, TOPIC, REPLY))
@@ -348,6 +380,7 @@ if __name__ == '__main__':
         else:
             assert not sys.argv[1:]
             with cold.pair(pw, Path(folder), False) as pages:
+                pages[0].set_viewport_size({'width':390, 'height':810})
                 pages[1].set_viewport_size({'width':320, 'height':568})
                 pages[1].add_init_script("""document.addEventListener('DOMContentLoaded', () => {
                     document.documentElement.style.fontSize='200%';

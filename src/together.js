@@ -52,7 +52,11 @@ function meetingAvailable(){
 function canStartFromCard(peer){
   return mode==='web'&&peer&&!pairing&&!links.has(peer)&&meetingAvailable()&&relayAvailable();
 }
-function talkAfterSaving(peer){
+function talkAfterSaving(peer,guided=guestCardStep()){
+  if(guided&&!links.has(peer)&&!pairing&&relayAvailable()){
+    return '<p>Once you’ve both saved the cards, reopen the invitation your helper sent you. If it expired, ask for a new one.</p>'+
+      button('receive','Open helper invitation','primary','arrive');
+  }
   if(!canStartFromCard(peer))return '';
   return '<div class="stack tight"><p id="first-live-note" class="break">Once you and <bdi>'+esc(person(peer))+
     '</bdi> have saved each other’s cards, both choose this on <bdi>'+esc(location.host)+'</bdi> at the same time.</p>'+

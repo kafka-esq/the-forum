@@ -21432,7 +21432,10 @@ $('dismiss').innerHTML=ic('close');
 let openerPost=null;
 function sheet(title,html){
   const nested=dialog.open;
-  if(!nested)openerPost=focusedPost();
+  if(!nested){
+    openerPost=focusedPost();
+    delete dialog.dataset.guestCards;
+  }
   $('sheet-title').textContent=title;$('sheet-body').innerHTML='<div class="stack">'+html+'</div>';
   $('problem').hidden=true;
   if(!nested)dialog.showModal();
@@ -21661,6 +21664,7 @@ function home(){
       profile=book.self();
       incoming=null;showBook();
       if(invitation)await inspectCode(invitation.code);
+      else if(!DESKTOP&&form.dataset.guestCards&&!dialog.open&&relayAvailable())guestCards();
     }finally{
       clearTimeout(slow);
       submit.innerHTML=caption;
@@ -23336,6 +23340,9 @@ function bindWriter(peer){
 function sameWriter(state){
   return state&&mode==='web'&&dialog.open&&state.owner===book&&state.room===here&&current()?.peer===state.peer;
 }
+function guestCardStep(){
+  return !DESKTOP&&mode==='web'&&dialog.open&&dialog.dataset.guestCards==='1';
+}
 async function myCard(asLink,writer){
   if(mode!=='web'||!profile||asLink&&!offersCardLink()||writer&&!sameWriter(writer))return;
   const owner=book,me=profile,fromSheet=dialog.open;
@@ -23350,14 +23357,14 @@ async function myCard(asLink,writer){
     '<p>Send your name and public keys privately. The card can be reused.'+(writer?'':' You’ll need the other person’s card too.')+'</p>';
   sheet(asLink?'My contact link':'My contact card',
     '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi>'+
-    (live?'. After sharing, choose <b>Connect via this site</b> below to talk now.':'')+'</p>'+intro+
+    (live&&!guestCardStep()?'. After sharing, choose <b>Connect via this site</b> below to talk now.':'')+'</p>'+intro+
     '<p class="sub">Read this code to your friend over a trusted call or in person.</p><div class="pair-code">'+shortKey(me.id)+'</div>'+
-    (!asLink&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
+    (!asLink&&!guestCardStep()&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
     shareBlock(code,'card',asLink)+
     (asLink?'<p class="sub">QR and file share just the card.</p>'+button('card','Card without the site address','link'):'')+
-    (writer?live+
+    (writer?live+(guestCardStep()?button('close','Done','link'):
       '<p class="break">At different times, ask <bdi>'+esc(person(writer.peer))+'</bdi> to check and save your card before opening your message file.</p>'+
-      button('write-first','Write a message','secondary'):button('receive','Open their card','link','arrive')));
+      button('write-first','Write a message','secondary')):button('receive','Open their card','link','arrive')));
   if(writer)bindWriter(writer.peer);
   focusMeeting();
 }
@@ -23872,7 +23879,11 @@ function meetingAvailable(){
 function canStartFromCard(peer){
   return mode==='web'&&peer&&!pairing&&!links.has(peer)&&meetingAvailable()&&relayAvailable();
 }
-function talkAfterSaving(peer){
+function talkAfterSaving(peer,guided=guestCardStep()){
+  if(guided&&!links.has(peer)&&!pairing&&relayAvailable()){
+    return '<p>Once you’ve both saved the cards, reopen the invitation your helper sent you. If it expired, ask for a new one.</p>'+
+      button('receive','Open helper invitation','primary','arrive');
+  }
   if(!canStartFromCard(peer))return '';
   return '<div class="stack tight"><p id="first-live-note" class="break">Once you and <bdi>'+esc(person(peer))+
     '</bdi> have saved each other’s cards, both choose this on <bdi>'+esc(location.host)+'</bdi> at the same time.</p>'+
@@ -24925,22 +24936,32 @@ window.addEventListener('pagehide',()=>{
 // to share without carrying the ticket through profile or contact changes.
 function guestCards(connected=false){
   const choose=!profile;
-  const intro=choose?'Choose a display name on this device. ':
-    connected?'Your saved friends are already connected. ':'';
-  sheet(choose?'Start with your name':'Exchange cards with your friend',
+  if(choose){
+    sheet('Start with your name',
+      '<div class="stack" id="guest-step"><p>Choose a name on this device. Next, exchange contact cards with your friend. The helper doesn’t need either card.</p>'+
+      '<p class="sub">Keep your invitation. You’ll need it after you save your friend’s card.</p>'+
+      button('guest-name','Choose a name','primary','next')+button('close','Cancel','link')+'</div>');
+    reviews.set(dialog.querySelector('[data-act=guest-name]'),()=>{
+      const form=$('register');
+      if(profile||!form||form.dataset.busy||!$('nickname'))return;
+      // Remember only a screen choice on this form. No ticket, site or name.
+      form.dataset.guestCards='1';
+      form.querySelector('button').innerHTML='Continue to cards'+ic('next');
+      closeSheet();
+      $('nickname').focus();
+    });
+    return focusMeeting();
+  }
+  const intro=connected?'Your saved friends are already connected. ':'';
+  sheet('Exchange cards with your friend',
     '<div class="stack" id="guest-step"><p>'+intro+
     'You and your friend need to save each other’s contact cards. The helper doesn’t need either card.</p>'+
     '<p>Send your card privately. Compare both contact codes on a trusted call before saving.</p>'+
     '<p class="sub">Keep the helper’s invitation. Open it again after you’ve both saved the cards. If it expires, ask for a fresh one.</p>'+
-    (choose?button('guest-name','Choose a name','primary','next'):
-      button('card','Share my card','primary','share'))+
+    button('card','Share my card','primary','share')+
     button('receive','Open my friend’s card','secondary','folder')+
     button('close','Cancel','link')+'</div>');
-  if(choose)reviews.set(dialog.querySelector('[data-act=guest-name]'),()=>{
-    if(profile||!$('nickname'))return;
-    closeSheet();
-    $('nickname').focus();
-  });
+  dialog.dataset.guestCards='1';
   focusMeeting();
 }
 // A guest invitation identifies a volunteer session, never the intended
@@ -26150,14 +26171,18 @@ async function dispatch(action,key,review){
       if(!valid())return;
       const c=await book.add(review.peer);
       if(!valid())return;
+      // Opening the saved chat closes the card dialog. Carry just its
+      // next-screen hint into the confirmation for this specific save.
+      const guided=guestCardStep();
       showBook();showThread(book.room(c.id,'chat').id);
       sheet('Contact saved','<p class="break">You saved <bdi>'+esc(person(c.id))+'</bdi>. If they don’t have your card yet, send it privately so they can check your code.</p>'+
-        (offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
-        button('card','Share my card',offersCardLink()?'secondary':'primary','share')+
-        talkAfterSaving(c.id)+
-        '<p class="sub">On the same Wi-Fi, open your chat and both choose <b>Connect together</b>.</p>'+
-        '<p class="sub">At different times, write a message, press <b>Send</b> to save it here, then open <b>More ways</b> to share it privately.</p>'+
+        (!guided&&offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
+        button('card','Share my card',guided||offersCardLink()?'secondary':'primary','share')+
+        talkAfterSaving(c.id,guided)+
+        (guided?'':'<p class="sub">On the same Wi-Fi, open your chat and both choose <b>Connect together</b>.</p>'+
+          '<p class="sub">At different times, write a message, press <b>Send</b> to save it here, then open <b>More ways</b> to share it privately.</p>')+
         button('close','Done','link'));
+      if(guided)dialog.dataset.guestCards='1';
       bindWriter(c.id);
       focusMeeting();return;
     }

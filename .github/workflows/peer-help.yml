@@ -36,6 +36,34 @@ jobs:
         run: |
           node --test research/help-window-check.mjs
           python -Bu browser-tests/help-window.py
+  mixed-browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Prepare local browser build
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:web
+          python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
+      - name: Install Firefox, WebKit and Chromium with system libraries
+        run: |
+          python -m playwright install --with-deps chromium firefox webkit
+          python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
+      - name: Connect guests and bridge different browser engines
+        run: |
+          python -Bu browser-tests/guest.py --mixed
+          python -Bu browser-tests/bridge.py --mixed
+          python -Bu browser-tests/bridge.py --mixed webkit
   trial:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -62,7 +90,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build:web
           python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
-          python -m playwright install --with-deps chromium firefox webkit
+          python -m playwright install chromium
           python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
       - name: Review help requests, compare temporary routes and verify expiry
         run: |
@@ -73,7 +101,6 @@ jobs:
           node --test research/guest-check.mjs research/help-window-check.mjs
           python -Bu browser-tests/help-window.py
           python -Bu browser-tests/guest.py
-          python -Bu browser-tests/guest.py --mixed
           python -Bu browser-tests/helper-choice.py --unequal
           python -Bu browser-tests/helper-setup.py
           python -Bu browser-tests/first-reply.py
@@ -103,8 +130,6 @@ jobs:
           python -Bu browser-tests/helper-restart.py
           python -Bu browser-tests/helper-restart.py --silent
           python -Bu browser-tests/bridge.py
-          python -Bu browser-tests/bridge.py --mixed
-          python -Bu browser-tests/bridge.py --mixed webkit
           python -Bu browser-tests/volunteer.py --same-host
       - name: Keep existing direct, site and terminal clients working
         run: |

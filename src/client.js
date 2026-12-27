@@ -199,14 +199,18 @@ async function dispatch(action,key,review){
       if(!valid())return;
       const c=await book.add(review.peer);
       if(!valid())return;
+      // Opening the saved chat closes the card dialog. Carry just its
+      // next-screen hint into the confirmation for this specific save.
+      const guided=guestCardStep();
       showBook();showThread(book.room(c.id,'chat').id);
       sheet('Contact saved','<p class="break">You saved <bdi>'+esc(person(c.id))+'</bdi>. If they don’t have your card yet, send it privately so they can check your code.</p>'+
-        (offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
-        button('card','Share my card',offersCardLink()?'secondary':'primary','share')+
-        talkAfterSaving(c.id)+
-        '<p class="sub">On the same Wi-Fi, open your chat and both choose <b>Connect together</b>.</p>'+
-        '<p class="sub">At different times, write a message, press <b>Send</b> to save it here, then open <b>More ways</b> to share it privately.</p>'+
+        (!guided&&offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
+        button('card','Share my card',guided||offersCardLink()?'secondary':'primary','share')+
+        talkAfterSaving(c.id,guided)+
+        (guided?'':'<p class="sub">On the same Wi-Fi, open your chat and both choose <b>Connect together</b>.</p>'+
+          '<p class="sub">At different times, write a message, press <b>Send</b> to save it here, then open <b>More ways</b> to share it privately.</p>')+
         button('close','Done','link'));
+      if(guided)dialog.dataset.guestCards='1';
       bindWriter(c.id);
       focusMeeting();return;
     }

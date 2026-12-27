@@ -15,11 +15,11 @@ Ash and Mira have checked each other’s Forum cards. They can reach different p
 
 Open the invitation on the private site you agreed to use. Choose **I have an invitation** on the welcome screen or **+ → Use an invitation** after setup.
 
-- **New here?** Choose a name or open your friend’s contact card if you already have it. You can use a nickname.
+- **New here?** Choose a name, then **Continue to cards**. You can use a nickname. If you started with a friend’s card instead, review it before opening the helper’s invitation.
 - **No saved friends yet?** Choose **Share my card**. Send it privately to your friend. The helper never needs your cards. Open your friend’s card and compare both codes together on a trusted call before saving.
 - **Someone else is listed?** Choose **Friend missing? Exchange cards**. You can cancel without selecting anyone.
 
-After you both save the cards, reopen the invitation from the helper. The invitation stays separate from your profile. If it expires during setup, ask for a new one. Choose your friend by name and contact code. Preparing a reply still leaves you disconnected until you choose to connect.
+After you both save the cards, choose **Open helper invitation**. Paste or open the invitation your helper sent you earlier. The invitation stays separate from your profile. If it expires during setup, ask for a new one. Choose your friend by name and contact code. Preparing a reply still leaves you disconnected until you choose to connect.
 
 ## Use the volunteer window
 
@@ -83,4 +83,4 @@ The [volunteer window check](../browser-tests/help-window.py) uses a third Chrom
 
 The [load check](guest-load.mjs) runs eight pairs at a time on two local relay servers for eight waves. Software makes the approval decisions. The 64 pairs send two payloads each, with 32 payloads large enough to need multiple forwarding frames. The first 56 routes close at the request of a participant. The last eight lose a site while connected. All participants must stop and both sites must clear their pending slots before the next wave.
 
-The [browser check](../browser-tests/guest.py) starts two separate relay sites on loopback and a fresh [volunteer process](guest-host.mjs). It opens the invitations before either person has chosen a name. It checks both card exchanges, leaving the picker without choosing a contact, and cancellation before a live attempt. It uses disposable profiles with WebRTC disabled. The default uses Chromium, including a narrow view at 200% text. The mixed run uses Firefox and WebKit. These exercises cover software on one machine. They do not establish physical phone behavior, public internet reliability, independent security review or voluntary adoption.
+The [browser check](../browser-tests/guest.py) starts two separate relay sites on loopback and a fresh [volunteer process](guest-host.mjs). It opens invitations before either profile is saved. It checks both card exchanges, leaving the picker without choosing a contact, and cancelling a second offer. The original invitations then carry the first conversation. It uses disposable profiles with WebRTC disabled. The default uses Chromium, including a narrow view at 200% text. The mixed run uses Firefox and WebKit. These exercises cover software on one machine. They do not establish physical phone behavior, public internet reliability, independent security review or voluntary adoption.

@@ -56,7 +56,10 @@ $('dismiss').innerHTML=ic('close');
 let openerPost=null;
 function sheet(title,html){
   const nested=dialog.open;
-  if(!nested)openerPost=focusedPost();
+  if(!nested){
+    openerPost=focusedPost();
+    delete dialog.dataset.guestCards;
+  }
   $('sheet-title').textContent=title;$('sheet-body').innerHTML='<div class="stack">'+html+'</div>';
   $('problem').hidden=true;
   if(!nested)dialog.showModal();
@@ -285,6 +288,7 @@ function home(){
       profile=book.self();
       incoming=null;showBook();
       if(invitation)await inspectCode(invitation.code);
+      else if(!DESKTOP&&form.dataset.guestCards&&!dialog.open&&relayAvailable())guestCards();
     }finally{
       clearTimeout(slow);
       submit.innerHTML=caption;

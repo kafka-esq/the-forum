@@ -94,6 +94,9 @@ function bindWriter(peer){
 function sameWriter(state){
   return state&&mode==='web'&&dialog.open&&state.owner===book&&state.room===here&&current()?.peer===state.peer;
 }
+function guestCardStep(){
+  return !DESKTOP&&mode==='web'&&dialog.open&&dialog.dataset.guestCards==='1';
+}
 async function myCard(asLink,writer){
   if(mode!=='web'||!profile||asLink&&!offersCardLink()||writer&&!sameWriter(writer))return;
   const owner=book,me=profile,fromSheet=dialog.open;
@@ -108,14 +111,14 @@ async function myCard(asLink,writer){
     '<p>Send your name and public keys privately. The card can be reused.'+(writer?'':' You’ll need the other person’s card too.')+'</p>';
   sheet(asLink?'My contact link':'My contact card',
     '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi>'+
-    (live?'. After sharing, choose <b>Connect via this site</b> below to talk now.':'')+'</p>'+intro+
+    (live&&!guestCardStep()?'. After sharing, choose <b>Connect via this site</b> below to talk now.':'')+'</p>'+intro+
     '<p class="sub">Read this code to your friend over a trusted call or in person.</p><div class="pair-code">'+shortKey(me.id)+'</div>'+
-    (!asLink&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
+    (!asLink&&!guestCardStep()&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
     shareBlock(code,'card',asLink)+
     (asLink?'<p class="sub">QR and file share just the card.</p>'+button('card','Card without the site address','link'):'')+
-    (writer?live+
+    (writer?live+(guestCardStep()?button('close','Done','link'):
       '<p class="break">At different times, ask <bdi>'+esc(person(writer.peer))+'</bdi> to check and save your card before opening your message file.</p>'+
-      button('write-first','Write a message','secondary'):button('receive','Open their card','link','arrive')));
+      button('write-first','Write a message','secondary')):button('receive','Open their card','link','arrive')));
   if(writer)bindWriter(writer.peer);
   focusMeeting();
 }
