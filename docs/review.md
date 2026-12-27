@@ -1,6 +1,6 @@
 # Independent review and field trials
 
-**Status for 2.14.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+**Status for 2.15.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
 
 ## Review materials
 
@@ -17,6 +17,7 @@ An independent reviewer should be able to read and run the code, choose addition
 | Identity and recovery | Verify ownership and contact pins, explicit approval, fresh destination, interrupted writes, duplicate attempts, backup scope, post-commit recovery, cloned-key risk and inability to revoke old copies | `browser-tests/travel-storage.py`, `browser-tests/travel.py`, `test/backup.test.mjs` |
 | Optional [reconnection](meet.md) | Review origin isolation, address and timing disclosure, long-term box key use, fresh attempts, direction and group separation, bounded request lifetimes and the two approvals. Verify the proxy and cached shell independently. | `test/meet.test.mjs`, `test/meet-server.test.mjs`, `browser-tests/meet.py`, `bench/meet.mjs` |
 | Reopening and consent | Check that restarting restores only the right local context. Verify no posting without user action, stale-tab behavior and opt-out. Separate intentional disconnection from a short outage. | `browser-tests/cold-start.py`, `browser-tests/web-drafts.py`, `browser-tests/resume.py` |
+| Independent live client | Compare role, contact, reply and room binding. Check premature frames, duplicate inventories, declined approval, changed profile during unlock, simultaneous use, interrupted replacement and terminal exposure. Confirm the browser transport receives no private key. | `interop/test_live.py`, `interop/test_live_store.py`, `interop/test_direct_wire.py`, `interop/test_live_sync.py`, `browser-tests/live-interop.py`, `browser-tests/live-terminal.py` |
 | Moving an existing group | Verify all three consent records, membership pins, pending decisions and local departures. Check that opening a single signed reply cannot silently send history or create a new contact. Review terminal handling of keys and interrupted output saves. | `browser-tests/group-travel.py`, `browser-tests/one-post.py`, `browser-tests/group-interop.py` |
 | Group and linked access | Review introduction, membership, leader replacement, local departure, link approval, revocation, offline caches and gaps in appeal or removal procedures. | `browser-tests/group-sync.py`, `browser-tests/linked.py`, `test/governance.test.mjs` |
 | Mail and custody | Establish who can read content and metadata, how queued delivery survives interruption and which old keys can still read stored messages. Inspect relay and retention permissions. | `test/private-runtime.test.mjs`, `test/mailbox.test.mjs`, `interop/mail.py` |
@@ -33,7 +34,8 @@ Use the portable directory, or install the locked dependencies in a clean checko
 node --test
 npm run build:web
 python3 -B interop/mail.py
-for check in cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
+python3 -B -m unittest discover -s interop -p 'test_*.py'
+for check in live-interop live-terminal cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
 do
   python3 -B "browser-tests/$check.py" || exit 1
 done

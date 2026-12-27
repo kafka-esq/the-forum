@@ -124,7 +124,7 @@ Observers can see signing IDs and file size. Exports have no expiry, revocation 
 
 ## Owner backup
 
-An optional offline migration format for the owner. Keep these files out of all invitation, update and peer synchronization paths. Never send one to a contact or upload it to a board. The [move guide](first-conversation.md#move-your-browser-profile) shows the user workflow. The [Python implementation](https://github.com/kafka-esq/the-forum/blob/main/interop/travel.py) implements the pair-only subset. A reader unable to preserve every record must refuse the file.
+An optional offline migration format for the owner. Keep these files out of all invitation, update and peer synchronization paths. Never send one to a contact or upload it to a board. The [move guide](first-conversation.md#move-your-browser-profile) shows the user workflow. The [Python implementation](https://github.com/kafka-esq/the-forum/blob/main/interop/travel.py) preserves pairs, active groups, pending invitations and departures. The [terminal client](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md) updates that encrypted format in its own working directory. A reader unable to preserve every record must refuse the file.
 
 | Part | Encoding in order |
 | --- | --- |
@@ -219,6 +219,10 @@ Each client sends the following control message over the channel only when its o
 Clients supporting three-person conversations send `{type:"READY", binding, groups:1}`. Enable group frames on this connection only if both sides advertise the numeric value `1`. Use the first matching confirmation from the peer. A missing or unknown value keeps the connection pair-only. Reject a `room` field on a personal connection.
 
 Require local approval **and** a matching incoming `READY` before attaching the remote contact or synchronizing any history. A remote confirmation can arrive first. Close on a mismatched binding or premature conversation frames. This control step belongs to [the client](https://github.com/kafka-esq/the-forum/blob/main/src/client.js) above the WebRTC transport and storage modules. An alternate client must implement it to work with the supplied interface.
+
+### Live interoperability in 2.15
+
+A second implementation can participate by implementing the above exchange. Python and the reference browser use manual codes and each performs independent verification and approval. The [Python implementation](https://github.com/kafka-esq/the-forum/tree/main/interop) uses a blank Chromium page only for WebRTC. It advertises `resume:1` on personal and group links and omits `groups` on personal links. This means the browser sends the pair chat and board only. An existing group member can instead choose a group-specific link. Never interpret a working personal link as permission to sync group history. No wire changes are required.
 
 ### Synchronizing a connected pair
 
@@ -372,12 +376,15 @@ python3 -B browser-tests/pocket.py
 python3 -B browser-tests/copies.py
 npm run build:web
 python3 -B browser-tests/travel-storage.py
-# The offline handoff also requires POSIX, Python cryptography and libsodium.
+# Live and offline Python clients also need POSIX, Python cryptography and libsodium.
+python3 -B -m unittest discover -s interop -p 'test_*.py'
+python3 -B browser-tests/live-interop.py
+python3 -B browser-tests/live-terminal.py
 python3 -B browser-tests/travel.py
 python3 -B browser-tests/group-travel.py
 python3 -B browser-tests/one-post.py
 # Use two extracted website builds for the interrupted-upgrade check.
-# python3 -B browser-tests/profile-upgrade.py /path/to/2.13/web /path/to/2.14/web
+# python3 -B browser-tests/profile-upgrade.py /path/to/2.14/web /path/to/2.15/web
 python3 -B browser-tests/resume.py
 python3 -B browser-tests/cold-start.py
 python3 -B browser-tests/web-drafts.py

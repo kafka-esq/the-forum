@@ -1,5 +1,41 @@
 # Release record
 
+## The Forum 2.15.0 · Private beta · 2026-12-26 Winnipeg
+
+### One conversation across two programs
+
+A person in the browser can invite someone running the [Python terminal client](interop/live.md), talk live and reply on a shared board. Close both apps, write separately and reconnect from the same conversation. The browser now labels connections that carry only chat and board. In an existing three-person group two members can select each other and sync only that group while the organizer is away. Membership decisions still happen in the browser.
+
+Python verifies and signs invitations and posts, compares the session code, enforces both approvals and reconciles histories. Its blank Chromium page provides WebRTC. It loads no application code from the browser client. Both clients in the trials use the same browser engine. The terminal uses manual codes. It has no scan-free helper, desktop community or website-board membership.
+
+Create a new encrypted profile or import a browser owner backup into a private working folder. Reopen the latest working file in a fresh browser to move back. Guard the key and all copies. Use only one active copy. Terminal scrollback and browser debugging can expose private data. No prior copy is revoked. The terminal rewrites its encrypted file for each change, so use small conversations.
+
+### Verification on one Linux x64 host
+
+| Check | Evidence |
+| --- | --- |
+| [Browser and Python](browser-tests/live-interop.py) | Packaged Python client against the 2.13, 2.14 and 2.15 web builds. Mismatched comparisons and single approvals left no contact. Verified both approval orders, live posts, separate offline changes, threaded replies, a move back into a fresh browser and group-only catch-up without creating a new contact. |
+| [Terminal](browser-tests/live-terminal.py) | Created a private profile, paired via the interactive prompts, exchanged chat and a board reply, reopened twice offline. Simulated input on a POSIX pseudo-terminal. |
+| [Storage](interop/test_live_store.py) | Reproduced and fixed stale-profile access during key entry and before contact attachment. Checked simultaneous opening, interrupted saves, rollback to the last successful file, contact changes and group scope. |
+| Inventories | Two separately seeded profiles started with 310 different signed chat messages each. After one live connection, reopened the Python file and verified the browser’s exported backup. Each held the exact same 620 distinct post IDs. |
+| Regression | 196 tests on each of Node 24 and 26, 37 offline Python tests and 43 browser scripts passed. JavaScript and Python exchanged private mail. Ran admission and deputy simulations. Interrupted and retried a 2.14 → 2.15 browser upgrade, then checked identity, draft, reply target and history. |
+| Distribution | Passed 196 tests in the extracted portable build, 35 in the protocol kit, 43 in the website kit and 34 against the Linux executable. No skips. Linux migration from 2.14 preserved identity, trust, posts and pending mail. The extracted protocol kit also passed all 37 Python checks and the private import prompt test. Package manifests and documentation links resolved. A clean rebuild under the same tools matched byte for byte. |
+
+The live tests used Chromium data channels with candidate addresses supplied by a loopback fixture. On this loopback-only host the unmodified terminal launcher started Chromium but obtained no native candidate for the invitation. The attempt added no contacts or posts. This does not verify native wireless routes, physical devices or a different WebRTC engine. The package metadata again reflects the documented Node.js 22.13 floor on 22.x. The release was tested on Node 24 and 26.
+
+Use fictional messages. [Review and trial requirements](docs/review.md), [licensing approval](docs/rights.md), full interchangeability and voluntary adoption remain open. No live public service was deployed.
+
+### SHA-256
+
+```text
+ca31f4b48dee4942cce6d7d00b7d7c587d8f287fef13eaf06e8cedbc05c914dd  The-Forum-2.15.0-linux-x64.tar.xz
+63c081b0fb4efa14a3c8fe54c69438d9272b18df8d09fe2325cc80ff2ab14405  The-Forum-2.15.0-portable.zip
+ca6cd82e061ea67851ed47a66c0923e9bbfff0d61b795e4315d5da28a7bbe9d8  The-Forum-2.15.0-protocol-kit.zip
+b99ecf7afc2bfa676402c5b8c49adc1c1531ab6d81dfe7fb297b502d5ce647fe  The-Forum-2.15.0-website.zip
+b9e29c492800ef6d741ad59980b3203830b2316875a0d37648a07e6dd8904334  The-Forum-Client-2.15.0.html
+238036205719e81c9252c83f171010807b5064220f8b89dd2f22c6f47f8c5441  The-Forum-Device-Check-2.15.0.html
+```
+
 ## The Forum 2.14.0 · Private beta · 2026-12-26 Winnipeg
 
 ### Return to a conversation without scanning

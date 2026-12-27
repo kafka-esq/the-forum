@@ -3453,7 +3453,11 @@ function blurb(r){
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
   if(r.group)return 'All 3 group members can read this';
   if(r.peer&&links.get(r.peer)?.paused)return 'Reconnecting…';
-  if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'No link here · Other tabs may sync';
+  if(r.peer){
+    const link=links.get(r.peer);
+    if(!link)return 'No link here · Other tabs may sync';
+    return link.groups?'Connected · Encrypted between your devices':'Connected · Encrypted chat and board only';
+  }
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
 }

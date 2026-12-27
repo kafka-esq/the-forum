@@ -1,10 +1,10 @@
 {
   "name": "common-room",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "private": true,
   "type": "module",
   "engines": {
-    "node": "^22.14.0 || >=24"
+    "node": "^22.13.0 || >=24"
   },
   "scripts": {
     "build": "node build.mjs",

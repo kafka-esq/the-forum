@@ -8,6 +8,8 @@ The Forum is the reference client. A display name, website address or icon grant
 
 Implement the [signed post](#public-room-posts) once. Then specify how peers agree on a room, its audience and a way to exchange those posts. This document covers desktop peers. The [browser peer](docs/browser-protocol.md) and [hosted board](docs/board-protocol.md) use the same signed post but different membership and transport rules. Sharing the format alone cannot join these networks. A linked browser controls an existing desktop member.
 
+The Forum 2.15 adds a [separate Python client](interop/live.md) for live browser conversations. It implements signed descriptions, consent, pair and group inventories, and encrypted owner storage. A personal link carries chat and board only. An active group uses its own scoped link. The client uses Chromium for WebRTC and makes no change to the signed post or invitation formats.
+
 The Forum 2.14 adds an [optional way to reconnect two saved peers](docs/browser-protocol.md#optional-same-site-exchange) without scanning. An operator can pass encrypted connection descriptions on request. Signed descriptions, the comparison, both approvals and all post formats stay the same. Manual exchange still works independently.
 
 The Forum 2.13 supports [encrypted copies of individual posts](docs/browser-protocol.md#file-exchange) and [continuing an existing group in a second client](interop/pocket.md#continue-a-group). Existing signed events, consent records, owner backups and file envelopes stay unchanged. A selected update can be incomplete. It creates no membership, delivery receipt or new private contact.

@@ -1,0 +1,83 @@
+# Join a browser conversation from Python
+
+Two people can use different programs on the same private Wi-Fi. One can use the browser app. The other can use this terminal client to meet them for the first time, continue a chat or board, work offline and return. Two members of an existing group can also connect just that group while the organizer is away.
+
+This is a developer preview for fictional conversations. Use a trusted computer and a private terminal. The ordinary [browser guide](../docs/first-conversation.md) is the easier place to start with friends.
+
+## What crosses the connection
+
+| Choice | What the other person can receive |
+| --- | --- |
+| Meet a new person | A name and public keys, local connection details, then a new chat and board once both approve |
+| Open a saved contact | Missing posts in your private chat and board together, including offline changes |
+| Open an active group | Posts from that group only. Every member can read and forward them. This never creates a private contact. |
+| Work offline | No active connection. Your messages can travel when you connect later. |
+
+Each invitation and reply contains readable local connection information. Share them privately. The comparison step protects against approving a different connection by mistake. It cannot establish that a person is human or owns a particular name. Check the other person directly.
+
+## Set up
+
+Use a POSIX computer with Python 3.10+, a private local filesystem with advisory locks, the libsodium shared library, Python cryptography with the raw key APIs (40+) and Playwright for Python. Install Chromium through Playwright or set `CHROMIUM` to a trusted compatible executable. These packages are separate from the kit. Keep the browser sandbox enabled. Do not run as root.
+
+From a source checkout, portable directory or protocol kit, the following example uses a new virtual environment. It downloads dependencies. Install libsodium using your system package manager if needed.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install 'cryptography>=40' playwright
+python3 -m playwright install chromium
+python3 -B -m unittest discover -s interop -p 'test_*.py'
+```
+
+Python implements the invitation format, signature and membership checks, approvals, history, storage and inventory exchange. A fresh blank Chromium page supplies the WebRTC data channel. It processes connection descriptions and readable frames. It never needs the signing secret, box secret or recovery key. The client loads no Forum website or JavaScript from the reference app. Both implementations currently rely on Chromium for the tested transport.
+
+## Choose one way to start
+
+**New identity.** Choose an unused private folder outside the repository. Enter a nickname. Write the displayed random recovery key down separately and enter it again at the hidden prompt. The terminal will display this key once. Clear scrollback and keep it out of logs.
+
+```sh
+python3 -B interop/live.py init "$HOME/forum-trial"
+```
+
+**Continue an existing identity.** Create an encrypted owner backup in the browser. Close the original client on every device. Import into a new directory using the key from that backup. A message file cannot do this. The original backup stays unchanged.
+
+```sh
+python3 -B interop/live.py import "$HOME/forum-trial" "/path/to/your-backup.crb"
+```
+
+Use one active copy. An older profile can still act as you and can diverge. No device can revoke another copy of this key. The working file is `profile.crb` in the chosen directory. Losing the file or key can mean losing access. Do not put either in a shared, synced or web-served folder.
+
+## Talk live
+
+```sh
+python3 -B interop/live.py open "$HOME/forum-trial"
+```
+
+1. Enter the recovery key at its hidden prompt. Choose **Meet a new person** or the saved conversation by name and key label. In a group, select one other active member.
+2. For a first meeting, one person sends an invitation and the other returns a reply. In the browser choose **Invite someone** or **I have an invitation**. For a return, both choose **Connect together**. In the browser choose **Use QR or text** if offered, then **Use text instead**. Follow the prompts for who goes first.
+3. Paste only the requested code or HTTPS invitation link. The terminal reads the link fragment locally. For a long code, type `file` at the paste prompt and give the local path to the connection file. Check the name and key label before typing `connect`. Keep the original connection open.
+4. Compare all five groups of characters in person or on a trusted call. Enter the groups your contact reads back, with spaces. The browser user chooses **The codes match**. Cancel on any difference. Each new connection needs fresh approval.
+5. Send a message using the command for that room. The number beside a post is local to this conversation. A reply keeps the signed parent reference even if the number changes in another client.
+
+| Example input | Result |
+| --- | --- |
+| `/chat Can we meet on Friday?` | Send a chat message |
+| `/post Friday agenda` | Start a board topic |
+| `/reply 3 I can bring the notes.` | Reply under post 3 in its original room |
+| `/history` | Show the selected conversation again |
+| `/quit` | Close this session and keep local changes |
+
+Use short, single-line messages. Terminal line limits vary. A local save cannot establish delivery. If the link drops, reopen and reconnect to reconcile missing posts. For offline writing select an existing conversation and **Work offline**. Use Ctrl+C to cancel a pending connection.
+
+## Move back to the browser
+
+Quit the terminal program first. Keep the working directory intact. In an empty browser profile choose **Restore a profile** and select the latest `profile.crb` with its key. Review the identity and counts, then confirm. Check the restored conversations before continuing. Never send the file or its key to a contact. Unsent browser drafts and copy reports stay on the original device.
+
+## Limits and review
+
+- Manual codes only. No scan-free helper, waking a closed program, background sync, desktop community membership, website-board account or implied access to another service.
+- Group creation, introductions, joining and leaving still require the browser. The terminal preserves pending invitations and departures. Its personal links carry no group invitations or posts.
+- One working profile per directory and one live connection per session. Every change replaces the encrypted file after writing a fresh encrypted copy. This favors small conversations. Full history rewrites cost more as the file grows. Browser backup limits apply, including 16 MiB and 20,000 posts. Keep space for two copies.
+- The key, messages and codes may appear on screen. Terminal capture, browser debugging, tracing, extensions and device access can disclose sensitive information. Do not record sessions. The client has not been independently audited.
+
+For the wire format read [browser protocol](../docs/browser-protocol.md). For file-only exchange see [Python offline client](pocket.md). The full repository includes [live protocol checks](../browser-tests/live-interop.py) and [interactive terminal checks](../browser-tests/live-terminal.py). They use disposable identities, simulated input and local WebRTC. Tests can supply loopback addresses on hosts with no network adapter. No test addresses are embedded in the client.

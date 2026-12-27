@@ -1,0 +1,323 @@
+"""A separate Python client for browser conversations. See interop/live.md."""
+import os
+from pathlib import Path
+import secrets
+import select
+import sys
+import time
+
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+
+from direct_wire import issue, read, comparison
+from live_rtc import Channel
+from live_store import create, install, now, unlocked
+from live_sync import Sync
+from mail import wire
+from pocket import Refuse, display, label, load, parse, require
+from travel import Group, PrivateParser, public_card, read_backup, recovery_key, validate
+
+
+def invitation(text):
+    """Accept a raw code or the local fragment of a link. Never follow a supplied URL."""
+    require(type(text) is str and len(text) <= 34816)
+    if text.startswith('https://') and '#join=' in text:
+        text = text.partition('#join=')[2]
+    require(text.startswith('CR2.') and len(text) <= 32768, 'Paste a complete live connection code.')
+    return text
+
+
+def code_input(first):
+    text = input('Paste their reply > ' if first else 'Paste their invitation > ')
+    if text == 'file':
+        path = Path(input('Path to the connection file > ')).expanduser()
+        return invitation(load(path, 34816).decode('utf-8').strip())
+    require(len(text.encode()) < 4000,
+            'This code may have been cut off. Type file at the next invitation prompt.')
+    return invitation(text)
+
+
+class Session:
+    """No contact creation or message exchange before both approvals."""
+
+    def __init__(self, store, channel, expected=None, scope='', notify=lambda event: None):
+        self.store, self.channel = store, channel
+        self.expected, self.scope, self.notify = expected, scope, notify
+        self.pending = self.sync = self.contact = None
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+        self.channel.close()
+
+    def offer(self):
+        require(not self.closed and not self.pending and not self.sync)
+        self.pending = issue(self.store.profile, self.store.signer,
+                             self.channel.describe(), scope=self.scope)
+        return self.pending['code']
+
+    def respond(self, code, review):
+        require(not self.closed and not self.sync)
+        remote = read(invitation(code), self.pending, self.scope)
+        profile = remote['profile']
+        contact = self.store.contact(profile, self.expected, self.scope)
+        # Review the sender before setting any remote description.
+        require(review(public_card(profile)), 'Connection cancelled.')
+        require(remote['expires'] > now(), 'The invitation expired.')
+        if self.pending:
+            self.channel.accept(remote['sdp'])
+            answer = remote
+        else:
+            answer = issue(self.store.profile, self.store.signer, self.channel.describe(remote['sdp']),
+                           offer=remote, scope=self.scope)
+        self.contact, self.binding = contact, answer['digest']
+        self.expires = answer['expires']
+        allowed = [self.scope] if self.scope else contact.rooms.values()
+        rooms = {r: [e for e in contact.posts if e['room'] == r] for r in allowed}
+
+        def attach():
+            self.store.contact(profile, self.expected, self.scope)
+            self.store.attach(contact, profile)
+
+        def receive(event):
+            if self.store.add(contact, event):
+                self.notify(event)
+
+        self.sync = Sync(self.binding, rooms, lambda frame: self.channel.send(wire(frame).decode()),
+                         attach, receive, self.scope)
+        if not self.pending:
+            return answer['code']
+
+    def compare(self):
+        require(not self.closed and self.sync)
+        deadline = time.monotonic() + 45
+        while not self.channel.opened():
+            require(self.expires > now() and time.monotonic() < deadline,
+                    'No connection. Check your private Wi-Fi and try again.')
+            time.sleep(0.04)
+        require(self.expires > now(), 'The invitation expired.')
+        return comparison(self.binding)
+
+    def approve(self, text):
+        require(not self.closed and self.sync and self.channel.opened())
+        if text.strip().upper() != comparison(self.binding) or self.expires <= now():
+            self.close()
+            raise Refuse('The codes did not match or expired. Start over.')
+        # Drain anything that arrived before local approval under that policy.
+        self.poll()
+        self.sync.approve()
+
+    def poll(self):
+        require(not self.closed and self.sync)
+        for raw in self.channel.poll():
+            require(isinstance(raw, str) and len(raw.encode()) <= 49152)
+            self.sync.receive(parse(raw.encode()))
+        self.sync.tick()
+
+    def post(self, room, content, parent=None):
+        require(not self.closed and self.sync and self.sync.active)
+        event = self.store.write(self.contact, room, content, parent)
+        self.sync.publish(event)
+        return event
+
+
+def choose(title, options):
+    print(title)
+    for i, (name, _) in enumerate(options, 1):
+        print(f'{i}. {name}')
+    answer = input('Number or Enter to cancel > ').strip()
+    require(answer.isdecimal() and len(answer) <= 5 and 1 <= int(answer) <= len(options), 'Cancelled.')
+    return options[int(answer)-1][1]
+
+
+def pick(store):
+    options = [('Meet a new person', None)]
+    for pair in store.people.values():
+        options.append(('Chat and board with ' + label(pair.peer), pair))
+    for group in store.rooms.values():
+        if isinstance(group, Group):
+            options.append(('Group only · ' + group.title(), group))
+    return choose('Choose a conversation', options)
+
+
+def target(store, contact):
+    if contact is None:
+        role = choose('Who starts?', [('I will send the invitation', True), ('I have their invitation', False)])
+        return None, '', role
+    if isinstance(contact, Group):
+        peer = choose('Choose one member. Only this group will sync.',
+                      [(label(card), ident) for ident, card in contact.members.items() if ident != store.owner[1]])
+        room = contact.room
+    else:
+        peer, room = contact.other, ''
+    print('Both choose Connect together in the same conversation. Use QR or text and open the text option.')
+    return peer, room, store.owner[1] < peer
+
+
+def exchange(session, first):
+    print('Codes include your name and local network details. Share privately. Keep this terminal open.')
+    if first:
+        print('Send this invitation privately')
+        print(session.offer())
+    def review(card):
+        print('Check this person', label(card))
+        if not session.expected and any(p.peer[2].casefold() == card[2].casefold()
+                                        for p in session.store.people.values()):
+            print('Same name as a saved contact, different identity. Check their keys independently.')
+        return input('Type connect to continue, or Enter to cancel > ').strip() == 'connect'
+    print('For a long code, type file and open the file they shared.')
+    result = session.respond(code_input(first), review)
+    if result:
+        print('Send this reply privately')
+        print(result)
+    print('Compare all five groups directly with the other person.')
+    print('Only this group will sync.' if session.scope else 'Your chat and board will sync.')
+    print(session.compare())
+    session.approve(input('Enter the five groups they read back, or press Enter to cancel > '))
+    print('Waiting for both approvals. Press Ctrl+C to stop.')
+    while not session.sync.active:
+        require(now() < session.expires, 'The invitation expired.')
+        session.poll()
+        time.sleep(0.04)
+
+
+def conversation(store, contact, session=None):
+    group = isinstance(contact, Group)
+    rooms = {contact.kind: contact.room} if group else contact.rooms
+    board = rooms.get('board')
+    print('Group only · '+contact.title() if group else 'Chat and board with '+label(contact.peer))
+    numbers = {}
+
+    def show(event):
+        author = event['author']
+        card = store.owner if author == store.owner[1] else contact.members[author] if group else contact.peer
+        sender = 'You' if card is store.owner else label(card)
+        kind = 'Board' if event['room'] == board else 'Chat'
+        parent = event['parent']
+        target = '' if parent is None else ' reply to '+str(numbers.get(parent, 'earlier post'))
+        print(f"#{numbers[event['id']]} {kind}{target} · {sender} · {display(event['content'])}", flush=True)
+
+    def incoming(event):
+        numbers[event['id']] = len(numbers) + 1
+        show(event)
+
+    numbers.update((e['id'], i) for i, e in enumerate(contact.posts, 1))
+    for event in contact.posts:
+        show(event)
+    if session:
+        session.notify = incoming
+    print('Connected. Keep both clients open.' if session else 'Offline. Messages stay here until a later connection.')
+    if 'chat' in rooms:
+        print('/chat message')
+    if board:
+        print('/post topic')
+    print('/reply number message   /history   /quit', flush=True)
+    while True:
+        if session:
+            session.poll()
+            if not select.select([sys.stdin], [], [], 0.08)[0]:
+                continue
+        line = sys.stdin.readline(8192)
+        if not line or line == '/quit\n':
+            return
+        require(line.endswith('\n'), 'Incomplete line. Reopen this profile to continue.')
+        if len(line.encode()) >= 4000:
+            print('That line may have been cut off. Please send a shorter message.')
+            continue
+        command, _, text = line[:-1].partition(' ')
+        if command == '/history':
+            for event in contact.posts:
+                show(event)
+            continue
+        parent = None
+        if command == '/reply':
+            index, _, text = text.partition(' ')
+            if len(index) <= 6 and index.isdecimal() and 1 <= int(index) <= len(contact.posts):
+                event = contact.posts[int(index)-1]
+                room, parent = event['room'], event['id']
+            else:
+                print('Use the number next to a post in this conversation.')
+                continue
+        elif command in ('/chat', '/post') and ('chat' if command == '/chat' else 'board') in rooms:
+            room = rooms['chat' if command == '/chat' else 'board']
+        else:
+            print('Use a command above. To see earlier posts type /history.')
+            continue
+        if not text.strip() or len(text.encode('utf-16-le')) > 4000:
+            print('Use a short nonblank message.')
+            continue
+        event = session.post(room, text, parent) if session else store.write(contact, room, text, parent)
+        incoming(event)
+
+
+def launch(pw):
+    # A new blank browser supplies WebRTC only. Never navigate to a website.
+    # Do not use a persistent profile or disable the Chromium sandbox.
+    return pw.chromium.launch(executable_path=os.getenv('CHROMIUM'), chromium_sandbox=True)
+
+
+def run(args):
+    require(sys.stdin.isatty() and sys.stdout.isatty(), 'Use a private interactive terminal.')
+    if args.action in ('init','import') and os.path.lexists(args.folder):
+        raise Refuse('Choose a new folder. Existing profiles stay untouched.')
+    if args.action == 'init':
+        data, key = create(input('Choose a nickname > ')), secrets.token_bytes(32)
+        print('Save this recovery key separately. It unlocks all conversations and your identity.')
+        print(key.hex(' ', 4).upper())
+        require(recovery_key() == key, 'Key did not match. Nothing was created.')
+        install(args.folder, data, key)
+        print('Profile created. Clear terminal scrollback and keep the key private.')
+        return
+    if args.action == 'import':
+        data, key = read_backup(args.backup)
+        print('Importing', label(validate(data)[0]))
+        require(input('Close the original client. Type import to keep only one active copy > ') == 'import',
+                'Cancelled.')
+        install(args.folder, data, key)
+        print('Imported. Keep the original backup private.')
+        return
+    with unlocked(args.folder) as store:
+        print('Signed in as', label(store.owner))
+        contact = pick(store)
+        if contact and choose('How would you like to continue?',
+                              [('Connect together', False), ('Work offline', True)]):
+            return conversation(store, contact)
+        expected, scope, first = target(store, contact)
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw, launch(pw) as browser:
+            page = browser.new_page()
+            session = Session(store, Channel(page), expected, scope)
+            try:
+                exchange(session, first)
+                conversation(store, session.contact, session)
+            finally:
+                session.close()
+
+
+def main():
+    parser = PrivateParser(description='Independent terminal client for Forum browser conversations.')
+    sub = parser.add_subparsers(required=True, dest='action')
+    for action in ('init', 'import', 'open'):
+        task = sub.add_parser(action)
+        task.add_argument('folder', type=Path)
+        if action == 'import':
+            task.add_argument('backup', type=Path)
+    try:
+        run(parser.parse_args())
+    except (KeyboardInterrupt, EOFError):
+        sys.exit('Closed.')
+    except Refuse as error:
+        sys.exit(str(error))
+    except (InvalidSignature, UnsupportedAlgorithm, ValueError, RecursionError,
+            KeyError, IndexError, AttributeError, TypeError, OverflowError):
+        sys.exit('Could not verify the selected profile, code or post.')
+    except OSError:
+        sys.exit('Check the private folder, available space and file permissions. Reopen to check saved changes.')
+    except ImportError:
+        sys.exit('Install the client dependencies listed in interop/live.md.')
+    except Exception:
+        # Browser errors can include connection details or private data.
+        sys.exit('Could not continue. Check Chromium and the private network, then reopen to check saved changes.')
+
+
+if __name__ == '__main__':
+    main()

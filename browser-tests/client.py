@@ -123,7 +123,7 @@ def pair(a,b):
     click(b,'approve')
     for t in [a,b]:
         t.wait_for_selector('#write')
-        expect(t.locator('#audience')).to_have_text('Connected · Encrypted between your two browsers')
+        expect(t.locator('#audience')).to_have_text('Connected · Encrypted between your devices')
         expect(t.locator('#write')).to_have_attribute('aria-describedby','conversation-name audience')
         fits(t)
     print('PASS two private browser profiles, signed offer and answer, matching safety code and two approvals')
@@ -200,7 +200,7 @@ def check():
             expect(a.locator('#messages')).to_contain_text('See you at ten.')
             for t in pages:
                 room(t,'Board')
-                expect(t.locator('#audience')).to_contain_text('Encrypted between your two browsers')
+                expect(t.locator('#audience')).to_contain_text('Encrypted between your devices')
             post(a,'Route for Saturday')
             expect(b.locator('.topic')).to_contain_text('Route for Saturday')
             click(b,'reply','.topic')

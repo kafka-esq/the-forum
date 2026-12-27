@@ -1,4 +1,4 @@
-# The Forum 2.14.0 · Private beta
+# The Forum 2.15.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -25,7 +25,7 @@ Each browser profile and origin has a separate identity. Do not clear site data 
 
 ## Optional third person in the browser
 
-Use three 2.14 browser profiles. Keep the two private histories easy to recognize with different sample messages.
+Use three 2.15 browser profiles. Keep the two private histories easy to recognize with different sample messages.
 
 1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
 2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.
@@ -40,6 +40,10 @@ With the organizer away, give one guest a group topic and reply the other has ne
 ## Switch browsers without losing the conversation
 
 Use a disposable profile. Follow [Move your browser profile](docs/first-conversation.md#move-your-browser-profile). Check the file before you leave the original. Restore offline into a second, unused installation. Find the same plan, reply and reconnect. Confirm the other person gets one reply under the same contact. If an invitation was declined before the backup, verify that reconnecting leaves it dismissed. Record any confusion about which file is for sharing. Never collect a backup, recovery key or screenshots containing them.
+
+## Two different programs
+
+On a trusted private network, have one consenting tester use the [Python terminal client](interop/live.md) and the other use the browser. Start from different identities. Stop once at comparison and check neither gained a contact. Try again, agree on a topic and reply to it. Disconnect, make separate changes offline, then reconnect and check each change appears once. Repeat from a group without creating a private contact. Never collect recovery keys, invitations or copies of the conversation. Mark this developer trial separately from ordinary first-use sessions.
 
 ## One person, two screens
 

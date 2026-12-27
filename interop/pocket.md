@@ -1,5 +1,7 @@
 # Exchange files with a browser from Python
 
+For live conversation or offline work on an encrypted owner profile, use the [terminal client](live.md). The file-only example below uses a different profile directory.
+
 The [Python client](pocket.py) can exchange [version 2 browser contact cards and encrypted updates](../docs/browser-protocol.md#file-exchange) without running JavaScript or connecting to a network. It supports a chat, a board and replies with one approved person per profile. Each new profile generates fresh signing and encryption keys. Different names alone cannot conceal reuse of an existing key.
 
 **Use disposable profiles and sample messages.** The profile directory holds unencrypted private keys and the approved contact. Keep it outside the repository and any shared, synced or web-served directory. Protect the computer, backups, terminal history and screen. Only exchange the card and update files you explicitly create for sharing.

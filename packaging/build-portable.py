@@ -61,7 +61,7 @@ def portable():
             raise SystemExit(f"Expected {name}@{pin}. Run npm ci --ignore-scripts.")
         runtime.update(prefix + asset for asset in ["package.json", *assets])
     tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    names = {"interop/README.md","interop/desktop.mjs","interop/mail.py","interop/travel.py","interop/pocket.py","interop/pocket.md"} | TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
+    names = set(json.loads(read("packaging/protocol-kit.json"))) | {"interop/README.md","interop/desktop.mjs","interop/mail.py","interop/travel.py","interop/pocket.py","interop/pocket.md"} | TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
     if (ROOT / "BETA.md").exists():
         names.add("BETA.md")
     missing = set(json.loads(read("packaging/sea.json"))["assets"].values()) - names
@@ -84,6 +84,7 @@ See docs/linked-devices.md for the required private HTTPS setup.
 For public reading choose Website boards. See docs/website-boards.md.
 For an offline two-device worksheet open docs/device-check.html.
 For optional reconnection without scanning see docs/meet.md.
+To try the separate Python terminal client see interop/live.md.
 Standalone conversations have their own browser identity and history. Keep using
 the same browser profile. Clearing its storage can erase your history.
 
@@ -244,6 +245,12 @@ see docs/browser-protocol.md and interop/pocket.md. For existing pair and
 three-person groups use interop/travel.py. Python examples need the
 separate dependencies in their guides. interop/mail.py supplies helpers.
 Its optional desktop comparison needs the full repository.
+
+For live conversations with the browser, start with interop/live.md.
+The Python client implements the protocol separately and uses Chromium
+for WebRTC. It requires your own installation of the dependencies.
+Run the offline Python checks with
+    python3 -B -m unittest discover -s interop -p 'test_*.py'
 
 This kit does not connect separate membership systems. A client must
 implement admission and transport as well as verify the signed bytes.

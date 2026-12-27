@@ -12,7 +12,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.14.0
+## Start with The Forum 2.15.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -35,7 +35,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 
 **Building a different client?** A discussion site can group signed posts into topics and nested replies, choose how to sort them and give each community its own style. The [website kit](board/README.md) has one readable board per service. Readers can follow public sites individually and read their topics together. Shared discovery, content voting and server-to-server federation remain open. Community elections are separate from ranking posts.
 
-An independent [Python client](interop/pocket.md#continue-your-own-browser-conversations) can carry your private chats and three-person groups offline, read and answer signed messages and return a verified profile to a fresh browser. Invitations and records of groups you left stay with you. Group setup and membership decisions still use the browser.
+**Two programs can now share a live conversation.** The [Python terminal client](interop/live.md) can meet someone using the browser, post, reply, close, work offline and reconnect. In an existing group, two guests can sync only that group while the organizer is away. Python implements the protocol separately and uses Chromium for WebRTC. Group setup and membership decisions still use the browser. [Offline transfer](interop/pocket.md#continue-your-own-browser-conversations) remains available.
 
 [Try it with someone](BETA.md) · [Two-device worksheet](docs/device-check.html) · [External review plan](docs/review.md) · [Founding constitution](CONSTITUTION.md) · [Open charter questions](research/charter-review.md) · [Protocol specification](PROTOCOL.md) · [Browser peers](docs/browser-protocol.md) · [Website boards](docs/board-protocol.md)
 
