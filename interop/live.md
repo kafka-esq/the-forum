@@ -1,6 +1,6 @@
 # Join a browser conversation from Python
 
-Two people can use different programs. Meet directly over private Wi-Fi, or exchange contact cards and choose a trusted private site that offers forwarding. One can use the browser app. The other can use this terminal client to meet them for the first time, continue a chat or board, work offline and return. Two members of an existing group can also connect just that group while the organizer is away.
+Two people can use different programs. Meet directly over private Wi-Fi, or exchange contact cards and choose a trusted private site that offers forwarding. One can use the browser app. The other can use this terminal client to meet them for the first time, continue a chat or board, work offline and return. Either program can organize a three-person group and review invitations. Two members can also connect just that group while the organizer is away.
 
 This is a developer preview for fictional conversations. Use a trusted computer and a private terminal. The ordinary [browser guide](../docs/first-conversation.md) is the easier place to start with friends.
 
@@ -10,7 +10,8 @@ This is a developer preview for fictional conversations. Use a trusted computer 
 | --- | --- |
 | Meet a new person | A name and public keys, local connection details, then a new chat and board once both approve |
 | Exchange contact cards | A nickname, public keys and proof, shared by you outside the app. Saving the card makes no connection. |
-| Open a saved contact | Missing posts in your private chat and board together, including offline changes |
+| Connect together or use the site with a saved contact | Missing posts in your private chat and board together, including offline changes |
+| Connect and sync shared groups | The pair’s chat and board, plus invitations, decisions and posts from groups shared with that saved contact. Direct connections only. |
 | Open an active group | Posts from that group only. Every member can read and forward them. This never creates a private contact. |
 | Work offline | No active connection. Your messages can travel when you connect later. |
 
@@ -83,10 +84,23 @@ python3 -B interop/live.py open "$HOME/forum-trial"
 | `/chat Can we meet on Friday?` | Send a chat message |
 | `/post Friday agenda` | Start a board topic |
 | `/reply 3 I can bring the notes.` | Reply under post 3 in its original room |
+| `/groups` | Review group invitations and decisions during an opted-in direct connection |
 | `/history` | Show the selected conversation again |
 | `/quit` | Close this session and keep local changes |
 
 Use short, single-line messages. Terminal line limits vary. A local save cannot establish delivery. If the link drops, reopen and reconnect to reconcile missing posts. For offline writing select an existing conversation and **Work offline**. Use Ctrl+C to cancel a pending connection.
+
+## Start or join a group
+
+The organizer needs two saved contacts. Guests only need the organizer. You can use a browser at either end or run three terminals. For this exchange a terminal uses direct WebRTC, so it needs Chromium installed. A link through the site can carry the posts of an active group, but cannot settle membership.
+
+1. **Organize.** Open your profile. Choose **Manage groups → Start a group**, pick two different people and choose chat or board for everyone. Both guests see the title before they agree. Leave sensitive details out of it. Check the names and codes, then type `create`.
+2. **Exchange invitations.** Choose a saved conversation with the organizer or guest. Choose **Connect and sync shared groups** and compare codes as above. Another terminal must choose the same option. A browser contact uses **Connect together** with QR or text. Leave the link open. At the terminal, type `/groups`.
+3. **Decide who can see you.** A guest can type `introduce` to let the organizer share their name and public keys with the other guest. That person is still unnamed. Press Enter to defer. Once both guests agree, review all three names and codes. Only type `join` if you want to share posts with everyone.
+4. **Catch up.** If connecting one at a time, the organizer should reconnect with each guest after both introductions, then return to anyone still waiting after the last approval. A guest who has yet to receive the final agreement still sees **Waiting**. An interruption keeps decisions already saved. Reopen the same profile and repeat step 2.
+5. **Talk.** After everyone agrees, close the session with `/quit`. Open the profile again and select **Group only**. Write offline or connect to a member, even if the organizer is away. This leaves your private chat separate and never adds a personal contact.
+
+**Decide later or leave.** From the opening menu choose **Manage groups**. You can introduce yourself or join offline and send your decision at the next shared connection. Type `dismiss` on a proposal or `leave` on an active group to remove it and its posts from this profile. Replayed offers for that same group stay dismissed here. Other people keep their copies. Earlier backups can predate the dismissal. To change who belongs, start a new group.
 
 ## Move back to the browser
 
@@ -95,7 +109,7 @@ Quit the terminal program first. Keep the working directory intact. In an empty 
 ## Limits and review
 
 - Direct links use manual codes. The site route supports encrypted forwarding for saved peers only. Neither route wakes a closed program, performs background sync, joins a desktop community or grants a website-board account.
-- Group creation, introductions, joining and leaving still require the browser. The terminal preserves pending invitations and departures. Its personal links carry no group invitations or posts.
+- Groups have three fixed members. A terminal can accept up to eight unanswered invitations per organizer. The default personal link exchanges only private chat and board posts. A terminal that omits group support can still use the private link.
 - One working profile per directory and one live connection per session. Every change replaces the encrypted file after writing a fresh encrypted copy. This favors small conversations. Full history rewrites cost more as the file grows. Browser backup limits apply, including 16 MiB and 20,000 posts. Keep space for two copies.
 - The key, messages and codes may appear on screen. Terminal capture, browser debugging, tracing, extensions and device access can disclose sensitive information. Do not record sessions. The client has not been independently audited.
 

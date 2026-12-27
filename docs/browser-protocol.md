@@ -235,7 +235,7 @@ Require local approval **and** a matching incoming `READY` before attaching the 
 
 ### Live interoperability in 2.15
 
-A second implementation can participate by implementing the above exchange. Python and the reference browser use manual codes and each performs independent verification and approval. The [Python implementation](https://github.com/kafka-esq/the-forum/tree/main/interop) uses a blank Chromium page only for WebRTC. It advertises `resume:1` on personal and group links and omits `groups` on personal links. This means the browser sends the pair chat and board only. An existing group member can instead choose a group-specific link. Never interpret a working personal link as permission to sync group history. No wire changes are required.
+A second implementation can participate by implementing the above exchange. Python and the reference browser use manual codes and each performs independent verification and approval. The [Python implementation](https://github.com/kafka-esq/the-forum/tree/main/interop) uses a blank Chromium page only for WebRTC. It advertises `resume:1` on personal and group links. The 2.17 terminal offers `groups:1` only when the user selects **Connect and sync shared groups** for a saved direct contact. Earlier terminals and the default personal route omit it. Check the first matching confirmation on both sides. New contacts, single-group sessions and links via the site never negotiate this option in the terminal. An existing group member can instead choose a group-specific link. Never interpret a working personal link as permission to sync group history. No wire changes are required.
 
 ### Synchronizing a connected pair
 
@@ -299,6 +299,8 @@ join = {id:p.id, signature:S_p(["common-room.pocket.join.v1", id, p.id])}
 - Send no group response just for reading an offer. On approval a guest returns the same partial state with their own introduction added. Before all three introductions exist, include only the organizer’s join, omit the other guest’s profile and keep the nonce field empty on the wire. The organizer checks guests against the original list. A guest cannot verify the complete roster commitment at this stage.
 - The organizer sends all three introductions and the original nonce once both guests agree. A guest must have authorized introduction and receive the first complete roster from the organizer. Recompute the ID from the introduced profiles and verify the local profile. Show all three profiles before adding the guest’s join signature.
 - Merge verified records by signer for the same proposal. Reject conflicting profiles or changed terms. Preserve prior approvals when replaying older states. Once introduced, resend current state on reconnection and after changes. Require all three introductions and all three joins locally before exchanging inventory, writing posts or accepting updates.
+
+The terminal stores a decision before announcing it. If an old profile is restored before its local join, a later signature returned by a peer does not replace a fresh roster review in that profile. Ignore posts until the local decision is recorded. After rejoining, the terminal can use a negotiated `RESYNC` to request inventory missed while awaiting consent. Restoring an old copy cannot recall earlier disclosures or restore later local dismissal markers. Use one active copy.
 
 ### Group delivery and departure
 

@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.16.1 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.17.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ The independent [Python terminal](../interop/live.md#connect-through-a-private-s
 
 ## Using another client in 2.15
 
-[The terminal client](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md) can hold the same identity as the browser. Keep one active copy. Its personal connection syncs your chat and board. A group connection shares just that group. Both users must approve a new session. Invitation details travel before approval.
+[The terminal client](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md) can hold the same identity as the browser. Keep one active copy. Its default personal connection syncs your chat and board. On a direct link to a saved contact, **Connect and sync shared groups** also exchanges invitations, membership decisions and posts in groups you share. The organizer’s title is visible even if you decline. Introducing yourself authorizes sharing your name and public keys with the other guest before you know their identity. You decide whether to join after seeing everyone. A group-only link shares just that group. Both users must approve a new session. Invitation details travel before approval.
 
 The working profile is encrypted with the recovery key. A new profile displays that key once. Protect the terminal, screen, scrollback, backups, browser runtime and all earlier copies. For a direct link a blank Chromium page handles WebRTC and can see its data. The client gives it no recovery key or private signing material. Keep tracing disabled. Use fictional messages until independent review.
 

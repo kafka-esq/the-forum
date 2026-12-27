@@ -8,9 +8,9 @@ const root = data && isAbsolute(data) ? data : join(homedir(), '.local', 'share'
 process.env.RELAY_HOME ||= join(root, 'common-room', 'v0.2');
 const cmd = process.argv[2];
 if (cmd === '--version' || cmd === '-v') {
-  console.log('The Forum 2.16.1  |  ' + process.platform + ' ' + process.arch + '  |  Node ' + process.version);
+  console.log('The Forum 2.17.0  |  ' + process.platform + ' ' + process.arch + '  |  Node ' + process.version);
 } else if (cmd === '--help' || cmd === '-h' || cmd === 'help') {
-  console.log(`The Forum 2.16.1
+  console.log(`The Forum 2.17.0
 
   common-room                         Open The Forum in your browser
   common-room app --setup             Review setup or change an address
@@ -38,7 +38,7 @@ ${process.env.RELAY_HOME}`);
 } else {
   if (!cmd) process.argv.push('app');
   if (process.argv[2] === 'demo') {
-    console.log('The Forum 2.16.1  |  Local demo');
+    console.log('The Forum 2.17.0  |  Local demo');
     console.log('Open the three URLs below in separate browser tabs. Use sample text only.');
   }
   await import('./peer.mjs');

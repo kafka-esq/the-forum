@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 
 from mail import digest, encode, wire
 from pocket import SPACE, Refuse, check_name, load, require, save
-from travel import (DOMAIN, LIMIT, MAX_POSTS, MAX_TIME, Group, Pair, public_card,
+from travel import (DOMAIN, LIMIT, MAX_POSTS, MAX_TIME, Group, Pair, inspect_group, public_card,
                     read_backup, seal, validate)
 
 
@@ -130,6 +130,36 @@ class Store:
         self.commit(self.data)
         self.people[contact.other] = contact
         self.rooms.update({room: contact for room in contact.rooms.values()})
+
+    def save_group(self, row):
+        """Persist one consent transition before changing any in-memory routes."""
+        self.verify_current()
+        require(type(row) is list and len(row) == 4)
+        room, state, _, history = row
+        groups = list(self.data[6])
+        index = next((i for i, old in enumerate(groups) if old[0] == room), None)
+        # Membership changes carry no posts. Only departure can replace an
+        # active group. Never erase the marker that prevents its reappearance.
+        require(type(history) is list and not history)
+        if index is None:
+            require(state is not None and room not in self.rooms and len(groups) < 500)
+            groups.append(row)
+        else:
+            require(groups[index][1] is not None and (room not in self.rooms or state is None))
+            groups[index] = row
+        box = X25519PrivateKey.from_private_bytes(self.secret)
+        group = inspect_group(row, self.owner, self.people, box)
+        updated = list(self.data)
+        updated[1], updated[6] = now(), groups
+        self.commit(updated)
+        self.data[:] = updated
+        if group:
+            self.rooms[room] = group
+        elif state is None:
+            prior = self.rooms.pop(room, None)
+            if prior:
+                for event in prior.posts:
+                    del self.posts[event['id']]
 
     def add(self, contact, event):
         # Check the signed room independently of the outer inventory frame.

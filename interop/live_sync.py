@@ -51,12 +51,19 @@ class Sync:
     returning. The callbacks must raise on failure. Call tick() periodically.
     """
 
-    def __init__(self, binding, rooms, send, on_attach, on_event, scope='', paged=False):
+    def __init__(self, binding, rooms, send, on_attach, on_event, scope='', paged=False,
+                 group_states=None, on_group=None):
         self._binding = _identifier(binding)
         require(type(scope) is str and 1 <= len(rooms) <= 2)
         require(type(paged) is bool)
         if scope:
             require(len(rooms) == 1 and scope in rooms, "Select only the approved group.")
+        # Group consent is a bilateral option on a direct personal link.
+        # It can never extend a site relay or a single-room link.
+        require((group_states is None and on_group is None) or
+                (not scope and not paged and callable(group_states) and callable(on_group)))
+        self._group_states, self._on_group = group_states, on_group
+        self.groups = False
         self._scope = scope
         self._rooms = {}
         for room, events in rooms.items():
@@ -67,7 +74,8 @@ class Sync:
         self._send, self._on_attach, self._on_event = send, on_attach, on_event
         self.active = self._closed = self._local = self._remote = False
         self._resume = self._trailing = False
-        self._next_reply = 0
+        self._next_reply = self._next_request = 0
+        self._need_inventory = False
         self._pending = {}
         self._waiting = OrderedDict()
         # A site link has one inventory page in flight in each direction.
@@ -88,11 +96,11 @@ class Sync:
     def approve(self):
         if self._local:
             return
-        # Personal links never advertise group support. A separate group link
-        # carries only the selected group's signed posts.
         ready = dict(type='READY', binding=self._binding, resume=1)
         if self._scope:
             ready['room'] = self._scope
+        elif self._group_states:
+            ready['groups'] = 1
         self._emit(ready)
         self._local = True
         self._attach()
@@ -103,14 +111,41 @@ class Sync:
             self.active = True
             self._inventory()
 
-    def _pages(self):
+    def _announce(self, selected=None):
+        # The owner returns only consent records visible to this exact peer.
+        # None means no inventory, even when this person has been introduced.
+        for state, posts in self._group_states(selected):
+            room = _identifier(state['id'])
+            require(selected is None or room == selected)
+            self._emit(dict(type='GROUP', state=state))
+            if posts is not None and room not in self._rooms:
+                self._rooms[room] = {p['id']: dict(p) for p in posts}
+                if selected is not None:
+                    for frame in self._pages(room):
+                        self._emit(frame)
+
+    @_action
+    def changed(self, room, *, joined=False):
+        require(self.active and self.groups)
+        self._announce(_identifier(room))
+        if joined and room in self._rooms and self._resume:
+            # An older backup may have needed fresh consent when this peer
+            # already sent its inventory. Ask once the local decision is durable.
+            self._need_inventory = True
+            self.tick()
+
+    def _pages(self, selected=None):
         # Snapshot one room at a time. New posts can arrive between NEXTs.
         for room, history in self._rooms.items():
+            if selected is not None and selected != room:
+                continue
             ids = list(history)
             for start in range(0, len(ids) or 1, PAGE):
                 yield dict(type='HAVE', room=room, ids=ids[start:start + PAGE])
 
     def _inventory(self):
+        if self.groups:
+            self._announce()
         if not self._paged:
             for frame in self._pages():
                 self._emit(frame)
@@ -162,6 +197,10 @@ class Sync:
         if not self.active:
             return
         now = monotonic()
+        if self._need_inventory and now >= self._next_request:
+            self._next_request = now + COOLDOWN
+            self._need_inventory = False
+            self._emit(dict(type='RESYNC', binding=self._binding))
         retry = self._trailing and now >= self._next_reply
         if retry:
             self._next_reply = now + COOLDOWN
@@ -177,6 +216,8 @@ class Sync:
             require(self._same_link(frame), "This approval belongs to a different connection.")
             if not self._remote:
                 self._remote = True
+                self.groups = (self._group_states is not None and
+                               type(frame.get('groups')) in (int, float) and frame['groups'] == 1)
                 self._resume = type(frame.get('resume')) in (int, float) and frame['resume'] == 1
                 self._attach()
             return
@@ -187,7 +228,16 @@ class Sync:
                 self.tick()
             return
 
+        if kind == 'GROUP':
+            require(self.groups and frame.keys() == {'type', 'state'} and type(frame['state']) is dict)
+            if self._on_group(frame['state']):
+                self.changed(frame['state']['id'])
+            return
         room = frame.get('room')
+        if self.groups and type(room) is str and room not in self._rooms and kind in ('HAVE', 'WANT', 'EVENT'):
+            # The sender can still hold a group that we have declined or left.
+            # Never acknowledge its posts or interrupt the private conversation.
+            return
         require(type(room) is str and room in self._rooms, "This conversation is outside the link.")
         if kind == 'EVENT':
             require(frame.keys() == {'type', 'room', 'event'})

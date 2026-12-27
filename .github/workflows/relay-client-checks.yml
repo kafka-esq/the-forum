@@ -53,6 +53,8 @@ jobs:
           python -Bu browser-tests/device-check.py
           python -Bu browser-tests/relay.py
           python -Bu browser-tests/live-interop.py "$site/web" "$kit"
+          python -Bu browser-tests/live-group-terminal.py "$kit"
+          python -Bu browser-tests/live-groups.py "$site/web" "$kit"
   desktop:
     name: ${{ matrix.os }} / ${{ matrix.engine }}
     strategy:
