@@ -1,5 +1,43 @@
 # Release record
 
+## The Forum 2.8.0 · Private beta · 2026-12-27
+
+### Bring one more friend
+
+Open **Conversation details → Start a group** in the browser. The app helps you meet one more person if you only have one contact. Choose a new chat or board for the three of you. [Follow the illustrated steps](docs/first-conversation.md#bring-one-more-person).
+
+Both guests see the title. Leave their names out. Each chooses whether to share a nickname and public keys with the other. After introductions, each sees the complete list and chooses whether to join. Earlier personal chats, boards and drafts stay separate. The organizer can meet each guest at a different time. Keep reconnecting until everyone has the approvals.
+
+Once the conversation opens, any two members can [exchange group updates](docs/browser-protocol.md#group-delivery-and-departure) through a separately approved connection or a file encrypted for one member. The other guest never becomes a personal contact automatically. A file includes all locally available posts in this group and exposes both public IDs. Pass it privately.
+
+**Upgrade from 2.7.** All three need 2.8 for a group. Existing pairs can keep talking across versions. Retain your browser profile and origin. Keep an old downloaded file until you can see your contacts and history in the new copy. Finish installing an update online before trying an offline reload. Stop and [back up](docs/backup.md) a desktop peer before reopening the same data directory. Refresh linked screens.
+
+### Evidence from one Linux x64 host
+
+| Check | Result |
+| --- | --- |
+| Source on Node 24.24.0 and 26.15.1, extracted portable kit on Node 24.24.0 | 161 passed in each run, including [six checks of the group records](test/group-wire.test.mjs). The compiled Linux peer passed 34 checks and the website kit passed 15. None skipped. |
+| [Browser board](browser-tests/groups.py) and [chat](browser-tests/group-chat.py) | In isolated Chromium profiles, a topic and reply crossed two real WebRTC links using loopback candidates. With the organizer closed, the guests exchanged encrypted files. In another run they connected directly for the first time, merged separate edits and exchanged a reply. Also checked duplicate names, decline, local departure from another tab, draft isolation and replay. |
+| [One link at a time](browser-tests/group-sync.py) | Real browser storage and simulated frame delivery. Guests joined at different times. After the organizer closed, two members synchronized 151 posts. An unrelated contact and an older link received no group frames. A later personal name mismatch left the old group readable without sending it over that link. |
+| [Independent Python participants](browser-tests/group-interop.py) | Two disposable guests verified a browser roster and signed their introductions and joins over a simulated transport. Four encrypted files carried a topic and two replies between Python and the browser. Repeated imports added no copies. This test fixture adds no group interface to the Python pair client. |
+| Upgrades and wider checks | 29 Chromium scripts plus the [web](browser-tests/web-upgrade.py) and [Linux](browser-tests/upgrade.py) upgrades. An incomplete installation kept 2.7 usable offline. Both profiles upgraded and exchanged pending edits exactly once. Each standalone version initiated a conversation with the other. The Linux migration preserved the identity, board, trust, private mail and pending delivery. |
+| Packaging | Rebuilt all four downloads byte for byte from clean staged sources with matching dependencies and toolchain. Verified archive and extracted file checksums, documentation links and the browser bundle in the website kit. |
+
+### Limits and next questions
+
+The pilot deliberately fixes the three members and format. It has no election or membership changes. Leaving removes local posts and prevents the same invitation from reopening here. It sends no notice and cannot withdraw signatures or revoke anyone’s access to existing copies. A change of audience needs a new group. Public keys can link a person across conversations. [Read the privacy limits](docs/privacy.md#what-changed-in-28).
+
+A browser group is separate from desktop communities, linked screens and website boards. A guest may need several meetings to finish joining. Group setup still needs live links. The [voluntary trial](docs/adoption.md) should check whether people understand the two decisions and can return to finish a real plan without guidance. No participants or physical devices were tested in these checks. Independent security and privacy review, licensing, real network trials, assistive technology trials and broader interoperability remain open. Use sample data only.
+
+### SHA-256
+
+```text
+17581fc4ae0edf5eef63d2633526724d5d035390989d8ebe94af7943a433c161  The-Forum-2.8.0-linux-x64.tar.xz
+26e5ee7262e2b2ad92b320e7b7a4ad91bfef755658698388696b70e4d923ea94  The-Forum-2.8.0-portable.zip
+727ba37a445fd9a263a3f0c6eac0f3c3718f67242b869c6872e1c8abc11b7438  The-Forum-2.8.0-website.zip
+95307e01d70a82b3f5d2491c97375929d39e460ebd16697c3c4b99ec5e07c5d2  The-Forum-Client-2.8.0.html
+```
+
 ## The Forum 2.7.0 · Private beta · 2026-12-26
 
 ### Returning to the same people

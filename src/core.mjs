@@ -253,5 +253,12 @@ export async function createPeer({ identity, rooms, send, neighbours, onEvent = 
   function evict(ids) {
     for (const id of ids) if (log.get(id)?.author !== me) log.delete(id);
   }
-  return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover };
+  // Local storage adapters can tail a committed journal across tabs. Verify
+  // with the same roster and author checks as initial load. No invented sender.
+  async function loadCommitted(event) {
+    const checked=await verify(event);
+    if(checked.author===me)lastTime=Math.max(lastTime,checked.time);
+    store(checked,null);
+  }
+  return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover, loadCommitted };
 }

@@ -35,6 +35,7 @@ function rememberRoom(room){
   storeSet(lastRoomKey,room.id);
 }
 function showBook(){
+  const previous=here;
   profile=book.self();members=[profile,...withContactLabels(book.contacts())];spaces=[];all=[];
   for(const c of members.slice(1)){
     for(const format of ['chat','board']){
@@ -43,11 +44,24 @@ function showBook(){
       all.push(...book.events(c.id,format));
     }
   }
+  for(const group of labelledGroups()){
+    if(group.status!=='active')continue;
+    spaces.push({id:group.id,name:group.name,format:group.format,group});
+    all.push(...book.groupEvents(group.id));
+  }
+  for(const id of drafts.keys())if(!spaces.some(r=>r.id===id))drafts.delete(id);
   if(!current()){
+    // A different tab may have left the current group. Never carry the
+    // composition or reply target into an unrelated conversation.
+    if(previous){
+      drafts.delete(previous);selection='';reply=null;inside=false;
+      if(storeGet(lastRoomKey)===previous)storeSet(lastRoomKey,null);
+    }
     const last=storeGet(lastRoomKey);
     here=spaces.find(r=>r.id===last)?.id||spaces[0]?.id||'';
   }
-  if(!$('layout')||!loaded)openShell();else paint();
+  if(!$('layout')||!loaded)openShell();
+  else{paint();if(previous!==here)loadDraft();}
 }
 function openShell(){
   loaded=true;lastList=lastLog='';
@@ -74,6 +88,7 @@ function emptyInvite(){
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
+  if(r.group)return 'All 3 group members can read this';
   if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'No link here · Other tabs may sync';
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
@@ -84,7 +99,9 @@ function renderList(){
   let html='';
   if(mode==='preview'&&narrow.matches)html+='<div class="row spread help">Practice room'+button('end-demo','Leave','link')+'</div>';
   if(!spaces.length)html+=narrow.matches?emptyInvite():'<div class="bar">Conversations</div><p class="sub" style="padding:.64rem">Your chats and boards will appear here.</p>';
-  const buckets=mode==='desktop'?[['Spaces',r=>!r.dm],['Private messages',r=>r.dm]]:[['Chats',r=>r.format==='chat'],['Boards',r=>r.format==='board']];
+  if(mode==='web')html+=groupRows();
+  const buckets=mode==='desktop'?[['Spaces',r=>!r.dm],['Private messages',r=>r.dm]]:
+    [['Groups',r=>r.group],['Chats',r=>!r.group&&r.format==='chat'],['Boards',r=>!r.group&&r.format==='board']];
   const latest=new Map(),incomingById=new Map();
   for(const e of all){
     latest.set(e.room,e);
@@ -98,12 +115,12 @@ function renderList(){
       const last=latest.get(r.id);
       const unread=r.dm&&data?.private?Math.max(0,(incomingById.get(r.dm)||0)-(data.private.seen?.[r.dm]||0)):0;
       const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
-      html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
+      html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+(r.group?groupFormat(r.group)+' · ':'')+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
     }
   }
   if(needle){
     const found=all.filter(e=>e.content.toLocaleLowerCase().includes(needle)).sort((a,b)=>b.time-a.time).slice(0,50);
-    html+='<div class="bar">Messages</div>'+(found.map(e=>'<button type="button" class="tab search-result" data-act="jump" data-key="'+esc(e.id)+'"><small class="cut">'+esc(person(e.author))+' · '+esc(spaces.find(r=>r.id===e.room)?.name)+'</small>'+esc(e.content.slice(0,112))+'</button>').join('')||'<p class="sub" style="padding:.64rem">No matching messages on this device.</p>');
+    html+='<div class="bar">Messages</div>'+(found.map(e=>'<button type="button" class="tab search-result" data-act="jump" data-key="'+esc(e.id)+'"><small class="cut">'+esc(authorName(e))+' · '+esc(spaces.find(r=>r.id===e.room)?.name)+'</small>'+esc(e.content.slice(0,112))+'</button>').join('')||'<p class="sub" style="padding:.64rem">No matching messages on this device.</p>');
   }else if(mode==='web'&&spaces.length){
     html+='<div class="bar">Connections</div>'+tab('new','Connect or exchange','Invitation or encrypted file','share');
   }
@@ -115,6 +132,7 @@ function showThread(id,jump='',fromHistory=false){
   const room=spaces.find(r=>r.id===id);
   if(!room)return;
   if(mode==='web'&&room.peer)rememberRoom(room);
+  if(room.group)storeSet(lastRoomKey,id);
   closeSheet();here=id;inside=true;selection=jump;
   if(narrow.matches&&!fromHistory&&history.state?.room!==id)history.pushState({room:id},'',location.href);
   paint(true);loadDraft();
@@ -129,18 +147,22 @@ window.addEventListener('popstate',e=>{
   else{inside=false;paint();}
 });
 narrow.addEventListener('change',()=>{if($('layout'))paint();});
+function authorName(e){
+  const group=mode==='web'&&spaces.find(r=>r.id===e.room)?.group;
+  return group?groupPerson(group,e.author):person(e.author);
+}
 function renderPost(e,board=false){
   const own=e.author===profile.id,via=e.status==='received'?'Received':e.status==='stored'?'Stored in mailbox':e.status==='delivered'?'Delivered':e.status==='expired'?'Expired':e.status==='queued'?'Queued':'';
-  const author=own?'You':person(e.author);
+  const author=own?'You':authorName(e);
   const prev=e.parent&&all.find(p=>p.id===e.parent&&p.room===e.room);
   const more=iconBtn('post-actions','Message options','more',e.id,'more');
   const attr=' id="post-'+esc(e.id)+'" tabindex="-1"';
   if(board){
     const [lead,...rest]=e.content.split('\n');
-    return '<article'+attr+' class="'+(e.parent?'response':'topic')+'"><div class="row">'+avatar(e.author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small></span>'+more+'</div><div class="body">'+(e.parent?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
+    return '<article'+attr+' class="'+(e.parent?'response':'topic')+'"><div class="row">'+avatar(e.author,own?profile.name:author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small></span>'+more+'</div><div class="body">'+(e.parent?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
       (!e.parent?button('reply','Reply','link','chat',e.id):'')+(e.parent?'</article>':'');
   }
-  return '<article'+attr+' class="post '+(own?'mine':'')+'">'+(own?'':avatar(e.author))+'<div style="min-width:0">'+
+  return '<article'+attr+' class="post '+(own?'mine':'')+'">'+(own?'':avatar(e.author,author))+'<div style="min-width:0">'+
     (!own&&!current().dm&&!current().peer?'<div class="byline">'+esc(author)+'</div>':'')+
     '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+esc(clock(e.time))+(via?' · '+esc(via):'')+'</div></div>'+more+'</article>';
 }
@@ -189,13 +211,19 @@ function paint(focus=false){
   else if(mode==='desktop'&&localOnly)ribbon='Saved copy. Draft here and reopen the desktop app to send.';
   else if(mode==='desktop'&&!data.online)ribbon=(data.linked||data.linking?'Group disconnected. Linked screens can still connect.':'Working offline. Posts will sync when you reconnect.')+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
+  else if(r?.group)ribbon=groupRibbon(r.group);
   else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
     button('together','Connect together','primary','qr',r.peer)+button('more-ways','More ways')+'</div>';
+  else if(mode==='web'&&r?.peer){
+    const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
+    if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
+  }
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
   $('composer').hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
+  if(mode==='web')refreshGroupReview();
   if(mode==='desktop'&&r)renderReply();
   sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
@@ -224,7 +252,7 @@ function renderReply(){
   if(el.dataset.target===marker)return;
   el.dataset.target=marker;
   el.innerHTML=!reply?'':'<div class="fill">'+(e?
-    '<b>Reply to '+esc(person(e.author))+'</b><span class="cut">'+esc(e.content)+'</span>':
+    '<b>Reply to '+esc(authorName(e))+'</b><span class="cut">'+esc(e.content)+'</span>':
     '<b>Reply unavailable</b><span class="sub"> Cancel the reply to send your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
     '</div>'+iconBtn('cancel-reply','Cancel reply','close');
 }
@@ -235,6 +263,7 @@ async function sendMessage(){
   saving=true;sizeComposer();
   try{
     if(mode==='preview')preview.push({id:'p'+preview.length,room:here,content:text,time:Date.now(),parent,author:profile.id});
+    else if(mode==='web'&&r.group)await book.postGroup(r.id,text,parent);
     else if(mode==='web')await book.post(r.peer,r.format,text,parent);
     else if(r.dm)await api('dm',{to:r.dm,content:text});
     else await api('post',{room:r.id,content:text,parent});

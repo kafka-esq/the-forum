@@ -3,13 +3,13 @@ let incoming=null,pairing=null,transfer='',attachment='',shareName='',channel=nu
 const reviews=new WeakMap();
 function reviewSheet(state,title,html){
   sheet(title,html);
-  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card]');
+  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card],[data-act=group-import]');
   reviews.set(action,state);
 }
 function extract(input){
   let s=String(input).trim();
   if(s.includes('#join='))s=s.split('#join=').at(-1);
-  if(s.length>2097152||!/^CR(?:P|C)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
+  if(s.length>2097152||!/^CR(?:P|C|G)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
   return s;
 }
 function keyCode(bytes){return [...bytes.subarray(0,10)].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join(' ');}
@@ -52,7 +52,7 @@ function shareBlock(code,title){
   attachment=code;shareName=title;
   const webLink=location.protocol==='https:'&&code.startsWith('CR2.')&&!DESKTOP;
   transfer=webLink?location.origin+location.pathname+'#join='+code:code;
-  const useFile=title==='update',pairCode=isPairCode(code,title);
+  const useFile=title==='update'||title==='group update',pairCode=isPairCode(code,title);
   return '<div class="stack tight">'+(navigator.share?button('share','Share '+title,'primary','share'):'')+
     button('copy',webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
     (pairCode?button('show-qr','Show QR code','secondary','qr')+
@@ -107,7 +107,7 @@ function linkToPeer(){
   $('paste-link').onsubmit=e=>{e.preventDefault();handle(()=>reviewDeviceLink($('private-url').value));};
 }
 function connections(){
-  sheet('Connect with someone',tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
+  sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
     tab('exchange','Exchange without Wi-Fi','Use contact cards and files','folder')+
     tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
@@ -128,7 +128,7 @@ async function inspectCode(input,fromTab=false){
   }
   const code=extract(input);
   if(!profile){
-    if(code.startsWith('CRP2.'))throw Error('Open this update on your paired device.');
+    if(/^CR[PG]2\./.test(code))throw Error('Open this update on your paired device.');
     let invitation;
     if(code.startsWith('CR2.')){
       const remote=await readDirect(code);
@@ -149,6 +149,17 @@ async function inspectCode(input,fromTab=false){
     return;
   }
   incoming=null;
+  if(code.startsWith('CRG2.')){
+    const result=await book.unpackGroup(code);
+    if(outdated())return;
+    reviewSheet({code},'Add to '+(groupById(result.id)?.name||result.name)+'?',
+      '<p class="break">Group update from <bdi>'+esc(result.profile.name)+'</bdi>. The file contains '+result.count+
+      ' signed posts. '+result.missing+' new here.</p><p class="sub">These posts can sync with everyone in this group.</p>'+
+      '<details><summary>Check sender and conversation</summary><p class="break">Sender · '+shortKey(result.profile.id)+
+      '</p><p class="break">Conversation · '+shortKey(result.id)+'</p></details>'+
+      button('group-import','Add group posts','primary','check')+button('close','Cancel','link'));
+    return;
+  }
   if(code.startsWith('CRP2.')){
     const result=await book.unpack(code);if(outdated())return;
     reviewSheet({code,...result},'Import messages?','<p>From '+esc(person(result.profile.id))+' · '+result.count+' signed message'+(result.count===1?'':'s')+' in this file.</p><p class="sub">Only messages you don’t have will be added.</p>'+button('import','Add messages','primary','check'));
@@ -199,6 +210,7 @@ function startPair(expected=''){
     if(p.cancelled)return;
     if(frame?.type==='READY'){
       if(frame.binding!==host.info().binding)throw Error('Connection does not match.');
+      if(!p.other)p.groups=frame.groups===1;
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
@@ -232,10 +244,10 @@ function choosePair(expected,nearby){
     button('resume','Continue it','secondary','refresh')+
     button(nearby?'switch-together':'switch-offer',expected?'Cancel it and connect with '+person(expected):'Cancel it and start a new invitation','primary','',expected));
 }
-async function offer(expected=''){
+async function offer(expected='',groupContact=''){
   if(pairing)return choosePair(expected,false);
   sheet('Preparing invitation','<p>Finding this device on your local network…</p>');
-  const p=startPair(expected);
+  const p=startPair(expected);p.groupContact=groupContact;
   try{p.code=await p.host.offer(profile);pairSheet(p);}
   catch{if(!p.cancelled){dropPair(p);pairFailed();}}
 }
@@ -246,7 +258,7 @@ function pairSheet(p){
   if(status==='connected'){
     if(p.local){sheet('Waiting for '+remote.name,'<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);return;}
     sheet('Compare with '+(p.expected?person(p.expected):remote.name),describeCard(remote)+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
-      (p.together?'<p class="sub">Both devices will sync this chat and board, including posts written offline.</p>':'')+
+      '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>'+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
   }else if(p.together)sheet('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
@@ -268,7 +280,7 @@ async function attachPair(p){
     const other=p.host.info().remote;
     const old=links.get(other.id);if(old)dropPair(old);
     const send=frame=>p.host.send(frame);
-    p.detach=p.expected?await book.attachSaved(p.expected,other,send):await book.attach(other,send);
+    p.detach=p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}
     if(p.together&&!activeMeeting(p)){dropPair(p);return;}
     clearTimeout(p.deadline);p.code='';p.stopScan=null;
@@ -276,6 +288,10 @@ async function attachPair(p){
     const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
     showBook();showThread(resume||savedRoom(other.id));
     await book.sync(other.id);
+    if(p.groupContact&&p.groupContact!==other.id&&!p.cancelled&&current()?.peer===other.id&&!dialog.open){
+      if(!p.groups)toast('Both people need a version with group support to start a group.');
+      else newGroupForm([p.groupContact,other.id]);
+    }
   })();
   await p.attaching;
 }

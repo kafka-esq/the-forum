@@ -1,12 +1,13 @@
 # Who can read what in The Forum?
 
-**2.7.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.8.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
 | Desktop private message | You and the intended recipient. The message body is encrypted to the pinned recipient key before it leaves the sender, even when another member stores a copy. | Mailboxes see public identities, timestamps, message sizes and delivery records. Extra copies improve availability and expose metadata to more peers. |
 | [Linked phone or browser](linked-devices.md) | It can see your group and inbox, including private messages decrypted by your peer. The peer sends the screen data over HTTPS. | An approved session can act as you. End it on the computer. Previously seen information and optional offline copies can survive revocation. |
 | Live browser pair, chat or board | The two approved browsers. WebRTC encrypts the connection directly between those endpoints. Signed posts are readable inside each browser. | Each side learns connection details. Someone who sees an invitation can see its name, keys and temporary connection information. |
+| Three-person browser chat or board | Each member can read and forward every group post. The app keeps the earlier pair conversations separate. Live connections use WebRTC. Group files are encrypted to the selected member. | Both invitees see the title. After mutual introductions each learns the other's name and public keys. Members can infer group relationships. Group files expose sender and recipient IDs and size. |
 | Browser update file, including numbered parts | The two approved profiles. The sender encrypts and signs the update. Pass the complete file privately. | The file exposes both public IDs and its size. Splitting the file only adapts it to a smaller carrier. |
 | Desktop group chat or board | Every member of the desktop group can read forwarded posts. TLS protects each link, and signed records preserve authorship across hops. | Each participating relay in the group can read what it forwards. There is no separate end-to-end group encryption layer. |
 | Website board | Readers with access and the site operator. Signed posts stay readable to the service. | A board code restricts entry. It does not hide the posts from the host. Use HTTPS on any non-loopback host. |
@@ -21,6 +22,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.8
+
+A [group of three](first-conversation.md#bring-one-more-person) starts empty. Avoid identifying the other guest in the title. Ask who else will be invited before agreeing to an introduction. The app holds back each guest’s profile until both agree. The organizer already knows both people and could share that information independently. Public keys can identify you across conversations, even under a pseudonym. Compare keys independently if you need to verify the other guest.
+
+You can decline to join after an introduction. **Leave group** removes this browser’s copy of the posts and saves a marker against replay. It cannot withdraw a signature, notify others, revoke a member’s keys or erase exported files. Anyone who has received a copy can keep it. Start a new group to change the audience. Group updates contain the whole group history available to the sender. Only send them to the intended person.
 
 ## What changed in 2.7
 

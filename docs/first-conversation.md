@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.7 · Private beta.** Try this with one person on the same private Wi-Fi. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.8 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -35,4 +35,23 @@ Reopen the same installation in the same browser profile. Messages you posted wh
 - **Different schedules or blocked Wi-Fi**. Choose **More ways → Send encrypted file**. Pass it privately. The other person chooses **More ways → Open their file** and reviews the sender before importing. Exchange another file to get their changes back.
 - **Familiar name, different key**. Stop and verify separately. The new profile might belong to someone else.
 
-This pair is separate from a desktop group and a website board. For an existing group, choose **Link to my computer** on a device you control. The group computer must support private HTTPS and stay running. A group invitation and a device link serve different purposes. Never send a device link to someone you want to invite.
+## Bring one more person
+
+The three of you get a new, empty chat or board. Your earlier conversations stay between the original two people. Everyone needs the 2.8 browser app.
+
+1. In your private chat, open **Conversation details → Start a group**. If you have one contact, choose **Connect with one more person** and complete the invitation and safety check with them.
+2. Pick a name like “Repair night”. Both guests see it in the invitation, so leave their names out. Choose **Chat** or **Board** and check the two names under **Review invitations**. The people and format are fixed. Select **Create and invite**. Invitations travel over your current or next live connections.
+3. Each guest opens the request under **Group invitations**. Ask the organizer who else is invited. **Allow introduction** lets the organizer share your nickname and public keys with that person. They may recognize you elsewhere. You can decline.
+4. Once both agree, review all three names. Open a name to check its keys. Choose **Join group** if you want to take part. The conversation opens when everyone joins. If you’re waiting, reconnect with the organizer through your private chat using **Connect together**.
+
+<img src="images/group-board.png" width="330" alt="The Repair night board says all three members can read this. Ash asks who can bring tools and Mira replies that she has a pump.">
+
+*An example with fictional names. Check the audience under the title before posting.*
+
+**When the organizer is away**, you can still exchange posts. Open **Members and updates**, choose the other member under **Share a group update** and pass the encrypted file privately. It contains this group’s history and shows both public IDs. They select **Open update**, review it and choose **Add group posts**. Send a file back for replies. For live updates, connect as private contacts first. Joining a group doesn’t add contacts.
+
+**Leave group** permanently hides the group in this browser. Others keep their copies and receive no notice. Start a fresh group if you need a different audience.
+
+## Already using the desktop app?
+
+Browser conversations are separate from a desktop group and a website board. For an existing desktop group, choose **Link to my computer** on a device you control. The group computer must support private HTTPS and stay running. A group invitation and a device link serve different purposes. Never send a device link to someone you want to invite.

@@ -14,7 +14,7 @@ The Forum is a peer-to-peer social protocol and client for conversations that ca
 
 *The desktop client running with three test members.* [See the phone screens](docs/visual-guide.md#at-the-workshop) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.7.0
+## Start with The Forum 2.8.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -23,6 +23,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 | I want to… | Start here | Where it lives |
 | --- | --- | --- |
 | Talk with one person | Open `Common-Room-Client.html` or install the [browser client](CLI.md#install-the-web-client) from a trusted HTTPS site | Each browser keeps its own identity, chat and board |
+| Invite a third friend | [Start a separate chat or board](docs/first-conversation.md#bring-one-more-person) with two saved contacts | Three browser profiles. Earlier private messages stay separate |
 | Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
 | Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |
 | Move a group account | [Save and check a backup](docs/backup.md) in desktop Settings, then restore it on a fresh computer | One active profile at a time. Keep the old computer stopped |
@@ -35,7 +36,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 
 **One group account works across screens.** A linked browser opens the same rooms, mailbox, private conversations and votes as the original computer. The computer must be running and reachable over private HTTPS. A second screen gives you no extra vote.
 
-The standalone app can also create an independent one-to-one profile without running a desktop peer. Choose **Link to my computer** to use an existing group instead. Pairing with another person never grants access to their account. Website boards still use separate identities. Full interoperability between all modes remains unfinished.
+The standalone app can also create an independent profile for pairs and groups of three without running a desktop peer. Choose **Link to my computer** to use an existing group instead. Pairing with another person never grants access to their account. Website boards still use separate identities. Full interoperability between all modes remains unfinished.
 
 [What if a majority mutes one member?](bench/Review-24.md) · [Earlier stress tests](bench/Review-22.md) · [What works and what needs testing](docs/beta-checklist.md) · [Exchange updates with a Python client](interop/pocket.md)
 
@@ -62,6 +63,10 @@ Choose a name. On the same private Wi-Fi, one person selects **Invite someone**,
 If you are apart, choose **More ways → Send encrypted file**. Your contact can open the file and send one back. For a first meeting without Wi-Fi, use **Connect without Wi-Fi** and verify each other’s cards. Keep the same browser profile and site. Clearing site data can erase your identity and history.
 
 In **Appearance**, match your device or choose Light or Dark. Pick Forest, Lake, Iris, Clay or Slate, adjust text size and spacing, and turn illustrations on or off. These choices stay with your browser.
+
+### Invite one more friend
+
+Open **Conversation details → Start a group**. Choose a new chat or board and two contacts. Each guest decides whether to share their profile with the other guest. After seeing the three names, each decides whether to join. Everyone needs the 2.8 browser app. The organizer can meet the guests one at a time. Once the group opens, the guests can [exchange updates directly](docs/first-conversation.md#bring-one-more-person) without the organizer. To change membership, start a fresh conversation.
 
 ### Start a private desktop group
 
@@ -191,6 +196,7 @@ The Linux build script runs the source tests, packages the application and tests
 | src/setup.html, src/setup.mjs | One-time local setup and invitation review |
 | src/simulator.js | Public-only in-browser transport |
 | src/client.js, src/client.html, src/client.css | Conversation list, messages and appearance |
+| src/group-wire.js, src/group-room.js, src/group-view.js | Three-person invitations, group history, transfers and conversation controls |
 | src/pocket.js, src/direct.js | Browser storage, two-person exchanges and nearby connections |
 | src/ui.js, src/shell.html, src/styles.css | Desktop advanced view and classic simulation |
 | board/ | Separate signed website discussion service and embeddable interface |

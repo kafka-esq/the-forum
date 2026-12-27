@@ -1,4 +1,4 @@
-# Run The Forum 2.7.0
+# Run The Forum 2.8.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -76,12 +76,14 @@ A running local peer can sign room posts, write votes and queue private messages
 
 ## Install the web client
 
-For a two-person conversation, open `Common-Room-Client.html` in a recent browser with Web Crypto and IndexedDB. File handling and local storage vary by browser. For installation, serve the generated web bundle on a dedicated, trusted HTTPS origin. From a prepared checkout run `npm run build:web` and use the contents of `dist/web/`. Use the browser’s **Install** or **Add to Home Screen** option where available. Finish loading once while online. A browser app needs no Node.js installation on the device.
+To start with one friend, open `Common-Room-Client.html` in a recent browser with Web Crypto and IndexedDB. File handling and local storage vary by browser. For installation, serve the generated web bundle on a dedicated, trusted HTTPS origin. From a prepared checkout run `npm run build:web` and use the contents of `dist/web/`. Use the browser’s **Install** or **Add to Home Screen** option where available. Finish loading once while online. A browser app needs no Node.js installation on the device.
 
 1. Choose a name on each device. Keep using that same browser profile and origin. A different browser, a different origin or a separate home-screen storage partition can have a different identity. Clearing storage can remove your keys and history.
 2. For live messages, use the same private Wi-Fi. One person chooses **Invite someone**, shares the invitation privately and keeps the page open. The other chooses **Use an invitation** and sends back the reply. Return it to the first device within 15 minutes.
 3. Compare the complete safety code together in person or by a trusted call. Both people approve only after it matches. Keep the pages open. Each pair has a chat and a board. For a return visit, open the saved conversation and select **Connect together** on both screens. Follow the prompts to send and return codes, then compare both screens again. Older versions can still exchange invitations.
 4. If local networking is blocked or you cannot be online together, use **Connect without Wi-Fi** and exchange contact cards. Verify the contact independently, then exchange encrypted updates manually. Each person must send their own updates. [Browser exchange format](docs/browser-protocol.md)
+
+For a [three-person conversation](docs/first-conversation.md#bring-one-more-person), open **Conversation details → Start a group**. Choose two saved contacts. Each guest must receive the invitation over an approved live link with the organizer. Reconnect until both introductions and all three approvals have arrived. Existing pair files contain no group history. Once active, **Members and updates** lets you pass an encrypted copy of the group posts to one member.
 
 In **Appearance**, select Match device, Light or Dark, choose one of five accent colours, adjust text size and spacing, or hide the illustrations. Browser contacts are separate from the desktop roster and mailboxes. The classic `Common-Room.html` is an isolated simulation.
 
@@ -119,6 +121,8 @@ Use this for people you already know. Each person runs their own local peer. The
 The recipient can choose any positive target copy count, initially three. Each eligible peer can hold one copy per message. The sender and recipient do not count. Set a host budget up to 10,240 KiB of pending envelopes. Disabling hosting or reducing the limit may remove pending copies. Policy updates reach disconnected peers on reconnection.
 
 ## Data, privacy and upgrades
+
+From 2.7, keep the same browser origin and profile. Let an installed app finish the update online, then reopen it and check your existing chat and board offline. Keep the original downloaded file until you have checked the new copy. Each browser needs 2.8 to participate in a three-person conversation. Older contacts can continue using the pair chat and board. On desktop, stop and back up the peer, start 2.8 with the same data directory and refresh linked screens. No conversion is required.
 
 From 2.6, back up the stopped desktop peer, reopen the same data directory with 2.7 and refresh installed and linked clients. Browser pairs keep the same origin and browser profile. Keep the original standalone file until you can see your contacts and history. A different file path can open a separate storage area. For installed web clients, complete the new installation and reopen the app online before testing it offline. No key or post conversion is required.
 

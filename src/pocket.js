@@ -1,6 +1,6 @@
-// A Pocket profile belongs to this browser origin. Each contact gets an
-// independent two-member instance of the same signed-event engine as the
-// desktop peer. The caller explicitly approves a contact before attaching it.
+// Each saved contact gets an independent pair engine. A shared conversation
+// uses a separate engine, roster and journal after unanimous consent. The
+// caller explicitly approves a contact before attaching either transport.
 async function openPocket({onChange=()=>{}}={}) {
   const api=relayCrypto();
   if(!globalThis.indexedDB)throw Error('Allow this browser to save data before setting up The Forum.');
@@ -61,7 +61,7 @@ async function openPocket({onChange=()=>{}}={}) {
       tx.onabort=()=>reject(tx.error||Error('The browser could not save the change.'));
       tx.oncomplete=()=>resolve(result);
       const get=key=>tx.objectStore(key);
-      const apply=()=>body(get,v=>{result=v;});
+      const apply=()=>body(get,v=>{result=v;},guard);
       function guard(fn){
         try{fn();}catch(e){reject(e);try{tx.abort();}catch{}}
       }
@@ -185,12 +185,13 @@ async function openPocket({onChange=()=>{}}={}) {
   async function refresh(){
     const rows=await transact(['device','contacts','journal'],false,(get,finish)=>{
       const snapshot={};
+      get('device').getAll(shared.stateRange).onsuccess=e=>{snapshot.groups=e.target.result;};
       get('device').get('self').onsuccess=e=>{snapshot.device=e.target.result;};
       get('contacts').getAll().onsuccess=e=>{snapshot.contacts=e.target.result;};
       get('journal').getAll(IDBKeyRange.lowerBound(seq,true)).onsuccess=e=>{snapshot.events=e.target.result;};
       finish(snapshot);
     });
-    if(!rows.device&&!own&&!rows.contacts.length&&!rows.events.length)return;
+    if(!rows.device&&!own&&!rows.contacts.length&&!rows.events.length&&!rows.groups.length)return;
     if(!rows.device)throw Error('This browser profile changed. Reopen the app.');
     let changed=!own;
     if(!own)await installDevice(rows.device);
@@ -215,6 +216,7 @@ async function openPocket({onChange=()=>{}}={}) {
         try{links.get(row.peer)?.emit({type:'HAVE',room:event.room,ids:[event.id]});}catch{}
       }
     }
+    if(await shared.load(rows.groups))changed=true;
     if(changed&&ready)notify();
   }
   async function register(name){
@@ -258,11 +260,12 @@ async function openPocket({onChange=()=>{}}={}) {
     if(closed)throw Error('Reopen this profile.');
     return saved;
   }
-  async function attach(resolveContact,send){
+  async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');
     const {id}=await resolveContact();
     links.get(id)?.stop();
     const connection=delivery(id,send);
+    connection.groups=groups===true;
     links.set(id,connection);
     return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
   }
@@ -283,19 +286,21 @@ async function openPocket({onChange=()=>{}}={}) {
     if(added.length)broadcast();
     return added;
   }
-  async function post(id,format,text,parent=null){
-    const {engine}=peer(id),room=getRoom(id,format);
-    if(parent!==null&&engine.get(parent)?.room!==room.id)throw Error('Choose a topic from this conversation.');
+  async function reserveTime(contact){
     // Reserve across tabs before signing to distinguish identical messages
     // posted in the same millisecond. Gaps after a failed write are harmless.
-    const timestamp=await transact(['device'],true,(get,finish)=>{
+    return transact(['device'],true,(get,finish)=>{
       const device=get('device');
       device.get('time').onsuccess=e=>{
         const time=Math.max(Date.now(),(e.target.result||0)+1);
         device.put(time,'time');finish(time);
       };
-    },peer(id).profile);
-    const event=await signPost(identity,room.id,text,parent,timestamp);
+    },contact);
+  }
+  async function post(id,format,text,parent=null){
+    const {engine}=peer(id),room=getRoom(id,format);
+    if(parent!==null&&engine.get(parent)?.room!==room.id)throw Error('Choose a topic from this conversation.');
+    const event=await signPost(identity,room.id,text,parent,await reserveTime(peer(id).profile));
     await store(id,[event]);
     return event;
   }
@@ -312,11 +317,11 @@ async function openPocket({onChange=()=>{}}={}) {
       // A peer may go away or lose a copy. One missing response must not
       // stall the conversation. The next inventory can request it again.
       for(const [key,deadline] of outstanding)if(now>=deadline)outstanding.delete(key);
-      for(const [key,room] of waiting){
+      for(const [token,{key,room}] of waiting){
         if(outstanding.size>=16)break;
-        waiting.delete(key);
-        if(peer(id).engine.get(key))continue;
-        outstanding.set(key,now+20000);
+        waiting.delete(token);
+        if(hasRoom(peer(id),room)?peer(id).engine.get(key):shared.hasEvent(room,key))continue;
+        outstanding.set(token,now+20000);
         if(!batches.has(room))batches.set(room,[]);
         batches.get(room).push(key);
       }
@@ -328,23 +333,25 @@ async function openPocket({onChange=()=>{}}={}) {
         if(frame.type!=='WANT')return send(frame);
         for(const key of frame.ids){
           if(waiting.size>=16384)break;
-          if(!outstanding.has(key))waiting.set(key,frame.room);
+          const token=frame.room+'.'+key;
+          if(!outstanding.has(token))waiting.set(token,{key,room:frame.room});
         }
         pump();
       },
-      done(key){if(outstanding.delete(key))pump();},
+      done(key,room){if(outstanding.delete(room+'.'+key))pump();},
       stop(){clearTimeout(timer);waiting.clear();outstanding.clear();}
     };
   }
   async function receive(id,frame){
     const entry=peer(id);
-    if(!links.has(id)||!hasRoom(entry,frame?.room))return false;
+    if(!links.has(id)||!frame)return false;
+    if(frame.type==='GROUP'||!hasRoom(entry,frame.room))return shared.receive(id,frame);
     if(frame.type!=='EVENT')return entry.engine.receive(id,frame);
     if(frame.event?.room!==frame.room||!rooms.get(frame.room).members.includes(frame.event.author))return false;
     let event;
     try{event=await verifyPost(frame.event);}catch{return false;}
     if(!entry.engine.get(event.id))await store(id,[event]);
-    links.get(id)?.done(event.id);
+    links.get(id)?.done(event.id,frame.room);
     return true;
   }
   const card='common-room.pocket.contact.v2', packet='common-room.pocket.exchange.v2';
@@ -427,20 +434,23 @@ async function openPocket({onChange=()=>{}}={}) {
     links.clear();
     document.removeEventListener('visibilitychange',onVisible);
   }
+  const shared=createGroupRooms({run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
+    boxSecret:()=>boxSecret,sign,verify,peers,links,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime});
   db.onversionchange=close;
   if(channel)channel.onmessage=refreshFromDisk;
   document.addEventListener('visibilitychange',onVisible);
   try{await run(refresh);ready=true;}catch(e){close();throw e;}
   return {
+    ...shared.api,
     self:()=>own,register:name=>run(()=>register(name)),sign,
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
     checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
-    attach:(profile,send)=>run(()=>attach(()=>add(profile),send)),
-    attachSaved:(id,profile,send)=>run(()=>attach(()=>checkSaved(id,profile),send)),
+    attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
+    attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
-    sync:id=>run(async()=>{await refresh();await peer(id).engine.sync(id);}),
+    sync:id=>run(async()=>{await refresh();await peer(id).engine.sync(id);await shared.sync(id);}),
     post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),
     events:(id,format)=>peer(id).engine.events(format===undefined?null:getRoom(id,format).id),
     makeCard,readCard,pack:(id,options)=>run(()=>pack(id,options)),

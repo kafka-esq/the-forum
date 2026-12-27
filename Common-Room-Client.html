@@ -165,6 +165,17 @@ details summary{font-weight:560;font-size:.94rem;padding:.58rem 0;cursor:pointer
 @media (max-width:790px){#list>.empty{padding:1.52rem .65rem}.sidebar .brand{font-size:clamp(16px,5.6vw,1.2rem)}}
 @media (max-width:365px){.brandhero .brand{font-size:1.5rem}}
 @media (min-width:791px){.brandhero .scenery svg{width:109%;margin-left:-8%}}
+
+.group-picker{min-width:0;min-inline-size:0;padding:.4rem .8rem;border:1px solid var(--line);border-radius:1rem;margin:0}
+.group-picker legend{font-weight:600;font-size:.92rem;padding:0 .24rem}
+.group-picker label{min-height:44px;cursor:pointer}
+.group-picker label+label,.group-roster details+details{border-top:1px solid var(--line)}
+.group-picker input{accent-color:var(--accent);flex-shrink:0;margin:0}
+.group-roster{padding:.18rem .88rem;border-radius:1rem;background:var(--side);min-width:0}
+.group-roster summary{overflow-wrap:anywhere}
+.group-roster summary small{display:block;font-weight:480;font-size:.77rem;letter-spacing:.02em;margin-top:.2rem}
+.group-roster .code{font-size:.8rem;padding:.25rem 0 .6rem}
+#group-panel,#group-preview{overflow-wrap:anywhere}
 </style></head>
 <body>
 <template id="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A footbridge across a river leading to a lit cottage between the pines">
@@ -15747,7 +15758,14 @@ async function createPeer({ identity, rooms, send, neighbours, onEvent = () => {
   function evict(ids) {
     for (const id of ids) if (log.get(id)?.author !== me) log.delete(id);
   }
-  return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover };
+  // Local storage adapters can tail a committed journal across tabs. Verify
+  // with the same roster and author checks as initial load. No invented sender.
+  async function loadCommitted(event) {
+    const checked=await verify(event);
+    if(checked.author===me)lastTime=Math.max(lastTime,checked.time);
+    store(checked,null);
+  }
+  return { post, sync, receive, events, get:id=>log.get(id), addRoom, request, evict, recover, loadCommitted };
 }
 
 // A human-readable request in ordinary private mail. A recognized reference
@@ -16144,9 +16162,494 @@ function createDirect({onFrame,onStatus,sign}){
   return {info,offer:p=>prepare(p,null),answer:(code,p)=>prepare(p,code??''),checkReply,accept,send,close:()=>finish('closed')};
 }
 
-// A Pocket profile belongs to this browser origin. Each contact gets an
-// independent two-member instance of the same signed-event engine as the
-// desktop peer. The caller explicitly approves a contact before attaching it.
+// An introduction permits sharing one profile with the proposed group.
+// Only a separate signature after seeing the complete roster means "join".
+function createGroupWire({sign}){
+  const utf8=new TextEncoder();
+  const bytes=value=>utf8.encode(JSON.stringify(value));
+  const fields=p=>[p.id,p.name,p.box,p.proof];
+  const same=(a,b)=>a.id===b.id&&a.name===b.name&&a.box===b.box&&a.proof===b.proof;
+  const roomId=(s,targets)=>postDigest(bytes([
+    'common-room.pocket.group.v1',s.nonce,s.creator,s.name,s.format,targets.map(fields)
+  ]));
+  const introduction=(s,p)=>bytes(['common-room.pocket.introduce.v1',s.id,s.creator,s.name,s.format,fields(p)]);
+  const approval=(s,id)=>bytes(['common-room.pocket.join.v1',s.id,id]);
+  const invalid=()=>Error('This group invitation is incomplete or has changed.');
+  function exact(value,keys){
+    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==keys.length||
+       !keys.every(k=>Object.hasOwn(value,k)))throw invalid();
+    return value;
+  }
+  function list(values,min,max){
+    if(!Array.isArray(values)||values.length<min||values.length>max)throw invalid();
+    return values;
+  }
+  function label(text,size){
+    if(typeof text!=='string'||!text||text.length>size*2||text!==text.trim().normalize('NFC')||
+       [...text].length>size||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(text))throw invalid();
+    return text;
+  }
+  function title(name,format){
+    if(format!=='chat'&&format!=='board')throw Error('Choose chat or board.');
+    try{return label(name,40);}
+    catch{throw Error('Choose a group name of 1 to 40 characters on one line.');}
+  }
+  function copyProfile(value){
+    const {id,name,box,proof}=exact(value,['id','name','box','proof']);
+    label(name,64);
+    relayDecode(id,32);relayDecode(proof,64);
+    // Accept only canonical public keys so alternate byte encodings cannot
+    // count as different recipients. TweetNaCl-generated keys have this form.
+    const u=relayDecode(box,32);
+    if(u[31]>127||(u[31]===127&&u[0]>=237&&u.subarray(1,31).every(b=>b===255)))throw invalid();
+    return {id,name,box,proof};
+  }
+  function roster(profiles){
+    const boxes=new Set();
+    let last='';
+    for(const p of profiles){
+      if(p.id<=last||boxes.has(p.box))throw Error('Use different profiles and keys for each group member.');
+      last=p.id;boxes.add(p.box);
+    }
+  }
+  async function checkProfiles(profiles){
+    roster(profiles);
+    const keys=new Map();
+    // Test for an unusable box key without needing the local identity secret.
+    const probe=nacl.randomBytes(32);
+    try{
+      for(const p of profiles){
+        const {key}=await directWire.checkProfile(p);
+        const shared=nacl.scalarMult(probe,relayDecode(p.box,32));
+        const valid=shared.some(b=>b!==0);
+        shared.fill(0);
+        if(!valid)throw Error('Invalid group member key.');
+        keys.set(p.id,key);
+      }
+    }finally{probe.fill(0);}
+    return keys;
+  }
+  async function verify(key,signature,data){
+    if(!key||!await relayCrypto().verify('Ed25519',key,relayDecode(signature,64),data))
+      throw Error('A group signature does not match. Ask for another copy.');
+    return signature;
+  }
+  async function signed(key,data){
+    return verify(key,await sign(data),data);
+  }
+  async function create(me,others,name,format){
+    const creator=copyProfile(me);
+    const targets=[creator,...Array.from(list(others,2,2),copyProfile)].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+    const state={id:'',creator:creator.id,name:title(typeof name==='string'?name.trim().normalize('NFC'):name,format),
+      format,nonce:relayEncode(nacl.randomBytes(32)),introductions:[],joins:[]};
+    const keys=await checkProfiles(targets);
+    const key=keys.get(creator.id);
+    state.id=await roomId(state,targets);
+    state.introductions.push({profile:creator,signature:await signed(key,introduction(state,creator))});
+    state.joins.push({id:creator.id,signature:await signed(key,approval(state,creator.id))});
+    return {state,targets};
+  }
+  async function inspect(value,targets){
+    // Snapshot all fields before the first await. Never retain aliases to a
+    // caller's mutable input across signature or room verification.
+    const {id,creator,name,format,nonce,introductions,joins}=exact(value,
+      ['id','creator','name','format','nonce','introductions','joins']);
+    relayDecode(id,32);relayDecode(creator,32);title(name,format);
+    const state={id,creator,name,format,nonce,
+      introductions:Array.from(list(introductions,1,3),entry=>{
+        const {profile,signature}=exact(entry,['profile','signature']);
+        relayDecode(signature,64);
+        return {profile:copyProfile(profile),signature};
+      }),
+      joins:Array.from(list(joins,1,3),entry=>{
+        const {id,signature}=exact(entry,['id','signature']);
+        relayDecode(id,32);relayDecode(signature,64);
+        return {id,signature};
+      })};
+    const introduced=state.introductions.map(entry=>entry.profile);
+    roster(introduced);
+    if(!introduced.some(p=>p.id===creator)||!state.joins.some(j=>j.id===creator))throw invalid();
+    const complete=introduced.length===3;
+    if(!complete&&state.joins.length!==1)throw invalid();
+    // Only the founder can validate a partial commitment with their private
+    // target list. Invitations and replies omit the nonce until all consent.
+    const local=targets!==undefined;
+    const profiles=local?Array.from(list(targets,3,3),copyProfile):introduced;
+    if(local&&!introduced.every(p=>profiles.some(candidate=>same(candidate,p))))throw invalid();
+    if(complete||local){
+      relayDecode(nonce,32);
+      if(await roomId(state,profiles)!==id)throw invalid();
+    }else if(nonce!=='')throw invalid();
+    const keys=await checkProfiles(profiles);
+    for(const {profile,signature} of state.introductions)
+      await verify(keys.get(profile.id),signature,introduction(state,profile));
+    let last='';
+    for(const join of state.joins){
+      if(join.id<=last)throw invalid();
+      last=join.id;
+      await verify(keys.get(join.id),join.signature,approval(state,join.id));
+    }
+    return state;
+  }
+  async function introduce(value,me){
+    const profile=copyProfile(me);
+    const state=await inspect(value);
+    if(state.introductions.length!==1)throw invalid();
+    const creator=state.introductions[0].profile;
+    if(profile.id===creator.id||profile.box===creator.box)throw invalid();
+    const keys=await checkProfiles([profile]);
+    return {profile,signature:await signed(keys.get(profile.id),introduction(state,profile))};
+  }
+  async function join(value,me){
+    const profile=copyProfile(me);
+    const state=await inspect(value);
+    if(state.introductions.length!==3||!state.introductions.some(entry=>same(entry.profile,profile)))
+      throw Error('Check the complete list of people before joining.');
+    if(state.joins.some(j=>j.id===profile.id))throw Error('This profile already joined.');
+    const {key}=await directWire.checkProfile(profile);
+    return {id:profile.id,signature:await signed(key,approval(state,profile.id))};
+  }
+  return Object.freeze({create,inspect,introduce,join});
+}
+
+// A group is a new, fixed conversation. It shares the approved transport
+// with a pair but never the pair's engine, roster, file or post journal.
+// Array keys in the existing device store keep older clients compatible.
+function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,sign,verify,
+  peers,links,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime}){
+  const wire=createGroupWire({sign}),entries=new Map();
+  const stateKey=id=>['forum.group',id];
+  const historyKey=(id,n)=>['forum.group.history',id,n];
+  const indexKey=(id,event)=>['forum.group.index',id,event];
+  const stateRange=IDBKeyRange.bound(['forum.group'],['forum.group',[]]);
+  const same=(a,b)=>a&&b&&a.id===b.id&&a.name===b.name&&a.box===b.box&&a.proof===b.proof;
+  const sort=(a,b)=>a<b?-1:a>b?1:0;
+  const introIDs=s=>s.introductions.map(x=>x.profile.id);
+  const personal=id=>peers.get(id)?.profile;
+  const full=s=>s.introductions.length===3;
+  const active=s=>full(s)&&s.joins.length===3;
+  const participant=(s,id)=>s.introductions.find(x=>x.profile.id===id)?.profile;
+  const list=entry=>entry.targets||entry.state.introductions.map(x=>x.profile);
+  const inRoom=(entry,id)=>entry?.engine&&participant(entry.state,id);
+  const stale=()=>Error('This conversation changed on another screen. Reopen it and try again.');
+  function known(id){
+    const entry=entries.get(id);
+    if(!entry?.state)throw Error('This group conversation is no longer available.');
+    return entry;
+  }
+  function describe(entry){
+    const s=entry.state,self=me(),introduced=introIDs(s),joined=s.joins.map(x=>x.id);
+    const profiles=[...list(entry)];
+    if(!introduced.includes(self.id))profiles.push(self);
+    const status=active(s)?'active':!introduced.includes(self.id)?'offer':
+      full(s)&&!joined.includes(self.id)?'review':'waiting';
+    return {id:s.id,creator:s.creator,name:s.name,format:s.format,
+      profiles:profiles.map(p=>({...p})),introduced,joined,status};
+  }
+  function seal(value){
+    const nonce=nacl.randomBytes(nacl.secretbox.nonceLength);
+    return {nonce,cipher:nacl.secretbox(encode(value),nonce,archive())};
+  }
+  function open(record){
+    const clear=nacl.secretbox.open(record.cipher,record.nonce,archive());
+    if(!clear)throw Error('This group record could not be opened.');
+    return decode(clear);
+  }
+  function validateProfiles(state,targets,restoring=false){
+    const self=me(),roster=targets||state.introductions.map(x=>x.profile);
+    for(const p of roster){
+      // A fellow guest may later be saved as a separate contact under a
+      // different name. Reopen the signed roster as it was. Routes and
+      // incoming traffic still require an exact match to a saved contact.
+      if(restoring&&!targets&&p.id!==self.id&&p.id!==state.creator)continue;
+      const expected=p.id===self.id?self:personal(p.id);
+      if((expected&&!same(p,expected))||(!expected&&(targets||p.id===state.creator)))
+        throw Error('A group profile does not match the saved contact.');
+    }
+    if(targets&&self.id!==state.creator)throw Error('Unexpected invitation list.');
+    if(full(state)&&!same(self,participant(state,self.id)))throw Error('This group belongs to another profile.');
+  }
+  function routes(entry){
+    if(!participant(entry.state,me().id))return [];
+    return list(entry).filter(p=>p.id!==me().id&&links.get(p.id)?.groups&&same(personal(p.id),p)).map(p=>p.id);
+  }
+  // Keep each introduction between its author and the organizer until all
+  // three signatures exist. Never send a draft list or its private nonce.
+  function announce(entry,to){
+    const s=entry.state;
+    const visible=full(s)?s:{...s,nonce:'',introductions:s.introductions.filter(x=>
+      [s.creator,me().id,to].includes(x.profile.id))};
+    links.get(to)?.emit({type:'GROUP',state:visible});
+  }
+  async function sync(to){
+    if(!links.get(to)?.groups)return;
+    for(const entry of entries.values()){
+      if(!entry.state||!routes(entry).includes(to))continue;
+      announce(entry,to);
+      if(entry.engine)await entry.engine.sync(to);
+    }
+  }
+  async function install(row,revision){
+    const {id}=row,saved=open(row);
+    if(saved.id!==id||saved.owner!==me().id)throw Error('Group record mismatch.');
+    if(saved.left)return {revision,count:0};
+    const {targets}=saved;
+    const state=await wire.inspect(saved.state,targets||undefined);
+    if(state.id!==id)throw Error('Incorrect group record.');
+    validateProfiles(state,targets,true);
+    const entry={revision,state,targets,count:0};
+    if(active(state)){
+      const room={id,members:Object.freeze(introIDs(state))};
+      entry.engine=await createPeer({identity:identity(),rooms:[room],
+        neighbours:()=>routes(entry),
+        send:(to,frame)=>{
+          const link=links.get(to);
+          if(entry===entries.get(id)&&link?.groups&&same(personal(to),inRoom(entry,to)))link.emit(frame);
+        }});
+    }
+    return entry;
+  }
+  async function load(rows){
+    let changed=false;
+    const saved=new Set(rows.map(r=>r.id));
+    for(const id of entries.keys())if(!saved.has(id))throw stale();
+    for(const row of rows){
+      const {id,count}=row,revision=relayEncode(row.nonce);
+      let entry=entries.get(id);
+      const updated=entry?.revision!==revision;
+      if(updated)entry=await install(row,revision);
+      if(!Number.isSafeInteger(count)||count<entry.count||(!entry.engine&&count))throw stale();
+      if(!updated&&entry.count===count)continue;
+      if(count>entry.count){
+        const records=await transact(['device'],false,(get,finish)=>{
+          const range=IDBKeyRange.bound(historyKey(id,entry.count+1),historyKey(id,count));
+          get('device').getAll(range).onsuccess=e=>finish(e.target.result);
+        });
+        if(records.length!==count-entry.count)throw stale();
+        for(const record of records){
+          const event=open(record);
+          if(event.room!==id)throw Error('Invalid group history.');
+          await entry.engine.loadCommitted(event);
+          entry.count++;
+        }
+      }
+      entries.set(id,entry);changed=true;
+      if(updated&&entry.state)for(const to of routes(entry)){
+        announce(entry,to);
+        if(entry.engine)await entry.engine.sync(to);
+      }
+    }
+    return changed;
+  }
+  async function change(id,prior,state,targets=null,contact){
+    const value=state?{id,owner:me().id,state,targets}:{id,owner:me().id,left:true};
+    const sealed=seal(value);
+    const saved=await transact(['device'],true,(get,finish,guard)=>{
+      const db=get('device');
+      db.get(stateKey(id)).onsuccess=e=>guard(()=>{
+        const row=e.target.result;
+        if((row&&relayEncode(row.nonce))!==prior?.revision)return finish(false);
+        // Local leave keeps a replay marker. It cannot retract other copies.
+        if(!state&&row?.count){
+          db.delete(IDBKeyRange.bound(historyKey(id,1),historyKey(id,row.count)));
+          db.delete(IDBKeyRange.bound(indexKey(id,''),indexKey(id,[])));
+        }
+        db.put({id,...sealed,count:state?(row?.count||0):0},stateKey(id));finish(true);
+      });
+    },contact);
+    await refresh();
+    if(saved)broadcast();
+    return saved;
+  }
+  async function saveEvents(entry,events,contact){
+    const id=entry.state.id;
+    const rows=events.map(event=>({id:event.id,sealed:seal(event)}));
+    const added=await transact(['device'],true,(get,finish,guard)=>{
+      const db=get('device');
+      db.get(stateKey(id)).onsuccess=e=>guard(()=>{
+        const head=e.target.result;
+        if(!head||relayEncode(head.nonce)!==entry.revision)throw stale();
+        let count=0;
+        if(!rows.length)return finish(0);
+        rows.forEach((row,i)=>{
+          const key=indexKey(id,row.id);
+          db.getKey(key).onsuccess=q=>guard(()=>{
+            if(q.target.result===undefined){
+              db.add(true,key);db.add(row.sealed,historyKey(id,++head.count));count++;
+            }
+            if(i===rows.length-1){if(count)db.put(head,stateKey(id));finish(count);}
+          });
+        });
+      });
+    },contact);
+    await refresh();
+    if(added)broadcast();
+    return added;
+  }
+  async function create(ids,name,format){
+    await refresh();
+    if(!Array.isArray(ids)||ids.length!==2||new Set(ids).size!==2||ids.some(id=>!personal(id)))
+      throw Error('Choose two different saved contacts.');
+    const {state,targets}=await wire.create(me(),ids.map(personal),name,format);
+    if(!await change(state.id,null,state,targets))throw stale();
+    return state.id;
+  }
+  function merge(previous,incoming){
+    const intro=new Map(previous.introductions.map(x=>[x.profile.id,x]));
+    const joins=new Map(previous.joins.map(x=>[x.id,x]));
+    for(const x of incoming.introductions){
+      const existing=intro.get(x.profile.id);
+      if(existing&&!same(existing.profile,x.profile))throw Error('Group profile changed.');
+      if(!existing)intro.set(x.profile.id,x);
+    }
+    for(const x of incoming.joins)if(!joins.has(x.id))joins.set(x.id,x);
+    return {...previous,nonce:previous.nonce||incoming.nonce||'',
+      introductions:[...intro.values()].sort((a,b)=>sort(a.profile.id,b.profile.id)),
+      joins:[...joins.values()].sort((a,b)=>sort(a.id,b.id))};
+  }
+  async function decide(id,action){
+    await refresh();
+    const prior=known(id);
+    if(action==='leave'){
+      if(!await change(id,prior,null))throw stale();
+      return;
+    }
+    if(describe(prior).status!==(action==='introduce'?'offer':'review'))throw stale();
+    const record=await wire[action](prior.state,me());
+    const next=merge(prior.state,{introductions:action==='introduce'?[record]:[],
+      joins:action==='join'?[record]:[]});
+    const state=await wire.inspect(next);
+    validateProfiles(state,null);
+    if(!await change(id,prior,state))throw stale();
+  }
+  async function acceptState(from,input){
+    const incoming=await wire.inspect(input),id=incoming.id,self=me();
+    // Concurrent tabs may both learn signatures. Merge against the latest
+    // committed state. Never overwrite or resurrect a local dismissal.
+    for(let attempt=0;attempt<3;attempt++){
+      await refresh();
+      const prior=entries.get(id);
+      if(prior&&!prior.state)return false;
+      const creator=incoming.creator,guest=creator!==self.id;
+      if(!same(personal(from),participant(incoming,from)))return false;
+      if(!prior){
+        if(from!==creator||!guest||incoming.introductions.length!==1||incoming.nonce)return false;
+        // Bound unattended requests per approved contact, including on restart.
+        if([...entries.values()].filter(e=>e.state?.creator===creator&&!participant(e.state,self.id)).length>=8)return false;
+        if(await change(id,null,incoming,null,personal(from)))return true;
+        continue;
+      }
+      const s=prior.state;
+      if(s.creator!==creator||s.name!==incoming.name||s.format!==incoming.format)return false;
+      if(!guest){
+        if(!prior.targets.some(p=>p.id===from)||(!full(incoming)&&incoming.introductions.length!==2))return false;
+        if(!full(incoming)&&incoming.introductions.some(x=>![creator,from].includes(x.profile.id)))return false;
+      }else{
+        if(!participant(s,self.id))return false;
+        if(!full(incoming)||(!full(s)&&from!==creator))return false;
+        if(!same(self,participant(incoming,self.id)))return false;
+      }
+      const next=merge(s,incoming);
+      if(s.introductions.length===next.introductions.length&&s.joins.length===next.joins.length)return true;
+      const checked=await wire.inspect(next,prior.targets||undefined);
+      validateProfiles(checked,prior.targets);
+      if(await change(id,prior,checked,prior.targets,personal(from)))return true;
+    }
+    return false;
+  }
+  async function receive(from,frame){
+    if(!links.get(from)?.groups)return false;
+    if(frame.type==='GROUP'){
+      try{return await acceptState(from,frame.state);}catch{return false;}
+    }
+    const entry=entries.get(frame.room);
+    if(!inRoom(entry,from)||!same(personal(from),participant(entry.state,from)))return false;
+    if(frame.type!=='EVENT')return entry.engine.receive(from,frame);
+    if(frame.event?.room!==frame.room||!participant(entry.state,frame.event.author))return false;
+    let event;
+    try{event=await verifyPost(frame.event);}catch{return false;}
+    if(!entry.engine.get(event.id))await saveEvents(entry,[event],personal(from));
+    links.get(from)?.done(event.id,frame.room);
+    return true;
+  }
+  async function post(id,content,parent=null){
+    await refresh();
+    const entry=known(id);
+    if(!inRoom(entry,me().id))throw Error('Wait for everyone to join before posting.');
+    if(parent!==null&&!entry.engine.get(parent))throw Error('Choose a topic in this group.');
+    const event=await signPost(identity(),id,content,parent,await reserveTime());
+    await saveEvents(entry,[event]);
+    return event;
+  }
+  const packet='common-room.pocket.group-update.v1';
+  async function pack(id,to){
+    await refresh();
+    const entry=known(id),from=me().id,target=inRoom(entry,to);
+    if(!target||from===to)throw Error('Choose another member of this conversation.');
+    const events=entry.engine.events();
+    if(events.length>maxEvents)throw Error('Too many posts for one file. Connect live instead.');
+    const data=encode([packet,from,to,id,events]);
+    if(data.length>maxCode)throw Error('This group is too large for a file. Connect live instead.');
+    const nonce=nacl.randomBytes(nacl.box.nonceLength);
+    const cipher=nacl.box(data,nonce,relayDecode(target.box,32),boxSecret());
+    const body=[packet,from,to,relayEncode(nonce),toText(cipher)];
+    const code='CRG2.'+toText(encode([body,await sign(encode(body))]));
+    if(code.length>maxCode)throw Error('The group is too large for a file. Connect live instead.');
+    return code;
+  }
+  async function unpack(code,save){
+    await refresh();
+    const t=readText(code,'CRG2.',maxCode);
+    if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==packet)
+      throw Error('Choose a group update.');
+    const [,from,to,nonce,cipher]=t[0];
+    if(to!==me().id||from===to)throw Error('This file belongs to another person.');
+    const candidates=[...entries.values()].filter(e=>inRoom(e,from));
+    if(!candidates.length)throw Error('This person is not in one of your groups.');
+    const key=await relayCrypto().importKey('raw',relayDecode(from,32),'Ed25519',false,['verify']);
+    await verify(key,t[1],t[0]);
+    const bytes=fromText(cipher),iv=relayDecode(nonce,24);
+    for(const box of new Set(candidates.map(e=>participant(e.state,from).box))){
+      const clear=nacl.box.open(bytes,iv,relayDecode(box,32),boxSecret());
+      if(!clear)continue;
+      const payload=decode(clear);
+      if(!Array.isArray(payload)||payload.length!==5||payload[0]!==packet||payload[1]!==from||
+         payload[2]!==to||!Array.isArray(payload[4])||payload[4].length>maxEvents)break;
+      const id=payload[3],entry=known(id),sender=inRoom(entry,from);
+      if(!sender||sender.box!==box)break;
+      const items=new Map();
+      for(const event of payload[4]){
+        if(event?.room!==id||!participant(entry.state,event.author))throw Error('Post from another conversation.');
+        items.set(event.id,await verifyPost(event));
+      }
+      const result={id,name:entry.state.name,profile:{...sender},count:items.size,
+        missing:[...items.keys()].filter(k=>!entry.engine.get(k)).length};
+      if(save)result.added=await saveEvents(entry,[...items.values()]);
+      return result;
+    }
+    throw Error('This group file could not be opened.');
+  }
+  return {
+    stateRange,load,sync,receive,
+    hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),
+    api:{
+      groups:()=>[...entries.values()].filter(e=>e.state).map(describe),
+      groupEvents:id=>known(id).engine?.events()||[],
+      newGroup:(ids,name,format)=>run(()=>create(ids,name,format)),
+      introduceGroup:id=>run(()=>decide(id,'introduce')),
+      joinGroup:id=>run(()=>decide(id,'join')),
+      leaveGroup:id=>run(()=>decide(id,'leave')),
+      postGroup:(id,text,parent)=>run(()=>post(id,text,parent)),
+      packGroup:(id,to)=>run(()=>pack(id,to)),
+      unpackGroup:code=>run(()=>unpack(code,false)),
+      importGroup:code=>run(()=>unpack(code,true))
+    }
+  };
+}
+
+// Each saved contact gets an independent pair engine. A shared conversation
+// uses a separate engine, roster and journal after unanimous consent. The
+// caller explicitly approves a contact before attaching either transport.
 async function openPocket({onChange=()=>{}}={}) {
   const api=relayCrypto();
   if(!globalThis.indexedDB)throw Error('Allow this browser to save data before setting up The Forum.');
@@ -16207,7 +16710,7 @@ async function openPocket({onChange=()=>{}}={}) {
       tx.onabort=()=>reject(tx.error||Error('The browser could not save the change.'));
       tx.oncomplete=()=>resolve(result);
       const get=key=>tx.objectStore(key);
-      const apply=()=>body(get,v=>{result=v;});
+      const apply=()=>body(get,v=>{result=v;},guard);
       function guard(fn){
         try{fn();}catch(e){reject(e);try{tx.abort();}catch{}}
       }
@@ -16331,12 +16834,13 @@ async function openPocket({onChange=()=>{}}={}) {
   async function refresh(){
     const rows=await transact(['device','contacts','journal'],false,(get,finish)=>{
       const snapshot={};
+      get('device').getAll(shared.stateRange).onsuccess=e=>{snapshot.groups=e.target.result;};
       get('device').get('self').onsuccess=e=>{snapshot.device=e.target.result;};
       get('contacts').getAll().onsuccess=e=>{snapshot.contacts=e.target.result;};
       get('journal').getAll(IDBKeyRange.lowerBound(seq,true)).onsuccess=e=>{snapshot.events=e.target.result;};
       finish(snapshot);
     });
-    if(!rows.device&&!own&&!rows.contacts.length&&!rows.events.length)return;
+    if(!rows.device&&!own&&!rows.contacts.length&&!rows.events.length&&!rows.groups.length)return;
     if(!rows.device)throw Error('This browser profile changed. Reopen the app.');
     let changed=!own;
     if(!own)await installDevice(rows.device);
@@ -16361,6 +16865,7 @@ async function openPocket({onChange=()=>{}}={}) {
         try{links.get(row.peer)?.emit({type:'HAVE',room:event.room,ids:[event.id]});}catch{}
       }
     }
+    if(await shared.load(rows.groups))changed=true;
     if(changed&&ready)notify();
   }
   async function register(name){
@@ -16404,11 +16909,12 @@ async function openPocket({onChange=()=>{}}={}) {
     if(closed)throw Error('Reopen this profile.');
     return saved;
   }
-  async function attach(resolveContact,send){
+  async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');
     const {id}=await resolveContact();
     links.get(id)?.stop();
     const connection=delivery(id,send);
+    connection.groups=groups===true;
     links.set(id,connection);
     return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
   }
@@ -16429,19 +16935,21 @@ async function openPocket({onChange=()=>{}}={}) {
     if(added.length)broadcast();
     return added;
   }
-  async function post(id,format,text,parent=null){
-    const {engine}=peer(id),room=getRoom(id,format);
-    if(parent!==null&&engine.get(parent)?.room!==room.id)throw Error('Choose a topic from this conversation.');
+  async function reserveTime(contact){
     // Reserve across tabs before signing to distinguish identical messages
     // posted in the same millisecond. Gaps after a failed write are harmless.
-    const timestamp=await transact(['device'],true,(get,finish)=>{
+    return transact(['device'],true,(get,finish)=>{
       const device=get('device');
       device.get('time').onsuccess=e=>{
         const time=Math.max(Date.now(),(e.target.result||0)+1);
         device.put(time,'time');finish(time);
       };
-    },peer(id).profile);
-    const event=await signPost(identity,room.id,text,parent,timestamp);
+    },contact);
+  }
+  async function post(id,format,text,parent=null){
+    const {engine}=peer(id),room=getRoom(id,format);
+    if(parent!==null&&engine.get(parent)?.room!==room.id)throw Error('Choose a topic from this conversation.');
+    const event=await signPost(identity,room.id,text,parent,await reserveTime(peer(id).profile));
     await store(id,[event]);
     return event;
   }
@@ -16458,11 +16966,11 @@ async function openPocket({onChange=()=>{}}={}) {
       // A peer may go away or lose a copy. One missing response must not
       // stall the conversation. The next inventory can request it again.
       for(const [key,deadline] of outstanding)if(now>=deadline)outstanding.delete(key);
-      for(const [key,room] of waiting){
+      for(const [token,{key,room}] of waiting){
         if(outstanding.size>=16)break;
-        waiting.delete(key);
-        if(peer(id).engine.get(key))continue;
-        outstanding.set(key,now+20000);
+        waiting.delete(token);
+        if(hasRoom(peer(id),room)?peer(id).engine.get(key):shared.hasEvent(room,key))continue;
+        outstanding.set(token,now+20000);
         if(!batches.has(room))batches.set(room,[]);
         batches.get(room).push(key);
       }
@@ -16474,23 +16982,25 @@ async function openPocket({onChange=()=>{}}={}) {
         if(frame.type!=='WANT')return send(frame);
         for(const key of frame.ids){
           if(waiting.size>=16384)break;
-          if(!outstanding.has(key))waiting.set(key,frame.room);
+          const token=frame.room+'.'+key;
+          if(!outstanding.has(token))waiting.set(token,{key,room:frame.room});
         }
         pump();
       },
-      done(key){if(outstanding.delete(key))pump();},
+      done(key,room){if(outstanding.delete(room+'.'+key))pump();},
       stop(){clearTimeout(timer);waiting.clear();outstanding.clear();}
     };
   }
   async function receive(id,frame){
     const entry=peer(id);
-    if(!links.has(id)||!hasRoom(entry,frame?.room))return false;
+    if(!links.has(id)||!frame)return false;
+    if(frame.type==='GROUP'||!hasRoom(entry,frame.room))return shared.receive(id,frame);
     if(frame.type!=='EVENT')return entry.engine.receive(id,frame);
     if(frame.event?.room!==frame.room||!rooms.get(frame.room).members.includes(frame.event.author))return false;
     let event;
     try{event=await verifyPost(frame.event);}catch{return false;}
     if(!entry.engine.get(event.id))await store(id,[event]);
-    links.get(id)?.done(event.id);
+    links.get(id)?.done(event.id,frame.room);
     return true;
   }
   const card='common-room.pocket.contact.v2', packet='common-room.pocket.exchange.v2';
@@ -16573,20 +17083,23 @@ async function openPocket({onChange=()=>{}}={}) {
     links.clear();
     document.removeEventListener('visibilitychange',onVisible);
   }
+  const shared=createGroupRooms({run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
+    boxSecret:()=>boxSecret,sign,verify,peers,links,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime});
   db.onversionchange=close;
   if(channel)channel.onmessage=refreshFromDisk;
   document.addEventListener('visibilitychange',onVisible);
   try{await run(refresh);ready=true;}catch(e){close();throw e;}
   return {
+    ...shared.api,
     self:()=>own,register:name=>run(()=>register(name)),sign,
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
     checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
-    attach:(profile,send)=>run(()=>attach(()=>add(profile),send)),
-    attachSaved:(id,profile,send)=>run(()=>attach(()=>checkSaved(id,profile),send)),
+    attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
+    attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
-    sync:id=>run(async()=>{await refresh();await peer(id).engine.sync(id);}),
+    sync:id=>run(async()=>{await refresh();await peer(id).engine.sync(id);await shared.sync(id);}),
     post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),
     events:(id,format)=>peer(id).engine.events(format===undefined?null:getRoom(id,format).id),
     makeCard,readCard,pack:(id,options)=>run(()=>pack(id,options)),
@@ -16780,7 +17293,7 @@ function home(){
     (invitation.card?'Compare contact codes before adding each other.':
       'You’ll need the same Wi-Fi. Send a reply, then compare codes together.')+
     ' You can review before connecting.':
-    'Chat and share a board with one person. Choose a nickname to get started, or open an invitation.';
+    'Start with a friend. You can invite a third person into a new chat or board. Choose a nickname or open an invitation.';
   welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
     '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
     '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+
@@ -16850,6 +17363,7 @@ function rememberRoom(room){
   storeSet(lastRoomKey,room.id);
 }
 function showBook(){
+  const previous=here;
   profile=book.self();members=[profile,...withContactLabels(book.contacts())];spaces=[];all=[];
   for(const c of members.slice(1)){
     for(const format of ['chat','board']){
@@ -16858,11 +17372,24 @@ function showBook(){
       all.push(...book.events(c.id,format));
     }
   }
+  for(const group of labelledGroups()){
+    if(group.status!=='active')continue;
+    spaces.push({id:group.id,name:group.name,format:group.format,group});
+    all.push(...book.groupEvents(group.id));
+  }
+  for(const id of drafts.keys())if(!spaces.some(r=>r.id===id))drafts.delete(id);
   if(!current()){
+    // A different tab may have left the current group. Never carry the
+    // composition or reply target into an unrelated conversation.
+    if(previous){
+      drafts.delete(previous);selection='';reply=null;inside=false;
+      if(storeGet(lastRoomKey)===previous)storeSet(lastRoomKey,null);
+    }
     const last=storeGet(lastRoomKey);
     here=spaces.find(r=>r.id===last)?.id||spaces[0]?.id||'';
   }
-  if(!$('layout')||!loaded)openShell();else paint();
+  if(!$('layout')||!loaded)openShell();
+  else{paint();if(previous!==here)loadDraft();}
 }
 function openShell(){
   loaded=true;lastList=lastLog='';
@@ -16889,6 +17416,7 @@ function emptyInvite(){
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
+  if(r.group)return 'All 3 group members can read this';
   if(r.peer)return links.has(r.peer)?'Connected · Encrypted between your two browsers':'No link here · Other tabs may sync';
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
@@ -16899,7 +17427,9 @@ function renderList(){
   let html='';
   if(mode==='preview'&&narrow.matches)html+='<div class="row spread help">Practice room'+button('end-demo','Leave','link')+'</div>';
   if(!spaces.length)html+=narrow.matches?emptyInvite():'<div class="bar">Conversations</div><p class="sub" style="padding:.64rem">Your chats and boards will appear here.</p>';
-  const buckets=mode==='desktop'?[['Spaces',r=>!r.dm],['Private messages',r=>r.dm]]:[['Chats',r=>r.format==='chat'],['Boards',r=>r.format==='board']];
+  if(mode==='web')html+=groupRows();
+  const buckets=mode==='desktop'?[['Spaces',r=>!r.dm],['Private messages',r=>r.dm]]:
+    [['Groups',r=>r.group],['Chats',r=>!r.group&&r.format==='chat'],['Boards',r=>!r.group&&r.format==='board']];
   const latest=new Map(),incomingById=new Map();
   for(const e of all){
     latest.set(e.room,e);
@@ -16913,12 +17443,12 @@ function renderList(){
       const last=latest.get(r.id);
       const unread=r.dm&&data?.private?Math.max(0,(incomingById.get(r.dm)||0)-(data.private.seen?.[r.dm]||0)):0;
       const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
-      html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
+      html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+(r.group?groupFormat(r.group)+' · ':'')+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
     }
   }
   if(needle){
     const found=all.filter(e=>e.content.toLocaleLowerCase().includes(needle)).sort((a,b)=>b.time-a.time).slice(0,50);
-    html+='<div class="bar">Messages</div>'+(found.map(e=>'<button type="button" class="tab search-result" data-act="jump" data-key="'+esc(e.id)+'"><small class="cut">'+esc(person(e.author))+' · '+esc(spaces.find(r=>r.id===e.room)?.name)+'</small>'+esc(e.content.slice(0,112))+'</button>').join('')||'<p class="sub" style="padding:.64rem">No matching messages on this device.</p>');
+    html+='<div class="bar">Messages</div>'+(found.map(e=>'<button type="button" class="tab search-result" data-act="jump" data-key="'+esc(e.id)+'"><small class="cut">'+esc(authorName(e))+' · '+esc(spaces.find(r=>r.id===e.room)?.name)+'</small>'+esc(e.content.slice(0,112))+'</button>').join('')||'<p class="sub" style="padding:.64rem">No matching messages on this device.</p>');
   }else if(mode==='web'&&spaces.length){
     html+='<div class="bar">Connections</div>'+tab('new','Connect or exchange','Invitation or encrypted file','share');
   }
@@ -16930,6 +17460,7 @@ function showThread(id,jump='',fromHistory=false){
   const room=spaces.find(r=>r.id===id);
   if(!room)return;
   if(mode==='web'&&room.peer)rememberRoom(room);
+  if(room.group)storeSet(lastRoomKey,id);
   closeSheet();here=id;inside=true;selection=jump;
   if(narrow.matches&&!fromHistory&&history.state?.room!==id)history.pushState({room:id},'',location.href);
   paint(true);loadDraft();
@@ -16944,18 +17475,22 @@ window.addEventListener('popstate',e=>{
   else{inside=false;paint();}
 });
 narrow.addEventListener('change',()=>{if($('layout'))paint();});
+function authorName(e){
+  const group=mode==='web'&&spaces.find(r=>r.id===e.room)?.group;
+  return group?groupPerson(group,e.author):person(e.author);
+}
 function renderPost(e,board=false){
   const own=e.author===profile.id,via=e.status==='received'?'Received':e.status==='stored'?'Stored in mailbox':e.status==='delivered'?'Delivered':e.status==='expired'?'Expired':e.status==='queued'?'Queued':'';
-  const author=own?'You':person(e.author);
+  const author=own?'You':authorName(e);
   const prev=e.parent&&all.find(p=>p.id===e.parent&&p.room===e.room);
   const more=iconBtn('post-actions','Message options','more',e.id,'more');
   const attr=' id="post-'+esc(e.id)+'" tabindex="-1"';
   if(board){
     const [lead,...rest]=e.content.split('\n');
-    return '<article'+attr+' class="'+(e.parent?'response':'topic')+'"><div class="row">'+avatar(e.author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small></span>'+more+'</div><div class="body">'+(e.parent?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
+    return '<article'+attr+' class="'+(e.parent?'response':'topic')+'"><div class="row">'+avatar(e.author,own?profile.name:author)+'<span class="fill break"><b>'+esc(author)+'</b><small class="cut">'+esc(day(e.time))+' · '+esc(clock(e.time))+'</small></span>'+more+'</div><div class="body">'+(e.parent?esc(e.content):'<h3>'+esc(lead)+'</h3>'+esc(rest.join('\n')) )+'</div>'+
       (!e.parent?button('reply','Reply','link','chat',e.id):'')+(e.parent?'</article>':'');
   }
-  return '<article'+attr+' class="post '+(own?'mine':'')+'">'+(own?'':avatar(e.author))+'<div style="min-width:0">'+
+  return '<article'+attr+' class="post '+(own?'mine':'')+'">'+(own?'':avatar(e.author,author))+'<div style="min-width:0">'+
     (!own&&!current().dm&&!current().peer?'<div class="byline">'+esc(author)+'</div>':'')+
     '<div class="bubble">'+(e.parent?'<div class="quote">'+esc(prev?.content||'Earlier message unavailable')+'</div>':'')+esc(e.content)+'</div>'+referenceButton(e)+'<div class="post-info">'+esc(clock(e.time))+(via?' · '+esc(via):'')+'</div></div>'+more+'</article>';
 }
@@ -17004,13 +17539,19 @@ function paint(focus=false){
   else if(mode==='desktop'&&localOnly)ribbon='Saved copy. Draft here and reopen the desktop app to send.';
   else if(mode==='desktop'&&!data.online)ribbon=(data.linked||data.linking?'Group disconnected. Linked screens can still connect.':'Working offline. Posts will sync when you reconnect.')+button('online','Connect');
   else if(mode==='desktop'&&!data.neighbours.length)ribbon='No other members connected yet. Your posts stay here until you connect.';
+  else if(r?.group)ribbon=groupRibbon(r.group);
   else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
     button('together','Connect together','primary','qr',r.peer)+button('more-ways','More ways')+'</div>';
+  else if(mode==='web'&&r?.peer){
+    const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
+    if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
+  }
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
   $('composer').hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
+  if(mode==='web')refreshGroupReview();
   if(mode==='desktop'&&r)renderReply();
   sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
@@ -17039,7 +17580,7 @@ function renderReply(){
   if(el.dataset.target===marker)return;
   el.dataset.target=marker;
   el.innerHTML=!reply?'':'<div class="fill">'+(e?
-    '<b>Reply to '+esc(person(e.author))+'</b><span class="cut">'+esc(e.content)+'</span>':
+    '<b>Reply to '+esc(authorName(e))+'</b><span class="cut">'+esc(e.content)+'</span>':
     '<b>Reply unavailable</b><span class="sub"> Cancel the reply to send your text as a new '+(current()?.format==='board'?'topic':'message')+'.</span>')+
     '</div>'+iconBtn('cancel-reply','Cancel reply','close');
 }
@@ -17050,6 +17591,7 @@ async function sendMessage(){
   saving=true;sizeComposer();
   try{
     if(mode==='preview')preview.push({id:'p'+preview.length,room:here,content:text,time:Date.now(),parent,author:profile.id});
+    else if(mode==='web'&&r.group)await book.postGroup(r.id,text,parent);
     else if(mode==='web')await book.post(r.peer,r.format,text,parent);
     else if(r.dm)await api('dm',{to:r.dm,content:text});
     else await api('post',{room:r.id,content:text,parent});
@@ -17797,9 +18339,11 @@ async function applyProtection(){
 function info(){
   const r=current();
   if(!r)return settings();
+  if(mode==='web'&&r.group)return groupReview(r.id);
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. A live connection encrypts traffic between browsers. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. Shared group invitations and posts can travel over this connection too. A live connection encrypts traffic between browsers. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
+    button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
     mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
     r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>'+mailOption(r.dm):'')+
@@ -17828,6 +18372,7 @@ function ownPosts(){
 function reviewExport(){
   const count=ownPosts().length;
   sheet('Take my posts',count?'<p>Save '+count+' of your signed posts from this profile in a readable JSON file. It includes your replies and the IDs of posts you replied to.</p>'+
+    (mode==='web'&&spaces.some(r=>r.group)?'<p class="sub">Includes your own posts from groups and one-to-one conversations.</p>':'')+
     '<p class="notice">Anyone with the file can read your text. Keep it somewhere private.</p>'+
     '<p class="sub">Excludes other people’s messages, desktop private mail and secret keys. This file cannot restore your identity.</p>'+
     button('export-now','Save my posts','primary','folder')+button('close','Cancel','link'):'<p>You have no signed posts to export yet.</p>');
@@ -17845,13 +18390,13 @@ let incoming=null,pairing=null,transfer='',attachment='',shareName='',channel=nu
 const reviews=new WeakMap();
 function reviewSheet(state,title,html){
   sheet(title,html);
-  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card]');
+  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card],[data-act=group-import]');
   reviews.set(action,state);
 }
 function extract(input){
   let s=String(input).trim();
   if(s.includes('#join='))s=s.split('#join=').at(-1);
-  if(s.length>2097152||!/^CR(?:P|C)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
+  if(s.length>2097152||!/^CR(?:P|C|G)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
   return s;
 }
 function keyCode(bytes){return [...bytes.subarray(0,10)].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join(' ');}
@@ -17894,7 +18439,7 @@ function shareBlock(code,title){
   attachment=code;shareName=title;
   const webLink=location.protocol==='https:'&&code.startsWith('CR2.')&&!DESKTOP;
   transfer=webLink?location.origin+location.pathname+'#join='+code:code;
-  const useFile=title==='update',pairCode=isPairCode(code,title);
+  const useFile=title==='update'||title==='group update',pairCode=isPairCode(code,title);
   return '<div class="stack tight">'+(navigator.share?button('share','Share '+title,'primary','share'):'')+
     button('copy',webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
     (pairCode?button('show-qr','Show QR code','secondary','qr')+
@@ -17949,7 +18494,7 @@ function linkToPeer(){
   $('paste-link').onsubmit=e=>{e.preventDefault();handle(()=>reviewDeviceLink($('private-url').value));};
 }
 function connections(){
-  sheet('Connect with someone',tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
+  sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
     tab('exchange','Exchange without Wi-Fi','Use contact cards and files','folder')+
     tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
@@ -17970,7 +18515,7 @@ async function inspectCode(input,fromTab=false){
   }
   const code=extract(input);
   if(!profile){
-    if(code.startsWith('CRP2.'))throw Error('Open this update on your paired device.');
+    if(/^CR[PG]2\./.test(code))throw Error('Open this update on your paired device.');
     let invitation;
     if(code.startsWith('CR2.')){
       const remote=await readDirect(code);
@@ -17991,6 +18536,17 @@ async function inspectCode(input,fromTab=false){
     return;
   }
   incoming=null;
+  if(code.startsWith('CRG2.')){
+    const result=await book.unpackGroup(code);
+    if(outdated())return;
+    reviewSheet({code},'Add to '+(groupById(result.id)?.name||result.name)+'?',
+      '<p class="break">Group update from <bdi>'+esc(result.profile.name)+'</bdi>. The file contains '+result.count+
+      ' signed posts. '+result.missing+' new here.</p><p class="sub">These posts can sync with everyone in this group.</p>'+
+      '<details><summary>Check sender and conversation</summary><p class="break">Sender · '+shortKey(result.profile.id)+
+      '</p><p class="break">Conversation · '+shortKey(result.id)+'</p></details>'+
+      button('group-import','Add group posts','primary','check')+button('close','Cancel','link'));
+    return;
+  }
   if(code.startsWith('CRP2.')){
     const result=await book.unpack(code);if(outdated())return;
     reviewSheet({code,...result},'Import messages?','<p>From '+esc(person(result.profile.id))+' · '+result.count+' signed message'+(result.count===1?'':'s')+' in this file.</p><p class="sub">Only messages you don’t have will be added.</p>'+button('import','Add messages','primary','check'));
@@ -18041,6 +18597,7 @@ function startPair(expected=''){
     if(p.cancelled)return;
     if(frame?.type==='READY'){
       if(frame.binding!==host.info().binding)throw Error('Connection does not match.');
+      if(!p.other)p.groups=frame.groups===1;
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
@@ -18074,10 +18631,10 @@ function choosePair(expected,nearby){
     button('resume','Continue it','secondary','refresh')+
     button(nearby?'switch-together':'switch-offer',expected?'Cancel it and connect with '+person(expected):'Cancel it and start a new invitation','primary','',expected));
 }
-async function offer(expected=''){
+async function offer(expected='',groupContact=''){
   if(pairing)return choosePair(expected,false);
   sheet('Preparing invitation','<p>Finding this device on your local network…</p>');
-  const p=startPair(expected);
+  const p=startPair(expected);p.groupContact=groupContact;
   try{p.code=await p.host.offer(profile);pairSheet(p);}
   catch{if(!p.cancelled){dropPair(p);pairFailed();}}
 }
@@ -18088,7 +18645,7 @@ function pairSheet(p){
   if(status==='connected'){
     if(p.local){sheet('Waiting for '+remote.name,'<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);return;}
     sheet('Compare with '+(p.expected?person(p.expected):remote.name),describeCard(remote)+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
-      (p.together?'<p class="sub">Both devices will sync this chat and board, including posts written offline.</p>':'')+
+      '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>'+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
   }else if(p.together)sheet('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
@@ -18110,7 +18667,7 @@ async function attachPair(p){
     const other=p.host.info().remote;
     const old=links.get(other.id);if(old)dropPair(old);
     const send=frame=>p.host.send(frame);
-    p.detach=p.expected?await book.attachSaved(p.expected,other,send):await book.attach(other,send);
+    p.detach=p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}
     if(p.together&&!activeMeeting(p)){dropPair(p);return;}
     clearTimeout(p.deadline);p.code='';p.stopScan=null;
@@ -18118,6 +18675,10 @@ async function attachPair(p){
     const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
     showBook();showThread(resume||savedRoom(other.id));
     await book.sync(other.id);
+    if(p.groupContact&&p.groupContact!==other.id&&!p.cancelled&&current()?.peer===other.id&&!dialog.open){
+      if(!p.groups)toast('Both people need a version with group support to start a group.');
+      else newGroupForm([p.groupContact,other.id]);
+    }
   })();
   await p.attaching;
 }
@@ -18248,11 +18809,230 @@ async function meetingInput(p,input){
   }finally{p.reading=false;}
 }
 
+// An introduction is a separate decision from joining. Keep group profiles
+// scoped to their own room. Knowing a group member never creates a pair.
+const groupPanels=new WeakMap();
+// Two founders can pick the same title. Distinguish these rooms even
+// when a narrow screen clips the end of the name.
+function labelledGroups(){
+  const groups=book.groups(),counts=new Map();
+  for(const g of groups)counts.set(nameKey(g.name),(counts.get(nameKey(g.name))||0)+1);
+  return groups.map(g=>counts.get(nameKey(g.name))===1?g:
+    {...g,name:shortKey(g.id).slice(0,9)+' · '+g.name});
+}
+const groupById=id=>labelledGroups().find(g=>g.id===id);
+const groupFormat=g=>g.format==='board'?'Board':'Chat';
+const groupProfiles=g=>withContactLabels(g.profiles).map(p=>
+  p.id!==profile.id&&nameKey(p.name)==='you'?{...p,name:shortKey(p.id).slice(0,9)+' · '+p.name}:p);
+const groupPerson=(g,id)=>groupProfiles(g).find(p=>p.id===id)?.name||'Unknown';
+const groupLink=id=>!!links.get(id)?.groups;
+const groupName=name=>'<bdi class="break">'+esc(name)+'</bdi>';
+function groupRows(){
+  const pending=labelledGroups().filter(g=>g.status!=='active');
+  if(!pending.length)return '';
+  return '<div class="bar">Group invitations</div>'+pending.map(g=>{
+    const next=g.status==='offer'?'Review introduction':g.status==='review'?'Review members':'Waiting for others';
+    return tab('group-review',g.name,next+' · '+groupFormat(g),'people',g.id);
+  }).join('');
+}
+function groupRibbon(g){
+  const connected=g.profiles.filter(p=>p.id!==profile.id&&groupLink(p.id)).length;
+  return '<div class="ways"><span role="status">'+(connected?connected+' group link'+(connected===1?'':'s')+' here':'No group link here · Other tabs may sync')+'</span>'+
+    button('group-review','Members and updates','','people',g.id)+'</div>';
+}
+function groupFocus(){
+  $('sheet-title').tabIndex=-1;$('sheet-title').focus({preventScroll:true});
+}
+function newGroupForm(ids=[],name='',format='chat'){
+  const contacts=withContactLabels(book.contacts());
+  if(contacts.length<2){
+    const contact=contacts[0];
+    sheet('Start a group',(contact?'<p>You and '+groupName(contact.name)+' need one more person. Connect privately with them first. We’ll return here so you can review the group.</p>':'<p>Start by connecting with two people you know.</p>')+
+      '<p class="sub">Your existing conversations stay private. Each person will decide whether to join.</p>'+
+      (contact?button('group-invite','Connect with one more person','primary','share',contact.id):button('invite','Invite someone','primary','share'))+
+      button('exchange','Exchange contact cards','secondary','people')+button('close','Cancel','link'));
+    return;
+  }
+  sheet('Start a group','<form id="group-form" class="stack">'+
+    '<label>Group name<input id="group-name" type="text" placeholder="e.g. Saturday walks" autocomplete="off" required maxlength="80" value="'+esc(name)+'"></label>'+
+    '<label>How will you talk?<select id="group-format" aria-describedby="group-style"><option value="chat">Chat</option><option value="board">Board</option></select></label>'+
+    '<p id="group-style" class="sub">Chat for quick messages. Board for topics and replies. This choice is permanent.</p>'+
+    '<fieldset class="group-picker"><legend>Choose two people</legend>'+
+    contacts.map(c=>'<label class="row"><input type="checkbox" name="contact" value="'+esc(c.id)+'"'+(ids.includes(c.id)?' checked':'')+'>'+
+      '<span class="fill break">'+groupName(c.name)+'</span></label>').join('')+'</fieldset>'+
+    '<p id="group-count" role="status" class="sub"></p><button type="submit" class="primary">Review invitations</button></form>'+button('close','Cancel','link'));
+  $('group-format').value=format;
+  const form=$('group-form'),checks=Array.from(form.querySelectorAll('[name=contact]'));
+  const selected=()=>checks.filter(el=>el.checked).map(el=>el.value);
+  function update(){
+    const n=selected().length;
+    for(const el of checks)el.disabled=n>=2&&!el.checked;
+    $('group-count').textContent=n+' of 2 selected. Private conversations stay separate.';
+    form.querySelector('[type=submit]').disabled=n!==2;
+  }
+  form.onchange=update;update();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    handle(()=>{
+      if(!form.isConnected||!dialog.open)return;
+      const name=$('group-name').value.trim().normalize('NFC');
+      if(!name||[...name].length>40||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name))throw Error('Choose a group name of 1 to 40 characters on one line.');
+      const invitees=selected().map(id=>book.contacts().find(c=>c.id===id));
+      if(invitees.length!==2||invitees.some(c=>!c))throw Error('Choose two saved contacts.');
+      const settings={name,format:$('group-format').value,invitees,me:profile.id};
+      sheet('Review invitations','<div id="group-preview" class="stack">'+
+        '<p class="break"><b>'+groupName(name)+'</b> · '+groupFormat(settings)+' for three</p>'+
+        groupRoster({profiles:[profile,...invitees],creator:profile.id})+
+        '<p>Both people will see your name, your public keys and this group name. Keep their names out of the title.</p>'+
+        '<p class="sub">Each person can agree to an introduction, then decide whether to join. Invitations travel over your existing or next live connections. The group starts empty when everyone joins.</p>'+
+        button('group-create','Create and invite','primary','people')+button('group-edit','Edit','secondary')+button('close','Cancel','link')+'</div>');
+      groupPanels.set($('group-preview'),settings);
+      groupFocus();
+    });
+  };
+  $('group-name').focus({preventScroll:true});
+}
+function groupRoster(g){
+  return '<div class="group-roster">'+groupProfiles(g).map(p=>{
+    const label=p.id===profile.id?'You':g.creator===p.id?'Started the group':'';
+    const name=groupName(p.name);
+    const collision=p.id!==profile.id&&!book.contacts().some(c=>c.id===p.id)&&similarName(p);
+    return '<details><summary>'+name+(label?' <span class="sub">· '+label+'</span>':'')+
+      '<small dir="ltr">'+shortKey(p.id)+'</small>'+
+      (collision?'<small class="notice">Same name as a contact, different identity.</small>':'')+'</summary>'+
+      '<p class="sub">Public signing key</p><div class="code" dir="ltr">'+esc(p.id)+'</div>'+
+      '<p class="sub">Public encryption key</p><div class="code" dir="ltr">'+esc(p.box)+'</div></details>';
+  }).join('')+'</div>';
+}
+function groupRouteHint(id){
+  return groupLink(id)?'Private chat · Group link open here':
+    links.has(id)?'Private chat · Group link unavailable':'Open private chat';
+}
+function groupRoutes(g){
+  const contacts=book.contacts();
+  const routes=groupProfiles(g).filter(p=>p.id!==profile.id&&contacts.some(c=>c.id===p.id));
+  if(!routes.length)return '';
+  return '<div class="stack tight"><p class="sub">To reconnect, open a private chat and choose <b>Connect together</b>. Both apps need group support.</p>'+
+    routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
+}
+function groupStage(g){
+  // Another guest joining must not close the keys someone is reviewing.
+  return JSON.stringify([g.status,g.name,g.introduced,g.status==='waiting'?g.joined:null,g.profiles.map(p=>p.id)]);
+}
+function groupReview(id){
+  const g=groupById(id);
+  if(!g)throw Error('This group is no longer available.');
+  const starter=groupName(groupPerson(g,g.creator)),mine=profile.id===g.creator;
+  const active=g.status==='active';
+  let html='<p class="sub">'+groupFormat(g)+' for three · '+(mine?'Started by you':'Started by '+starter)+'</p>';
+  if(g.status==='offer'){
+    html+='<p>'+starter+' wants to introduce you to one other person. Ask who it is before agreeing.</p>'+
+      '<p>Allow '+starter+' to share your name, <b>'+groupName(profile.name)+'</b>, and your public keys with that person? They can recognize these keys elsewhere.</p>'+
+      '<p class="sub">You’ll review everyone before deciding to join. Your private conversations stay separate.</p>'+
+      button('group-introduce','Allow introduction','primary','people',id);
+  }else if(g.status==='review'){
+    html+='<p>Check who will see your posts. Open each name to see both public keys.</p>'+groupRoster(g)+
+      '<p class="sub">Joining shares your decision with this group. When all three join, posts sync over live connections and members can pass them on. Your private chats stay separate.</p>'+
+      button('group-join','Join group','primary','check',id);
+  }else if(active){
+    html+=(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
+      '<p>All three members can read and share posts. This group syncs over live links with saved contacts.</p>'+
+      groupRoster(g)+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
+      groupProfiles(g).filter(p=>p.id!==profile.id).map(p=>button('group-pack','Send to '+p.name,'secondary break','lock',p.id)).join('')+
+      button('receive','Open update','secondary','folder');
+  }else{
+    const joining=g.introduced.length===3;
+    html+='<p role="status"><b>'+(joining?g.joined.length+' of 3 have joined':'Waiting for introductions')+'</b></p>'+
+      '<p>'+(joining?'The group opens when all three join.':mine?'Each person can agree to an introduction before reviewing the group.':'You allowed an introduction. You’ll review everyone once both agree.')+'</p>'+
+      (g.profiles.length===3?groupRoster(g):'')+
+      '<p class="sub">Stay connected '+(mine?'to both invitees':'to the person who started the group')+' or reconnect later. You can return under Group invitations.</p>';
+  }
+  html+=button('close',active?'Done':'Close','secondary')+groupRoutes(g)+
+    button('group-leave',active?'Leave group':mine?'Stop waiting':'Decline invitation','danger','',id);
+  sheet(g.name,'<div id="group-panel" class="stack">'+html+'</div>');
+  groupPanels.set($('group-panel'),{id,stage:groupStage(g),me:profile.id});
+  groupFocus();
+}
+function refreshGroupReview(){
+  if(!dialog.open)return;
+  const panel=$('group-panel'),state=groupPanels.get(panel);
+  if(!state)return;
+  const g=groupById(state.id);
+  if(!g||profile.id!==state.me){
+    closeSheet();if(!state.leaving)toast('This group is no longer available.');return;
+  }
+  if(groupStage(g)!==state.stage)return groupReview(g.id);
+  for(const route of panel.querySelectorAll('[data-act=group-contact]')){
+    const hint=route.querySelector('.sub'),next=groupRouteHint(route.dataset.key);
+    if(hint.textContent!==next)hint.textContent=next;
+  }
+}
+async function groupAction(action,key){
+  if(mode!=='web'||!profile)return;
+  if(action==='group-new')return newGroupForm(key?[key]:[]);
+  if(action==='group-invite'&&book.contacts().some(p=>p.id===key)){
+    if(pairing)return sheet('One invitation at a time','<p>Finish or cancel your current invitation before inviting another person.</p>'+
+      button('resume','Continue invitation','primary')+button('cancel-pair','Cancel invitation','link'));
+    return offer('',key);
+  }
+  if(action==='group-review')return groupReview(key);
+  if(!dialog.open)return;
+  if(action==='group-create'||action==='group-edit'){
+    const preview=$('group-preview'),settings=groupPanels.get(preview);
+    if(!settings||settings.me!==profile.id)return;
+    const {invitees,name,format}=settings,ids=invitees.map(p=>p.id);
+    if(action==='group-edit')return newGroupForm(ids,name,format);
+    const id=await book.newGroup(ids,name,format);
+    showBook();
+    if(dialog.open&&preview.isConnected)groupReview(id);
+    return;
+  }
+  const panel=$('group-panel'),state=groupPanels.get(panel);
+  if(!state||state.me!==profile.id)return;
+  const {id}=state,g=groupById(id);
+  if(!g||state.stage!==groupStage(g))return refreshGroupReview();
+  if(action==='group-contact'||action==='group-pack'){
+    const recipient=g.profiles.find(p=>p.id===key&&p.id!==profile.id);
+    if(!recipient)return;
+    if(action==='group-contact'){
+      if(!book.contacts().some(c=>c.id===key))throw Error('Open a saved contact first.');
+      return showThread(book.room(key,'chat').id);
+    }
+    if(g.status!=='active')return;
+    const code=await book.packGroup(id,key);
+    if(!panel.isConnected||!dialog.open||groupById(id)?.status!=='active')return;
+    sheet('Send to '+groupPerson(g,key),'<p>Includes the signed posts in <b>'+groupName(g.name)+'</b> only. The encrypted file shows both public IDs. Share it privately.</p>'+
+      shareBlock(code,'group update')+button('close','Done','link'));
+    return;
+  }
+  if(id!==key)return;
+  if(action==='group-leave'){
+    const leaving=g.status==='active';
+    sheet(leaving?'Leave this group?':'Hide this invitation?','<div id="group-panel" class="stack">'+
+      '<p>This permanently hides <b>'+groupName(g.name)+'</b> in this browser. Your private contacts stay available.</p>'+
+      '<p class="sub">Others won’t be notified. This cannot take back approvals, invitations or posts already shared.</p>'+
+      button('group-leave-confirm',leaving?'Leave group':'Hide invitation','danger','',id)+
+      button('group-review','Cancel','secondary','',id)+'</div>');
+    groupPanels.set($('group-panel'),{...state,leaving:true});groupFocus();return;
+  }
+  if(action==='group-leave-confirm'&&state.leaving){
+    await book.leaveGroup(id);showBook();
+    if(panel.isConnected&&dialog.open)closeSheet();
+    return;
+  }
+  if(action==='group-introduce'&&g.status==='offer')await book.introduceGroup(id);
+  else if(action==='group-join'&&g.status==='review')await book.joinGroup(id);
+  else return;
+  showBook();
+  if(panel.isConnected&&dialog.open)groupReview(id);
+}
+
 
 function narrowOptions(id,open=false){
   return '<details id="narrow-options" '+(open?'open':'')+'><summary>Slow connection? Send less</summary><div class="stack"><label>Include<select id="howmany"><option value="1">My last message</option><option value="5">My last 5 messages</option><option value="20">My last 20 messages</option></select></label><label>Maximum characters per part<select id="line-size"><option>160</option><option>80</option><option>512</option></select></label>'+button('small-update','Prepare small update','secondary','share',id)+'</div></details>';
 }
 async function dispatch(action,key,review){
+  if(action.startsWith('group-')&&action!=='group-import'&&mode==='web')return groupAction(action,key);
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
@@ -18365,7 +19145,7 @@ async function dispatch(action,key,review){
     }
     case 'approve':{
       const p=pairing;
-      if(!p||!dialog.open||p.host.info().status!=='connected'||!$('matching')||!p.host.send({type:'READY',binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      if(!p||!dialog.open||p.host.info().status!=='connected'||!$('matching')||!p.host.send({type:'READY',groups:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);await attachPair(p);return;
     }
     case 'exchange':return exchange();
@@ -18383,6 +19163,12 @@ async function dispatch(action,key,review){
         sheet('Smaller update','<p>'+esc(e.message)+'</p>'+narrowOptions(key,true));return;
       }
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
+    }
+    case 'group-import':{
+      if(mode!=='web'||!review)throw Error('Reopen this group update.');
+      const result=await book.importGroup(review.code);
+      showBook();showThread(result.id);
+      toast(!result.added?'Already up to date.':result.added===1?'1 new group post.':result.added+' new group posts.');return;
     }
     case 'import':{
       const result=await book.importPack(review.code,{showRoom:true});
@@ -18406,7 +19192,7 @@ async function dispatch(action,key,review){
     case 'share':{
       const file=new File([attachment],'Common-Room-'+shareName+'.txt',{type:'text/plain'});
       try{
-        if((shareName==='update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
+        if((shareName==='update'||shareName==='group update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
         else await navigator.share({text:transfer});
       }catch(e){if(e.name!=='AbortError')throw Error('Try saving the file or copying the code.');}
       return;

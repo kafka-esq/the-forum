@@ -293,9 +293,11 @@ async function applyProtection(){
 function info(){
   const r=current();
   if(!r)return settings();
+  if(mode==='web'&&r.group)return groupReview(r.id);
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. A live connection encrypts traffic between browsers. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. Shared group invitations and posts can travel over this connection too. A live connection encrypts traffic between browsers. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
+    button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
     mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
     r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>'+mailOption(r.dm):'')+
@@ -324,6 +326,7 @@ function ownPosts(){
 function reviewExport(){
   const count=ownPosts().length;
   sheet('Take my posts',count?'<p>Save '+count+' of your signed posts from this profile in a readable JSON file. It includes your replies and the IDs of posts you replied to.</p>'+
+    (mode==='web'&&spaces.some(r=>r.group)?'<p class="sub">Includes your own posts from groups and one-to-one conversations.</p>':'')+
     '<p class="notice">Anyone with the file can read your text. Keep it somewhere private.</p>'+
     '<p class="sub">Excludes other people’s messages, desktop private mail and secret keys. This file cannot restore your identity.</p>'+
     button('export-now','Save my posts','primary','folder')+button('close','Cancel','link'):'<p>You have no signed posts to export yet.</p>');

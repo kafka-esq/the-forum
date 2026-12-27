@@ -2,7 +2,7 @@
 
 Two people can exchange signed messages without running desktop software. Each pair has a chat and a board. They can connect directly on a private network, or exchange encrypted files with both devices offline. A file can carry the pair’s history or just the sender’s most recent messages. Neither path needs a shared account, directory, signaling server or relay.
 
-The browser peer implementation is called **Pocket** in the source. It shares the [signed post format](../PROTOCOL.md#public-room-posts) and inventory messages with the desktop peer. Its identity store, room IDs and transport are separate. A browser contact card cannot join a desktop group or a website board. The browser peer has no group election, mailbox relay, forwarded delivery, group discovery or automatic expiration of posts. The desktop client can also control a local desktop peer, which uses the [desktop protocol](../PROTOCOL.md).
+The browser peer implementation is called **Pocket** in the source. It shares the [signed post format](../PROTOCOL.md#public-room-posts) and inventory messages with the desktop peer. Its identity store, room IDs and transport are separate. A browser contact card cannot join a desktop group or a website board. The 2.8.0 browser pilot adds a separate [three-person chat or board](#three-person-conversations). Members can pass along signed posts within that group. Pocket has no group election, mailbox relay, group discovery or automatic expiration of posts. The desktop client can also control a local desktop peer, which uses the [desktop protocol](../PROTOCOL.md).
 
 ## Which path should I use?
 
@@ -10,6 +10,7 @@ The browser peer implementation is called **Pocket** in the source. It shares th
 | --- | --- | --- |
 | Both people have a private network and can leave the app open | Signed invitation, then a signed reply | Live WebRTC exchange plus missing chat and board posts |
 | People can transfer files at different times | Each person approves the other’s signed contact card, then exchanges encrypted updates | Signed events, including replies. Each person exports an update to send their own changes. |
+| Two saved contacts want to meet | Exchange introductions and approvals on live links with the organizer, together or at different times | Once all three join, share group posts on approved links or by encrypted file. |
 | Neither person can reach the other | Write locally | The device keeps its own changes until the next successful exchange. |
 
 **Check the first contact independently.** A signature ties a record to a key. People may share a name or have several keys. Compare the signing key directly with its owner in person or through a separate trusted channel. Anyone can create a new identity. Treat a new key as a new contact. Share codes privately, especially when using a third-party messaging app or shared clipboard.
@@ -164,6 +165,8 @@ Each client sends the following control message over the channel only when its o
 {type:"READY", binding}
 ```
 
+Clients supporting three-person conversations send `{type:"READY", binding, groups:1}`. Enable group frames on this connection only if both sides advertise the numeric value `1`. Use the first matching confirmation from the peer. A missing or unknown value keeps the connection pair-only. Ignore extra fields.
+
 Require local approval **and** a matching incoming `READY` before attaching the remote contact or synchronizing any history. A remote confirmation can arrive first. Close on a mismatched binding or premature conversation frames. This control step belongs to [the client](https://github.com/kafka-esq/the-forum/blob/main/src/client.js) above the WebRTC transport and storage modules. An alternate client must implement it to work with the supplied interface.
 
 ### Synchronizing a connected pair
@@ -180,6 +183,46 @@ Exchange inventories in both directions after attachment. Announce each room, in
 
 The reference transport accepts frames up to 48 KiB. At 1 MiB of buffered data, the sender holds up to another 1 MiB or 256 frames locally. At 512 KiB or less it drains the queue in order. Overflow or a 15-second stall ends the connection. Re-pair to repeat the inventory. It processes incoming frames serially and fails the link on more than 256 queued frames, invalid JSON or an unhandled receive error. Neither a local save nor a queued send confirms remote receipt. The channel uses WebRTC transport encryption. The signed posts themselves contain readable text at the endpoints.
 
+## Three-person conversations
+
+A group has exactly three profiles and one fixed format. The organizer chooses two saved contacts and a title. Both guests see the title in their offers, so leave identifying details out of it. Each guest separately authorizes sharing their profile and then decides whether to join after seeing everyone. Reusing a profile links that identity across conversations. Membership never adds a personal contact.
+
+### Consent records
+
+Send a JSON object `{type:"GROUP", state}` on a compatible approved link. Use exactly these fields for the state, each record and each profile. In the formulas below, `S_p` uses the signing key of profile `p`.
+
+```js
+state = {id, creator, name, format, nonce, introductions, joins}
+p = {id, name, box, proof}  // member fields, independent of the group ID and title
+P = p => [p.id, p.name, p.box, p.proof]
+id = H(["common-room.pocket.group.v1", nonce, creator, name, format, roster.map(P)])
+introduction = {profile:p, signature:S_p(["common-room.pocket.introduce.v1", id, creator, name, format, P(p)])}
+join = {id:p.id, signature:S_p(["common-room.pocket.join.v1", id, p.id])}
+```
+
+- `creator` is the organizer’s signing ID. Use `"chat"` or `"board"` for `format`. Require trimmed NFC names with the character exclusions above, 1–40 Unicode code points for the title and 1–64 for each profile.
+- Sort the three profiles in `roster` and both record arrays independently by ascending ASCII signing ID. Reject duplicates, unknown signers, reused box keys, noncanonical box keys and all-zero shared results. Verify each profile proof and signature. Match the sender to the saved contact on this link.
+- The organizer generates `nonce = B(randomBytes(32))`, computes the group ID and signs both records. Keep the target list local. Each offer carries only the organizer’s two records and `nonce:""` in place of the secret nonce. Accept a new offer only from its organizer. Pocket retains up to eight unanswered offers per organizer.
+- Send no group response just for reading an offer. On approval a guest returns the same partial state with their own introduction added. Before all three introductions exist, include only the organizer’s join, omit the other guest’s profile and keep the nonce field empty on the wire. The organizer checks guests against the original list. A guest cannot verify the complete roster commitment at this stage.
+- The organizer sends all three introductions and the original nonce once both guests agree. A guest must have authorized introduction and receive the first complete roster from the organizer. Recompute the ID from the introduced profiles and verify the local profile. Show all three profiles before adding the guest’s join signature.
+- Merge verified records by signer for the same proposal. Reject conflicting profiles or changed terms. Preserve prior approvals when replaying older states. Once introduced, resend current state on reconnection and after changes. Require all three introductions and all three joins locally before exchanging inventory, writing posts or accepting updates.
+
+### Group delivery and departure
+
+Send the consent state before the group inventory. Use the group ID as `room` in the ordinary signed events and inventory frames. Keep group history separate from each pair’s two rooms. Send to approved connected members only. Require both the immediate sender and the event author to belong to the group. Any member can forward another’s verified event. After activation the guests can continue without the organizer through a separately approved connection or encrypted files.
+
+For a file, use the encrypted message envelope above with these substitutions. Generate a fresh box nonce for every file.
+
+```js
+domain = "common-room.pocket.group-update.v1"
+plain = J([domain, from, to, id, events])
+file = "CRG2." + B(J([payload, S(payload)]))
+```
+
+Include the available history of this group only. Apply the same size limits, signature checks and privacy cautions as for `CRP2.`. Require distinct sender and recipient profiles in this active group. Use their roster keys even if they have no personal link. Verify the inner identifiers and every author, room and event before approval and merge. A file cannot convey membership. Pair files never contain group posts.
+
+Leaving or declining deletes local group state and history and keeps a dismissal marker to ignore replays. It sends no notice, revokes no signatures and cannot erase other copies. To change membership, start a new group.
+
 ## Building another client
 
 An independent implementation can start with signed cards and encrypted files. Test the example above and the complete file round trip before adding live transport. Use established implementations of Ed25519, SHA-256 and NaCl box. Keep parsing, signature checks, membership and user approval separate.
@@ -195,8 +238,12 @@ The reference browser modules share a scope with [core.mjs](https://github.com/k
 | `await pack(peerId)`, `await unpack(code)`, `await importPack(code)` | Export, preview and merge. Import returns `{profile, count, added}`. |
 | `createDirect({sign: book.sign, onFrame, onStatus})` | Create a link. Keep the signer private to trusted client code. Preview a code with `await readDirect(code)` before accepting it. |
 | `await link.offer(book.self())`, `await link.answer(code, book.self())`, `await link.accept(reply)` | Produce the invitation, create a reply on the other device, and consume it on the original device. |
-| `await book.attach(profile, link.send)` | Pin an approved profile and attach its channel. Keep the returned detach function. Queue incoming frames until attachment finishes. |
+| `await book.attach(profile, link.send, groups)` | Pin an approved profile and attach its channel. Pass `true` only for negotiated group support. For an existing pin use `book.attachSaved(peerId, profile, link.send, groups)`. Keep the returned detach function. Queue incoming frames until attachment finishes. |
 | `await book.receive(peerId, frame)`, `await book.sync(peerId)` | Deliver each frame with the authenticated peer ID and start inventory exchange. Never derive the peer ID from an incoming frame. |
+| `groups()`, `await newGroup([id1, id2], name, format)` | List proposals and active groups, or create a proposal and return its ID. |
+| `await introduceGroup(id)`, `await joinGroup(id)`, `await leaveGroup(id)` | Authorize introduction, accept the reviewed roster, or dismiss locally. |
+| `groupEvents(id)`, `await postGroup(id, text, parent)` | Read or write within an active group. |
+| `await packGroup(id, to)`, `await unpackGroup(code)`, `await importGroup(code)` | Export to one member, preview, then merge on approval. |
 
 Link states are `idle`, `waiting`, `connecting`, `connected`, `closed` and `failed`. Handle the session comparison and both READY confirmations before attaching. The raw transport alone opens the channel without this UI step. Call the detach function on closure or failure. Use `link.close()` and `book.close()` on teardown. An app can keep separate link instances for separate contacts.
 
@@ -204,7 +251,7 @@ Link states are `idle`, `waiting`, `connecting`, `connected`, `closed` and `fail
 
 Use a dedicated, trusted HTTPS origin and a modern browser with [Web Crypto Ed25519](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/generateKey) and [IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API). Loopback is useful for development. Support for downloaded files, installation, persistent storage, network permission and background activity varies. Decide which installed app or browser profile to keep **before** creating a long-lived identity. A new origin or separate browser storage container can create another identity.
 
-The browser stores one identity in IndexedDB database `common-room-pocket-v2`. The device record includes signing and box secrets, an archive key and a public profile. The contact store holds public profiles keyed by signing ID. Each journal row has an increasing sequence number, unique event ID, contact ID, random nonce and NaCl secretbox ciphertext. Tabs reserve posting times transactionally. BroadcastChannel signals a refresh without copying messages, and returning to a visible tab triggers another read.
+The browser stores one identity in IndexedDB database `common-room-pocket-v2`. The device record includes signing and box secrets, an archive key and a public profile. The contact store holds public profiles keyed by signing ID. Each journal row has an increasing sequence number, unique event ID, contact ID, random nonce and NaCl secretbox ciphertext. Group records and events use separate secretbox ciphertexts in the device store. Group IDs, event IDs and counts can be visible in storage. Tabs reserve posting times transactionally. BroadcastChannel signals a refresh without copying messages, and returning to a visible tab triggers another read.
 
 Room navigation hints in localStorage consist of the last selected room ID and a board preference keyed by the derived board ID. They can reveal usage patterns. They are optional and never authorize access. Two tabs in the same storage partition can exchange updates through the same journal. A tab without its own link can post through another tab. An approved file with new records in one room opens that room. Otherwise the app returns to the last room for this contact, defaulting to chat.
 
@@ -222,6 +269,9 @@ python3 -B browser-tests/pocket.py
 npm run build:web
 python3 -B browser-tests/return.py
 python3 -B browser-tests/together.py
+python3 -B browser-tests/groups.py
+python3 -B browser-tests/group-chat.py
+python3 -B browser-tests/group-sync.py
 python3 -B browser-tests/last-room.py
 python3 -B browser-tests/qr-grid.py
 ```
@@ -230,4 +280,4 @@ The tests create disposable browser contexts. The default fixture supplies an ac
 
 The direct and Pocket module tests bypass the user interface and its manual READY confirmation. The direct test checks signed pairing, a mismatched reply, tampering, expiration, ordered messages, closure and a new session. The Pocket test uses three identities and a second tab for one identity. It checks encrypted file import, all three small handoff sizes, replay, later arrival of a missing parent, rejection of foreign records, storage across reload and simultaneous writes. A 310-message backlog spans three inventory pages, followed by live posts in both directions.
 
-The UI tests use the normal comparison controls. They cover simultaneous starts, cancellation, a stale reply, a different identity with the same name, fallback invitations, cross-tab posting and returning to a board. The grid check reads screen captures through the actual photo input at four viewport widths and three pixel ratios. It cannot reproduce glare, movement, lens focus or a physical phone’s camera permissions.
+The UI tests use the normal comparison controls. They cover simultaneous starts, cancellation, a stale reply, a different identity with the same name, fallback invitations, cross-tab posting and returning to a board. The group checks exercise the two consent steps, separate pair histories, group chat replies, a shared board, departure and encrypted updates with the organizer offline. The grid check reads screen captures through the actual photo input at four viewport widths and three pixel ratios. It cannot reproduce glare, movement, lens focus or a physical phone’s camera permissions.

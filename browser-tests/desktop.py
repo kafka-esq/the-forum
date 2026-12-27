@@ -97,7 +97,20 @@ def run(browser, home):
     with demo(home, port) as urls:
         sam, alice, bob = [open_tab(browser, url, errors) for url in urls]
         sam.bring_to_front()
-        sam.wait_for_function('navigator.serviceWorker?.controller != null')
+        # Subscribe directly. Polling a JavaScript string can trigger a
+        # CSP violation in Chromium even when the worker is already active.
+        sam.evaluate("""async () => {
+            const sw = navigator.serviceWorker;
+            if (sw.controller) return;
+            await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(Error('No controlling worker')), 9000);
+                sw.addEventListener('controllerchange', () => {
+                    clearTimeout(timer);
+                    if (sw.controller) resolve();
+                    else reject(Error('Worker lost control'));
+                }, {once:true});
+            });
+        }""")
         assert sam.evaluate('!localStorage.length')
         sam.click('#me [data-act=appearance]')
         sam.click('[data-act=accent][data-key=lake]')

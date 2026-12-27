@@ -1,4 +1,4 @@
-# The Forum 2.7.0 · Private beta
+# The Forum 2.8.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -17,13 +17,22 @@
 
 Each browser profile and origin has a separate identity. Do not clear site data if you want to keep it. If the browser blocks local file access or storage, try the [installed web client](CLI.md#install-the-web-client). Direct connections depend on local network access. Guest Wi-Fi may keep devices apart. A standalone pair has its own history.
 
+## Optional third person in the browser
+
+Use three 2.8 browser profiles. Keep the two private histories easy to recognize with different sample messages.
+
+1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
+2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.
+3. Close the organizer’s browser. Have the guests exchange encrypted group updates both ways through **Members and updates**. Cancel a review, then import the same file twice. Reopen offline and check that each post appears once.
+4. Leave the group on one device. Confirm the private chats remain, the old update cannot bring the group back and the others retain their copies. Try a separate chat invitation and decline it. Check that declining sends no notice.
+
 ## One person, two screens
 
 With [private HTTPS configured](docs/linked-devices.md), open **Settings → Linked devices** on the original computer. Scan a fresh code on a second device and compare both displays. Decline once. Start again and approve. Check a message, a private reply and the voting screen. Turn Wi-Fi off and back on. End the link on the computer and verify that new messages stop appearing. Record failures without sharing a QR image, link, message content or member key.
 
 ## Three people, three computers
 
-For a group that carries on when its founder leaves, run the **desktop app** on three computers. Use a shared private LAN or existing private VPN. No shared host or online account is needed.
+For a self-governing community with private mail and voting, run the **desktop app** on three computers. Use a shared private LAN or existing private VPN. No shared host or online account is needed.
 
 ## Before you start
 

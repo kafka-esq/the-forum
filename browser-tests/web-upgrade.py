@@ -1,4 +1,4 @@
-"""Pass the extracted 2.6 and 2.7 website web/ directories. No external service."""
+"""Pass the extracted 2.7 and 2.8 website web/ directories. No external service."""
 from http.server import ThreadingHTTPServer
 import os
 from pathlib import Path
@@ -55,10 +55,12 @@ def check(web, browser, old, new):
     a.context.set_offline(True)
     a.reload()
     first.open_room(a, board)
-    expect(a.locator(START)).to_have_count(0)
+    first.enter(a, '#title [data-act=info]')
+    expect(a.locator('#sheet [data-act=group-new]')).to_have_count(0)
+    a.click('#dismiss')
     expect(a.locator('.topic h3')).to_have_count(2)
     a.context.set_offline(False)
-    print('PASS incomplete 2.7 installation kept 2.6 usable offline with pending posts')
+    print('PASS incomplete 2.8 installation kept 2.7 usable offline with pending posts')
 
     web.sites['pair'] = (release, False)
     for page in pages:
@@ -87,6 +89,9 @@ def check(web, browser, old, new):
         page.reload()
         first.open_room(page, board)
         expect(page.locator(START)).to_be_visible()
+        first.enter(page, '#title [data-act=info]')
+        expect(page.locator('#sheet [data-act=group-new]')).to_be_visible()
+        page.click('#dismiss')
         assert first.counts(page) == [1, 1]
         assert 'common-room-shell:'+base+':'+new_key in page.evaluate('caches.keys()')
     expect(a.locator('.response')).to_have_count(0)
@@ -110,7 +115,7 @@ def check(web, browser, old, new):
         expect(page.locator('.topic').filter(has_text='Repair night').locator('.response .body')).to_have_text('I have the key.')
         assert first.counts(page) == [1, 1]
     assert not errors, errors
-    print('PASS two 2.6 profiles updated in place, reloaded offline and exchanged pending edits once on 2.7')
+    print('PASS two 2.7 profiles updated in place, reloaded offline and exchanged pending edits once on 2.8')
 
 
 if __name__ == '__main__':

@@ -21,7 +21,7 @@ LAUNCHERS = {"Start-Common-Room." + suffix for suffix in ("sh", "command", "cmd"
 BOARD = {"board/" + name for name in
          "README.md reader.py server.mjs board.js board.css index.html example.html".split()}
 CLIENT = {"src/" + name for name in
-          "client.html client.js client.css conversation.js screen.js pair.js desktop.js courier.mjs valley.svg launch.mjs direct.js pocket.js handoff.mjs handoff.js".split()}
+          "client.html client.js client.css conversation.js screen.js pair.js desktop.js courier.mjs valley.svg launch.mjs direct.js pocket.js group-room.js group-wire.js group-view.js handoff.mjs handoff.js".split()}
 PACKAGING = {"packaging/" + name for name in
              set("START-HERE.txt build-linux.sh build-portable.py build-web.mjs check-executable.mjs entry.mjs sea.json".split()) | LAUNCHERS}
 DEPENDENCIES = {
@@ -135,6 +135,7 @@ https://github.com/kafka-esq/the-forum
     archive_folder(files, f"The-Forum-{version}-portable")
     kit_files = BOARD | {
         "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/connect-together.png",
+        "docs/images/group-board.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
         "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "browser-tests/board.py", "docs/carriers.md",
@@ -176,11 +177,11 @@ Serve only the contents of web/ at the root of a separate dedicated
 HTTPS origin. Open that address in a supported browser, then install
 or add it to the home screen where available. After the first load,
 try an offline reload before relying on the device. See docs/first-conversation.md
-for a two-person walkthrough with a picture. See docs/browser-protocol.md
+to start with a friend and invite a third person. See docs/browser-protocol.md
 for storage limits. Browser data loss can destroy keys and conversations.
 
-The browser client connects two people and has no automatic connection
-to the website board. Protect the site and never add third-party scripts.
+The browser app supports pairs and three-person conversations. It is
+separate from the website board. Never add third-party scripts.
 See docs/carriers.md for transfers over a text link.
 
 TweetNaCl.js is bundled in the browser client. See TWEETNACL-LICENSE.txt.

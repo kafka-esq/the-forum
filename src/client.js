@@ -3,6 +3,7 @@ function narrowOptions(id,open=false){
   return '<details id="narrow-options" '+(open?'open':'')+'><summary>Slow connection? Send less</summary><div class="stack"><label>Include<select id="howmany"><option value="1">My last message</option><option value="5">My last 5 messages</option><option value="20">My last 20 messages</option></select></label><label>Maximum characters per part<select id="line-size"><option>160</option><option>80</option><option>512</option></select></label>'+button('small-update','Prepare small update','secondary','share',id)+'</div></details>';
 }
 async function dispatch(action,key,review){
+  if(action.startsWith('group-')&&action!=='group-import'&&mode==='web')return groupAction(action,key);
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
@@ -115,7 +116,7 @@ async function dispatch(action,key,review){
     }
     case 'approve':{
       const p=pairing;
-      if(!p||!dialog.open||p.host.info().status!=='connected'||!$('matching')||!p.host.send({type:'READY',binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      if(!p||!dialog.open||p.host.info().status!=='connected'||!$('matching')||!p.host.send({type:'READY',groups:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);await attachPair(p);return;
     }
     case 'exchange':return exchange();
@@ -133,6 +134,12 @@ async function dispatch(action,key,review){
         sheet('Smaller update','<p>'+esc(e.message)+'</p>'+narrowOptions(key,true));return;
       }
       return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
+    }
+    case 'group-import':{
+      if(mode!=='web'||!review)throw Error('Reopen this group update.');
+      const result=await book.importGroup(review.code);
+      showBook();showThread(result.id);
+      toast(!result.added?'Already up to date.':result.added===1?'1 new group post.':result.added+' new group posts.');return;
     }
     case 'import':{
       const result=await book.importPack(review.code,{showRoom:true});
@@ -156,7 +163,7 @@ async function dispatch(action,key,review){
     case 'share':{
       const file=new File([attachment],'Common-Room-'+shareName+'.txt',{type:'text/plain'});
       try{
-        if((shareName==='update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
+        if((shareName==='update'||shareName==='group update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});
         else await navigator.share({text:transfer});
       }catch(e){if(e.name!=='AbortError')throw Error('Try saving the file or copying the code.');}
       return;
