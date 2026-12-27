@@ -41,7 +41,7 @@ node --test
 npm run build:web
 python3 -B interop/mail.py
 python3 -B -m unittest discover -s interop -p 'test_*.py'
-for check in names contact-link sharing copies group-return welcome-race consent-storage consent-terminal consent-files consent-session guided-consent consent-restart live-interop live-terminal live-groups live-group-terminal relay-terminal relay-interop relay-https relay-cards relay-host cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
+for check in source worker-claim names contact-link sharing copies group-return welcome-race consent-storage consent-terminal consent-files consent-session guided-consent consent-restart live-interop live-terminal live-groups live-group-terminal relay-terminal relay-interop relay-https relay-cards relay-host cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
 do
   python3 -B "browser-tests/$check.py" || exit 1
 done

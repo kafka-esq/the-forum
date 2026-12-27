@@ -11,12 +11,19 @@ const engine = /\/\/ BEGIN MEMORY ENGINE[\s\S]*?\/\/ END MEMORY ENGINE/;
 if (!engine.test(lab)) throw Error('Network lab is missing its shared engine.');
 write(new URL('Memory-Lab.html',import.meta.url),
   lab.replace(engine, () => '// BEGIN MEMORY ENGINE\n'+memory+'// END MEMORY ENGINE'));
-const edition = JSON.parse(file('package.json')).version.split('.').slice(0,2).join('.');
+const version = JSON.parse(file('package.json')).version;
+if(!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid source version.');
+const edition = version.split('.').slice(0,2).join('.');
+const sourceURL = 'https://github.com/kafka-esq/the-forum/tree/source/'+version;
+const notices = [file('LICENSE'), file('packaging/protocol-kit.json'),
+  file('LICENSES/Apache-2.0.txt'), file('LICENSES/AGPL-3.0-only.txt')].join('\n');
+if (/\*\/|<\/script/i.test(notices)) throw Error('Unsafe notice delimiter.');
+const licence = '/* Source code and licences for The Forum '+version+'\n'+sourceURL+'\n\n'+notices+'*/';
 if(!/^\d+\.\d+$/.test(edition)) throw Error('Invalid app version.');
 const arcade = file('src/mark.svg').match(/<path [^>]* d="([Mm0-9a-zA-Z. ,-]+)"/)[1];
 const shell = file('src/shell.html').replace('/*arcade*/',arcade).replace('/*edition*/',edition).replace('/*styles*/', () => file('src/styles.css'));
 for(const demo of [false,true]) {
-  const js = [
+  const js = [licence,
     'const DEMO = '+demo+';',
     ...(demo ? [file('src/core.mjs').replace(/^export\s+/gm,''), memory, governance, file('src/simulator.js')] : [conversationThreads.toString()]),
     file('src/ui.js')
@@ -31,7 +38,7 @@ const client=file('src/client.html').replace('/*css*/',()=>file('src/client.css'
  .replace('<!--valley-->',()=>file('src/valley.svg'));
 for(const desktop of [true,false]){
   const nacl=desktop?'/* '+file('docs/qr-notices.md').replaceAll('*/','* /')+' */\n'+file('node_modules/qrcode-generator/dist/qrcode.js'):handoffSource()+'\n;\n/* TweetNaCl.js 1.0.3 · '+file('node_modules/tweetnacl/LICENSE')+'*/\n'+file('node_modules/tweetnacl/nacl-fast.js');
-  const logic=['const DESKTOP = '+desktop+';',
+  const logic=['const DESKTOP = '+desktop+';', 'const SOURCE_VERSION = '+JSON.stringify(version)+';',licence,
     file('src/core.mjs').replace(/^export\s+/gm,''),
     file('src/post-request.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),
     file('src/record.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),

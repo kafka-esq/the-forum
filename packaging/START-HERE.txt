@@ -73,7 +73,10 @@ Governance-Lab.html lets you explore the thresholds for changing leaders.
 See Live.md and System-Trial.md for measured trials.
 
 Run sha256sum -c SHA256SUMS to check the extracted files.
-See RIGHTS.txt for software notices and the pending licence decision.
+See LICENSE and RIGHTS.txt for the Apache-2.0 and AGPL-3.0-only file sets,
+exclusions and software notices. The source/ folder holds a portable ZIP
+with matching source, dependencies and build scripts. Extract it separately
+and read its START-HERE.txt to rebuild.
 Optional phone or other browser access requires a private HTTPS address.
 See docs/linked-devices.md before enabling it.
 

@@ -1,22 +1,36 @@
-# Software licensing review
+# Source code and licences
 
-**Draft for the rights holder. No new licence is granted by this document.** The current repository is public. Public access and a reusable software licence are different decisions. See [GitHub's licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).
+The rights holder confirmed authority and approved the following grants for The Forum 2.21.0 on 2026-12-27. The [licence file](../LICENSE) specifies their scope. Each file has its own terms. Earlier release notes describe their respective builds.
 
-## Proposed scope
-
-| Material | Proposed treatment |
+| What you want to use | Where to look |
 | --- | --- |
-| Original protocol specification, codecs, portable reference implementations and their standalone tests | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) for the exact paths in [protocol-kit.json](https://github.com/kafka-esq/the-forum/blob/main/packaging/protocol-kit.json). The build uses this same list to produce a separate, testable kit. |
-| Remaining original application and service source, scripts, operator guides and tests | [AGPL-3.0-only](https://opensource.org/license/agpl-3.0) to keep network-facing modifications available to people using them. Section 13 describes the corresponding-source offer for modified network versions. |
-| Bundled pages and executables | Retain notices for every incorporated component. Provide matching source, exact build scripts and installation information. Verify that the source offer reaches both network users and download recipients. |
-| Original screenshots, illustrations, icons, PDFs and third-party material | Confirm origin, authorship, trademark limits and redistribution rights separately. A software licence on a directory cannot establish rights in every image. |
-| Posts, identities, community data and user backups | Outside the proposed grant. Do not include them in code releases. |
+| The protocol, reference implementations and associated tests | [Apache-2.0](../LICENSES/Apache-2.0.txt) covers the original material in the [46 listed files](../packaging/protocol-kit.json), including the Python terminal. The extracted kit names the same paths in `PROTOCOL-FILES.json`. Its adapted instructions use the same licence. |
+| The Forum app, website, services and other original software and guides | [AGPL-3.0-only](../LICENSES/AGPL-3.0-only.txt) covers the other original software and written guides. Combined application builds retain the notices for the components they incorporate. |
+| Artwork, screenshots, image assets, branding, icons or PDF publications | Excluded. Obtain permission or substitute your own, including any embedded graphics, before redistributing them. The kit can be used independently of the app’s graphics. |
+| Conversations, personal data, login material or backups | Excluded. Never share a working folder as source. |
+| Third-party components | Each keeps its own terms. See the table below. |
 
-The two software licences would cover different file sets. The proposal does not give a choice between licences for the same file. The kit manifest is the planned boundary. An independently implemented client need not import the reference application's source.
+## Get the matching code
 
-## Evidence and gaps
+[2.21.0 source](https://github.com/kafka-esq/the-forum/tree/source/2.21.0) · [Build record and checksums](https://github.com/kafka-esq/the-forum/blob/main/RELEASES.md) · [Contribution policy](../CONTRIBUTING.md)
 
-At the 2.11 baseline the GitHub connector returned 28 commits back to the initial constitution. The local working history uses the labels Common Room and Codex. Neither author strings nor repository ownership establish chain of title. Check any contributed work, employment or assignment terms, code generation inputs, artwork and copied material with the rights holder. The repository contains third-party notices. They must continue to accompany the relevant distributions.
+Choose **Source code and licences** on the welcome screen, in Settings or on the website board. Following the link opens GitHub and contacts that service. The offline app does not need GitHub to run. The standalone client carries licence texts in its HTML source. The website and Linux archives include a clean portable source ZIP in `source/`. The portable kit itself contains source, locked JavaScript dependencies, tests and build scripts.
+
+For an offline rebuild, extract a fresh portable ZIP. With Node 24, Python 3.12 and a checksum tool, run these commands in its root.
+
+```sh
+sha256sum --check --quiet SHA256SUMS
+node build.mjs
+python3 packaging/build-portable.py
+```
+
+See the [Linux build instructions](../README.md) for the separate Node runtime and system tools. Keep the pristine ZIP. Do not distribute a directory you used to start a peer.
+
+## When running a modified service
+
+Offer every remote user the corresponding source of the modified version at no charge as required by [section 13](https://www.gnu.org/licenses/agpl-3.0.html#section13). Include modifications, build scripts and installation information as applicable. Keep attribution and licence notices and mark changes. Replace the upstream source address in `src/screen.js`, `build.mjs` and `board/index.html` with your own stable address. Update the associated tests and worksheet if you distribute it. Rebuild and check that the link works without signing in or disclosing a private session URL. Keep credentials, private data and administrative files out of the source offer. Serve only intended public files.
+
+## Third-party software
 
 | Input | Where terms are retained |
 | --- | --- |
@@ -27,23 +41,6 @@ At the 2.11 baseline the GitHub connector returned 28 commits back to the initia
 | Terminal transport and test environment | [Playwright Python](https://github.com/microsoft/playwright-python/blob/main/LICENSE) and [Chromium](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) are installed independently. Review the exact builds and bundled third-party terms before redistributing either. |
 | Python cryptography and libsodium | External dependencies. See [cryptography terms](https://github.com/pyca/cryptography/blob/main/LICENSE) and [libsodium terms](https://github.com/jedisct1/libsodium/blob/master/LICENSE). Review again before redistribution. |
 
-## Verify a beta archive
+## Check an archive
 
-Each archive carries the same [status note](../packaging/RIGHTS.txt) and a copy of the proposed path list named `PROTOCOL-FILES.json`. Both are covered by its `SHA256SUMS`. Use the release record to match the archive to the tested build source. Start with a clean checkout of that revision and install the locked dependencies with `npm ci --ignore-scripts`. Verify the archive digest before extracting and checking its contents.
-
-For example, from the checkout, with `KIT` pointing to the extracted protocol kit folder, run
-
-```sh
-(cd "$KIT" && sha256sum --check SHA256SUMS)
-node packaging/check-notices.mjs protocol "$KIT"
-```
-
-The check compares the proposed list with the actual protocol kit, including its metadata files. It compares all non-Markdown implementation files to that checkout. Packaging rewrites some documentation links for readers outside the repository. For the other archives substitute `portable`, `website` or `linux` and use the matching folder. Those checks compare the shipped notices and the notices inside the browser source. The Linux comparison also requires the same official Node distribution used to compile it. These checks cannot establish ownership or grant permission.
-
-## Before switching the licence on
-
-1. Record rights-holder authorization for the exact scope. Resolve uncertain contributions or exclude them. Confirm the treatment of artwork and documentation.
-2. Add the approved full licence texts, path-specific notices, package metadata and contributor guidance together. Remove pending-language consistently. Check derivative bundles and notices in the source, application, website, Linux archive and independent kit.
-3. Ship corresponding source for the exact distributed version with reproducible build steps. Verify the source offer from the installed app and modified network services, including under offline operation. Document exclusions and third-party requirements. Preserve the rights statement alongside immutable release evidence.
-
-The review is a preparation step. It cannot resolve ownership or substitute for the rights holder's decision.
+Verify its digest against the release record first. In the extracted package, check `SHA256SUMS`. From a checkout of the same version with dependencies installed, run `node packaging/check-notices.mjs protocol /path/to/extracted-kit`. Use `portable`, `website` or `linux` for the other packages. The Linux check uses the same Node 26.15.1 distribution as the build. These checks compare the files to the release inputs. They cannot establish the rights to new contributions.

@@ -113,6 +113,23 @@ test('private board gates both reads and writes and only exposes its own assets'
   assert.equal(first.restricted,false);
 });
 
+test('the board offers matching source without a board code or referrer', async t => {
+  const {address} = await fixture(t).start();
+  const response = await fetch(address+'/index.html?theme=dark&source=ignored');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('referrer-policy'),'no-referrer');
+  assert.equal(response.headers.get('x-dns-prefetch-control'),'off');
+  const html = await response.text();
+  // The static link remains outside both the invitation gate and the room.
+  const footer = html.slice(html.lastIndexOf('</section>'),html.indexOf('</main>'));
+  const link = footer.match(/<a\b[^>]*>Source code and licences<\/a>/)?.[0];
+  assert(link);
+  assert.equal(link.match(/href="([^"]+)"/)?.[1], 'https://github.com/kafka-esq/the-forum/tree/source/2.21.0');
+  assert.match(link, /target="_blank"/);
+  assert.match(link, /rel="noopener noreferrer"/);
+  assert.match(link, /referrerpolicy="no-referrer"/);
+});
+
 test('only explicitly published boards allow anonymous cross-origin feed reads', async t => {
   const a = fixture(t), b = fixture(t), writer = await signer();
   const board = await a.start({publicAccess:true,follow:true,keys:[writer.id]});

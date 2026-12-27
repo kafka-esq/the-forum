@@ -1,22 +1,32 @@
-"""Build from a Git checkout after npm ci --ignore-scripts and node build.mjs."""
+"""Build from a Git checkout or a pristine portable source package."""
+import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import posixpath
+import stat
 import subprocess
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
+NOTICES = {
+    "LICENSE": "LICENSE",
+    "LICENSES/Apache-2.0.txt": "LICENSES/Apache-2.0.txt",
+    "LICENSES/AGPL-3.0-only.txt": "LICENSES/AGPL-3.0-only.txt",
+    "RIGHTS.txt": "packaging/RIGHTS.txt",
+    "PROTOCOL-FILES.json": "packaging/protocol-kit.json",
+}
 # Never copy an entire working directory, profile or dependency tree.
 TOP = set("""
 .gitattributes .gitignore CLI.md CONSTITUTION.md GOVERNANCE.md PROTOCOL.md README.md
 Common-Room-Client.html Common-Room.html Governance-Lab.html Memory-Lab.html
 advanced.html index.html app.webmanifest
 apple-touch-icon.png icon-192.png icon-512.png build.mjs peer.mjs carrier.mjs sw.js
-package-lock.json package.json
+package-lock.json package.json CONTRIBUTING.md bench/group-consent.py
 """.split())
 LAUNCHERS = {"Start-Common-Room." + suffix for suffix in ("sh", "command", "cmd")}
 BOARD = {"board/" + name for name in
@@ -41,12 +51,20 @@ SOURCE = re.compile(
 
 def read(name):
     file = ROOT / name
-    if file.resolve() != file or not file.is_file():
+    if not file.is_relative_to(ROOT) or file.resolve() != file or not file.is_file():
         raise SystemExit(f"Missing or linked release file: {name}")
     return file.read_bytes()
 
 
-def portable():
+def inventory():
+    if (ROOT / ".git").exists():
+        return subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+    # The portable archive can reproduce itself without a checkout. Never
+    # glob a user's extracted directory for new files or use a parent repo.
+    return [row[66:] for row in read("SHA256SUMS").decode().splitlines()]
+
+
+def portable_files():
     manifest = json.loads(read("package.json"))
     version = manifest["version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -60,8 +78,12 @@ def portable():
         if dep["name"] != name or dep["version"] != pin:
             raise SystemExit(f"Expected {name}@{pin}. Run npm ci --ignore-scripts.")
         runtime.update(prefix + asset for asset in ["package.json", *assets])
-    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    names = set(json.loads(read("packaging/protocol-kit.json"))) | {"interop/README.md","interop/desktop.mjs","interop/mail.py","interop/travel.py","interop/pocket.py","interop/pocket.md"} | TOP | PACKAGING | BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)}
+    tracked = set(inventory())
+    protocol = set(json.loads(read("packaging/protocol-kit.json")))
+    if not protocol <= tracked:
+        raise SystemExit("Protocol files must be in the source inventory.")
+    names = (protocol | {"interop/README.md", "interop/desktop.mjs"} | TOP | PACKAGING |
+             BOARD | CLIENT | runtime | {n for n in tracked if SOURCE.fullmatch(n)})
     if (ROOT / "BETA.md").exists():
         names.add("BETA.md")
     missing = set(json.loads(read("packaging/sea.json"))["assets"].values()) - names
@@ -133,11 +155,22 @@ Use sample messages on a trusted network. All members can read group
 posts. The website board operator can read posts on that board.
 This software has not had an independent security audit.
 
+SOURCE AND LICENCES
+
+This folder includes the matching source, build scripts and JavaScript
+dependencies. Use a fresh copy to rebuild. Run node build.mjs, then
+python3 packaging/build-portable.py. See RIGHTS.txt and LICENSE for
+the Apache-2.0 and AGPL-3.0-only file sets and exclusions.
+
 Open Common-Room.html for a separate browser simulation.
 SHA256SUMS lists the SHA-256 digest of each extracted file.
 https://github.com/kafka-esq/the-forum
 """.encode()
-    archive_folder(files, f"The-Forum-{version}-portable")
+    return files, version
+
+
+def portable(files, version):
+    source = archive_folder(files, f"The-Forum-{version}-portable")
     protocol_kit(files, version)
     kit_files = BOARD | {
         "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/profile-restore.png", "docs/images/connect-together.png",
@@ -153,6 +186,7 @@ https://github.com/kafka-esq/the-forum
         "docs/browser-protocol.md", "test/courier.test.mjs", "docs/qr-notices.md"
     }
     site = {name: files[name] for name in kit_files}
+    site[f"source/The-Forum-{version}-portable.zip"] = source
     for name in list(site):
         if name.startswith("docs/") and name.endswith(".md"):
             site[name] = site[name].replace(
@@ -208,14 +242,18 @@ site. Read docs/meet.md for the privacy implications, limits and setup.
 
 TweetNaCl.js is bundled in the browser client. See TWEETNACL-LICENSE.txt.
 See docs/qr-notices.md for QR library credits and licences.
-The original code has no project-wide open-source licence grant yet.
+See RIGHTS.txt and LICENSE for the Apache-2.0 and AGPL-3.0-only file sets
+and exclusions. The matching source and build scripts are in
+source/The-Forum-{version}-portable.zip. Extract it separately to rebuild.
+If offering source to users, share the pristine archive or matching source
+for your changes. Never publish a working directory or private data.
 Development notes and full tests are at https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(site, f"The-Forum-{version}-website")
 
 
 def protocol_kit(files, version):
-    # This allowlist also records the proposed boundary for independent clients.
+    # This allowlist is the Apache-2.0 boundary for independent clients.
     names = json.loads(files["packaging/protocol-kit.json"])
     if not names or names != sorted(set(names)):
         raise SystemExit("Review protocol-kit.json for repeated or missing files.")
@@ -259,40 +297,87 @@ Run the offline Python checks with
 
 This kit does not connect separate membership systems. A client must
 implement admission and transport as well as verify the signed bytes.
-Use disposable keys and test messages. The proposed Apache-2.0 terms
-await rights-holder confirmation. This preview grants no new rights.
+Use disposable keys and test messages.
+
+The original code and guides listed in PROTOCOL-FILES.json and this
+START-HERE.txt are licensed under Apache-2.0. The AGPL-3.0-only text is
+included for reference to the rest of the project. See LICENSE and
+RIGHTS.txt for scope, exclusions and third-party notices.
 """.encode()
     archive_folder(kit, f"The-Forum-{version}-protocol-kit")
 
 
-def archive_folder(files, folder):
-    files["RIGHTS.txt"] = read("packaging/RIGHTS.txt")
-    files["PROTOCOL-FILES.json"] = read("packaging/protocol-kit.json")
-    files["START-HERE.txt"] += b"\nSee RIGHTS.txt for software notices and the pending licence decision.\n"
+def contents(files):
+    files = {**files, **{dest: read(name) for dest, name in NOTICES.items()}}
     files["SHA256SUMS"] = "".join(
         f"{hashlib.sha256(files[name]).hexdigest()}  {name}\n" for name in sorted(files)
     ).encode()
+    return files
+
+
+def bundle(files, folder):
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as package:
+        for name, content in sorted(contents(files).items()):
+            # ZipInfo defaults to a fixed date. Set Unix modes even on Windows.
+            entry = zipfile.ZipInfo(f"{folder}/{name}")
+            entry.create_system = 3
+            entry.external_attr = (0o100755 if name.endswith((".sh", ".command", ".cmd")) else 0o100644) << 16
+            package.writestr(entry, content, zipfile.ZIP_DEFLATED, compresslevel=9)
+    return output.getvalue()
+
+
+def archive_folder(files, folder):
+    raw = bundle(files, folder)
     DIST.mkdir(exist_ok=True)
     output = DIST / (folder + ".zip")
     with tempfile.TemporaryDirectory(dir=DIST) as scratch:
         archive = Path(scratch) / output.name
-        with zipfile.ZipFile(archive, "w") as package:
-            for name, content in sorted(files.items()):
-                # ZipInfo defaults to a fixed date. Set Unix modes even on Windows.
-                entry = zipfile.ZipInfo(f"{folder}/{name}")
-                entry.create_system = 3
-                entry.external_attr = (0o100755 if name.endswith((".sh", ".command", ".cmd")) else 0o100644) << 16
-                package.writestr(entry, content, zipfile.ZIP_DEFLATED, compresslevel=9)
+        archive.write_bytes(raw)
         with zipfile.ZipFile(archive) as package:
             if package.testzip() is not None:
                 raise SystemExit("ZIP integrity check failed.")
-        digest = f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {output.name}\n"
+        digest = f"{hashlib.sha256(raw).hexdigest()}  {output.name}\n"
         archive.replace(output)
         checksum = Path(scratch) / (output.name + ".sha256")
         checksum.write_bytes(digest.encode())
         checksum.replace(DIST / checksum.name)
     print(digest, end="")
+    return raw
+
+
+def check_source(files, folder, archive):
+    if archive.is_dir():
+        for name, data in contents(files).items():
+            item = archive / name
+            if item.resolve() != item or item.read_bytes() != data:
+                raise SystemExit(f"Portable source mismatch: {name}")
+        return
+    # Inspect the nested ZIP in place. Do not extract or run packaged code.
+    expected = {f"{folder}/{name}": data for name, data in contents(files).items()}
+    with zipfile.ZipFile(archive) as package:
+        if sorted(package.namelist()) != sorted(expected):
+            raise SystemExit("Embedded source inventory differs from the release.")
+        for item in package.infolist():
+            data = expected[item.filename]
+            if (not stat.S_ISREG(item.external_attr >> 16) or item.file_size != len(data)
+                    or package.read(item) != data):
+                raise SystemExit(f"Embedded source mismatch: {item.filename}")
 
 
 if __name__ == "__main__":
-    portable()
+    parser = argparse.ArgumentParser(description=__doc__)
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--source-only", type=Path, metavar="DIRECTORY")
+    options.add_argument("--check-source", type=Path, metavar="ZIP_OR_DIRECTORY")
+    args = parser.parse_args()
+    files, version = portable_files()
+    folder = f"The-Forum-{version}-portable"
+    if args.source_only:
+        # Independent of the portable build, including its dist/ outputs.
+        args.source_only.mkdir()
+        (args.source_only / (folder + ".zip")).write_bytes(bundle(files, folder))
+    elif args.check_source:
+        check_source(files, folder, args.check_source)
+    else:
+        portable(files, version)

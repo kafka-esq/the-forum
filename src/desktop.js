@@ -190,7 +190,8 @@ function settings(){
     (mode!=='preview'&&!localOnly?tab('export','Take my posts','Save only what you wrote','folder'):'')+
     (mode!=='preview'?tab('check-record','Check a signed post','Verify a file on this device','check'):'')+
     (mode==='desktop'?liveSettings():mode==='web'?tab('link-peer','Link to my computer','Open my existing group','qr')+tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
-    '<p class="sub">Your profile and messages live in this browser. Clearing site data removes them. Anyone with this browser profile can use the account.</p>'+button('demo','Show me around','link','help'):button('end-demo','Leave example','primary')));
+    '<p class="sub">Your profile and messages live in this browser. Clearing site data removes them. Anyone with this browser profile can use the account.</p>'+button('demo','Show me around','link','help'):button('end-demo','Leave example','primary'))+
+    '<footer class="sub"><p>The Forum '+esc(SOURCE_VERSION)+' · Offline? See RIGHTS.txt in the kit.</p>'+sourceLink+'</footer>');
   if($('remember-drafts'))$('remember-drafts').onchange=async e=>{
     const option=e.target;
     option.disabled=true;

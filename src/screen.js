@@ -107,8 +107,9 @@ const img=r=>r.dm||r.peer?avatar(r.peer||r.dm):'<span class="pic">'+ic(r.format=
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
 const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':new Date(t).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
+const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/source/'+encodeURIComponent(SOURCE_VERSION)+'" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
 function welcome(content){
-  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+'</div></div></div></div>';
+  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
 }
 function home(){
   const invitation=incoming;

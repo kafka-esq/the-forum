@@ -21,7 +21,7 @@
 | Make decisions | Signed proposals, leadership replacement, one vote per eligible key | Unique participation without universal IDs, private ballots, community device rules and disclosed automation |
 | Move a browser identity | [Check a backup and restore offline](first-conversation.md#move-your-browser-profile) into an empty profile | Physical device file handling, recovery-key usability, independent review and revocation of compromised copies |
 | Recover | [Save, check and restore](backup.md) an encrypted desktop backup from setup | Audited replacement procedure for lost keys, independent factors and optional trusted peers |
-| Choose another client | [Independent Python file client](../interop/pocket.md) for pairs and active groups, mail checks, website reader | Larger groups, further independent implementations, desktop and website integration, licensing |
+| Choose another client | [Independent Python file client](../interop/pocket.md) for pairs and active groups, mail checks, website reader | Larger groups, further independent implementations, desktop and website integration |
 
 [Try the first conversation](first-conversation.md) · [Measure a voluntary return separately from a scheduled test](adoption.md) · [24-peer mixed-version trial](../bench/PrivateRequests.md)
 
@@ -32,6 +32,6 @@ Use the [offline device worksheet](device-check.html) for paired trials. Keep ph
 1. Reproduce the [private beta exercises](../BETA.md) on actual Android, iOS, Linux, macOS and Windows devices. Include a keyboard user, a screen reader, large text and a test with limited connectivity.
 2. Have independent reviewers assess the [privacy boundaries](privacy.md), device approval, storage and recovery. Design for future key exposure and removal of members before recommending sensitive use.
 3. Repeat the routing, interruption, governance and mailbox trials under churn on multiple machines. Record who saw which messages and who missed them, including a participant returning after a long absence.
-4. Resolve release-blocking failures, document remaining limitations in the release record and confirm that a new operator can deploy and restore a group from the instructions. Check third-party and project licences before wider distribution.
+4. Resolve release-blocking failures, document remaining limitations in the release record and confirm that a new operator can deploy and restore a group from the instructions. Check that [source, notices and exclusions](rights.md) match what is distributed. Clear or replace excluded assets before wider redistribution.
 
 The [component map](components.md) links each part to its reference technology and tests. The [constitution](../CONSTITUTION.md) rules out extra voting weight for popularity, infrastructure or storage. A linked screen shares one vote with its computer. A person can still control multiple separately admitted keys.

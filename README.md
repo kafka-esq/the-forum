@@ -57,7 +57,11 @@ Extra storage earns no extra votes. Members can replace their leader. **Take my 
 
 The protocol is the agreement between implementations. A network exists when compatible peers exchange records. If everyone logs off, their stored copies can survive until they reconnect. A post lost from every device cannot be recovered from the rules alone.
 
-The original project code has no open-source licence grant yet. The [licence proposal](docs/precedents.md#licence-decision-pending) distinguishes the application from a future implementation kit. Included third-party software retains its own terms.
+### Source code and licences
+
+Build independent clients with the [Apache-2.0 protocol kit](packaging/protocol-kit.json). The rest of the original software and guides use AGPL-3.0-only. If you modify the application for a network, offer the matching source to its users. These grants exclude artwork, branding, images, PDFs and user data. Third-party works retain their own terms.
+
+[Licence scope](LICENSE) · [Source and notices](docs/rights.md) · [Contributing](CONTRIBUTING.md)
 
 ### Build a discussion site
 

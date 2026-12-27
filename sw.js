@@ -2,7 +2,7 @@
 // build.mjs stamps the client type, final asset bytes and worker logic into the release.
 const scope = self.registration.scope;
 const prefix = 'common-room-shell:' + scope + ':';
-const release = 'desktop-3c964315108e3c31a23f45c0faf35bc79e6b3a2de72beeaa8c09892eb928eaa4';
+const release = 'desktop-073a8606f81ec83fc7c94281fd2d7b00f733019cf8431b5fc17d04480bd1c893';
 const files = ["./","./index.html","./Memory-Lab.html","./Governance-Lab.html","./app.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./advanced.html","./Common-Room-Client.html"];
 const version = prefix + release;
 const assets = new Set(files.map(path => new URL(path, scope).href));
@@ -31,6 +31,15 @@ self.addEventListener('activate', event => {
       .map(name => caches.delete(name)));
     await self.clients.claim();
   })());
+});
+
+// A late window can ask the active worker for control once it is ready.
+// The fixed signal contains no URL, invitation, user data or cache commands.
+self.addEventListener('message', event => {
+  if (event.data === 'forum-claim-v1' && event.origin === self.location.origin &&
+      event.source?.type === 'window' && event.source.url.startsWith(scope)) {
+    event.waitUntil(self.clients.claim());
+  }
 });
 
 async function loadAsset(url) {

@@ -228,7 +228,14 @@ let repaintTimer,parts=[];
 async function boot(){
   const fragment=location.hash;
   if(fragment){try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
-  if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('Offline installation unavailable. Keep this tab open.'));
+  if('serviceWorker'in navigator&&location.protocol!=='file:'){
+    const workers=navigator.serviceWorker;
+    workers.register('./sw.js').then(()=>workers.ready).then(registration=>{
+      // A second tab can begin loading before the worker takes over and
+      // finish after its initial claim. Preserve the invitation and drafts.
+      if(!workers.controller)registration.active?.postMessage('forum-claim-v1');
+    }).catch(()=>toast('Offline installation unavailable. Keep this tab open.'));
+  }
   if(DESKTOP){
     if(!companion&&/^#key=[\w-]{43}$/.test(fragment))lock=fragment.slice(5);
     else try{lock=sessionStorage.getItem(authKey)||'';}catch{}

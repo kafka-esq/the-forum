@@ -47,6 +47,8 @@ jobs:
           python -Bu browser-tests/profile-upgrade.py .previous-beta/dist/web dist/web
           python -Bu browser-tests/cold-start.py
           python -Bu browser-tests/welcome-race.py
+          python -Bu browser-tests/worker-claim.py
+          python -Bu browser-tests/source.py
           python -Bu browser-tests/names.py
       - name: Exercise the installed website and Python kits on loopback
         run: |

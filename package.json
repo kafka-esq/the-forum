@@ -2,6 +2,7 @@
   "name": "common-room",
   "version": "2.21.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
     "node": "^22.13.0 || >=24"

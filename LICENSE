@@ -1,0 +1,43 @@
+The Forum software licences
+
+Copyright 2026 The Forum contributors
+
+The rights holders license original work in this revision under the terms
+below. The path lists describe separate grants, not a choice of licences
+for the same work. The complete terms are included in LICENSES/.
+
+Apache License, Version 2.0 (SPDX Apache-2.0)
+
+The original work in each path listed in packaging/protocol-kit.json is
+licensed under the Apache License, Version 2.0. In distributed kits the
+same list is called PROTOCOL-FILES.json. This includes the protocol kit's
+adapted copies of those guides and the kit's own start instructions.
+See LICENSES/Apache-2.0.txt. You may obtain a copy at
+https://www.apache.org/licenses/LICENSE-2.0 .
+
+GNU Affero General Public License, version 3 only (SPDX AGPL-3.0-only)
+
+The remaining original software and written guides in this revision are
+free software. You can redistribute and/or modify them under the terms of
+the GNU Affero General Public License as published by the Free Software
+Foundation, version 3 only. See LICENSES/AGPL-3.0-only.txt and
+https://www.gnu.org/licenses/agpl-3.0.html .
+
+This includes the application, web services, build tools, tests and
+operator documentation outside the Apache list. Combined applications
+are distributed under AGPL-3.0-only. Incorporated components keep their
+own terms. Combining a kit component with the application does not take
+away the separate Apache grant for that component.
+
+Exclusions
+
+These grants exclude artwork, illustrations, screenshots, branding,
+icons, image assets and PDF publications. No trademark rights are granted.
+Third-party works, dependencies and licence texts retain their own terms.
+Posts, user content, personal information, identities, credentials and
+backups are outside both grants. An excluded work remains separate even
+when displayed by the software or embedded in a generated page.
+
+The software is distributed WITHOUT ANY WARRANTY, including the implied
+warranties of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE, to the
+extent permitted by law. See the applicable licence for full terms.

@@ -1,13 +1,25 @@
 THE FORUM  /  PRIVATE BETA  /  SOFTWARE NOTICES
 
-The original project has no approved open-source licence yet. This preview
-does not grant new rights. Third-party software retains its own terms.
+See LICENSE for the grants and exclusions. LICENSES/ contains both full
+licence texts. Each grant covers a different set of original works.
 
-PROTOCOL-FILES.json lists the source paths under consideration for a
-separate implementation kit. It is the same list as packaging/protocol-kit.json
-in this revision. It describes a proposal, not permission to redistribute.
-Other packages may include only some of those paths. The protocol kit
-adapts links in its Markdown guides for use outside the full repository.
+Apache-2.0 covers the original code and guides in PROTOCOL-FILES.json.
+This is the same list as packaging/protocol-kit.json in the source.
+The protocol kit's adapted guide links and its own START-HERE.txt are
+also covered by Apache-2.0.
+
+AGPL-3.0-only covers the remaining original software and written guides,
+including the applications, services, build scripts and operator guides.
+
+Artwork, screenshots, branding, icons, other image assets, PDFs and user
+data are excluded. Third-party software retains its own terms.
+
+Matching source
+
+  The portable package contains the source, build scripts and runtime
+  JavaScript dependencies. The website and Linux packages each include
+  that portable ZIP in source/. Use a fresh copy to rebuild. Never share
+  a folder containing private profiles, keys, messages or backups.
 
 Where to find the third-party terms in each package
 
@@ -27,7 +39,5 @@ Where to find the third-party terms in each package
     and the notices supplied with that distribution.
 
 The browser client includes the QR and TweetNaCl.js notices in its source.
-SHA256SUMS covers this note and the list of proposed protocol paths.
-To identify the source revision, match the package name and digest to
-RELEASES.md in https://github.com/kafka-esq/the-forum. Read docs/rights.md
-at that revision for the draft proposal, exclusions and unresolved questions.
+SHA256SUMS covers the notices, licence texts, protocol file list and
+the matching source where included.

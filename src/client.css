@@ -51,8 +51,10 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .brandhero .brand{font-size:2.28rem;line-height:1.12}
 .logo{flex-shrink:0;width:1.8em;height:1.8em;color:var(--accent)}.brandhero .logo{color:inherit;width:1.32em;height:1.32em}
 .welcome .form{padding:clamp(1.7rem,4.2vw,4.1rem);align-self:center;gap:1.35rem}
-.form .stack button{width:100%}.form .foot{display:flex;gap:.4rem;justify-content:center;font-size:.9rem;align-items:center}
+.form .stack button{width:100%}.form .foot{display:flex;flex-wrap:wrap;gap:0 .4rem;justify-content:center;font-size:.9rem;align-items:center}
 .form .foot button{font-size:.85rem;font-weight:530;padding:.5rem;color:var(--muted)}
+.source-link{display:flex;border-radius:.65rem;scroll-margin-block:1rem;align-items:center;justify-content:center;width:100%;min-height:44px;text-align:center;overflow-wrap:anywhere;font-size:.85rem;font-weight:530;line-height:1.45}
+#sheet footer.sub{text-align:center;overflow-wrap:anywhere}
 .form h1{font-size:clamp(1.7rem,3.1vw,2.4rem);max-width:14em}
 .help,.notice,#problem{border-radius:.95rem;padding:.85rem 1rem;background:var(--tint);color:var(--high);font-size:.9rem;line-height:1.5;overflow-wrap:anywhere}
 .notice,#problem{color:var(--warn);background:var(--warm)}
@@ -235,7 +237,6 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
  :root .welcome .brandhero{min-width:0;padding:0}
  :root[data-appearance=plain] .welcome .brandhero{padding:12px}
  .form,.empty,#sheet-body{overflow-wrap:anywhere}
- .form .foot{flex-wrap:wrap}
  .form h1{font-size:1.3rem}
  .brandhero .brand{font-size:1.2rem}
  .sidebar>header{padding-inline:12px;gap:6px}

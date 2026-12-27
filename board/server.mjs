@@ -103,6 +103,7 @@ async function startBoard({directory,port=8090,base='',site='',title='Community 
   const server=createServer({requestTimeout:12000,headersTimeout:10000},async(req,res)=>{
     res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; frame-ancestors 'self'"+(site?' '+site:'')+"; frame-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'none'");
     res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('X-DNS-Prefetch-Control','off');
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
     function json(status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body));}

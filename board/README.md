@@ -69,6 +69,14 @@ To approve a writer, have them choose **Your name**, save a name, then select th
 - **Server.** Protect `board.json`, which contains the board identifier and invitation code, and `topics.jsonl`, which contains signed posts, names and replies in plain text. Use local storage. The server takes an exclusive lock on the board directory while running. Stop the server before copying the directory. On a journal error preserve both files, check disk space and restore a known good backup in a fresh directory. The server refuses incomplete records and never removes them automatically. Restore both files together. Losing the configuration prevents the journal from reopening under the original identity. Never share the data directory.
 - **Capacity.** This implementation loads the journal in memory, reads pages of 100 posts and accepts up to 10,000 posts by default. A page refreshes every 15 seconds when visible and outside a reply. A single network address shares the request budget for posting and failed code checks. With a reverse proxy that may mean everyone shares one budget. Test with a small group first. This service has no full moderation console, automatic backups or independent security audit.
 
+## Source code and licences
+
+The **Source code and licences** link below the board works before and after entry, including inside an iframe. It opens the source for this version on GitHub in a new tab. The link includes no board address, invitation code or user data. GitHub receives a normal web request when you open it.
+
+The original board application uses AGPL-3.0-only. The original protocol files listed in `packaging/protocol-kit.json` in the source tree use Apache-2.0. These grants exclude artwork, third-party material and user data.
+
+If you modify the board, update the link in `board/index.html` and its check in `test/board.test.mjs` to point to the complete corresponding source for the version you run. Keep it available to every visitor without a login or charge. Publish from a clean source tree. Keep invitation codes, keys, profiles and the board data directory private.
+
 ## Build another reader
 
 Use `GET /posts?after=0` and follow the numeric `next` cursor until it equals `total`. On restricted boards use the HTTP header `Authorization: Bearer <code>`. Each returned row has `event`, `name` and `proof`. Verify the event with [the shared post codec](../src/core.mjs), check the expected board ID and require each non-null parent ID to refer to a previously verified post. Verify the name proof using the author’s public key over the UTF-8 bytes of the following JavaScript expression.
