@@ -7,6 +7,9 @@ import WebKit
 @MainActor
 final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
     private weak var presenter: UIViewController?
+    #if targetEnvironment(simulator)
+    private var cancellations = 0
+    #endif
     private var current: WKDownload?
     private var staged: URL?
     private weak var picker: UIDocumentPickerViewController?
@@ -125,7 +128,10 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
         panel.isModalInPresentation = true
         picker = panel
         stage("presenting")
-        presenter.present(panel, animated: true) { [weak self] in self?.stage("presented") }
+        presenter.present(panel, animated: true) { [weak self, weak panel] in
+            guard let self, let panel, panel === self.picker else { return }
+            self.stage("presented")
+        }
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -134,11 +140,18 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
 
     func documentPicker(_ controller: UIDocumentPickerViewController,
                         didPickDocumentsAt urls: [URL]) {
-        if controller === picker { clear() }
+        guard controller === picker else { return }
+        clear()
+        stage("saved")
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        if controller === picker { clear() }
+        guard controller === picker else { return }
+        clear()
+        #if targetEnvironment(simulator)
+        cancellations += 1
+        stage("cancelled-\(cancellations)")
+        #endif
     }
 
     private func fail(_ download: WKDownload, tooLarge: Bool = false) {

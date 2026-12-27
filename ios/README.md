@@ -4,7 +4,7 @@
 
 The earlier [simulator run](https://github.com/kafka-esq/the-forum/actions/runs/52089434110) recovered the same comparison code on relaunch. The first attempt to export a card failed to find a Files picker. This revision retests that handoff with the 2.22.2 browser client. No physical device result is implied.
 
-Two subsequent simulator runs on this branch reached the native export presentation after recovery. In [the first run](https://github.com/kafka-esq/the-forum/actions/runs/52091597037), Save appeared but the test did not find Cancel. In [the second](https://github.com/kafka-esq/the-forum/actions/runs/52093881484), Save did not appear within the test window. The test still requires an actual dismissal and a second export. A presentation callback alone cannot verify either. Physical iPhone testing remains open.
+Two subsequent simulator runs on this branch reached the native export presentation after recovery. In [the first run](https://github.com/kafka-esq/the-forum/actions/runs/52091597037), Save appeared but the test did not find Cancel. In [the second](https://github.com/kafka-esq/the-forum/actions/runs/52093881484), Save did not appear within the test window. [Another run](https://github.com/kafka-esq/the-forum/actions/runs/52096082696) stopped at the immediate nickname check, before reaching the picker. The test now waits for WebKit to report the exact typed nickname. It requires a separate [cancellation callback](https://developer.apple.com/documentation/uikit/uidocumentpickerdelegate/documentpickerwascancelled(_:)) for each attempt and checks for Save on both presentations. A presentation callback alone cannot verify dismissal. Physical iPhone testing remains open.
 
 ## Open it on a Mac
 

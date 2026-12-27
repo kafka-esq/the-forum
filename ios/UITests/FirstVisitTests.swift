@@ -27,11 +27,21 @@ final class FirstVisitTests: XCTestCase {
         let nickname = web.textFields.firstMatch
         XCTAssertTrue(nickname.waitForExistence(timeout: 15), "Setup did not return")
         if !nickname.isHittable { web.swipeDown() }
+        XCTAssertTrue(nickname.wait(for: \.isHittable, toEqual: true, timeout: 15),
+                      "Cannot reach nickname field")
         nickname.tap()
         nickname.typeText("River")
+        // The WebKit accessibility snapshot can lag behind key delivery.
+        // Wait for the exact field value. Never resubmit or type twice.
+        let entered = web.textFields.matching(NSPredicate(format: "value == %@", "River")).firstMatch
+        guard entered.waitForExistence(timeout: 20) else {
+            let empty = (nickname.value as? String ?? "").isEmpty
+            print("FORUM_CHECK entry empty=\(empty) keyboard=\(app.keyboards.count > 0)")
+            XCTFail("Nickname was not entered")
+            return
+        }
         let submit = web.buttons["Continue"]
         XCTAssertTrue(submit.waitForExistence(timeout: 10))
-        XCTAssertTrue(nickname.value as? String == "River", "Nickname was not entered")
         XCTAssertTrue(submit.wait(for: \.isHittable, toEqual: true, timeout: 15),
                       "Keyboard covers Continue")
         submit.tap()
@@ -57,6 +67,7 @@ final class FirstVisitTests: XCTestCase {
     private func tryExportTwice(_ app: XCUIApplication, comparison: String) {
         // The contact card is already open. Never choose a folder or save
         // to a sync provider. The picker must be reusable after cancelling.
+        var bothShowedSave = true
         for attempt in 1...2 {
             let web = app.webViews.firstMatch
             let save = web.buttons["Save as a file"].firstMatch
@@ -66,10 +77,17 @@ final class FirstVisitTests: XCTestCase {
                           "Cannot reach Save as a file")
             save.tap()
             let filesSave = app.buttons["Save"].firstMatch
-            // The first Files extension launch after a fresh simulator boot
-            // can outlive the presenting animation. Its controls have to be
-            // visible together. A stage identifier alone cannot pass this.
-            guard filesSave.waitForExistence(timeout: 105) else {
+            // Files can finish loading after the presenting animation.
+            // A Close control behind the picker is never enough.
+            let deadline = ProcessInfo.processInfo.systemUptime + 105
+            var dismissal: XCUIElement?
+            repeat {
+                dismissal = filesCancel(in: app, web: web)
+                if dismissal != nil && filesSave.exists { break }
+                if ProcessInfo.processInfo.systemUptime >= deadline { break }
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.35))
+            } while true
+            guard let cancel = dismissal else {
                 let snapshot = app.debugDescription
                 let stages = ["navigation", "approved", "handoff", "accepted", "destination",
                               "filename", "staging", "writing", "written", "presenting", "presented"]
@@ -77,25 +95,26 @@ final class FirstVisitTests: XCTestCase {
                 let failure = snapshot.contains("Couldn’t save the file")
                 print("FORUM_CHECK export \(step) alert=\(failure)")
                 pickerState(app)
-                XCTFail("No Save action in Files on attempt \(attempt)")
+                XCTFail("No hittable Files cancel or close control on attempt \(attempt)")
                 return
             }
-            guard let cancel = filesCancel(in: app, web: web) else {
-                pickerState(app)
-                XCTFail("No named Files cancel or close control on attempt \(attempt)")
-                return
-            }
-            XCTAssertTrue(filesSave.exists, "Save disappeared before dismissal")
-            print("FORUM_CHECK picker \(attempt)")
+            let ready = filesSave.exists
+            bothShowedSave = bothShowedSave && ready
+            print("FORUM_CHECK picker \(attempt) save=\(ready)")
             cancel.tap()
-            // The underlying card has its own Close button. Wait for the
-            // native Save action to leave, then check the same card again.
+            // Only the active picker's delegate emits this unique marker.
+            // A closed web sheet or a stale callback cannot pass this test.
+            let marker = "forum-export-cancelled-\(attempt)"
+            let cancelled = app.descendants(matching: .any).matching(identifier: marker).firstMatch
+            XCTAssertTrue(cancelled.waitForExistence(timeout: 20), "Files did not confirm cancellation")
+            print("FORUM_CHECK cancelled \(attempt)")
             XCTAssertTrue(filesSave.waitForNonExistence(timeout: 15), "Files did not dismiss")
             XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 15),
                           "Contact card did not return")
             let returned = visibleComparison(in: web)
             XCTAssertTrue(!returned.isEmpty && returned == comparison, "Contact card changed after cancelling")
         }
+        XCTAssertTrue(bothShowedSave, "Files did not expose Save on both attempts")
     }
 
     // Restrict logs to categories and counts. Never report UI text,
@@ -120,7 +139,7 @@ final class FirstVisitTests: XCTestCase {
             if action.exists && action.isHittable { return action }
         }
         let actions = app.buttons.matching(named)
-        guard actions.firstMatch.waitForExistence(timeout: 8) else { return nil }
+        guard actions.firstMatch.exists else { return nil }
         let excluded = web.exists ? web.buttons.matching(named).allElementsBoundByIndex.map { $0.frame } : []
         return actions.allElementsBoundByAccessibilityElement.first { action in
             action.isHittable && !excluded.contains { $0.intersects(action.frame) }
