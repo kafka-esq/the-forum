@@ -92,7 +92,7 @@ Use short, single-line messages. Terminal line limits vary. A local save cannot 
 
 ## Start or join a group
 
-The organizer needs two saved contacts. Guests only need the organizer. You can use a browser at either end or run three terminals. For this exchange a terminal uses direct WebRTC, so it needs Chromium installed. A link through the site can carry the posts of an active group, but cannot settle membership.
+The organizer needs two saved contacts. Guests only need the organizer. You can use a browser at either end or run three terminals. Use a direct connection with Chromium installed or [exchange membership files](#use-membership-files) without a browser. A link through the site can carry the posts of an active group, but cannot settle membership.
 
 1. **Organize.** Open your profile. Choose **Manage groups → Start a group**, pick two different people and choose chat or board for everyone. Both guests see the title before they agree. Leave sensitive details out of it. Check the names and codes, then type `create`.
 2. **Exchange invitations.** Choose a saved conversation with the organizer or guest. Choose **Connect and sync shared groups** and compare codes as above. Another terminal must choose the same option. A browser contact uses **Connect together** with QR or text. Leave the link open. At the terminal, type `/groups`.
@@ -100,7 +100,21 @@ The organizer needs two saved contacts. Guests only need the organizer. You can 
 4. **Catch up.** If connecting one at a time, the organizer should reconnect with each guest after both introductions, then return to anyone still waiting after the last approval. A guest who has yet to receive the final agreement still sees **Waiting**. An interruption keeps decisions already saved. Reopen the same profile and repeat step 2.
 5. **Talk.** After everyone agrees, close the session with `/quit`. Open the profile again and select **Group only**. Write offline or connect to a member, even if the organizer is away. This leaves your private chat separate and never adds a personal contact.
 
-**Decide later or leave.** From the opening menu choose **Manage groups**. You can introduce yourself or join offline and send your decision at the next shared connection. Type `dismiss` on a proposal or `leave` on an active group to remove it and its posts from this profile. Replayed offers for that same group stay dismissed here. Other people keep their copies. Earlier backups can predate the dismissal. To change who belongs, start a new group.
+**Decide later or leave.** From the opening menu choose **Manage groups**. You can introduce yourself or join offline and send your decision by file or at the next shared connection. Type `dismiss` on a proposal or `leave` on an active group to remove it and its posts from this profile. Replayed offers for that same group stay dismissed here. Other people keep their copies. Earlier backups can predate the dismissal. To change who belongs, start a new group.
+
+## Use membership files
+
+Once the organizer has exchanged and verified cards with both guests, no live link or browser is needed. Open the same profile for each step. From **Manage groups** choose the group, type `send` and choose the recipient if asked. Check their identity and type `confirm` to write a new file. Use neutral filenames, keep them separate and send each file privately. The two public IDs are visible to anyone holding that file.
+
+To receive, select **Manage groups → Open membership file**. Give the path, check the person and group, then type `save`. A duplicate does nothing. Saving a file never supplies your introduction or join signature. Choose **Manage groups** again to decide. Use Enter to defer.
+
+1. The organizer creates a chat or board and sends a separate invitation to each guest.
+2. Each guest decides whether to type `introduce`. This allows sharing their name and public keys with the other guest. Send that decision back to the organizer.
+3. The organizer opens both replies and sends each guest the full list. Each guest checks all three identities before typing `join`.
+4. Both guests send their decisions back, even if their screen already shows an active group. The organizer returns the final agreement to anyone still waiting.
+5. Connect inside the group or [exchange encrypted posts](pocket.md#continue-a-group) separately. Membership files never carry posts. A local dismissal cannot retrieve earlier copies or notify anyone.
+
+The same files work with the 2.18 browser. Use **Use an invitation → Choose a file** there. Never share the owner profile or its recovery key. If someone is still waiting, verify which approval they lack and resend the latest applicable file. The group stays closed on any device without all three decisions.
 
 ## Move back to the browser
 

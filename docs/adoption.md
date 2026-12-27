@@ -26,6 +26,14 @@ For the optional step, ask “Can you bring a third person into the planning whi
 
 Include a keyboard user, a screen reader user, people who use larger text and people who have never installed a web app. Capture the platform and browser family, build, path, completion without help, type of help, approximate time and reason for stopping. Keep aggregate notes locally. Avoid names, messages, membership lists, images of screens, IP addresses, contact codes, invitations, keys and device identifiers. Do not ask people to pass real reports or sensitive files. No background tracking or unsolicited follow-up.
 
+## Test different schedules
+
+In a separate trial with consent, let the organizer and both guests choose when to open the app. Give them the same private way to exchange files. Use disposable profiles they have already paired, an empty board and fictional text. Keep all three people free to stop, especially after seeing the roster.
+
+Ask the organizer to include two people who cannot be online together. Let each person choose their next step without hints. Watch for the first point at which someone believes a saved file was delivered or that their group being open means everyone is ready. Ask what each guest believes the others can see before introduction and again before joining. If they need help, record where and mark that attempt as assisted. Stop the trial if anyone is about to send a profile, key or private conversation instead of membership.
+
+For the return check, let the guests decide whether to use the board for a second small task after the organizer closes the app. Record whether the choice and any later transfer were voluntary, delayed, assisted or unobserved. Never request the files or inspect the task itself. A completed setup alone cannot establish adoption.
+
 ## Current evidence
 
 For 2.14, separately ask willing pairs returning to a saved conversation whether to let their private site pass encrypted connection details. Explain the address and timing exposure before the trial. Declining is a valid result. Keep the QR and text route available. Observe whether they choose the same conversation, recognize who will see posts, compare the final code and notice a missed change without prompting. Record a stopped attempt separately from a successful return. Never collect connection details or codes.

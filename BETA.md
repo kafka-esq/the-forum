@@ -1,4 +1,4 @@
-# The Forum 2.17.0 · Private beta
+# The Forum 2.18.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -44,6 +44,8 @@ With the organizer away, give one guest a group topic and reply the other has ne
 Use a disposable profile. Follow [Move your browser profile](docs/first-conversation.md#move-your-browser-profile). Check the file before you leave the original. Restore offline into a second, unused installation. Find the same plan, reply and reconnect. Confirm the other person gets one reply under the same contact. If an invitation was declined before the backup, verify that reconnecting leaves it dismissed. Record any confusion about which file is for sharing. Never collect a backup, recovery key or screenshots containing them.
 
 ## Two different programs
+
+**On different schedules.** Ask three consenting participants to [set up a group by file](docs/first-conversation.md#invite-people-at-different-times) using sample names. After swapping cards, close the organizer’s client while the guests review the invitations. Ask one guest to postpone a decision. Check whether they can tell who sees their name before they proceed. Let each person find the next step unaided. Pay attention to the last guest whose group already looks open. Can they tell that someone else may still be waiting? Once the group opens everywhere, send one topic and one reply without the organizer. Record only volunteered friction and whether help was needed. Do not collect files or keys.
 
 On a trusted private network, have one consenting tester use the [Python terminal client](interop/live.md) and the other use the browser. Start from different identities. Stop once at comparison and check neither gained a contact. Try again, agree on a topic and reply to it. Disconnect, make separate changes offline, then reconnect and check each change appears once. Invite a third consenting tester. Try [starting a group](interop/live.md#start-or-join-a-group) once from each program. Stop between introducing yourself and joining. Come back later, check everyone’s identity and decide whether to join. Connect inside the group without adding a personal contact. If the site offers forwarding, repeat with **Exchange contact cards** on two fresh profiles. Confirm that declining leaves no contact or request. Ask each person which code verifies the card and which one approves the live connection. Check the private chat and group separately through the relay. Never collect recovery keys, invitations or copies of the conversation. Mark this developer trial separately from ordinary first-use sessions.
 

@@ -68,10 +68,13 @@ def signed_code(prefix, payload, signer):
     return prefix + encode(record).encode("ascii")
 
 
-def unpack(data, prefix, domain):
+def unpack(data, prefix, domain, *, strict=False):
     raw = data.strip()
     require(raw.startswith(prefix))
-    entry = parse(decode(raw[len(prefix):].decode("ascii")))
+    encoded = decode(raw[len(prefix):].decode("ascii"))
+    entry = parse(encoded)
+    if strict:
+        require(encoded == wire(entry))
     require(type(entry) is list and len(entry) == 2)
     body, signature = entry
     require(type(body) is list and len(body) == 5 and body[0] == domain)
@@ -115,10 +118,10 @@ def validate_post(record, rooms, members):
     verify(body, author, record["signature"])
 
 
-def make_update(event, sender, recipient, public, signer, secret, room=None):
-    prefix, domain = (b"CRP2.", UPDATE) if room is None else (b"CRG2.", GROUP_UPDATE)
+def pack_box(prefix, domain, sender, recipient, public, signer, secret, fields):
+    """Seal caller-selected fields in a signed envelope for one contact."""
     header = [domain, sender, recipient]
-    plain = wire(header + ([] if room is None else [room]) + [[event]])
+    plain = wire(header + fields)
     nonce = secrets.token_bytes(24)
     cipher = c.create_string_buffer(len(plain) + 16)
     require(len(public) == len(secret) == 32)
@@ -126,10 +129,9 @@ def make_update(event, sender, recipient, public, signer, secret, room=None):
     return signed_code(prefix, header + [encode(nonce), encode(cipher.raw)], signer)
 
 
-def open_update(path, owner, authorized, secret, room=None):
-    """Only open a file from the caller's approved contacts or one selected roster."""
-    prefix, domain = (b"CRP2.", UPDATE) if room is None else (b"CRG2.", GROUP_UPDATE)
-    body, sig = unpack(load(path, LIMIT), prefix, domain)
+def unpack_box(code, prefix, domain, owner, authorized, secret, *, strict=False):
+    """Only open an envelope for the caller's approved sender keys."""
+    body, sig = unpack(code, prefix, domain, strict=strict)
     _, sender, recipient, nonce, cipher = body
     require(recipient == owner and sender != owner and sender in authorized,
             "This update belongs to a different pair or group.")
@@ -142,11 +144,27 @@ def open_update(path, owner, authorized, secret, room=None):
         require(sodium.crypto_box_open_easy(plain, cipher, len(cipher), decode(nonce, 24),
                                             public, secret) == 0)
         data = parse(plain.raw)
+        if strict:
+            require(secrets.compare_digest(plain.raw, wire(data)))
     finally:
         c.memset(plain, 0, len(plain))
-    header = body[:3] + ([] if room is None else [room])
-    require(type(data) is list and data[:-1] == header)
-    records = data[-1]
+    require(type(data) is list and data[:3] == body[:3])
+    return sender, data[3:]
+
+
+def make_update(event, sender, recipient, public, signer, secret, room=None):
+    prefix, domain = (b"CRP2.", UPDATE) if room is None else (b"CRG2.", GROUP_UPDATE)
+    fields = ([] if room is None else [room]) + [[event]]
+    return pack_box(prefix, domain, sender, recipient, public, signer, secret, fields)
+
+
+def open_update(path, owner, authorized, secret, room=None):
+    """Only open a file from the caller's approved contacts or one selected roster."""
+    prefix, domain = (b"CRP2.", UPDATE) if room is None else (b"CRG2.", GROUP_UPDATE)
+    sender, fields = unpack_box(load(path, LIMIT), prefix, domain, owner, authorized, secret)
+    expected = [] if room is None else [room]
+    require(len(fields) == len(expected) + 1 and fields[:-1] == expected)
+    records = fields[-1]
     require(type(records) is list and len(records) <= 2000)
     # Callers still verify every event, including relay authors and duplicates.
     return sender, records

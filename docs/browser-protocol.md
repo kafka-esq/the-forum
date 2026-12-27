@@ -302,6 +302,24 @@ join = {id:p.id, signature:S_p(["common-room.pocket.join.v1", id, p.id])}
 
 The terminal stores a decision before announcing it. If an old profile is restored before its local join, a later signature returned by a peer does not replace a fresh roster review in that profile. Ignore posts until the local decision is recorded. After rejoining, the terminal can use a negotiated `RESYNC` to request inventory missed while awaiting consent. Restoring an old copy cannot recall earlier disclosures or restore later local dismissal markers. Use one active copy.
 
+### Membership files
+
+Version 2.18 lets saved contacts exchange exactly one visible consent state without a live link. This is optional. Earlier clients can still exchange live `GROUP` frames. Neither an ordinary contact card nor a group post file can convey membership.
+
+Reuse the [three-person consent records](#consent-records) and the signed NaCl box envelope for one recipient. `from` and `to` are distinct signing IDs. Verify the complete saved profile, including its encryption key and proof. Use the sender’s secret box key, the recipient’s pinned public box key and a fresh random 24-byte box nonce. This nonce is separate from the organizer’s roster nonce.
+
+```js
+domain = "common-room.pocket.group-consent.v1"
+plain = J([domain, from, to, state])
+payload = [domain, from, to, B(boxNonce), B(ciphertext)]
+file = "CRJ2." + B(J([payload, S(payload)]))
+```
+
+- Encode as compact UTF-8 JSON, preserving object field order with no duplicate keys. Use unpadded base64url. Limit the ASCII code including the prefix to 16,384 characters. Allow surrounding ASCII whitespace within a total of 16,512 bytes. Require the exact array lengths and the same domain and endpoints inside and outside. Check the recipient and pinned sender, verify the envelope signature and open the box before processing the records.
+- Only the organizer can issue an offer. Send it to one of the two pinned targets. Omit the local target list and posts. Until both guests have signed introductions, omit the other guest and use the empty string for the roster nonce. A guest may reply only to the organizer with the organizer’s records and the guest’s signed introduction. Once all introductions exist, share the full state with the nonce. A full guest reply must include that guest’s signed decision to join. Never exchange these files directly between guests.
+- Preview the proposed merge without saving it. After explicit confirmation recheck the original bytes, saved profiles and latest group state, including local dismissal and the per-organizer invitation limit. A preview is never consent to disclose a name or to join. Verify each signature even on a replay. Keep existing decisions on older valid records. Require local approval for the guest’s own introduction and join. Never apply a newer copy of that guest’s join to bypass roster review on a restored device.
+- An organizer can resend the final agreement to either guest. A group can be active on only one device while the others wait. Membership files provide no receipt or delivery service. An active group can separately exchange posts via `CRG2.` or an approved link. Public sender and recipient IDs, timing and approximate file size can link people across transfers. Use a private channel. Anyone with a copy of the relevant private keys may be able to read recorded files.
+
 ### Group delivery and departure
 
 Send the consent state before the group inventory. Use the group ID as `room` in the ordinary signed events and inventory frames. Keep group history separate from each pair’s two rooms. Send to approved connected members only. Require both the immediate sender and the event author to belong to the group. Any member can forward another’s verified event. After activation the guests can continue without the organizer through a separately approved single-group link, an approved personal connection or encrypted files.
@@ -359,6 +377,7 @@ The reference browser modules share a scope with [core.mjs](https://github.com/k
 | `await checkGroupMember(room, id, profile)`, `await attachGroup(room, id, profile, send)` | Check the active member and attach only after both confirmations. Retain the returned detach function. |
 | `await syncGroup(room, id)`, `await receiveGroup(room, id, frame)` | Exchange inventory for this room with the authenticated member. Derive both IDs from the approved session. |
 | `groupEvents(id)`, `await postGroup(id, text, parent)` | Read or write within an active group. |
+| `await packConsent(id, to)`, `await unpackConsent(code)`, `await importConsent(code)` | Export a membership file, preview, then merge after approval. Preview and import report the group ID, title, format, sender profile and whether the file adds any decisions. |
 | `await packGroup(id, to)`, `await unpackGroup(code)`, `await importGroup(code)` | Export to one member, preview, then merge on approval. |
 
 Link states are `idle`, `waiting`, `connecting`, `connected`, `closed` and `failed`. Handle the session comparison and both READY confirmations before attaching. The raw transport alone opens the channel without this UI step. Call the detach function on closure or failure. Use `link.close()` and `book.close()` on teardown. An app can keep separate link instances for separate contacts.

@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.16 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.18 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -57,16 +57,34 @@ Choose **Disconnect** in conversation details to stop this link. After closing t
 
 ## Bring one more person
 
-The three of you get a new, empty chat or board. Your earlier conversations stay between the original two people. Everyone needs browser version 2.8 or later.
+The three of you get a new, empty chat or board. Your earlier conversations stay between the original two people. For live introductions, use browser version 2.8 or later, or use the [terminal client](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md#start-or-join-a-group). Membership files need version 2.18 on both ends.
 
 1. In your private chat, open **Conversation details → Start a group**. If you have one contact, choose **Connect with one more person** and complete the invitation and safety check with them.
-2. Pick a name like “Field Notes”. Both guests see it in the invitation, so leave their names out. Choose **Chat** or **Board** and check the two names under **Review invitations**. The people and format are fixed. Select **Create and invite**. Invitations travel over your current or next live connections.
+2. Pick a name like “Field Notes”. Both guests see it in the invitation, so leave their names out. Choose **Chat** or **Board** and check the two names under **Review invitations**. The people and format are fixed. Select **Create and invite**. Either connect directly or [send invitations as files](#invite-people-at-different-times).
 3. Each guest opens the request under **Group invitations**. Ask the organizer who else is invited. **Allow introduction** lets the organizer share your nickname and public keys with that person. They may recognize you elsewhere. You can decline.
 4. Once both agree, review all three names. Open a name to check its keys. Choose **Join group** if you want to take part. The conversation opens when everyone joins. If you’re waiting, reconnect with the organizer through your private chat using **Connect together**.
 
 <img src="images/group-board.png" width="330" alt="The Field Notes board tells Ash and Mira that all three members can read their discussion of the next issue.">
 
 *An example with fictional names. Check the audience under the title before posting.*
+
+## Invite people at different times
+
+All three people can finish setup without being online together. First, the organizer and each guest exchange contact cards privately and compare their codes. The two guests can remain strangers. Use a discreet title and share files privately. Someone who sees a file can read both public IDs.
+
+To send a file, open the group under **Group invitations**. Choose the button with the recipient’s name and check their code before sharing. Save the file or copy the text into a private message. To receive one, choose **Use an invitation → Choose a file** or paste the text. Check the sender and group, then choose **Save and review**. Saving a file never approves an introduction or signs you up.
+
+| Who | What to send |
+| --- | --- |
+| Organizer | Send each guest their own invitation. |
+| Each guest | Decide whether to allow an introduction. If you agree, send your introduction back. |
+| Organizer | After receiving both introductions, send the member list to each guest. |
+| Each guest | Check the three names and codes. If you choose **Join group**, send your decision back, even if the group is already open for you. |
+| Organizer | Once everyone has joined, send the final agreement to anyone still waiting. You can return to it under **Members and updates → Send the final agreement**. |
+
+Use the latest file for that person. A duplicate is fine. If a step is missing, ask for the earlier file. A guest can decline after an introduction. Declining or leaving removes the group locally and blocks the same offer on this profile. Others retain what you already shared.
+
+Membership files contain no posts. Once the group is open, connect as described below or send a separate **group update** with the messages.
 
 ## Come back without the organizer
 

@@ -106,7 +106,8 @@ def visible(store, room, peer_id):
     return out
 
 
-def _update(store, sender, incoming):
+def pending_update(store, sender, incoming):
+    """Verify records and propose a replacement row without saving it."""
     room = incoming['id']
     decode(room, 32)
     row = _find(store, room)
@@ -129,8 +130,13 @@ def _update(store, sender, incoming):
                 require(len(incoming['introductions']) == 2 and incoming['nonce'] == '')
                 incoming = dict(incoming, nonce=old['nonce'])
         else:
-            require(me in _profiles(old) and full)
-            require(len(old['introductions']) == 3 or sender == creator)
+            # A previously issued offer can arrive late, including after a
+            # guest has joined. Validate it below, then ignore the duplicate.
+            if not full:
+                require(sender == creator and len(incoming['introductions']) == 1)
+            else:
+                require(me in _profiles(old))
+                require(len(old['introductions']) == 3 or sender == creator)
 
     # Check the complete received record independently of any stored signatures.
     # In particular, a valid local signature must never mask an invalid duplicate.
@@ -167,7 +173,7 @@ def accept(store, peer_id, state):
     if type(peer_id) is not str or peer_id not in store.people or type(state) is not dict:
         return False
     try:
-        updated = _update(store, peer_id, state)
+        updated = pending_update(store, peer_id, state)
     except (Refuse, InvalidSignature, ValueError, TypeError, KeyError):
         return False
     if not updated:

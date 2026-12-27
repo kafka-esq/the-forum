@@ -12,7 +12,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.17.0
+## Start with The Forum 2.18.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -35,7 +35,9 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 
 **Building a different client?** A discussion site can group signed posts into topics and nested replies, choose how to sort them and give each community its own style. The [website kit](board/README.md) has one readable board per service. Readers can follow public sites individually and read their topics together. Shared discovery, content voting and server-to-server federation remain open. Community elections are separate from ranking posts.
 
-**Two programs can now share a live conversation.** The [Python terminal client](interop/live.md) can meet someone using the browser, post, reply, close, work offline and reconnect. In an existing group, two guests can sync only that group while the organizer is away. Python implements the protocol separately. A direct WebRTC link uses Chromium. Two terminals or a terminal and browser can also [exchange contact cards and use the private relay](interop/live.md#connect-through-a-private-site). On this route Python needs no browser. On a direct connection, either program can [organize a group or review an invitation](interop/live.md#start-or-join-a-group). Each guest can say yes to an introduction and still decline membership. [Offline transfer](interop/pocket.md#continue-your-own-browser-conversations) remains available.
+**Can’t get everyone online at once?** The organizer and each guest can [exchange membership files](docs/first-conversation.md#invite-people-at-different-times) using the browser or [Python terminal](interop/live.md#use-membership-files). Guests first decide whether to share their name and public keys. They see the full roster before deciding whether to join. Anyone holding a file can see the two public IDs. Send it privately.
+
+**Use different programs together.** The [Python terminal client](interop/live.md) can meet someone using the browser, post, reply, close, work offline and reconnect. In an existing group, two guests can sync only that group while the organizer is away. Python implements the protocol separately. A direct WebRTC link uses Chromium. Two terminals or a terminal and browser can also [exchange contact cards and use the private relay](interop/live.md#connect-through-a-private-site). On this route Python needs no browser. On a direct connection, either program can [organize a group or review an invitation](interop/live.md#start-or-join-a-group). Each guest can say yes to an introduction and still decline membership. [Offline transfer](interop/pocket.md#continue-your-own-browser-conversations) remains available.
 
 [Try it with someone](BETA.md) · [Two-device worksheet](docs/device-check.html) · [External review plan](docs/review.md) · [Founding constitution](CONSTITUTION.md) · [Open charter questions](research/charter-review.md) · [Protocol specification](PROTOCOL.md) · [Browser peers](docs/browser-protocol.md) · [Website boards](docs/board-protocol.md)
 

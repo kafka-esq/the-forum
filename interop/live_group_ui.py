@@ -1,8 +1,10 @@
 """Terminal consent prompts. The caller holds the profile lock throughout."""
+from pathlib import Path
 import unicodedata
 
+import live_group_files as files
 import live_groups as groups
-from pocket import Refuse, SPACE, display, label
+from pocket import Refuse, SPACE, display, label, load, require, save
 from travel import group_name, public_card
 
 
@@ -69,7 +71,64 @@ def _create(store, choose):
     print('Each guest chooses whether to share their profile and then whether to join.')
     if input('Type create or press Enter to cancel > ').strip() == 'create':
         groups.create(store, [first, second], name, kind)
-        print('Saved here.', CONNECT, 'with each guest to exchange invitations and decisions.')
+        print('Saved here.', CONNECT, 'with each guest or reopen this group and type send for each invitation.')
+
+
+def _path(prompt):
+    text = input(prompt).strip()
+    require(len(text.encode()) < 4000, 'Use a shorter filename.')
+    return Path(text).expanduser() if text else None
+
+
+def _open(store):
+    path = _path('Path to membership file, or Enter to cancel > ')
+    if not path:
+        return
+    code = load(path, files.FILE_LIMIT)
+    info = files.preview(store, code)
+    print('From', label(store.people[info['from']].peer))
+    print('Group', display(info['name']), info['format'], info['id'])
+    if not info['changed']:
+        print('Already up to date. Nothing changed.')
+        return
+    print('This saves membership information only. It cannot introduce you or approve a new join for you.')
+    if input('Type save or press Enter to cancel > ').strip() == 'save':
+        files.import_file(store, code)
+        row = next(r for r in store.data[6] if r[0] == info['id'])
+        state = row[1]
+        if state['creator'] != store.owner[1]:
+            print('Saved. Reopen Manage groups to review the next step.')
+        elif groups.status(store, row) == 'active':
+            print('Everyone has joined here. Reopen Manage groups and type send for each guest to share the final approvals.')
+        elif len(state['introductions']) == 3:
+            print('Everyone agreed to meet. Reopen Manage groups and type send for each guest still reviewing the roster.')
+        else:
+            print('Saved the introduction. Waiting for the other guest.')
+
+
+def _send(store, row, choose):
+    room, state, targets, _ = row
+    if targets:
+        options = [(label(public_card(p)), p['id']) for p in targets if p['id'] != store.owner[1]]
+        try:
+            peer = choose('Choose one guest for this file', options)
+        except Refuse:
+            return
+    else:
+        peer = state['creator']
+    print('Encrypted for', label(store.people[peer].peer))
+    print('Includes membership information only. Anyone with the file can see both public IDs.')
+    if input('Type confirm or press Enter to cancel > ').strip() != 'confirm':
+        return
+    path = _path('New membership file path, or Enter to cancel > ')
+    if not path:
+        return
+    try:
+        save(path, files.pack(store, room, peer))
+    except FileExistsError:
+        print('That name is already in use. No file replaced.')
+        return
+    print('Saved. Share the file privately with this person. Nothing was sent automatically.')
 
 
 def menu(store, choose, session=None):
@@ -81,6 +140,7 @@ def menu(store, choose, session=None):
                 (stage, row)) for stage, row in entries]
     if session is None:
         options.append(('Start a group', None))
+        options.append(('Open membership file', 'open'))
     if not options:
         print('No groups or invitations with this contact yet.')
         return
@@ -88,6 +148,8 @@ def menu(store, choose, session=None):
         selected = choose('Manage groups', options)
     except Refuse:
         return
+    if selected == 'open':
+        return _open(store)
     if selected is None:
         return _create(store, choose)
 
@@ -116,6 +178,9 @@ def menu(store, choose, session=None):
         print('Open Group only from the conversation list to read and write here.')
 
     if session is None:
+        if stage in ('waiting', 'active'):
+            print('Type send to save an encrypted membership file. No posts are included.')
+            actions.append('send')
         verb = 'leave' if stage == 'active' else 'dismiss'
         if posts:
             noun = 'post' if len(posts) == 1 else 'posts'
@@ -129,12 +194,16 @@ def menu(store, choose, session=None):
     action = input('Type ' + ' or '.join(actions) + ', or press Enter to go back > ').strip()
     if action not in actions:
         return
+    if action == 'send':
+        return _send(store, row, choose)
     if action in ('leave', 'dismiss'):
         groups.decide(store, room, 'leave')
         print('Removed from this profile.')
     elif session is None:
         groups.decide(store, room, action)
-        print('Saved here.', CONNECT, 'with the organizer to share your decision.')
+        if room in store.rooms:
+            print('This group is active here. The organizer still needs your decision.')
+        print('Saved here.', CONNECT, 'with the organizer or reopen Manage groups and type send for this group.')
     else:
         session.decide(room, action)
         print('Saved your introduction.' if action == 'introduce' else 'Saved your decision to join.')

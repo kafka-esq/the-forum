@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.17.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.18.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -8,6 +8,7 @@
 | [Linked phone or browser](linked-devices.md) | It can see your group and inbox, including private messages decrypted by your peer. The peer sends the screen data over HTTPS. | An approved session can act as you. End it on the computer. Previously seen information and optional offline copies can survive revocation. |
 | Live browser pair, chat or board | The two approved clients. WebRTC encrypts the connection between those endpoints. Signed posts are readable inside each client. | Each side learns connection details. Someone who sees an invitation can see its name, keys and temporary connection information. |
 | Three-person browser chat or board | Each member can read and forward every group post. The app keeps the earlier pair conversations separate. Live connections use WebRTC. Group files are encrypted to the selected member. | Both invitees see the title. After mutual introductions each learns the other's name and public keys. Members can infer group relationships. Group files expose sender and recipient IDs and size. |
+| Three-person membership file | The organizer and one saved guest. This file carries one invitation or signed consent state. It contains no posts. After both introductions it can identify all three participants to the recipient. | Both public IDs, size and transfer timing may be visible. An introduction can disclose your name and keys before you join. Files can be kept indefinitely. Declining or leaving cannot withdraw them. |
 | Browser update file, including numbered parts | The two approved profiles. The sender encrypts and signs the update. Pass the complete file privately. | The file exposes both public IDs and its size. Splitting the file only adapts it to a smaller carrier. |
 | Desktop group chat or board | Every member of the desktop group can read forwarded posts. TLS protects each link, and signed records preserve authorship across hops. | Each participating relay in the group can read what it forwards. There is no separate end-to-end group encryption layer. |
 | Website board | Readers with access and the site operator. Signed posts stay readable to the service. | A board code restricts entry. It does not hide the posts from the host. Use HTTPS on any non-loopback host. |

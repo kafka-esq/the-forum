@@ -8,6 +8,8 @@ The Forum is the reference client. A display name, website address or icon grant
 
 Implement the [signed post](#public-room-posts) once. Then specify how peers agree on a room, its audience and a way to exchange those posts. This document covers desktop peers. The [browser peer](docs/browser-protocol.md) and [hosted board](docs/board-protocol.md) use the same signed post but different membership and transport rules. Sharing the format alone cannot join these networks. A linked browser controls an existing desktop member.
 
+The Forum 2.18 adds [encrypted membership files](docs/browser-protocol.md#membership-files) between an organizer and each invited contact. The browser and terminal can start a three-person group without simultaneous connections. An invitation and a decision use the same consent rules as the live protocol. Group posts travel separately.
+
 The Forum 2.17 adds [group creation and two-stage consent in Python](interop/live.md#start-or-join-a-group). The terminal uses the existing [three-person protocol](docs/browser-protocol.md#three-person-conversations). On a saved direct link both endpoints must advertise group support before exchanging a proposal. A personal link through the site still carries the pair’s chat and board only.
 
 The Forum 2.16.1 terminal exchanges signed browser contact cards and can choose the same optional relay without WebRTC. Both peers check the contact independently and approve each new session. Existing 2.16 browser clients need no protocol change. See [connecting through a private site](interop/live.md#connect-through-a-private-site).
