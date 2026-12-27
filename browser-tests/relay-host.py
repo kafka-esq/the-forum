@@ -99,12 +99,26 @@ def check_frame(page):
     print('PASS both panes respect all four corners at the desktop breakpoint')
 
 
+def round_controls(page):
+    # The chat overflow action once had a 34px width and a 44px minimum
+    # height. Rem-based padding could also stretch other circles.
+    expect(page.locator('.post.mine .more').first).to_be_visible()
+    controls = page.locator('button.icon:visible, #deliver:visible')
+    sizes = controls.evaluate_all("""buttons => buttons.map(b => {
+        const {width, height} = b.getBoundingClientRect();
+        return [width, height, getComputedStyle(b).borderTopLeftRadius];
+    })""")
+    assert sizes and all(row == [44, 44, '50%'] for row in sizes), sizes
+
+
 def test(engine, root):
     with host() as (base, server):
         port = int(base.rstrip('/').split(':')[-1])
         with profiles(engine, root, base) as (a, b, seen):
             room, board, ids, _ = relay.start(a, b, seen, base)
             check_frame(a)
+            round_controls(a)
+            print('PASS circular message actions and Send in the desktop conversation')
             origin = base.rstrip('/')
             for page in (a,b):
                 assert page.evaluate('location.origin') == origin

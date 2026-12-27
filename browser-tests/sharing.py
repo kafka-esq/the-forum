@@ -158,6 +158,26 @@ def check_return(a, b, root, chat, board):
     expect(b.locator('.copy-state')).to_have_text('Saved here')
 
 
+def check_controls(page, room_id):
+    expect(page.locator(cold.CURRENT)).to_have_attribute('data-key', room_id)
+    host = import_module('relay-host')
+    for scale in ['100%', '124%', '200%']:
+        page.evaluate('size => document.documentElement.style.fontSize=size', scale)
+        host.round_controls(page)
+        fits(page)
+    groups.show_list(page)
+    first.enter(page, '#me [data-act=appearance]')
+    swatches = page.locator('#sheet .swatch, #sheet .swatch span')
+    expect(swatches).to_have_count(10)
+    assert swatches.evaluate_all("""rows => rows.every(b => {
+        const {width, height} = b.getBoundingClientRect();
+        return width === height && width > 0;
+    })""")
+    fits(page)
+    dismiss(page)
+    print('PASS round controls at 320px with 100%, 124% and 200% text and all five colour swatches')
+
+
 def check_pages(b, board):
     # The original topic comes first. The last two are behind Show more.
     for number in range(11):
@@ -200,6 +220,7 @@ def test(engine, root, web):
         expect(b.locator(CHECK)).to_have_count(2)
         first.open_room(b, chat)
         expect(b.locator('#post-'+missing)).not_to_be_in_viewport()
+        check_controls(b, chat)
         locate(b, board, topic, TOPIC, BOARD_DRAFT)
         locate(b, chat, missing, MISSING, DRAFT)
         print('PASS cold return, 320px at 200% text, room-specific post focus and separate drafts')
