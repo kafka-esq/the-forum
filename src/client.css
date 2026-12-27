@@ -287,6 +287,16 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
   .topline .sub{grid-column:1/-1;grid-row:2;line-height:1.3;margin:0;padding-inline:6px}
   .topline .actions{grid-row:1;grid-column:3}
   .statusbar .ways button{padding-block:4px}
+  @media(max-height:650px){
+   /* At large type, the two actions must leave space for the draft notice. */
+   .statusbar .ways{column-gap:10px}
+   .statusbar .ways .extra{display:none}
+   #web-draft-status{line-height:1.17;padding-inline:0;margin-bottom:2px}
+   #replying[data-target^="shown:"]{margin-bottom:2px;padding-left:6px;font-size:.8rem}
+   #replying[data-target^="shown:"] .fill{display:flex;gap:.3em}
+   #replying .fill b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;max-width:75%}
+   #replying:not([hidden])+.composebox textarea{max-height:max(1.7rem,14dvh)}
+  }
   .composebox textarea{line-height:1.2}
   .composebox .go svg{width:28px;height:28px}
  }

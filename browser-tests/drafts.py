@@ -1,9 +1,85 @@
-"""Exercise everyday and advanced composers in one browser profile."""
+"""Exercise the browser client and the two desktop composers."""
 import os
+from pathlib import Path
 import tempfile
 
 from playwright.sync_api import expect, sync_playwright
+from client import fits
 from desktop import demo, local_ports, open_tab, private_to, room, send
+from membership import add_second_browser
+from groups import first, show_list, CURRENT
+
+
+def toggle(page, enabled):
+    show_list(page)
+    first.enter(page, '#me [aria-label=Settings]')
+    option = page.get_by_role('checkbox', name='Keep unfinished messages')
+    expect(option).to_be_checked(checked=not enabled)
+    option.focus()
+    expect(option).to_be_in_viewport()
+    page.keyboard.press('Space')
+    expect(option).to_be_checked(checked=enabled)
+    expect(option).to_be_enabled()
+    page.keyboard.press('Escape')
+    expect(page.locator('#sheet')).to_be_hidden()
+
+
+def browser_drafts(browser):
+    url = (Path(__file__).resolve().parents[1] / 'Common-Room-Client.html').as_uri()
+    with browser.new_context(viewport={'width': 320, 'height': 720}) as narrow, browser.new_context() as other:
+        writer, peer = narrow.new_page(), other.new_page()
+        for page, name in ((writer, 'River'), (peer, 'Robin')):
+            page.goto(url)
+            first.register(page, name)
+        add_second_browser(writer, peer)
+        chat = writer.locator(CURRENT).get_attribute('data-key')
+        board = writer.locator(first.ROOMS + '[aria-current=false]').get_attribute('data-key')
+        field, status = writer.locator('#write'), writer.locator('#web-draft-status')
+        hint = 'Draft only in this tab · Save in Settings'
+        first.open_room(writer, chat)
+        expect(status).to_be_hidden()
+        field.focus()
+        start = field.bounding_box()['y']
+        writer.keyboard.type('By the entrance')
+        expect(status).to_have_text(hint)
+        expect(status).to_be_in_viewport()
+        expect(field).to_be_focused()
+        assert abs(field.bounding_box()['y'] - start) < 2
+        fits(writer)
+        first.open_room(writer, board)
+        expect(status).to_be_hidden()
+        field.fill('Board topic')
+        expect(status).to_have_text(hint)
+        toggle(writer, True)
+        first.open_room(writer, board)
+        expect(status).to_have_text('Draft saved here')
+        first.open_room(writer, chat)
+        expect(field).to_have_value('By the entrance')
+        expect(status).to_have_text('Draft only in this tab · Edit to save')
+        field.press('End')
+        writer.keyboard.type('.')
+        expect(status).to_have_text('Draft saved here')
+        toggle(writer, False)
+        first.open_room(writer, chat)
+        expect(field).to_have_value('By the entrance.')
+        expect(status).to_have_text(hint)
+        field.press('Control+a')
+        writer.keyboard.press('Backspace')
+        expect(status).to_be_hidden()
+        writer.keyboard.type('See you there.')
+        expect(status).to_have_text(hint)
+        writer.keyboard.press('Control+Enter')
+        expect(writer.locator('.bubble')).to_have_text('See you there.')
+        expect(field).to_have_value('')
+        expect(status).to_be_hidden()
+        first.open_room(writer, board)
+        expect(field).to_have_value('Board topic')
+        expect(status).to_have_text(hint)
+        writer.reload()
+        first.open_room(writer, board)
+        expect(field).to_have_value('')
+        expect(status).to_be_hidden()
+        print('PASS keyboard draft hints at 320px, opt-in, room changes, opt-out, send and reload')
 
 
 def run(browser, home):
@@ -69,6 +145,7 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as home, sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=os.getenv('CHROMIUM'))
         try:
+            browser_drafts(browser)
             run(browser, home)
         finally:
             browser.close()

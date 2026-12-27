@@ -168,6 +168,7 @@ async function sharePost(id){
 }
 function groupRouteHint(id){
   if(links.get(id)?.paused)return 'Private chat · Reconnecting…';
+  if(links.get(id)?.relay)return 'Via this site · Chat and board only';
   return links.get(id)?.groups?'Private chat · Group link open here':
     links.has(id)?'Private chat · Group link unavailable':'Open private chat';
 }
@@ -175,7 +176,9 @@ function groupRoutes(g){
   const contacts=book.contacts();
   const routes=groupProfiles(g).filter(p=>p.id!==profile.id&&contacts.some(c=>c.id===p.id));
   if(!routes.length)return '';
-  return '<div class="stack tight"><p class="sub">Together now? Open the private chat below and choose <b>Connect together</b> over Wi-Fi.</p>'+
+  return '<div class="stack tight"><p class="sub">'+(relayAvailable()?
+    'For live invitations, choose <b>Connect together</b> in your private chat on the same Wi-Fi. A chat connected via this site can’t carry invitations. You can exchange membership files instead.':
+    'Together now? Open the private chat below and choose <b>Connect together</b> over Wi-Fi.')+'</p>'+
     routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
 }
 function groupChoices(g,connect){
@@ -229,7 +232,9 @@ function membershipOptions(g,highlight=false,completeFrom=null){
   const send=p=>button('group-consent',step+' for '+p.name,'secondary break','lock',p.id);
   const known=mine&&active&&groupProfiles(g).find(p=>p.id===completeFrom&&p.id!==profile.id);
   let help;
-  if(!mine)help=active?'The group is open here. Send your decision so the others can finish.':
+  if(active&&!highlight)help=mine?'If anyone is still waiting, send them a copy. If everyone is in, you’re done.':
+    'If the organizer is still waiting, send them a copy. If everyone is in, you’re done.';
+  else if(!mine)help=active?'The group is open here. Send your decision so the others can finish.':
     'Send your decision to the organizer. Open their next file here.';
   else if(known)help=groupName(known.name)+'’s file already included all three decisions. Send the agreement to '+groupName(recipients[0].name)+'.';
   else if(active)help='The group is open here. Send the agreement to each guest still waiting.';
@@ -241,8 +246,10 @@ function membershipOptions(g,highlight=false,completeFrom=null){
     recipients.map(send).join('')+
     (known?'<details id="group-resend"><summary>Need another copy?</summary>'+send(known)+'</details>':'')+
     (active?'':button('receive','Open membership file','link','folder'))+'</div>';
+  const label=highlight?(mine?'Send the final agreement':'Send your decision to the organizer'):
+    (mine?'Send another copy of the final agreement':'Send another copy of my decision');
   return active?'<details id="group-files"'+(highlight?' open':'')+'><summary>'+
-    (mine?'Send the final agreement':'Send your decision to the organizer')+'</summary>'+choices+'</details>':
+    label+'</summary>'+choices+'</details>':
     '<div><b>Using files?</b>'+choices+'</div>';
 }
 function groupReview(id,handoff=false,completeFrom=null){

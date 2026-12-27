@@ -139,7 +139,11 @@ function listenReceive(){
   $('pick-code').onchange=e=>handle(async()=>{
     const f=e.target.files[0];if(!f)return;
     if(f.size>4194304)throw Error('This file is too large. Choose a Forum file.');
-    await inspectCode(await f.text());
+    const visible=watchStep(),input=e.target;
+    let code;
+    try{code=await f.text();}
+    catch{if(visible())throw Error('Couldn’t read this file. Choose it again.');return;}
+    if(visible()&&input.files[0]===f)await inspectCode(code);
   });
 }
 function pasteSheet(){

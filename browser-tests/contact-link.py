@@ -223,8 +223,11 @@ def reopen(page, url, link, ids, selected, text):
     fits(page)
 
 
-def short_window(page):
-    draft = 'Would Thursday evening work instead? Call me!'
+def short_window(page, reply=False):
+    draft = 'I could do Friday instead.' if reply else 'Would Thursday evening work instead? Call me!'
+    if reply:
+        page.locator('#messages [data-act=reply]').first.click()
+        expect(page.locator('#replying')).to_be_visible()
     page.locator('#write').tap()
     page.keyboard.type(draft)
     # A tap or click can scroll an obscured button into view. Check the
@@ -236,17 +239,20 @@ def short_window(page):
         page.wait_for_function("expected => innerHeight === expected", arg=height)
         for font in ('', 'DejaVu Sans, monospace', 'monospace'):
             page.evaluate("family => document.documentElement.style.fontFamily=family", font)
+            expect(page.locator('#web-draft-status')).to_contain_text('Draft only in this tab')
             geometry = send.evaluate("""async button => {
                 await document.fonts.ready;
                 await new Promise(requestAnimationFrame);
                 const r = button.getBoundingClientRect();
                 return {top:r.top, bottom:r.bottom, left:r.left, right:r.right,
                     history:document.getElementById('log').clientHeight,
+                    hint:document.getElementById('web-draft-status').getBoundingClientRect().top,
                     reachable:[r.top + 6, r.bottom - 6].every(y =>
                         button.contains(document.elementFromPoint(r.x+r.width/2, y)))};
             }""")
             assert (geometry['top'] >= 0 and geometry['bottom'] <= height and geometry['left'] >= 0
-                    and geometry['right'] <= 320 and geometry['reachable'] and geometry['history'] >= 90), (
+                    and geometry['right'] <= 320 and geometry['reachable'] and geometry['hint'] > 0
+                    and geometry['history'] >= 90), (
                         height, font, geometry)
     page.evaluate("document.documentElement.style.removeProperty('font-family')")
     send.tap()
@@ -298,6 +304,8 @@ def test(engine, root, web):
         reopen(a, url, reply, ids, chat, first.HELLO)
         reopen(b, url, invitation, ids[::-1], board, first.TOPIC)
         short_window(b)
+        short_window(b, reply=True)
+        expect(b.locator('#messages .response')).to_contain_text('I could do Friday instead.')
         print('PASS server stopped, fresh browser processes, cancel and reopen last chat or board')
 
 

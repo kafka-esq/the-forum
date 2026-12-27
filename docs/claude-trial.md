@@ -47,7 +47,7 @@ Reconnect intentionally. Do both changes appear exactly once, under the intended
 
 Have River and Robin keep an earlier sample detail between themselves. Invite Jules into a separate conversation for three. Before each approval, say who appears to learn what. Let Jules decline an introduction once. Only try a fresh invitation if the UI permits it and use a distinct test conversation. After all three agree, close River’s app. Can Robin and Jules carry on, and can Jules see only the material meant for that group? Record any ambiguity before proceeding. Stop on an unexpected disclosure.
 
-**A late arrival.** If you can use a separate direct invitation between River and Jules, let River compare and approve first. Leave Jules waiting. As River, dismiss the waiting screen and start a reply to Robin. Put the cursor in the middle of a harmless draft. Now let Jules approve. Before touching River’s screen, check the conversation, quoted message, cursor and draft. Stop if anything changed unexpectedly. Otherwise finish typing and send once. Verify the result on Robin’s and Jules’s screens. Report missing evidence if you cannot establish which profile received it. Do not confuse closing a screen after approval with withdrawing consent.
+**A late arrival.** Try this before starting the group if that is easier. Use a separate direct invitation between River and Jules if possible. A fresh connection between saved contacts is a separate fallback trial. Record how you connected. Compare all five groups on both sides and let River approve first. Leave Jules waiting. As River, dismiss the waiting screen and start a reply to Robin. Put the cursor in the middle of a harmless draft. Now let Jules approve. Before touching River’s screen, check the conversation, quoted message, cursor and draft. Stop if anything changed unexpectedly. Otherwise finish typing and send once. Verify the result on Robin’s and Jules’s screens. Report missing evidence if you cannot establish which profile received it. Do not confuse closing a screen after approval with withdrawing consent.
 
 ### 5 • Make the controls harder to reach
 
@@ -55,7 +55,7 @@ Use the keyboard alone to locate the plan, open message options and back out. Ha
 
 ### 6 • A fresh return
 
-With permission, reopen the same test profiles in a fresh session. Without asking for another invitation, find the current supper time, the reply and any unsent change. Report how you determined which was current. If you cannot start a fresh session, mark it untested. This return was requested. It cannot establish motivation or voluntary adoption.
+With permission, reopen the same test profiles in a fresh session. Without asking for another invitation, find the current supper time, the reply and any unsent change. Report how you determined which was current. If you cannot start a fresh session, mark it untested. Record what you expected to happen to an unfinished message and what happened. After the unaided attempt, look for a local draft setting. If available, try again with saving enabled in a disposable profile and report the difference. This return was requested. It cannot establish motivation or voluntary adoption.
 
 ## Report to Sam in plain English
 

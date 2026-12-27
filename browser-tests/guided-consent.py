@@ -100,9 +100,11 @@ def sequential(mira, host, base, path, folder, attempts):
     with consent.unlocked(path) as ash:
         assert consent.mixed.status(ash, room) == 'active'
         assert {j['id'] for j in consent.mixed.state(ash, room)['joins']} == members
-    for page in host, mira:
+    for page, resend in ((host, 'Send another copy of the final agreement'),
+                         (mira, 'Send another copy of my decision')):
         consent.reload(page)
         consent.members(page, room)
+        expect(page.locator('#group-files:not([open]) > summary')).to_have_text(resend)
         assert members.issubset(page.locator('.group-roster .code').all_text_contents())
         fits(page)
 

@@ -112,6 +112,32 @@ def imports(writer, ash, mira, base):
             first.enter(ash, '#dismiss')
             approve = 'import'
 
+        if target == private:
+            # An earlier file read must not reopen a review after dismissal.
+            groups.show_list(writer)
+            click(writer, 'new')
+            first.enter(writer, '#sheet [data-act=receive]')
+            writer.evaluate("""()=>{
+                const read=File.prototype.text;
+                File.prototype.text=async function(){
+                    File.prototype.text=read;
+                    const value=await read.call(this);
+                    return new Promise(done=>window.finishRead=()=>done(value));
+                };
+            }""")
+            writer.locator('#pick-code').set_input_files({
+                'name':'update.txt', 'mimeType':'text/plain', 'buffer':code.encode('ascii')
+            })
+            writer.wait_for_function('!!window.finishRead')
+            writer.keyboard.press('Escape')
+            first.open_room(writer, other)
+            field = writer.locator('#write')
+            field.focus()
+            writer.evaluate('window.finishRead();delete window.finishRead')
+            writer.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+            expect(writer.locator('#sheet')).to_be_hidden()
+            expect(field).to_be_focused()
+            print('PASS closing the file picker review retired a delayed file read')
         groups.review(writer, code)
         # Hold the real commit notification after approval. The writer
         # dismisses the review and starts a reply in a different chat.

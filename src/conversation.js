@@ -371,7 +371,9 @@ function paint(focus=false){
   else if(r?.group)ribbon=groupRibbon(r.group);
   else if(r?.peer&&links.get(r.peer)?.paused)ribbon='Keep writing. Posts are saved here while the connection returns.';
   else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
-    button('together','Connect together','primary','qr',r.peer)+button('more-ways','More ways')+'</div>';
+    '<button type="button" class="primary" data-act="together" data-key="'+esc(r.peer)+'" aria-label="Connect together">'+ic('qr')+
+    '<span>Connect<span class="extra"> together</span></span></button>'+
+    '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button></div>';
   else if(mode==='web'&&r?.peer){
     const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
     if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
@@ -405,22 +407,32 @@ function sizeComposer(){
   $('post-status').hidden=!pending;
   $('deliver').disabled=pending||!el.value.trim()||saving||localOnly||unavailableReply();
 }
-const draftProblems=new WeakMap();
+const draftWrites=new WeakMap();
 function showDraftState(){
   const badge=$('web-draft-status');
   if(!badge||mode!=='web')return;
-  const d=drafts.get(here),saved=book.localDraft(here);
-  const message=!book.keepDrafts()?'':book.staleDraft(here)?'Draft changed in another tab. Copy this text before reopening.':(d&&draftProblems.get(d))||
-    (!d?.text?'':saved?.text===d.text&&saved.parent===d.parent?'Draft saved here':'Saving draft…');
+  const d=drafts.get(here);
+  let message='';
+  if(!book.keepDrafts()){
+    if(d?.text.trim())message='Draft only in this tab · Save in Settings';
+  }else if(book.staleDraft(here)){
+    message='Draft changed in another tab. Copy this text before reopening.';
+  }else if(d){
+    const saved=book.localDraft(here);
+    // Enabling drafts in a different room doesn't save earlier text here.
+    message=draftWrites.get(d)||(!d.text.trim()?'':saved?.text===d.text&&saved.parent===d.parent?
+      'Draft saved here':'Draft only in this tab · Edit to save');
+  }
   if(badge.textContent!==message)badge.textContent=message;
   badge.hidden=!message;
 }
 function saveWebDraft(){
   const room=here,d=drafts.get(room);
-  if(!room||!d||!book.keepDrafts())return;
+  if(!room||!d||!book.keepDrafts())return showDraftState();
+  if(d.text.trim())draftWrites.set(d,'Saving draft…');
   showDraftState();
-  book.updateDraft(room,d.text,d.parent).catch(()=>{
-    draftProblems.set(d,'Draft only in this tab. Check other tabs and storage before closing.');
+  book.updateDraft(room,d.text,d.parent).then(()=>draftWrites.delete(d)).catch(()=>{
+    draftWrites.set(d,(d.text?'Draft only in this tab.':'Couldn’t clear the saved draft.')+' Check other tabs and storage before closing.');
   }).finally(()=>{if(mode==='web'&&room===here&&d===drafts.get(room))showDraftState();});
 }
 function loadDraft(){

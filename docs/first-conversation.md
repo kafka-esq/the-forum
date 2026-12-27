@@ -18,6 +18,8 @@
 
 Close the waiting screen after you approve a direct invitation and you can keep writing elsewhere. Your approval still counts. If the other person accepts later, find the new chat in the list. Check the name at the top before sending.
 
+By default a draft lasts only in this tab. To keep it after a restart, turn on **Settings → Keep unfinished messages**. Wait for **Draft saved here**. Anyone using this browser profile can read saved drafts.
+
 If you’ve already typed a reply, **Keep replying** leaves it attached to the original post. **Use as new topic** keeps the words in the box and removes the link to that post. Only Send publishes it. In a chat the second choice says **Use as new message**.
 
 <img src="images/reply-draft.png" width="300" alt="The practice board offers Keep replying and Use as new topic. Your draft stays in the writing box.">
@@ -136,7 +138,7 @@ To send a file, open the group under **Group invitations**. Choose the button wi
 | Each guest | Decide whether to allow an introduction. If you agree, send your introduction back. |
 | Organizer | After both introductions, send the list to both guests now, or wait for one guest’s decision before preparing the other list. |
 | Each guest | Check the three names and codes. If you choose **Join group**, send your decision back, even if the group is already open for you. |
-| Organizer | Once everyone has joined, send the final agreement to anyone still waiting. You can return to it under **Members and updates → Send the final agreement**. |
+| Organizer | Once everyone has joined, send the final agreement to anyone still waiting. You can return to it under **Members and updates → Send another copy of the final agreement**. |
 
 **Which order is easier?** If both people are ready, send both lists now. If one is away, send the list to the person who’s ready. Open their reply before making the second list. This way the second guest already has the first decision. When they join, they still need to send their own decision back. Only the first guest needs the final agreement.
 
