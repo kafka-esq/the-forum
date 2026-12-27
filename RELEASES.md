@@ -22,6 +22,24 @@ The [discovery simulation](https://github.com/kafka-esq/the-forum/blob/ab9532e0c
 
 The trial passed 80 routing checks, 114 Python tests and 222 JavaScript tests on the hosted runner. All three trial ZIPs matched a separate local build. The checksums below are for the regular beta.
 
+### Comparing offers privately · Separate browser trial
+
+When your friend sees a different list of helpers, try a number from the shorter list first. In **Try a helper**, type the six digits under **Find an offer by number**. You can also read the number from a single offer. Check the helper’s contact code and the type of help together. A number can repeat. Both people still choose to connect and compare their own fresh code. See the [two screens and instructions](https://github.com/kafka-esq/the-forum/blob/16569049ad441700e2b235858b49e2e1473e90d3/research/volunteers.md#when-more-than-one-person-can-help).
+
+In the [overlap simulation](https://github.com/kafka-esq/the-forum/blob/16569049ad441700e2b235858b49e2e1473e90d3/research/offer-overlap.mjs), one person saw two offers, the other saw six, and they shared one helper. Reading from the shorter list found a common row on the first try for 737 of 1,500 pairs. Starting with the longer list did so for 257. No request went to any helper during lookup. When the two lists had no common offer, no comparison identified a shared helper. The model assumes accurate reading and identity checks. These counts describe matching offers, ahead of any connection attempt.
+
+The [four-profile check](https://github.com/kafka-esq/the-forum/blob/16569049ad441700e2b235858b49e2e1473e90d3/browser-tests/helper-choice.py) exercised unequal lists on a single computer. A new arrival waited for a refresh. A withdrawn offer could not be used or replaced under the original control. The two friends approved a fresh connection before exchanging messages. At 320 pixels wide and 200% text, the earlier input needed 177 pixels and had only 141. The fix allows **Clear** to wrap. Chromium showed the whole number at 150%, 200% and 240%.
+
+The [hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52137936286) used 82 routing checks, 222 JavaScript tests and 114 Python tests. The three trial ZIPs matched a clean local rebuild. The regular 2.22.3 downloads are unchanged.
+
+Local Chromium checks switched from the regular build to the volunteer build and back in separate runs on disposable test origins. The [profile test](browser-tests/profile-upgrade.py) checked interrupted installs, drafts, contact identities and encrypted restore. In a separate group exercise, we adapted the group case in [the earlier migration test](browser-tests/web-upgrade.py) for identical icons and existing copy reports. Two guests retained their offline edits, reconnected without their organizer and saw each other’s replies. Keep using separate disposable profiles for these experiments.
+
+### Measuring long boards · Local experiment only
+
+An in-memory rendering experiment used the [practice benchmark](https://github.com/kafka-esq/the-forum/blob/16569049ad441700e2b235858b49e2e1473e90d3/browser-tests/long-history.py) with Chromium 143 at 390 × 844 and 2,000 synthetic posts per room. One page used the trial build unchanged. A second page applied `content-visibility: auto` and `contain-intrinsic-block-size: auto 33rem` to `#messages > .topic`. We alternated which page went first, ran one warm-up and recorded medians across six rounds.
+
+Opening the board took 920 ms through layout on the original page and 171 ms on the experimental page. Appending a board post took 44 ms and 61 ms respectively. The next frame callback after an append came at 194 ms and 75 ms. These measure different stages of rendering. The benchmark bypasses storage, signatures and the network. No change to board rendering shipped in either build. Continuous scrolling, other engines, assistive technology and physical devices still need checks.
+
 ### Load and recovery
 
 In a [60-peer run](bench/Live.md) on a single Linux host with Node 24.24.0, 15 peers wrote while offline. After reconnection, all 1,593 expected remote copies of 27 chat and board posts were on disk with zero duplicates. Both private messages had receipts, including the one picked up after a mailbox restart. These were separate peer instances in one process using local sockets.
