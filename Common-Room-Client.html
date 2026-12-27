@@ -17259,13 +17259,14 @@ function helperLinks({onChange = () => {}, digest} = {}) {
     const wall = Date.now() + ms, mono = performance.now() + ms;
     const timer = setTimeout(stop, ms);
     return {expired:() => Date.now() >= wall || performance.now() >= mono,
+      left:() => Math.ceil(Math.min(wall - Date.now(), mono - performance.now())),
       clear:() => clearTimeout(timer)};
   }
   const expires = (mode, stop) => deadline(mode === 'meet' ? 60000 : 300000, stop);
   function refresh() {
     for (const [link, arm] of attached) if (!active(link)) arm.detach();
     host?.refresh();
-    if (use?.clock.expired()) use.stop();
+    if (use?.clock.expired() || use?.retry?.expired()) use.stop();
     for (const item of offers.values()) {
       if (item.clock.expired() || (item.period !== undefined && !currentPeriod(item.period))) item.stop();
     }
@@ -17291,7 +17292,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
       offers.get(link)?.stop(false);
     };
     const {local, peer, signal, send} = link;
-    attached.set(link, {local, peer, signal, send, detach, sent:0, seen:0, arrivals:[]});
+    attached.set(link, {local, peer, signal, send, detach, sent:0, seen:0, arrivals:[], sentAt:[]});
     signal.addEventListener('abort', detach, {once:true});
   }
   // Local presentation only. Never use these values to select a link,
@@ -17308,7 +17309,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
   }
   function snapshot(target) {
     refresh();
-    const all = Array.from(offers.values());
+    const all = Array.from(offers.values()).filter(item => !target || !item.target || target === item.target);
     if (!digest || !idOK(target) || all.length < 2) return all.map(item => item.view);
     // Rendezvous ordering. The same two contacts give a shared offer the
     // same position relative to other shared offers, even on different sites.
@@ -17338,13 +17339,28 @@ function helperLinks({onChange = () => {}, digest} = {}) {
 
   function offer(pair, mode) { return serve(pair, mode, false); }
   function available(candidates) { return serve(candidates, 'carry', true); }
-  function serve(candidates, mode, matching) {
+  // A single, explicitly reviewed two-use permission. The second offer is
+  // requested independently on each original connection. A timer, a STOP
+  // or a failed connection can never issue an invitation.
+  function repeat(pair) {
+    return serve(pair, 'carry', false, {round:1});
+  }
+  function serve(candidates, mode, matching, plan) {
     refresh();
     require(!closing && !host && modeOK(mode) && Array.isArray(candidates));
     const links = Object.freeze([...candidates]);
     require((matching ? links.length >= 3 && links.length <= 8 : links.length === 2) &&
       links.every(link => active(link) && (!matching || link.matching === true)) &&
       new Set(links).size === links.length);
+    if (plan) require(links.every(link => link.again === true && link.timed === true));
+    const now = performance.now();
+    for (const link of links) {
+      const arm = attached.get(link);
+      arm.sentAt = arm.sentAt.filter(t => now - t < 60000);
+      const count = plan?.round === 1 ? 2 : 1;
+      if (arm.sentAt.length + count > 6 || arm.sentAt.filter(t => now - t < 5000).length + count > 3)
+        throw Error('Several offers were sent recently. Wait a minute before trying again.');
+    }
     const lease = Array.from(crypto.getRandomValues(new Uint8Array(16)),
       n => n.toString(16).padStart(2, '0')).join('');
     // The first caller may choose the contact just before a five-minute
@@ -17357,16 +17373,47 @@ function helperLinks({onChange = () => {}, digest} = {}) {
     const timing = timed ? {period:period()} : {};
     const limits = mode === 'meet' ?
       {lifetimeMs:60000, maxRequests:6, maxWaiting:1, maxBytes:180000} : {};
+    if (plan?.round === 2) {
+      const ms = plan.clock.left();
+      require(ms > 0 && plan.bytes > 0 && plan.requests > 0 && lease !== plan.previous);
+      Object.assign(limits,{lifetimeMs:ms,maxBytes:plan.bytes,maxRequests:plan.requests});
+    }
     const life = new AbortController(), arms = new Map();
     let selected = null, selectedSlot = null, advertised = false, replies = 0;
     const offerView = {links, mode, stop:() => stop(), ...ticket(links[0].local, lease, mode, matching)};
-    const view = Object.freeze(matching ?
+    if (plan) {
+      plan.number = offerView.number;
+      // One stable Stop action for the entire permission, even while the
+      // second ticket replaces the first under a finger or keyboard focus.
+      plan.view ??= Object.freeze({links, mode, get number() { return plan.number; },
+        get round() { return plan.round; },stop() { if (host?.view === plan.view) host.stop(); }});
+    }
+    const view = plan?.view ?? Object.freeze(matching ?
       {...offerView, matching:true, get pair() { return selected; }} : offerView);
     let gate = matching ? null : openVolunteer({links, approved:true, ...limits});
-    const state = host = {lease, arms, view, stop, remove, seek, refresh:recheck,
-      clock:expires(mode, () => stop())};
+    const state = host = {lease, arms, view, stop, remove, seek, again, previous:plan?.previous, refresh:recheck,
+      clock:plan?.clock ?? expires(mode, () => stop())};
+    if (plan && !plan.clock) plan.clock = state.clock;
+    if (plan?.round === 2) state.until = setTimeout(() => stop(), limits.lifetimeMs);
+    let asked, pending;
+    function again(link) {
+      if (!plan || plan.round !== 1 || !advertised || host !== state || asked === link) return;
+      if (!asked) {
+        asked = link;
+        pending = deadline(20000, () => stop());
+        return;
+      }
+      const used = gate.info();
+      if (used.closed || pending.expired() || state.clock.expired() || !links.every(active)) return stop();
+      // Retire all old slots, codecs and pending traffic before issuing a
+      // fresh ticket. Only the remaining request and byte budgets transfer.
+      Object.assign(plan,{round:2, previous:lease, bytes:4194304-used.bytes, requests:512-used.requests});
+      stop(null,true);
+      try { serve(links,mode,false,plan); }
+      catch { for (const leg of links) send(leg,stopFrame(lease)); }
+    }
     function recheck() {
-      if (state.clock.expired() || gate?.info().closed) return stop();
+      if (state.clock.expired() || pending?.expired() || gate?.info().closed) return stop();
       if (!gate) for (const [link, arm] of arms) {
         if (arm.wait?.expired()) remove(link);
       }
@@ -17417,6 +17464,8 @@ function helperLinks({onChange = () => {}, digest} = {}) {
       if (host !== state) return;
       host = null;
       state.clock.clear();
+      clearTimeout(state.until);
+      pending?.clear();
       gate?.close();
       life.abort();
       for (const [link, arm] of arms) {
@@ -17460,8 +17509,12 @@ function helperLinks({onChange = () => {}, digest} = {}) {
     }
     for (const [link, arm] of arms) {
       arm.sent = true;
-      const sequence = ++attached.get(link).sent;
-      if (!send(link, {type:matching ? 'HELPWINDOW' : 'HELPOFFER', lease, mode, sequence, ...timing}) || host !== state) {
+      const armState = attached.get(link);
+      const sequence = ++armState.sent;
+      armState.sentAt.push(performance.now());
+      const extra = plan?.round === 1 ? {again:1} : plan ? {previous:plan.previous} : {};
+      const type = plan?.round === 2 ? 'HELPNEXT' : matching ? 'HELPWINDOW' : 'HELPOFFER';
+      if (!send(link, {type,lease,mode,sequence,...timing,...extra}) || host !== state) {
         stop();
         throw invalid();
       }
@@ -17474,14 +17527,21 @@ function helperLinks({onChange = () => {}, digest} = {}) {
   function invited(link, frame) {
     const {mode, lease, sequence} = frame;
     const matching = frame.type === 'HELPWINDOW';
+    const next = frame.type === 'HELPNEXT', again = frame.again === 1;
+    const prior = next ? use : null;
+    if ((again || next) && (matching || mode !== 'carry' || link.again !== true ||
+        !Object.hasOwn(frame,'period') || (again && next))) return;
+    if (next && (!prior?.retry || prior.link !== link || prior.lease !== frame.previous ||
+        prior.retry.expired() || prior.clock.expired())) return;
     const timed = Object.hasOwn(frame, 'period');
     if (matching ? (link.matching !== true || mode !== 'carry' || !timed) :
         (timed && link.timed !== true)) return;
     if (timed && !currentPeriod(frame.period)) return;
     const arm = attached.get(link);
-    if (!exact(frame, 'type', 'lease', 'mode', 'sequence', ...(timed ? ['period'] : [])) || !modeOK(mode) ||
+    const extra = next ? ['previous'] : again ? ['again'] : [];
+    if (!exact(frame, 'type', 'lease', 'mode', 'sequence', ...(timed ? ['period'] : []), ...extra) || !modeOK(mode) ||
         !Number.isSafeInteger(sequence) || sequence <= arm.seen ||
-        lease === host?.lease || lease === use?.lease || offers.has(link) || use?.link === link) return;
+        lease === host?.lease || lease === use?.lease || offers.has(link) || (!next && use?.link === link)) return;
     arm.seen = sequence;
     // A trusted contact can still try to repaint the invitation list in a
     // loop. Bound new offers per connection, never withdrawals or replies.
@@ -17489,9 +17549,17 @@ function helperLinks({onChange = () => {}, digest} = {}) {
     arm.arrivals = arm.arrivals.filter(t => now - t < 60000);
     if (arm.arrivals.length >= 6 || arm.arrivals.filter(t => now - t < 5000).length >= 3) return;
     arm.arrivals.push(now);
-    const view = Object.freeze({link, mode, ...(matching ? {matching:true} : {}),
+    const left = prior?.clock.left();
+    if (next) {
+      if (left <= 0) return prior.stop();
+      prior.stop(false);
+      if (!active(link) || closing || offers.has(link) || use?.link === link) return;
+    }
+    const view = Object.freeze({link, mode, ...(again ? {again:true} : next ? {last:true} : {}),
+      ...(matching ? {matching:true} : {}),
       ...ticket(link.peer, lease, mode, matching)});
-    const item = {view, link, mode, lease, stop, period:timed ? frame.period : undefined, clock:expires(mode, () => item.stop())};
+    const item = {view, link, mode, lease, stop, target:prior?.target, period:timed ? frame.period : undefined,
+      clock:next ? deadline(left, () => item.stop()) : expires(mode, () => item.stop())};
     function stop(notify = true) {
       if (offers.get(link) !== item) return;
       offers.delete(link);
@@ -17503,14 +17571,16 @@ function helperLinks({onChange = () => {}, digest} = {}) {
     onChange();
   }
 
-  function choose(view) {
+  function choose(view, target) {
     refresh();
     const item = offers.get(view?.link);
     require(!closing && !use && item && item.view === view && active(item.link));
     const {link, lease, mode} = item;
+    if (view.again || item.target)
+      require(idOK(target) && target !== link.local && target !== link.peer && (!item.target || target === item.target));
     const life = new AbortController(), calls = new Map();
     let key = 0;
-    const state = use = {link, lease, stop, clock:item.clock, matched:!view.matching};
+    const state = use = {link, lease, stop, target, clock:item.clock, matched:!view.matching};
     offers.delete(link);
     // Preserve the original offer deadline. Transfer its ownership from
     // the invitation list to the active use without renewing the lease.
@@ -17519,6 +17589,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
       if (use !== state) return;
       use = null;
       state.clock.clear();
+      state.retry?.clear();
       state.wait?.finish(false);
       for (const call of calls.values()) call.finish();
       if (notify && !state.complete) send(link, stopFrame(lease));
@@ -17598,7 +17669,14 @@ function helperLinks({onChange = () => {}, digest} = {}) {
         if (!codec.write({key:n, row})) stop();
       });
     }
+    function requestAgain() {
+      refresh();
+      require(view.again && use === state && !state.retry && key > 0 && active(link));
+      state.retry = deadline(20000, () => stop());
+      if (!send(link, {type:'HELPAGAIN',lease})) { stop(); throw invalid(); }
+    }
     const path = Object.freeze({
+      ...(view.again ? {requestAgain, get requested() { return !!state.retry; }} : {}),
       origin:'https://' + (view.matching ? 'match-' : 'help-') + lease + '.invalid',
       ...(item.period !== undefined ? {period:item.period} : {}),
       exchange, signal:life.signal, stop:() => stop()});
@@ -17614,12 +17692,14 @@ function helperLinks({onChange = () => {}, digest} = {}) {
     const {type, lease, ...body} = frame;
     const serving = host?.lease === lease && host.arms.get(link);
     const receiving = use?.lease === lease && use.link === link;
-    if (type === 'HELPOFFER' || type === 'HELPWINDOW') invited(link, frame);
+    if (type === 'HELPOFFER' || type === 'HELPWINDOW' || type === 'HELPNEXT') invited(link, frame);
+    else if (type === 'HELPAGAIN' && serving && exact(frame,'type','lease')) host.again(link);
     else if (type === 'HELPSEEK' && serving) host.seek(link, frame);
     else if (type === 'HELPMATCH' && receiving && exact(frame, 'type', 'lease'))
       use.wait?.finish(true);
     else if (type === 'HELPSTOP' && exact(frame, 'type', 'lease')) {
       if (serving) host.remove(link, false);
+      else if (host?.previous === lease && host.arms.has(link)) host.stop();
       else if (receiving) use.stop(false);
       else if (offers.get(link)?.lease === lease) offers.get(link).stop(false);
     } else if (type === 'HELPCANCEL' && serving?.calls && exact(frame, 'type', 'lease', 'key')) {
@@ -17642,7 +17722,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
       for (const arm of attached.values()) arm.detach();
     } finally { closing = false; }
   }
-  return Object.freeze({attach, offer, available, use:choose, receive, interrupt, close,
+  return Object.freeze({attach, offer, available, repeat, use:choose, receive, interrupt, close,
     hosting() { refresh(); return host?.view ?? null; },
     offers:snapshot
   });
@@ -22750,13 +22830,16 @@ function info(){
   if(!r)return settings();
   if(mode==='web'&&r.group)return groupReview(r.id);
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.via&&links.get(r.peer).relay?'Your helper sees both contacts, timing and traffic volume. Disconnect to end this temporary route. Group invitations and posts stay separate.':links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.via&&links.get(r.peer).relay?'Your helper sees both contacts, timing and traffic volume. Disconnect to end this temporary route. Group invitations and posts stay separate.':links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh')+
+      (!DESKTOP&&mode==='web'?helpAgainButton(links.get(r.peer)):''):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
     mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
     r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>'+mailOption(r.dm):'')+
     button('settings','Settings','link','settings'));
+  const again=dialog.querySelector('[data-act=helper-again]');
+  if(again)reviews.set(again,links.get(r.peer));
 }
 function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
@@ -23187,6 +23270,7 @@ function startPair(expected='',scope=''){
         p.supported=!DESKTOP&&!scope&&!p.via&&frame.help===1;
         p.canMatch=p.supported&&frame.helpMatch===1;
         p.helpPeriod=p.supported&&frame.helpPeriod===1;
+        p.canAskAgain=p.helpPeriod&&frame.helpAgain===1;
         p.canTeam=p.supported&&!p.relay&&frame.helpTeam===1;
         p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
@@ -23420,7 +23504,7 @@ async function together(expected,scope='',manual=false,viaSite=false,helper=null
       }
       p.via=person(helper.link.peer);
       p.offerNumber=helper.number;
-      p.path=helpers.use(helper);
+      p.path=helpers.use(helper,p.expected);
       p.path.signal.addEventListener('abort',()=>helperEnded(p),{once:true});
       return helper.mode==='carry'?startRelay(p):startMeeting(p);
     }
@@ -23702,6 +23786,11 @@ function helperChanged(){
     const stop=dialog.querySelector('[data-act=helper-stop]');
     const use=dialog.querySelector('[data-act=helper-use]');
     const hosted=stop&&helpers.hosting();
+    if(hosted?.round&&reviews.get(stop)===hosted&&$('help-ticket')){
+      $('help-ticket').innerHTML=offerLabel(hosted.number);
+      $('help-waiting').innerHTML=helperStatus(hosted);
+      $('help-duration').textContent=hosted.round===1?'They can ask together for a second offer. Stop to end both.':'This is the last offer.';
+    }
     if(hosted?.matching&&hosted.pair&&reviews.get(stop)===hosted&&$('help-waiting')){
       // Keep focus on the stop control when the match arrives.
       $('help-waiting').innerHTML=helperStatus(hosted);
@@ -23733,7 +23822,7 @@ function updateHelper(p){
   const controller=p.supportStop=new AbortController();
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
-    direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
+    again:p.canAskAgain===true,direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
     send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
   });
   helpers.attach(link);
@@ -23762,14 +23851,17 @@ function helperTab(){
 function helperStatus(hosted){
   if(hosted.matching&&!hosted.pair)return 'Waiting for two people to choose each other. Only the contacts you selected can use this offer.';
   const [a,b]=(hosted.pair||hosted.links).map(link=>groupName(person(link.peer)));
-  return a+' and '+b+(hosted.matching?' requested the same connection. Their offer ends when you stop.':' can use your offer now.');
+  if(hosted.round)return 'Offer '+hosted.round+' of 2 for '+a+' and '+b+'. Both offers share the original five minutes and 4 MiB plus overhead.';
+  return hosted.matching?a+' and '+b+' requested the same connection. Their offer ends when you stop.':
+    'Offer sent to '+a+' and '+b+'.';
 }
 function helperPanel(){
   if(teamHost)return manageTeam();
   const hosted=helpers.hosting();
   if(hosted){
-    sheet('Helping two people','<p>'+offerLabel(hosted.number)+'</p><p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
-      '<p>'+(hosted.mode==='carry'?'You can carry encrypted traffic for up to five minutes. Stopping ends their temporary route.':
+    sheet('Helping two people','<p id="help-ticket">'+offerLabel(hosted.number)+'</p><p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
+      '<p id="help-duration">'+(hosted.round?(hosted.round===1?'They can ask together for a second offer. Stop to end both.':'This is the last offer.'):
+        hosted.mode==='carry'?'You can carry encrypted traffic for up to five minutes. Stopping ends their temporary route.':
         'The introduction ends when the connection details pass through or after one minute. They can stay connected directly.')+'</p>'+
       '<p class="sub">Keep this screen or the app open. Your own conversations stay connected if you stop helping.</p>'+
       button('helper-stop','Stop helping','primary')+button('close','Keep helping','link'));
@@ -23798,14 +23890,17 @@ function helperPanel(){
     '<div class="stack tight" id="help-two"><p>On shared Wi-Fi, introduce them for up to a minute. They can keep talking after you leave.</p>'+
     button('helper-meet','Introduce only','secondary','people')+
     '<p>Across networks, carry encrypted traffic for up to five minutes. Budget 4 MiB plus overhead.</p>'+
-    button('helper-carry','Carry messages','secondary','lock')+'</div>'+button('close','Cancel','link'));
+    button('helper-carry','Carry messages','secondary','lock')+
+    button('helper-repeat','Allow one return','secondary','refresh')+'</div>'+button('close','Cancel','link'));
   const inputs=[...dialog.querySelectorAll('[name=helper-person]')];
   const actions=[...dialog.querySelectorAll('[data-act=helper-carry],[data-act=helper-meet]')];
+  const repeat=dialog.querySelector('[data-act=helper-repeat]');
   const selected=()=>available.filter((_,i)=>inputs[i].checked);
   const open=dialog.querySelector('[data-act=helper-window]');
   const changed=()=>{
     const choices=selected(),n=choices.length;
     for(const el of actions)el.disabled=n!==2;
+    repeat.hidden=n!==2||choices.some(link=>!link.again);
     if(!open)return;
     $('help-any').hidden=n<3;
     $('help-two').hidden=n!==2;
@@ -23815,6 +23910,7 @@ function helperPanel(){
       n>=3&&old?'Choose two people, or remove those marked “Pair only”.':
       n<2?'Choose at least two people.':n+' selected · One connection';
   };
+  reviews.set(repeat,selected);
   if(open)reviews.set(open,selected);
   for(const el of actions)reviews.set(el,selected);
   for(const el of inputs)el.onchange=changed;
@@ -23835,8 +23931,24 @@ function liveSupport(link){
   const p=links.get(link.peer);
   return p&&!p.paused&&activeLink(p)?p.support:null;
 }
+function reviewRepeat(pair){
+  if(pair.length!==2||pair.some(link=>!link.again||liveSupport(link)!==link))return helperPanel();
+  const [a,b]=pair.map(link=>groupName(person(link.peer)));
+  sheet('Allow one return?',
+    '<p>Carry encrypted messages for '+a+' and '+b+'. They can ask together for one more connection.</p>'+
+    '<p>Both connections share five minutes and 4 MiB plus overhead. You see both contacts, their requests, timing and traffic volume.</p>'+
+    '<p class="sub">A disconnect ends the offer. Choose Helping · Manage to stop at any time.</p>'+
+    button('helper-repeat-confirm','Help for five minutes','primary','people')+button('close','Cancel','link'));
+  reviews.set(dialog.querySelector('[data-act=helper-repeat-confirm]'),pair);
+}
+function helpAgainButton(p){
+  if(!p.path?.requestAgain)return '';
+  if(p.path.requested)return '<p role="status">Waiting for the other person to ask. This connection will end within 20 seconds.</p>';
+  return '<p class="sub">Want to come back? Both choose this option within 20 seconds. The helper sees your requests. This connection ends even if only one person asks.</p>'+
+    button('helper-again','Finish and ask to return','secondary','people');
+}
 function helperRoute(){
-  const offers=helpers.offers();
+  const offers=helpers.offers(current()?.peer);
   const count=teamOffers().length;
   return (offers.length?button('helper-route','Try a helper','','people'):'')+
     (count?button('helper-search','Find a connection · '+count+(count===1?' offer':' offers'),'','people'):'');
@@ -23847,6 +23959,8 @@ function helperChoice(offer,target){
   const duplicate=helpers.offers().some(o=>o!==offer&&o.number===offer.number);
   sheet('Connect with '+person(target)+'?',
     '<p>'+offerLabel(offer.number)+' · '+groupName(via)+'</p>'+
+    (offer.again?'<p>Both of you can ask to come back once. Look in conversation details before disconnecting. The five minutes are shared.</p>':
+      offer.last?'<p>Final offer. Only the time left from your first offer is available. Compare a fresh code.</p>':'')+
     (duplicate?'<p role="status">Two offers share this number. Check the helper’s contact card or ask for a fresh offer.</p>'+
       '<p class="break">Helper fingerprint · <bdi dir="ltr">'+shortKey(offer.link.peer)+'</bdi></p>':'')+
     (offer.matching?
@@ -23882,6 +23996,18 @@ function helperAction(action,review){
     if(helpers.hosting()===review)review.stop();
     return closeSheet();
   }
+  if(action==='helper-again'){
+    if(links.get(target)!==review||!activeLink(review)||!review.path?.requestAgain||review.path.requested)return;
+    review.path.requestAgain();
+    closeSheet();
+    return toast('Asked to return. Both choose within 20 seconds, or the connection ends.');
+  }
+  if(action==='helper-repeat')return reviewRepeat(review());
+  if(action==='helper-repeat-confirm'){
+    if(teamHost||helpers.hosting()||review.some(link=>liveSupport(link)!==link))return helperPanel();
+    helpers.repeat(review);
+    return helperPanel();
+  }
   if(action==='helper-window')return reviewWindow(review());
   if(action==='helper-allow'){
     if(teamHost||review.some(link=>liveSupport(link)!==link))return helperPanel();
@@ -23890,11 +24016,11 @@ function helperAction(action,review){
   }
   if(action==='helper-meet'||action==='helper-carry'){
     const pair=review();
-    if(teamHost||pair.length!==2||pair.some(link=>links.get(link.peer)?.support!==link))return helperPanel();
+    if(teamHost||pair.length!==2||pair.some(link=>liveSupport(link)!==link))return helperPanel();
     helpers.offer(pair,action==='helper-meet'?'meet':'carry');
     return helperPanel();
   }
-  if(!target||target!==review.target||links.has(target)||!helpers.offers().includes(review.offer))
+  if(!target||target!==review.target||links.has(target)||!helpers.offers(target).includes(review.offer))
     throw Error('Check with the helper for a fresh offer.');
   if(action==='helper-pick')return helperChoice(review.offer,target);
   if(action==='helper-use')return together(target,'',false,false,review.offer);
@@ -25142,7 +25268,7 @@ async function dispatch(action,key,review){
       p.allowMembership=!!(!p.via&&p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
       const ready=p.via?{}:p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
       if(p.relay&&!p.via)ready.end=1;
-      if(!DESKTOP&&!p.scope&&!p.via){ready.help=1;ready.helpMatch=1;ready.helpPeriod=1;if(!p.relay)ready.helpTeam=1;}
+      if(!DESKTOP&&!p.scope&&!p.via){ready.help=1;ready.helpMatch=1;ready.helpPeriod=1;ready.helpAgain=1;if(!p.relay)ready.helpTeam=1;}
       if(!p.host.send({type:'READY',...ready,...(p.team?{}:{resume:1}),binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;

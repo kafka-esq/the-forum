@@ -19,7 +19,7 @@ function setup(t, versions = [helperLinks, helperLinks, helperLinks], support = 
   const drops = [new AbortController(), new AbortController()];
   const incoming = [], outgoing = [];
   for (const [i, client] of [a, b].entries()) {
-    const base = {private:true, authenticated:true, signal:drops[i].signal};
+    const base = {private:true, authenticated:true, signal:drops[i].signal, again:support[3]===true};
     function pass(host, frame) {
       const copy = structuredClone(frame);
       wires.push({host, i, frame:copy});
@@ -295,6 +295,113 @@ test('sleep and use do not renew a meeting, shutdown is reversible', async t => 
   assert.equal(a.offers().length, 1);
   h.close();
   assert.deepEqual(b.offers(), []);
+});
+
+async function reserve(t) {
+  const f=setup(t,undefined,[true,true,true,true]);
+  const {h,outgoing,a,b}=f;
+  f.permission=h.repeat(outgoing);
+  assert.equal(f.permission.round,1);
+  const start=()=>[a,b].map((c,i)=>c.use(c.offers(text(2-i))[0],text(2-i)));
+  assert.throws(()=>a.use(a.offers()[0]));
+  const [x,y]=start();
+  await Promise.all([ask(x,0,1),ask(y,1,1)]);
+  return {...f,x,y,start};
+}
+
+test('two independent requests retire the old ticket and preserve one stop control',async t=>{
+  const {h,a,b,x,y,start,permission,wires,incoming,outgoing}=await reserve(t);
+  x.requestAgain();
+  const request=wires.at(-1).frame;
+  assert.deepEqual(Object.keys(request).sort(),['lease','type']);
+  assert.equal(request.type,'HELPAGAIN');
+  assert.throws(()=>x.requestAgain());
+  h.receive(outgoing[0],request);
+  h.receive(outgoing[1],{...request,extra:1});
+  assert.equal(h.hosting().round,1);
+  assert.ok(!x.signal.aborted && !y.signal.aborted);
+  y.requestAgain();
+  assert.equal(h.hosting(),permission);
+  assert.equal(permission.round,2);
+  assert.ok(x.signal.aborted && y.signal.aborted);
+  const next=wires.filter(r=>r.frame.type==='HELPNEXT');
+  assert.equal(next.length,2);
+  assert.notEqual(next[0].frame.lease,request.lease);
+  assert.equal(next[1].frame.lease,next[0].frame.lease);
+  assert.deepEqual(a.offers(text(7)),[]);
+  assert.throws(()=>a.use(a.offers()[0],text(7)));
+  assert.ok(b.offers(text(1))[0].last);
+  const [u,v]=start();
+  a.receive(incoming[0],next[0].frame);
+  h.receive(outgoing[0],request);
+  assert.equal(u.requestAgain,undefined);
+  assert.notEqual(u.origin,x.origin);
+  await Promise.all([ask(u,0,2),ask(v,1,2)]);
+  permission.stop();
+  assert.ok(u.signal.aborted && v.signal.aborted);
+  assert.equal(h.hosting(),null);
+  assert.ok(outgoing.every(leg=>!leg.signal.aborted));
+});
+
+test('withdrawal, interruption, cancellation and expiry never auto-renew a standing permission',async t=>{
+  for (const end of ['stop','pause','disconnect','drop']) {
+    const {h,x,y,permission,wires,outgoing,drops}=await reserve(t);
+    x.requestAgain();
+    if (end==='stop') permission.stop();
+    if (end==='pause') h.interrupt(outgoing[0]);
+    if (end==='disconnect') y.stop();
+    if (end==='drop') drops[1].abort();
+    assert.ok(x.signal.aborted && y.signal.aborted);
+    assert.equal(h.hosting(),null);
+    assert.throws(()=>y.requestAgain());
+    assert.ok(!wires.some(w=>w.frame.type==='HELPNEXT'));
+  }
+  const {h,x,y,wires}=await reserve(t);
+  x.requestAgain();
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now+21000);
+  assert.equal(h.hosting(),null);
+  assert.throws(()=>y.requestAgain());
+  assert.ok(!wires.some(w=>w.frame.type==='HELPNEXT'));
+});
+
+test('two rounds share the original deadline even across a sleeping tab',async t=>{
+  const clock=t.mock.method(Date,'now',()=>600000);
+  const {h,a,b,x,y}=await reserve(t);
+  clock.mock.mockImplementation(()=>899990);
+  x.requestAgain();
+  y.requestAgain();
+  assert.equal(h.hosting().round,2);
+  clock.mock.mockImplementation(()=>900000);
+  assert.equal(h.hosting(),null);
+  assert.deepEqual(a.offers(),[]);
+  assert.deepEqual(b.offers(),[]);
+});
+
+test('returning cannot buy additional byte or request allowance',async t=>{
+  for (const [size,count] of [[65576,11],[72,255]]) {
+    const {h,x,y,start}=await reserve(t);
+    for (let i=1;i<count;i++) await Promise.all([ask(x,0,i,size),ask(y,1,i,size)]);
+    x.requestAgain();
+    y.requestAgain();
+    const [u,v]=start();
+    await Promise.all([ask(u,0,2,size),ask(v,1,2,size)]);
+    await assert.rejects(Promise.all([ask(u,0,3,size),ask(v,1,3,size)]));
+    assert.equal(h.hosting(),null);
+  }
+});
+
+test('repeat needs support on both links and a free slot for the return',t=>{
+  const old=setup(t,undefined,[true,true,true]);
+  assert.throws(()=>old.h.repeat(old.outgoing));
+  assert.equal(old.wires.length,0);
+  const {h,outgoing,wires}=setup(t,undefined,[true,true,true,true]);
+  h.offer(outgoing,'carry').stop();
+  h.offer(outgoing,'carry').stop();
+  const n=wires.length;
+  assert.throws(()=>h.repeat(outgoing),/Wait a minute/);
+  assert.equal(wires.length,n);
+  assert.equal(h.hosting(),null);
 });
 
 test('unsolicited offer cycles have a per-link burst and rolling-minute limit', t => {

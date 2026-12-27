@@ -22,6 +22,11 @@ function helperChanged(){
     const stop=dialog.querySelector('[data-act=helper-stop]');
     const use=dialog.querySelector('[data-act=helper-use]');
     const hosted=stop&&helpers.hosting();
+    if(hosted?.round&&reviews.get(stop)===hosted&&$('help-ticket')){
+      $('help-ticket').innerHTML=offerLabel(hosted.number);
+      $('help-waiting').innerHTML=helperStatus(hosted);
+      $('help-duration').textContent=hosted.round===1?'They can ask together for a second offer. Stop to end both.':'This is the last offer.';
+    }
     if(hosted?.matching&&hosted.pair&&reviews.get(stop)===hosted&&$('help-waiting')){
       // Keep focus on the stop control when the match arrives.
       $('help-waiting').innerHTML=helperStatus(hosted);
@@ -53,7 +58,7 @@ function updateHelper(p){
   const controller=p.supportStop=new AbortController();
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
-    direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
+    again:p.canAskAgain===true,direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
     send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
   });
   helpers.attach(link);
@@ -82,14 +87,17 @@ function helperTab(){
 function helperStatus(hosted){
   if(hosted.matching&&!hosted.pair)return 'Waiting for two people to choose each other. Only the contacts you selected can use this offer.';
   const [a,b]=(hosted.pair||hosted.links).map(link=>groupName(person(link.peer)));
-  return a+' and '+b+(hosted.matching?' requested the same connection. Their offer ends when you stop.':' can use your offer now.');
+  if(hosted.round)return 'Offer '+hosted.round+' of 2 for '+a+' and '+b+'. Both offers share the original five minutes and 4 MiB plus overhead.';
+  return hosted.matching?a+' and '+b+' requested the same connection. Their offer ends when you stop.':
+    'Offer sent to '+a+' and '+b+'.';
 }
 function helperPanel(){
   if(teamHost)return manageTeam();
   const hosted=helpers.hosting();
   if(hosted){
-    sheet('Helping two people','<p>'+offerLabel(hosted.number)+'</p><p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
-      '<p>'+(hosted.mode==='carry'?'You can carry encrypted traffic for up to five minutes. Stopping ends their temporary route.':
+    sheet('Helping two people','<p id="help-ticket">'+offerLabel(hosted.number)+'</p><p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
+      '<p id="help-duration">'+(hosted.round?(hosted.round===1?'They can ask together for a second offer. Stop to end both.':'This is the last offer.'):
+        hosted.mode==='carry'?'You can carry encrypted traffic for up to five minutes. Stopping ends their temporary route.':
         'The introduction ends when the connection details pass through or after one minute. They can stay connected directly.')+'</p>'+
       '<p class="sub">Keep this screen or the app open. Your own conversations stay connected if you stop helping.</p>'+
       button('helper-stop','Stop helping','primary')+button('close','Keep helping','link'));
@@ -118,14 +126,17 @@ function helperPanel(){
     '<div class="stack tight" id="help-two"><p>On shared Wi-Fi, introduce them for up to a minute. They can keep talking after you leave.</p>'+
     button('helper-meet','Introduce only','secondary','people')+
     '<p>Across networks, carry encrypted traffic for up to five minutes. Budget 4 MiB plus overhead.</p>'+
-    button('helper-carry','Carry messages','secondary','lock')+'</div>'+button('close','Cancel','link'));
+    button('helper-carry','Carry messages','secondary','lock')+
+    button('helper-repeat','Allow one return','secondary','refresh')+'</div>'+button('close','Cancel','link'));
   const inputs=[...dialog.querySelectorAll('[name=helper-person]')];
   const actions=[...dialog.querySelectorAll('[data-act=helper-carry],[data-act=helper-meet]')];
+  const repeat=dialog.querySelector('[data-act=helper-repeat]');
   const selected=()=>available.filter((_,i)=>inputs[i].checked);
   const open=dialog.querySelector('[data-act=helper-window]');
   const changed=()=>{
     const choices=selected(),n=choices.length;
     for(const el of actions)el.disabled=n!==2;
+    repeat.hidden=n!==2||choices.some(link=>!link.again);
     if(!open)return;
     $('help-any').hidden=n<3;
     $('help-two').hidden=n!==2;
@@ -135,6 +146,7 @@ function helperPanel(){
       n>=3&&old?'Choose two people, or remove those marked “Pair only”.':
       n<2?'Choose at least two people.':n+' selected · One connection';
   };
+  reviews.set(repeat,selected);
   if(open)reviews.set(open,selected);
   for(const el of actions)reviews.set(el,selected);
   for(const el of inputs)el.onchange=changed;
@@ -155,8 +167,24 @@ function liveSupport(link){
   const p=links.get(link.peer);
   return p&&!p.paused&&activeLink(p)?p.support:null;
 }
+function reviewRepeat(pair){
+  if(pair.length!==2||pair.some(link=>!link.again||liveSupport(link)!==link))return helperPanel();
+  const [a,b]=pair.map(link=>groupName(person(link.peer)));
+  sheet('Allow one return?',
+    '<p>Carry encrypted messages for '+a+' and '+b+'. They can ask together for one more connection.</p>'+
+    '<p>Both connections share five minutes and 4 MiB plus overhead. You see both contacts, their requests, timing and traffic volume.</p>'+
+    '<p class="sub">A disconnect ends the offer. Choose Helping · Manage to stop at any time.</p>'+
+    button('helper-repeat-confirm','Help for five minutes','primary','people')+button('close','Cancel','link'));
+  reviews.set(dialog.querySelector('[data-act=helper-repeat-confirm]'),pair);
+}
+function helpAgainButton(p){
+  if(!p.path?.requestAgain)return '';
+  if(p.path.requested)return '<p role="status">Waiting for the other person to ask. This connection will end within 20 seconds.</p>';
+  return '<p class="sub">Want to come back? Both choose this option within 20 seconds. The helper sees your requests. This connection ends even if only one person asks.</p>'+
+    button('helper-again','Finish and ask to return','secondary','people');
+}
 function helperRoute(){
-  const offers=helpers.offers();
+  const offers=helpers.offers(current()?.peer);
   const count=teamOffers().length;
   return (offers.length?button('helper-route','Try a helper','','people'):'')+
     (count?button('helper-search','Find a connection · '+count+(count===1?' offer':' offers'),'','people'):'');
@@ -167,6 +195,8 @@ function helperChoice(offer,target){
   const duplicate=helpers.offers().some(o=>o!==offer&&o.number===offer.number);
   sheet('Connect with '+person(target)+'?',
     '<p>'+offerLabel(offer.number)+' · '+groupName(via)+'</p>'+
+    (offer.again?'<p>Both of you can ask to come back once. Look in conversation details before disconnecting. The five minutes are shared.</p>':
+      offer.last?'<p>Final offer. Only the time left from your first offer is available. Compare a fresh code.</p>':'')+
     (duplicate?'<p role="status">Two offers share this number. Check the helper’s contact card or ask for a fresh offer.</p>'+
       '<p class="break">Helper fingerprint · <bdi dir="ltr">'+shortKey(offer.link.peer)+'</bdi></p>':'')+
     (offer.matching?
@@ -202,6 +232,18 @@ function helperAction(action,review){
     if(helpers.hosting()===review)review.stop();
     return closeSheet();
   }
+  if(action==='helper-again'){
+    if(links.get(target)!==review||!activeLink(review)||!review.path?.requestAgain||review.path.requested)return;
+    review.path.requestAgain();
+    closeSheet();
+    return toast('Asked to return. Both choose within 20 seconds, or the connection ends.');
+  }
+  if(action==='helper-repeat')return reviewRepeat(review());
+  if(action==='helper-repeat-confirm'){
+    if(teamHost||helpers.hosting()||review.some(link=>liveSupport(link)!==link))return helperPanel();
+    helpers.repeat(review);
+    return helperPanel();
+  }
   if(action==='helper-window')return reviewWindow(review());
   if(action==='helper-allow'){
     if(teamHost||review.some(link=>liveSupport(link)!==link))return helperPanel();
@@ -210,11 +252,11 @@ function helperAction(action,review){
   }
   if(action==='helper-meet'||action==='helper-carry'){
     const pair=review();
-    if(teamHost||pair.length!==2||pair.some(link=>links.get(link.peer)?.support!==link))return helperPanel();
+    if(teamHost||pair.length!==2||pair.some(link=>liveSupport(link)!==link))return helperPanel();
     helpers.offer(pair,action==='helper-meet'?'meet':'carry');
     return helperPanel();
   }
-  if(!target||target!==review.target||links.has(target)||!helpers.offers().includes(review.offer))
+  if(!target||target!==review.target||links.has(target)||!helpers.offers(target).includes(review.offer))
     throw Error('Check with the helper for a fresh offer.');
   if(action==='helper-pick')return helperChoice(review.offer,target);
   if(action==='helper-use')return together(target,'',false,false,review.offer);

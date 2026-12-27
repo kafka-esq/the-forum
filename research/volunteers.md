@@ -28,6 +28,16 @@ Open the local address printed by the server in each test profile. A static inst
 
 River knows the selected pair and observes timing and traffic volume. A site carrying either link can see that link’s network metadata. A direct connection can reveal local network details to the other endpoint. A volunteer can drop, delay or record traffic. The volunteer receives encrypted packets and no chat keys, moderation authority or vote. Do not assume anonymity. A compromised client or device can disclose its own data.
 
+## Let the same two people come back once
+
+If all three browsers support it, the volunteer can choose **Allow one return** for two selected contacts. Review their names, then choose **Help for five minutes**. Ordinary **Carry messages** remains a single offer.
+
+1. Both friends choose the offer, compare their code and approve. They can exchange messages as usual.
+2. To save a second turn for later, both open the current conversation’s details and choose **Finish and ask to return** within 20 seconds of each other. The volunteer sees these requests. A single request ends the connection after 20 seconds without another offer. Ordinary **Disconnect**, **Stop helping**, loss of a parent link or leaving the page ends the permission.
+3. After both requests, the first connection closes. Use **Try a helper** in that same conversation when ready. Compare the new code and approve again. Until then messages stay local.
+
+The two turns share **five minutes from the original offer**, 512 exchanges and 4 MiB of accounted traffic plus overhead. There is no second five-minute period. The first offer can use the entire allowance. The volunteer can stop either turn through **Helping · Manage**. Nothing is saved for a future browser session.
+
 ## Offer help without picking the pair
 
 Suppose River is also connected privately to Kiran. River has time to help one pair, but doesn't know who needs it. The other three can ask independently without handing River their address books.
@@ -64,6 +74,7 @@ node research/discovery-load.mjs
 node research/match-client.mjs
 node research/match-client.mjs --named
 python3 -Bu browser-tests/peer-help.py
+python3 -Bu browser-tests/helper-return.py
 python3 -Bu browser-tests/helper-match.py
 python3 -Bu browser-tests/helper-choice.py
 python3 -Bu browser-tests/helper-choice.py --same-name

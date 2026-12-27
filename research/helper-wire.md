@@ -16,6 +16,16 @@ Advertise numeric `helpPeriod` equal to 1 alongside `help` in the first approved
 
 Use the integer floor of the helper’s Unix milliseconds divided by 300000 when making the offer. Reject a supplied period unless the helper advertised support and the value is a nonnegative safe integer within one period of the local clock. Check at receipt and again at use. Apply it only to the initial exchange and its transcript under the named offer’s origin. It cannot change the clock for signatures, ordinary sites, groups, expiry or traffic limits.
 
+## One return for the same contacts
+
+Add numeric `helpAgain` equal to 1 alongside `help` and `helpPeriod` in the original approved personal READY. The helper can choose one return only for two such live contacts and only for a named carry offer. Set `again` to 1 on its first timed HELPOFFER. This extension is separate from matching and two-volunteer offers.
+
+- Each caller saves the original target locally. Only an explicit decision on an active conversation sends HELPAGAIN with the current lease. One request per leg counts. Never send it on a failure, cancellation or automatic retry. The first request starts a 20-second timer. A timeout ends the route without another offer.
+- After both requests the volunteer retires the old traffic and sends each leg HELPNEXT. This uses the timed carry offer fields with a fresh lease, incremented sequence, current period and `previous` equal to the old lease. No caller address travels on either control. Apply it only to the requesting live leg and its previous lease. Keep the new offer restricted to the caller’s original saved contact. Compare a fresh binding and get both decisions before synchronizing. A second offer cannot request another return.
+- The original five-minute deadline applies throughout. Deduct all accepted traffic and requests from the original 4 MiB and 512-request allowance before admitting a second turn. No waiting slots, reply keys or buffered rows survive. HELPSTOP ends permission, including a stop in transit at the transition. No reason for stopping is sent. Both endpoints and the volunteer retain their own withdrawal controls.
+
+See the [browser return exercise](../browser-tests/helper-return.py) and the [budget and expiry checks](helper-check.mjs).
+
 ## First mutually requesting pair
 
 This optional extension adds numeric helpMatch equal to 1 alongside help in the first approved personal READY. Never upgrade a running link from a later announcement. A helper can offer a single carried route to three through eight distinct, compatible contacts. Confirm locally before sending. The offer carries no list. Its sequence uses the same per-link counter as a named offer.
@@ -84,7 +94,7 @@ An ordered channel can batch READY and the first message together when the sende
 | Serialized row budget, counting every request twice to allow for replies | 180,000 bytes | 4 MiB |
 | After success | Drop the offer after sending both final replies. Allow direct confirmation to finish independently. | A live route lasts only until a stop, disconnect, failure or limit. |
 
-Each unmatched row waits up to 20 seconds. A slow start, a clock difference or an exhausted introduction budget can require a new offer. Incoming offers are limited to three per five seconds and six per minute per approved link. Keep stop and reply processing available. A pause invalidates the temporary route without resetting offer sequence checks on a surviving parent. Browser suspension can delay notifications. Recheck expiry on use.
+Each unmatched row waits up to 20 seconds. A slow start, a clock difference or an exhausted introduction budget can require a new offer. Incoming and outgoing offers are limited to three per five seconds and six per minute per approved link. Keep stop and reply processing available. A pause invalidates the temporary route without resetting offer sequence checks on a surviving parent. Browser suspension can delay notifications. Recheck expiry on use.
 
 These are application limits. They exclude transport framing, retransmissions and traffic already on the original chats. There is no device-wide cap across different windows. A volunteer may still observe which two contacts are active together. Encryption cannot compel forwarding, honest deletion or accurate availability claims. An introduction limits the bytes the volunteer agrees to carry. The volunteer cannot inspect their encrypted purpose. No offline store, public route directory or general proxy is defined here.
 

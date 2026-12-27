@@ -387,6 +387,7 @@ function startPair(expected='',scope=''){
         p.supported=!DESKTOP&&!scope&&!p.via&&frame.help===1;
         p.canMatch=p.supported&&frame.helpMatch===1;
         p.helpPeriod=p.supported&&frame.helpPeriod===1;
+        p.canAskAgain=p.helpPeriod&&frame.helpAgain===1;
         p.canTeam=p.supported&&!p.relay&&frame.helpTeam===1;
         p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
