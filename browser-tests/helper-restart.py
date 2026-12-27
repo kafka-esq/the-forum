@@ -1,8 +1,10 @@
 """Restart offline and choose a different volunteer after the first leaves.
 
 Run npm run build:web then python3 -Bu browser-tests/helper-restart.py.
-Only local, disposable Chromium profiles. No storage injection or fake peers.
+With --silent, discard outbound traffic at the volunteer before either
+caller writes. Use disposable Chromium profiles and local WebRTC only.
 """
+from argparse import ArgumentParser
 from contextlib import contextmanager
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -65,7 +67,27 @@ def event_ids(page):
     return page.locator('#messages article.post').evaluate_all("posts => posts.map(p => p.id).sort()")
 
 
-def trial(pw, root):
+def stall(river, pair):
+    # A fault in the test volunteer only. Keep both data channels open,
+    # discard outbound sends and withhold all shutdown notifications.
+    river.evaluate("""() => {
+        window.discarded = 0;
+        RTCDataChannel.prototype.send = function () { window.discarded++; };
+    }""")
+    for i, page in enumerate(pair):
+        expect(page.locator('#audience')).to_contain_text('Via River')
+        post(page, CHANGES[i])
+    river.wait_for_function('window.discarded > 0', timeout=16000)
+    for i, page in enumerate(pair):
+        expect(page.locator(ui.OFF)).to_be_visible(timeout=45000)
+        history(page, CHANGES[i])
+        report = page.locator('article.post.mine').filter(has_text=CHANGES[i]).locator('.copy-state')
+        expect(report).to_have_text('Saved here')
+    assert not river.is_closed()
+    print('PASS silent volunteer timed out, unsent changes remained local without a copy report')
+
+
+def trial(pw, root, silent):
     observed = []
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(WEB))) as site:
         url = f'http://127.0.0.1:{site.server_port}/'
@@ -90,11 +112,13 @@ def trial(pw, root):
                     ids = [cold.public_ids(p) for p in (ash, mira)]
                     for p in ash, mira:
                         history(p)
+                    if silent:
+                        stall(river, (ash, mira))
                 # River closes the browser without choosing Stop helping.
-                for p in ash, mira:
+                for i, p in enumerate((ash, mira)):
                     expect(p.locator(ui.OFF)).to_be_visible(timeout=45000)
                     expect(p.locator(ui.ROUTE)).to_have_count(0)
-                    history(p)
+                    history(p, *([CHANGES[i]] if silent else []))
         finally:
             site.shutdown()
     print('PASS first helper exited during use, both people retained the conversation')
@@ -104,10 +128,11 @@ def trial(pw, root):
             observed.append(observe(page, url))
             reopen(page, url, ids[i])
             first.open_room(page, room)
-            history(page)
-            post(page, CHANGES[i])
+            if not silent:
+                history(page)
+                post(page, CHANGES[i])
             history(page, CHANGES[i])
-    print('PASS both browsers reopened from disk with the site down and saved separate changes')
+    print('PASS both people kept separate changes offline with the site down')
 
     with cold.pair(pw, root, True) as (ash, mira), helper(pw, root/'jo', True) as jo:
         observed += [observe(p, url) for p in (jo, ash, mira)]
@@ -140,6 +165,9 @@ def trial(pw, root):
         for page in ash, mira:
             expect(page.locator('#audience')).to_contain_text('Via Jo')
             history(page, *CHANGES)
+        for i, page in enumerate((ash, mira)):
+            report = page.locator('article.post.mine').filter(has_text=CHANGES[i]).locator('.copy-state')
+            expect(report).to_have_text('Another copy reported', timeout=15000)
         ui.exchange(ash, mira, REPLIES)
         final_ids = [cold.public_ids(page) for page in (ash, mira)]
         events = event_ids(ash)
@@ -166,5 +194,8 @@ def trial(pw, root):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable Python assertions for this test.')
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('--silent', action='store_true', help='Drop sends while the volunteer stays open.')
+    args = parser.parse_args()
     with TemporaryDirectory() as folder, sync_playwright() as playwright:
-        trial(playwright, Path(folder))
+        trial(playwright, Path(folder), args.silent)
