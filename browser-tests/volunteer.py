@@ -1,4 +1,4 @@
-"""Research only. Three Chromium processes test both introduction and forwarding.
+"""Research only. Three or four Chromium processes on one computer.
 
 Run CHROMIUM=/path/to/chromium python3 -Bu browser-tests/volunteer.py from
 a checkout with the locked dependencies and Playwright installed. Only local
@@ -22,7 +22,7 @@ from direct import launch_options, loopback_fixture
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = 'http://127.0.0.1'
 MODULES = ('src/meet.mjs','src/core.mjs', 'src/site-link.mjs', 'research/volunteer.mjs',
-           'research/volunteer-frames.mjs')
+           'research/volunteer-frames.mjs','research/helper-links.mjs','research/paired-helpers.mjs')
 
 # Each process creates and keeps its own private signing and box keys.
 BOOT = r"""
@@ -40,7 +40,21 @@ async name => {
   const me = {id, name, box, proof};
   const check = ok => { if (!ok) throw Error('Unconfirmed connection'); };
   const legs = [], audit = [], received = [];
-  let gate, inner, room;
+  let gate, inner, room, paired, pathTaken;
+  async function prepare(role) {
+    const {pairedHelper,pairedCaller} = await import('/research/paired-helpers.mjs');
+    const handles = legs.map((leg,n) => {
+      const {remote,status} = leg.link.info();
+      check(leg.grant.ready() && status==='connected' && !leg.signal.aborted);
+      return leg.handle = Object.freeze({local:id,peer:remote.id,private:true,direct:true,
+        authenticated:true,signal:leg.signal,send(frame) {
+          audit.push({n,out:true,frame});
+          return leg.link.send(frame);
+        }});
+    });
+    paired = role==='caller' ? pairedCaller(handles[0]) :
+      pairedHelper({contact:handles[0],bridge:handles[1],role});
+  }
   // Test decisions stand in for people comparing the full binding and opting
   // in at both ends. No data frames before local approval AND remote READY.
   function approval(scope = undefined) {
@@ -73,10 +87,14 @@ async name => {
       onInterrupted:lost => {if (lost) stop.abort();},
       onStatus:s => {if (s==='failed'||s==='closed') stop.abort();},
       onFrame(frame) {
-        if (!grant.control(link,frame)) check(codec.read(frame));
+        if (grant.control(link,frame)) return;
+        if (host!==null) return check(codec.read(frame));
+        if (frame.type==='PARENTCHECK') { legs[n].tested=true; return; }
+        audit.push({n,out:false,frame});
+        check(paired.receive(legs[n].handle,frame));
       }
     });
-    const codec = volunteerFrames({signal, send:link.send, stop:() => stop.abort(),
+    const codec = host===null ? null : volunteerFrames({signal, send:link.send, stop:() => stop.abort(),
       deliver({key,row,value,failed}) {
         if (host) {
           check(gate && legs[n].handle && row);
@@ -132,6 +150,12 @@ async name => {
     const grant = approval(room);
     const path = {me,peer,room,nacl,secret:keys.secretKey,origin:location.origin,
       now:() => clock, exchange:legs[0].exchange, signal:legs[0].signal};
+    if (paired) {
+      check(!introduce && paired.review());
+      pathTaken = paired.accept(paired.review());
+      Object.assign(path,{exchange:pathTaken.exchange,origin:pathTaken.origin,room:'',
+        signal:pathTaken.signal,now:()=>pathTaken.period * 300000});
+    }
     const onFrame = async frame => {
       if (grant.control(link,frame)) return;
       check(frame.type==='EVENT' && frame.room===room);
@@ -171,7 +195,8 @@ async name => {
     return addresses.length>0 && addresses.every(line => allowed.includes(line.split(' ')[4]));
   }
   window.trial = {makeLeg,legs,me,hostStart,audit,received,start,post,localOnly,
-                  info:()=>gate.info(), get inner(){return inner;}};
+                  prepare, get paired(){return paired;}, stopped:()=>pathTaken.signal.aborted,
+                  info:()=>paired?paired.info():gate.info(), get inner(){return inner;}};
   return me;
 }
 """
@@ -197,7 +222,7 @@ def local_addresses():
     return allowed
 
 
-def check(pw, same_host=False, introduce=False):
+def check(pw, same_host=False, introduce=False, paired=False):
     allowed = local_addresses() if same_host else ['127.0.0.1']
     options = list(launch_options)
     if same_host:
@@ -218,7 +243,8 @@ def check(pw, same_host=False, introduce=False):
 
     with ExitStack() as stack:
         pages, cards = [], []
-        for name in ('River', 'Robin', 'Volunteer'):
+        names = ('Ash Sample', 'Mira Sample', 'River', 'Jo') if paired else ('River', 'Robin', 'Volunteer')
+        for name in names:
             browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=options)
             stack.callback(browser.close)
             context = browser.new_context(service_workers='block')
@@ -232,28 +258,44 @@ def check(pw, same_host=False, introduce=False):
                 page.add_script_tag(path=ROOT/path)
             cards.append(page.evaluate(BOOT,name))
             pages.append(page)
-        a,b,host = pages
-        for i, end in enumerate((a,b)):
-            host.evaluate('n=>trial.makeLeg(n,true)',i)
-            end.evaluate('trial.makeLeg(0,false)')
-            offer = end.evaluate('trial.legs[0].link.offer(trial.me)')
-            assert host.evaluate('s=>trial.localOnly(s)',[offer,allowed])
-            answer = host.evaluate('([n,s])=>trial.legs[n].link.answer(s,trial.me)',[i,offer])
-            assert end.evaluate('s=>trial.localOnly(s)',[answer,allowed])
-            end.evaluate('s=>trial.legs[0].link.accept(s).then(()=>true)',answer)
-            pairs = [(end,0,cards[2]),(host,i,cards[i])]
+        a,b,host = pages[:3]
+        connections = [(0,0,2,0),(1,0,3,0),(2,1,3,1)] if paired else [(0,0,2,0),(1,0,2,1)]
+        for x,i,y,j in connections:
+            left, right = pages[x], pages[y]
+            left.evaluate('([n,h])=>trial.makeLeg(n,h)',[i,None if paired else False])
+            right.evaluate('([n,h])=>trial.makeLeg(n,h)',[j,None if paired else True])
+            offer = left.evaluate('n=>trial.legs[n].link.offer(trial.me)',i)
+            assert right.evaluate('s=>trial.localOnly(s)',[offer,allowed])
+            answer = right.evaluate('([n,s])=>trial.legs[n].link.answer(s,trial.me)',[j,offer])
+            assert left.evaluate('s=>trial.localOnly(s)',[answer,allowed])
+            left.evaluate('([n,s])=>trial.legs[n].link.accept(s).then(()=>true)',[i,answer])
+            pairs = [(left,i,cards[y]),(right,j,cards[x])]
             for page,n,other in pairs:
                 page.wait_for_function("n=>trial.legs[n].link.info().status==='connected'",arg=n)
                 assert page.evaluate('''([n,p])=>{const {remote}=trial.legs[n].link.info();
                     return remote.id===p.id && remote.box===p.box && remote.proof===p.proof}''',[n,other])
-            binding = end.evaluate('trial.legs[0].link.info().binding')
-            assert binding and host.evaluate('([n,b])=>trial.legs[n].link.info().binding===b',[i,binding])
+            binding = left.evaluate('n=>trial.legs[n].link.info().binding',i)
+            assert binding and right.evaluate('([n,b])=>trial.legs[n].link.info().binding===b',[j,binding])
             for page,n,_ in pairs:
                 page.evaluate('([n,b])=>{const l=trial.legs[n];l.grant.approve(l.link,b)}',[n,binding])
             for page,n,_ in pairs:
                 page.wait_for_function('n=>trial.legs[n].grant.ready()',arg=n)
-        host.evaluate('x=>trial.hostStart(x)',introduce)
-        print('PASS two signed same-host WebRTC legs, matching bindings and mutual approvals')
+        if paired:
+            other = pages[3]
+            for page, role in zip(pages, ('caller','caller','match','pass')):
+                page.evaluate('s=>trial.prepare(s)',role)
+            host.evaluate('trial.paired.offer()')
+            other.wait_for_function('!!trial.paired.review()')
+            for end in a,b:
+                assert end.evaluate('!trial.paired.review() && !trial.audit.length')
+            other.evaluate('trial.paired.approve(trial.paired.review())')
+            for end in a,b:
+                end.wait_for_function('!!trial.paired.review()')
+                assert end.evaluate('trial.audit.length===1 && trial.audit[0].frame.type==="TWOFFER"')
+            print('PASS four Chromium processes, exactly three signed WebRTC links and separate volunteer decisions')
+        else:
+            host.evaluate('x=>trial.hostStart(x)',introduce)
+            print('PASS two signed same-host WebRTC legs, matching bindings and mutual approvals')
         room = urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
         clock = a.evaluate('Date.now()')
         for i,end in enumerate((a,b)):
@@ -303,6 +345,50 @@ def check(pw, same_host=False, introduce=False):
         b.wait_for_function('trial.received.length===21')
         assert b.evaluate('ids=>trial.received.slice(1).every((e,i)=>e.id===ids[i])',bulk)
         host.wait_for_function('trial.info().waiting===2')
+        if paired:
+            other.wait_for_function('trial.info().waiting===1')
+            for helper in host,other:
+                assert helper.evaluate('!trial.inner && !trial.received.length && trial.info().bytes>0')
+                # Inspect copies after delivery. Playwright never carries route packets between pages.
+                audit = helper.evaluate('trial.audit')
+                assert any(r['n']==1 and r['frame'].get('i')==1 for r in audit)
+                parts = {}
+                for r in audit:
+                    frame = r['frame']
+                    if frame['type'] != 'TWO1':
+                        assert set(frame) <= {'type','lease','period'}
+                        continue
+                    assert set(frame)=={'type','lease','i','last','n','data'}
+                    k = r['n'],r['out'],frame['n']
+                    parts[k] = parts.get(k,'') + frame['data']
+                for packet in parts.values():
+                    msg = json.loads(packet)
+                    if 'row' in msg:
+                        assert set(msg)=={'row','key'} and set(msg['row'])=={'data','slot','side'}
+                        data = msg['row']['data']
+                    else:
+                        assert set(msg)=={'key','value'}
+                        data = msg['value']
+                    if data:
+                        raw = urlsafe_b64decode(data+'===')
+                        for value in (note,reply,room,binding,first,second,*bulk,
+                                      *(v for card in cards[:2] for v in card.values())):
+                            assert value not in packet and value.encode() not in raw
+            print('PASS two helpers, 22 signed posts including a reply and split batch, no sample content in either trace')
+            other.evaluate('trial.paired.stop()')
+            for helper in host,other:
+                helper.wait_for_function("trial.info().phase==='closed' && trial.info().waiting===0")
+            for end in a,b:
+                end.wait_for_function("trial.stopped() && ['closed','failed'].includes(trial.inner.link.info().status)")
+                assert not end.evaluate("trial.post({text:'No fallback'})")
+            for page in pages:
+                assert page.evaluate("""trial.legs.every(l=>!l.signal.aborted && l.grant.ready() &&
+                    l.link.info().status==='connected' && l.link.send({type:'PARENTCHECK'}))""")
+            for page in pages:
+                page.wait_for_function('trial.legs.every(l=>l.tested)')
+            assert not blocked and not errors
+            print('PASS second volunteer stop reached both callers and all three private links still worked both ways')
+            return
         rows = host.evaluate('trial.audit')
         assert any(len(r['data'])>44000 for r in rows)
         profile_fields = [v for card in cards[:2] for v in card.values()]
@@ -334,6 +420,7 @@ if __name__ == '__main__':
         with sync_playwright() as playwright:
             check(playwright, same_host=bool(sys.argv[1:]), introduce=True)
             check(playwright, same_host=bool(sys.argv[1:]))
+            check(playwright, same_host=bool(sys.argv[1:]), paired=True)
     except Exception as exc:
         # Never echo Playwright arguments, a card, a binding or a signed description.
         tb = exc.__traceback__

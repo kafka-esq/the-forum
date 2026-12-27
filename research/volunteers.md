@@ -88,6 +88,10 @@ For the compatibility check, put the `research/` directory from [the previous tr
 - [Two implementations](match-client.mjs) connects the browser’s JavaScript transport to a [small Python peer](../browser-tests/match-peer.py) using the [terminal exchange](../interop/live_relay.py). The programs use a local pipe and simulated approvals. They check that a third search stays out, both ends see the same session, and each receives a 39,000-byte test payload in a split packet. This is a check of the wire format. A person using the ordinary terminal cannot yet offer or select a volunteer.
 - These tests run on one computer. Separate origins and browser contexts do not establish reach across real carriers, background reliability, battery cost or independent security. [Wire format and limits](helper-wire.md) describes the trial for other implementers.
 
+## When there is no common helper
+
+A [separate four-person experiment](paired-helpers.md) tests two willing volunteers who already know each other. Each friend has an existing link to one of them. It needs three private connections and independent decisions. It cannot discover strangers or use another person’s device without their involvement. The ordinary browser controls still support only a single volunteer.
+
 ## Three different jobs
 
 | Job | What a peer could do | What it needs |
