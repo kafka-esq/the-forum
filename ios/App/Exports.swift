@@ -137,7 +137,7 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate, UIA
         stage("presenting")
         presenter.present(panel, animated: true) { [weak self, weak panel] in
             guard let self, let panel, panel === self.picker else { return }
-            self.stage("presented")
+            self.stage(panel.isModalInPresentation ? "presented-locked" : "presented")
         }
     }
 

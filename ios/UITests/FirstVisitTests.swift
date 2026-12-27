@@ -83,7 +83,8 @@ final class FirstVisitTests: XCTestCase {
                 XCTFail("No Save action in Files on attempt \(attempt)")
                 return
             }
-            let bar = app.navigationBars.firstMatch
+            let bars = app.navigationBars.containing(.button, identifier: "Save")
+            let bar = bars.firstMatch
             let deadline = ProcessInfo.processInfo.systemUptime + 12
             var cancel: XCUIElement?
             repeat {
@@ -98,8 +99,9 @@ final class FirstVisitTests: XCTestCase {
             if let cancel {
                 print("FORUM_CHECK picker \(attempt) button")
                 cancel.tap()
-            } else if app.navigationBars.count == 1 && bar.isHittable && !save.isHittable {
-                // Only swipe the native navigation bar while Files covers the card.
+            } else if bars.count == 1 && bar.isHittable {
+                // WebKit can report its own controls as hittable behind
+                // Files. Only the native bar containing Save is eligible.
                 print("FORUM_CHECK picker \(attempt) gesture")
                 bar.swipeDown()
             } else {
@@ -136,11 +138,12 @@ final class FirstVisitTests: XCTestCase {
         let bars = app.navigationBars
         let snapshot = app.debugDescription
         let stages = ["navigation", "approved", "handoff", "accepted", "destination",
-                      "filename", "staging", "writing", "written", "presenting", "presented",
+                      "filename", "staging", "writing", "written", "presenting", "presented-locked", "presented",
                       "cleanup-failed", "cancelled", "dismissed", "saved"]
         let stage = stages.first { snapshot.contains("forum-export-" + $0) } ?? "unknown"
         print("FORUM_CHECK export \(stage) alert=\(snapshot.contains("Couldn’t save the file"))")
         print("FORUM_CHECK bar save=\(bars.buttons["Save"].exists) close=\(bars.buttons["Close"].exists) cancel=\(bars.buttons["Cancel"].exists)")
+        print("FORUM_CHECK native save bars=\(bars.containing(.button, identifier: "Save").count)")
         print("FORUM_CHECK bar hittable=\(bars.firstMatch.exists && bars.firstMatch.isHittable)")
         print("FORUM_CHECK picker buttons=\(buttons.count) bars=\(app.navigationBars.count) toolbars=\(app.toolbars.count)")
         print("FORUM_CHECK controls save=\(buttons["Save"].firstMatch.exists) cancel=\(buttons["Cancel"].firstMatch.exists) close=\(buttons["Close"].firstMatch.exists)")
