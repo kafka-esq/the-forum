@@ -94,7 +94,7 @@ export function pairedCaller(parent,{onClose}={}) {
     // Separate exchange context. The .invalid label is never contacted.
     return Object.freeze({...path,origin:(finding?'https://two-match-':'https://two-')+lease+'.invalid'});
   }
-  return Object.freeze({receive, review:()=>client.offers()[0], accept, stop});
+  return Object.freeze({receive, review:()=>client.offers()[0], accept, stop, refresh:client.refresh});
 }
 
 export function pairedHelper({contact, contacts, bridge, role, onClose}) {
@@ -111,11 +111,17 @@ export function pairedHelper({contact, contacts, bridge, role, onClose}) {
   const lost = () => stop();
   for (const link of links) {
     const abort=()=>{
-      if (phase==='search' && link!==bridge) search.remove(link,false);
-      else stop(link);
+      interrupt(link,false);
     };
     listeners.set(link,abort);
     link.signal.addEventListener('abort',abort,{once:true});
+  }
+  // During a pause the parent may still send a withdrawal or keep it
+  // until its own ordered connection recovers. An aborted leg is gone.
+  function interrupt(link,notify=true) {
+    if (!listeners.has(link)) return;
+    if (phase==='search' && link!==bridge) search.remove(link,notify);
+    else stop(notify ? undefined : link);
   }
   function detach(link) {
     link.signal.removeEventListener('abort',listeners.get(link));
@@ -144,6 +150,7 @@ export function pairedHelper({contact, contacts, bridge, role, onClose}) {
   }
   function live() {
     search?.refresh();
+    for (const codec of codecs.values()) if (!codec.refresh()) return false;
     if (expires?.() || gate?.info().closed ||
         [...waiting.values()].some(w=>w.expired()) || links.some(l=>l.signal.aborted)) stop();
     return phase!=='closed';
@@ -293,9 +300,7 @@ export function pairedHelper({contact, contacts, bridge, role, onClose}) {
     } catch { stop(); }
     return true;
   }
-  // A retired candidate is no longer a dependency of the live path.
-  // Use the same ownership and interruption rules for pause and abort.
-  return Object.freeze({offer,approve,receive,stop:lost,interrupt:link=>listeners.get(link)?.(),review:()=>live()?review:undefined,
+  return Object.freeze({offer,approve,receive,stop:lost,interrupt:link=>interrupt(link),review:()=>live()?review:undefined,
     info() {
       live();
       return {phase,requests,bytes:gate?.info().bytes??bytes,waiting:waiting.size};

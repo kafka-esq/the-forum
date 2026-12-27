@@ -142,6 +142,18 @@ test('foreign links and stale traffic cannot enter a fresh trial',async t=>{
   await f.clean();
 });
 
+test('a pause withdraws both live sides of either volunteer without closing parent chats',async t=>{
+  for (const [i,j] of [[1,0],[1,2],[2,1],[2,3]]) {
+    const f=fixture(t);
+    const [x,y]=await f.open();
+    f.nodes[i].interrupt(f.legs[i][j]);
+    await f.clean();
+    assert.ok(x.signal.aborted && y.signal.aborted);
+    assert.ok(f.breaks.every(c=>!c.signal.aborted));
+    assert.equal(f.wire.filter(w=>w.x===i&&w.y===j&&w.frame.type==='TWOSTOP').length,1);
+  }
+});
+
 test('either volunteer or caller can stop, and any broken leg drains both ends',async t=>{
   for (let i=0;i<7;i++) {
     const f=fixture(t);

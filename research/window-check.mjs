@@ -116,6 +116,20 @@ test('one caller on each side, no request while reviewing and no identity or pay
   await f.drained();
 });
 
+test('interrupted candidates receive withdrawals, while unused and retired legs stay separate',async t=>{
+  const f=pool(t);
+  await f.open();
+  f.m.interrupt(f.edges[0][2]);
+  f.p.interrupt(f.edges[1][4]);
+  await turn();
+  assert.equal(f.peers[2].review(),undefined);
+  assert.equal(f.peers[4].review(),undefined);
+  const a=f.choose(3),b=f.choose(5);
+  assert.deepEqual(await Promise.all([seek(a,7,0),seek(b,7,1)]),[data(7,1),data(7,0)]);
+  f.m.interrupt(f.edges[0][1]);
+  await f.drained();
+});
+
 test('a duplicate on one side cannot match, and a withdrawal consumes only that choice',async t=>{
   const f=pool(t,3);
   await f.open();

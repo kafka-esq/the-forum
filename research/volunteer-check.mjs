@@ -290,6 +290,29 @@ test('the largest permitted row fits two frames, gaps and reordered or replayed 
   writer.close();
 });
 
+test('a delayed fragment cannot beat a suspended five-second timer',t=>{
+  let now=0;
+  t.mock.method(Date,'now',()=>now);
+  const frames=[];
+  const writer=volunteerFrames({signal:new AbortController().signal,
+    send:f=>frames.push(f),deliver:()=>{},stop:()=>{}});
+  assert.ok(writer.write({key:1,data:data(7,65576)}));
+  assert.equal(frames.length,2);
+  for (const wake of [false,true]) {
+    let deliveries=0,closed=0;
+    const rx=volunteerFrames({signal:new AbortController().signal,send:()=>true,
+      deliver:()=>deliveries++,stop:()=>closed++});
+    assert.ok(rx.read(frames[0]));
+    now+=5001;
+    if (wake) assert.equal(rx.refresh(),false);
+    assert.equal(rx.read(frames[1]),false);
+    assert.equal(rx.write({key:1}),false);
+    assert.equal(deliveries,0);
+    assert.equal(closed,1);
+  }
+  writer.close();
+});
+
 test('losing a link between fragments discards the partial message', () => {
   const stop = new AbortController();
   let received = 0, closed = 0;

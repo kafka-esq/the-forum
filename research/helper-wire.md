@@ -84,6 +84,14 @@ From the source checkout, install the locked Node dependencies and the Python de
 
 An ordered channel can batch READY and the first message together when the sender has already received approval. Process every item in order. A receiver must still check the binding and its own consent before accepting the first message. The check uses artificial application frames, not real signed posts, and covers one request at a time on the Python side. It is a wire example for developers. The [terminal client](../interop/live.py) has no user controls for this extension.
 
+## Interruptions on a continuing link
+
+An interruption ends the affected offer or attempt. A pause differs from losing the original connection permanently. When the same authenticated direct link is paused, the browser can retain up to ten distinct HELPSTOP or TWOSTOP controls for that exact handle. Each holds only its type and original lease. The browser also declines new offers arriving on the paused leg. Drop those controls on abort. On recovery send the pending withdrawals before the next inventory. Never copy them to another connection or retry a search, consent decision or payload this way.
+
+An interruption of a retired candidate has no effect on the selected pair. A volunteer who is still able to send an ordinary withdrawal does so even if losing reachability elsewhere. An actual closed leg cannot be notified. The far side can temporarily see stale choices until recovery or expiry.
+
+Recheck both wall time and elapsed time at wake and on use. An active comparison, invitation, five-second fragment, 20-second search or return request and 26-second caller exchange must respect their own existing deadlines even when timer callbacks were suspended. The [browser exercise](../browser-tests/helper-wake.py) covers a one-sided pause and simulated wake.
+
 ## Limits and failure
 
 | Per offer | Introduce only (meet) | Carry messages (carry) |

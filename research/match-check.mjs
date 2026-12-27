@@ -71,6 +71,19 @@ test('explicit approval covers three to eight distinct capable local handles onl
   assert.throws(() => host.available([a,b,c]));
 });
 
+test('waking a caller retires its expired attempt before any response',async t=>{
+  const f=setup(t);
+  f.open();
+  const [a,b,c]=f.start();
+  const result=seek(a,0,7);
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now+20001);
+  f.arms[0].client.refresh();
+  assert.ok(a.signal.aborted && !b.signal.aborted && !c.signal.aborted);
+  assert.equal(await result,null);
+  assert.deepEqual(await Promise.all([seek(b,0,6),seek(c,1,6)]),[token(91,72),token(90,72)]);
+});
+
 test('no identities or payloads before a match, no search by merely accepting an offer', async t => {
   const {host, arms, links, open, start, wire} = setup(t);
   const view = open();

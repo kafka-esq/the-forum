@@ -441,6 +441,28 @@ test('repeat needs support on both links and a free slot for the return',t=>{
   assert.equal(h.hosting(),null);
 });
 
+test('a 26-second caller deadline holds even if a reply runs before a suspended timer',async t=>{
+  const {a,h,take,connect}=setup(t);
+  const [x,y]=connect();
+  let held;
+  take[0]=(frame,deliver)=>{
+    if (frame.type!=='HELP1') return deliver();
+    held=deliver;
+    return true;
+  };
+  const result=ask(x,0,1).then(()=>true,()=>false);
+  await ask(y,1,1);
+  await turn();
+  assert.equal(typeof held,'function');
+  const now=performance.now();
+  t.mock.method(performance,'now',()=>now+26001);
+  held();
+  assert.equal(await result,false);
+  assert.ok(x.signal.aborted && y.signal.aborted);
+  assert.equal(h.hosting(),null);
+  assert.deepEqual(a.offers(),[]);
+});
+
 test('unsolicited offer cycles have a per-link burst and rolling-minute limit', t => {
   const {a,changes,incoming} = setup(t);
   const clock = t.mock.method(performance, 'now', () => 0);

@@ -118,7 +118,10 @@ async function dispatch(action,key,review){
     case 'invite':return offer();
     case 'resume':if(pairing)pairSheet(pairing);return;
     case 'cancel-pair':dropPair(pairing);closeSheet();return;
-    case 'disconnect':disconnectPair(links.get(current()?.peer));closeSheet();return;
+    case 'disconnect':
+      if(!review||!dialog.open||reviews.get(dialog.querySelector('[data-act=disconnect]'))!==review||
+         links.get(current()?.peer)!==review)return;
+      disconnectPair(review);closeSheet();return;
     case 'reconnect':return offer(current()?.peer);
     case 'more-ways':return moreWays();
     case 'together':return together(key||current()?.peer);
@@ -150,7 +153,10 @@ async function dispatch(action,key,review){
     case 'approve':{
       const p=pairing;
       const approved=$('matching');
-      const current=()=>p&&p===pairing&&!p.paused&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
+      const current=()=>{
+        if(!DESKTOP&&p?.via&&p.relay)refreshHelpers();
+        return p&&p===pairing&&!p.paused&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
+      };
       if(!current())throw Error('Connection lost. Try a new invitation.');
       if(p.together){
         await checkMeetingMember(p,p.host.info().remote);

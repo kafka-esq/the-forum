@@ -515,7 +515,7 @@ function paint(focus=false){
   }
   if(r){$('write').placeholder=$('write').dataset.update?'Write the full updated plan…':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
-  if(mode==='web'){refreshGroupReview();refreshSharing();showDraftState();}
+  if(mode==='web'){refreshContactDetails(r);refreshGroupReview();refreshSharing();showDraftState();}
   if(r)renderReply();
   sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);

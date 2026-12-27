@@ -17172,7 +17172,7 @@ const alphabet = /^[0-9A-Za-z_{}":,-]+$/;
 
 function volunteerFrames({signal, send, deliver, stop}) {
   if (signal.aborted) throw invalid();
-  let sent = 0, next = 1, prefix = '', timer, closed = false;
+  let sent = 0, next = 1, prefix = '', timer, wall, mono, closed = false;
   function close() {
     if (closed) return;
     closed = true;
@@ -17182,8 +17182,13 @@ function volunteerFrames({signal, send, deliver, stop}) {
     stop();
   }
   signal.addEventListener('abort', close, {once:true});
+  // Timer tasks may still be suspended when an ordered leg wakes up.
+  function refresh() {
+    if (prefix && (Date.now() >= wall || performance.now() >= mono)) close();
+    return !closed;
+  }
   function write(packet) {
-    if (closed) return false;
+    if (!refresh()) return false;
     try {
       const text = JSON.stringify(packet);
       if (++sent > 512 || !text || text.length > max || !alphabet.test(text)) throw invalid();
@@ -17196,7 +17201,7 @@ function volunteerFrames({signal, send, deliver, stop}) {
     } catch { close(); return false; }
   }
   function read(frame) {
-    if (closed) return false;
+    if (!refresh()) return false;
     try {
       const {type, n, i, last, data} = frame;
       if (type !== 'HELP1' || Object.keys(frame).length !== 5 ||
@@ -17206,6 +17211,8 @@ function volunteerFrames({signal, send, deliver, stop}) {
           prefix.length + data.length > max || !alphabet.test(data)) throw invalid();
       if (i < last) {
         if (data.length !== width) throw invalid();
+        wall = Date.now() + 5000;
+        mono = performance.now() + 5000;
         prefix = data;
         timer = setTimeout(close, 5000);
       } else {
@@ -17220,7 +17227,7 @@ function volunteerFrames({signal, send, deliver, stop}) {
       return true;
     } catch { close(); return false; }
   }
-  return Object.freeze({write, read, close});
+  return Object.freeze({write, read, close, refresh});
 }
 
 return volunteerFrames;
@@ -17266,7 +17273,11 @@ function helperLinks({onChange = () => {}, digest} = {}) {
   function refresh() {
     for (const [link, arm] of attached) if (!active(link)) arm.detach();
     host?.refresh();
-    if (use?.clock.expired() || use?.retry?.expired()) use.stop();
+    const current = use;
+    if (current && (current.clock.expired() || current.retry?.expired() ||
+        current.wait?.clock.expired() || [...current.calls.values()].some(call => call.clock.expired())))
+      current.stop();
+    else current?.codec?.refresh();
     for (const item of offers.values()) {
       if (item.clock.expired() || (item.period !== undefined && !currentPeriod(item.period))) item.stop();
     }
@@ -17419,6 +17430,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
     }
     function recheck() {
       if (state.clock.expired() || pending?.expired() || gate?.info().closed) return stop();
+      for (const arm of arms.values()) if (arm.codec && !arm.codec.refresh()) return;
       if (!gate) for (const [link, arm] of arms) {
         if (arm.wait?.expired()) remove(link);
       }
@@ -17597,7 +17609,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
       require(idOK(target) && target !== link.local && target !== link.peer && (!item.target || target === item.target));
     const life = new AbortController(), calls = new Map();
     let key = 0;
-    const state = use = {link, lease, stop, target, clock:item.clock, matched:!view.matching};
+    const state = use = {link, lease, stop, target, calls, clock:item.clock, matched:!view.matching};
     offers.delete(link);
     // Preserve the original offer deadline. Transfer its ownership from
     // the invitation list to the active use without renewing the lease.
@@ -17666,7 +17678,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
       return new Promise((resolve, reject) => {
         function finish(value) {
           if (!calls.delete(n)) return;
-          clearTimeout(timer);
+          clock.clear();
           signal.removeEventListener('abort', cancel);
           // The other side may still be opening its answer. The helper
           // retires this offer after sending both final replies.
@@ -17680,8 +17692,8 @@ function helperLinks({onChange = () => {}, digest} = {}) {
           // its last encrypted batch. Withdraw only that one row.
           if (mode === 'meet' || !send(link, {type:'HELPCANCEL', lease, key:n})) stop();
         }
-        const timer = setTimeout(() => stop(), 26000);
-        calls.set(n, {finish});
+        const clock = deadline(26000, () => stop());
+        calls.set(n, {finish,clock});
         signal.addEventListener('abort', cancel, {once:true});
         if (!codec.write({key:n, row})) stop();
       });
@@ -17739,7 +17751,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
       for (const arm of attached.values()) arm.detach();
     } finally { closing = false; }
   }
-  return Object.freeze({attach, offer, available, repeat, use:choose, receive, interrupt, close,
+  return Object.freeze({attach, offer, available, repeat, use:choose, receive, interrupt, close, refresh,
     hosting() { refresh(); return host?.view ?? null; },
     offers:snapshot
   });
@@ -17961,7 +17973,7 @@ function pairedCaller(parent,{onClose}={}) {
     // Separate exchange context. The .invalid label is never contacted.
     return Object.freeze({...path,origin:(finding?'https://two-match-':'https://two-')+lease+'.invalid'});
   }
-  return Object.freeze({receive, review:()=>client.offers()[0], accept, stop});
+  return Object.freeze({receive, review:()=>client.offers()[0], accept, stop, refresh:client.refresh});
 }
 
 function pairedHelper({contact, contacts, bridge, role, onClose}) {
@@ -17978,11 +17990,17 @@ function pairedHelper({contact, contacts, bridge, role, onClose}) {
   const lost = () => stop();
   for (const link of links) {
     const abort=()=>{
-      if (phase==='search' && link!==bridge) search.remove(link,false);
-      else stop(link);
+      interrupt(link,false);
     };
     listeners.set(link,abort);
     link.signal.addEventListener('abort',abort,{once:true});
+  }
+  // During a pause the parent may still send a withdrawal or keep it
+  // until its own ordered connection recovers. An aborted leg is gone.
+  function interrupt(link,notify=true) {
+    if (!listeners.has(link)) return;
+    if (phase==='search' && link!==bridge) search.remove(link,notify);
+    else stop(notify ? undefined : link);
   }
   function detach(link) {
     link.signal.removeEventListener('abort',listeners.get(link));
@@ -18011,6 +18029,7 @@ function pairedHelper({contact, contacts, bridge, role, onClose}) {
   }
   function live() {
     search?.refresh();
+    for (const codec of codecs.values()) if (!codec.refresh()) return false;
     if (expires?.() || gate?.info().closed ||
         [...waiting.values()].some(w=>w.expired()) || links.some(l=>l.signal.aborted)) stop();
     return phase!=='closed';
@@ -18160,9 +18179,7 @@ function pairedHelper({contact, contacts, bridge, role, onClose}) {
     } catch { stop(); }
     return true;
   }
-  // A retired candidate is no longer a dependency of the live path.
-  // Use the same ownership and interruption rules for pause and abort.
-  return Object.freeze({offer,approve,receive,stop:lost,interrupt:link=>listeners.get(link)?.(),review:()=>live()?review:undefined,
+  return Object.freeze({offer,approve,receive,stop:lost,interrupt:link=>interrupt(link),review:()=>live()?review:undefined,
     info() {
       live();
       return {phase,requests,bytes:gate?.info().bytes??bytes,waiting:waiting.size};
@@ -21902,7 +21919,7 @@ function paint(focus=false){
   }
   if(r){$('write').placeholder=$('write').dataset.update?'Write the full updated plan…':reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
-  if(mode==='web'){refreshGroupReview();refreshSharing();showDraftState();}
+  if(mode==='web'){refreshContactDetails(r);refreshGroupReview();refreshSharing();showDraftState();}
   if(r)renderReply();
   sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
@@ -22842,21 +22859,62 @@ async function applyProtection(){
     pause:'Incoming mail paused. Resume in Settings → Muted and paused.','resume-mail':'Incoming mail resumed.'}[action]);
 }
 
+// Only the status and live controls change. Keep disclosures and actions
+// such as exporting an update in place while a route ends or returns.
+function refreshContactDetails(r){
+  if(!dialog.open)return;
+  const section=$('contact-route'),state=section&&reviews.get(section);
+  if(!state)return;
+  if(!r?.peer||state.id!==r.id||state.peer!==r.peer){closeSheet();return;}
+  const link=links.get(r.peer);
+  const status=$('contact-status');
+  const note=link?.via&&link.relay?
+    (link.team?'Each helper sees local contacts, timing and traffic volume.':'Your helper sees both contacts, timing and traffic volume.')+
+      ' Disconnect to end this temporary route. Group invitations and posts stay separate.':
+    link?.relay?'This site passes encrypted chat and board messages. '+
+      (link.membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+
+      'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':
+    link?.groups?'Shared group invitations and posts can travel over this connection too.':
+    link?'This link does not carry group posts.':'Keep writing here. Reconnect to share saved posts.';
+  const controls=link?button('disconnect','Disconnect','secondary','refresh')+
+    (!DESKTOP&&mode==='web'?helpAgainButton(link):''):
+    button('together','Connect together','primary','qr',r.peer)+
+    (!DESKTOP&&mode==='web'?helperRoute():'')+button('reconnect','Send invitation','secondary','share');
+  const html='<p class="sub">'+note+'</p>'+controls;
+  if(state.link===link&&state.html===html&&state.status===blurb(r))return;
+  const focused=section.contains(document.activeElement);
+  if(state.link&&!link)state.ended=true;
+  if(link)state.ended=false;
+  const message=state.ended?'Connection ended. Saved messages stay on this device.':blurb(r)+'.';
+  if(status.textContent!==message)status.textContent=message;
+  // A replacement connection may have exactly the same name and text.
+  // Never rebind a button that was already focused or pressed.
+  if(state.html!==html||state.link!==link){
+    section.innerHTML=html;
+    for(const el of section.querySelectorAll('[data-act=disconnect],[data-act=helper-again]'))reviews.set(el,link);
+    if(focused)status.focus();
+  }
+  state.link=link;
+  state.html=html;
+  state.status=blurb(r);
+}
 function info(){
   const r=current();
   if(!r)return settings();
   if(mode==='web'&&r.group)return groupReview(r.id);
-  sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.via&&links.get(r.peer).relay?'Your helper sees both contacts, timing and traffic volume. Disconnect to end this temporary route. Group invitations and posts stay separate.':links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh')+
-      (!DESKTOP&&mode==='web'?helpAgainButton(links.get(r.peer)):''):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+  sheet(r.name,(r.peer?'<p id="contact-status" tabindex="-1" role="status"></p>':'<p>'+esc(blurb(r))+'.</p>')+
+    (r.peer?'<div class="stack tight" id="contact-route"></div>'+
+    '<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
     mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
     r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>'+mailOption(r.dm):'')+
     button('settings','Settings','link','settings'));
-  const again=dialog.querySelector('[data-act=helper-again]');
-  if(again)reviews.set(again,links.get(r.peer));
+  if(r.peer){
+    reviews.set($('contact-route'),{id:r.id,peer:r.peer});
+    refreshContactDetails(r);
+  }
 }
 function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
@@ -23216,6 +23274,8 @@ function activeLink(p){
 }
 async function catchUp(p,ask){
   if(!activeLink(p)||p.paused)return;
+  if(p.via&&p.relay&&!DESKTOP)refreshHelpers();
+  if(!activeLink(p)||p.host.info().status!=='connected')return;
   const {remote,binding}=p.host.info();
   if(ask&&p.resume)p.host.send({type:'RESYNC',binding,...(p.scope?{room:p.scope}:{})});
   if(!activeLink(p))return;
@@ -23240,7 +23300,9 @@ function scheduleCatchUp(p,ask=true){
   },wait);
 }
 function wakeLinks(){
-  if(mode==='web'&&!document.hidden)for(const p of links.values())scheduleCatchUp(p);
+  if(mode!=='web'||document.hidden)return;
+  if(!DESKTOP)refreshHelpers();
+  for(const p of links.values())scheduleCatchUp(p);
 }
 document.addEventListener('visibilitychange',wakeLinks);
 window.addEventListener('online',wakeLinks);
@@ -23299,11 +23361,11 @@ function startPair(expected='',scope=''){
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
     if(!DESKTOP&&typeof frame?.type==='string'&&frame.type.startsWith('TWO')){
-      if(p.canTeam&&p.support&&!p.paused)teamReceive(p.support,frame);
+      helperFrame(p,frame,true);
       return;
     }
     if(typeof frame?.type==='string'&&frame.type.startsWith('HELP')){
-      if(p.support&&!p.paused)helpers.receive(p.support,frame);
+      if(!DESKTOP)helperFrame(p,frame,false);
       return;
     }
     if(p.relay&&frame?.type==='END'){
@@ -23830,17 +23892,54 @@ function helperChanged(){
     }
   });
 }
+// During an ICE pause retain only cancellations, never a request, a
+// destination or a payload. This map belongs to one approved connection.
+// Two active single-helper directions, one team and the bounded offers
+// that could arrive before this connection recovers or is dropped.
+function holdWithdrawal(p,type,lease){
+  if(!p.paused||!activeLink(p)||!p.withdrawals||p.withdrawals.size>=10||
+    !['HELPSTOP','TWOSTOP'].includes(type)||typeof lease!=='string'||!/^[0-9a-f]{32}$/.test(lease))return false;
+  p.withdrawals.set(type+lease,{type,lease});
+  return true;
+}
+function helperFrame(p,frame,team){
+  if(!p.support||team&&!p.canTeam)return;
+  if(p.paused){
+    const opening=team?['TWOFIND','TWOWINDOW']:['HELPOFFER','HELPWINDOW','HELPNEXT'];
+    if(opening.includes(frame.type))holdWithdrawal(p,team?'TWOSTOP':'HELPSTOP',frame.lease);
+    return;
+  }
+  if(team)teamReceive(p.support,frame);
+  else helpers.receive(p.support,frame);
+}
+function refreshHelpers(){
+  helpers.refresh();
+  teamHost?.adapter.info();
+  for(const row of teamInbox.values()){
+    if(row.ask){if(row.expired())row.stop();}
+    else row.caller.refresh();
+  }
+  if(pairing?.team)pairing.host.info();
+}
 function updateHelper(p){
   if(p.support){
     if(p.paused){helpers.interrupt(p.support);teamInterrupt(p.support);}
+    else if(p.withdrawals.size){
+      const pending=[...p.withdrawals.values()];
+      p.withdrawals.clear();
+      for(const frame of pending)p.support.send(frame);
+    }
     return;
   }
   if(!activeLink(p)||p.paused||p.via||p.scope||!p.supported)return;
   const controller=p.supportStop=new AbortController();
+  p.withdrawals=new Map();
+  controller.signal.addEventListener('abort',()=>p.withdrawals.clear(),{once:true});
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
     again:p.canAskAgain===true,direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
-    send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
+    send:frame=>activeLink(p)&&!controller.signal.aborted&&
+      (p.paused?holdWithdrawal(p,frame.type,frame.lease):p.host.send(frame))
   });
   helpers.attach(link);
   p.support=link;
@@ -25243,7 +25342,10 @@ async function dispatch(action,key,review){
     case 'invite':return offer();
     case 'resume':if(pairing)pairSheet(pairing);return;
     case 'cancel-pair':dropPair(pairing);closeSheet();return;
-    case 'disconnect':disconnectPair(links.get(current()?.peer));closeSheet();return;
+    case 'disconnect':
+      if(!review||!dialog.open||reviews.get(dialog.querySelector('[data-act=disconnect]'))!==review||
+         links.get(current()?.peer)!==review)return;
+      disconnectPair(review);closeSheet();return;
     case 'reconnect':return offer(current()?.peer);
     case 'more-ways':return moreWays();
     case 'together':return together(key||current()?.peer);
@@ -25275,7 +25377,10 @@ async function dispatch(action,key,review){
     case 'approve':{
       const p=pairing;
       const approved=$('matching');
-      const current=()=>p&&p===pairing&&!p.paused&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
+      const current=()=>{
+        if(!DESKTOP&&p?.via&&p.relay)refreshHelpers();
+        return p&&p===pairing&&!p.paused&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
+      };
       if(!current())throw Error('Connection lost. Try a new invitation.');
       if(p.together){
         await checkMeetingMember(p,p.host.info().remote);

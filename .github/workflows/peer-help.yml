@@ -47,6 +47,7 @@ jobs:
           node --test
       - name: Introduce two people and carry a separate conversation
         run: |
+          python -Bu browser-tests/helper-wake.py
           python -Bu browser-tests/helper-return.py
           python -Bu browser-tests/helper-search.py
           python -Bu browser-tests/peer-help.py
@@ -61,6 +62,7 @@ jobs:
           python -Bu browser-tests/volunteer.py --same-host
       - name: Keep existing direct, site and terminal clients working
         run: |
+          python -Bu browser-tests/resume.py
           python -Bu browser-tests/together.py
           python -Bu browser-tests/relay.py
           python -Bu browser-tests/relay-interop.py

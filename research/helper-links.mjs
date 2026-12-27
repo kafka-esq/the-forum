@@ -38,7 +38,11 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
   function refresh() {
     for (const [link, arm] of attached) if (!active(link)) arm.detach();
     host?.refresh();
-    if (use?.clock.expired() || use?.retry?.expired()) use.stop();
+    const current = use;
+    if (current && (current.clock.expired() || current.retry?.expired() ||
+        current.wait?.clock.expired() || [...current.calls.values()].some(call => call.clock.expired())))
+      current.stop();
+    else current?.codec?.refresh();
     for (const item of offers.values()) {
       if (item.clock.expired() || (item.period !== undefined && !currentPeriod(item.period))) item.stop();
     }
@@ -191,6 +195,7 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
     }
     function recheck() {
       if (state.clock.expired() || pending?.expired() || gate?.info().closed) return stop();
+      for (const arm of arms.values()) if (arm.codec && !arm.codec.refresh()) return;
       if (!gate) for (const [link, arm] of arms) {
         if (arm.wait?.expired()) remove(link);
       }
@@ -369,7 +374,7 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
       require(idOK(target) && target !== link.local && target !== link.peer && (!item.target || target === item.target));
     const life = new AbortController(), calls = new Map();
     let key = 0;
-    const state = use = {link, lease, stop, target, clock:item.clock, matched:!view.matching};
+    const state = use = {link, lease, stop, target, calls, clock:item.clock, matched:!view.matching};
     offers.delete(link);
     // Preserve the original offer deadline. Transfer its ownership from
     // the invitation list to the active use without renewing the lease.
@@ -438,7 +443,7 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
       return new Promise((resolve, reject) => {
         function finish(value) {
           if (!calls.delete(n)) return;
-          clearTimeout(timer);
+          clock.clear();
           signal.removeEventListener('abort', cancel);
           // The other side may still be opening its answer. The helper
           // retires this offer after sending both final replies.
@@ -452,8 +457,8 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
           // its last encrypted batch. Withdraw only that one row.
           if (mode === 'meet' || !send(link, {type:'HELPCANCEL', lease, key:n})) stop();
         }
-        const timer = setTimeout(() => stop(), 26000);
-        calls.set(n, {finish});
+        const clock = deadline(26000, () => stop());
+        calls.set(n, {finish,clock});
         signal.addEventListener('abort', cancel, {once:true});
         if (!codec.write({key:n, row})) stop();
       });
@@ -511,7 +516,7 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
       for (const arm of attached.values()) arm.detach();
     } finally { closing = false; }
   }
-  return Object.freeze({attach, offer, available, repeat, use:choose, receive, interrupt, close,
+  return Object.freeze({attach, offer, available, repeat, use:choose, receive, interrupt, close, refresh,
     hosting() { refresh(); return host?.view ?? null; },
     offers:snapshot
   });

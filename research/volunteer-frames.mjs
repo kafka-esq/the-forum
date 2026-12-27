@@ -8,7 +8,7 @@ const alphabet = /^[0-9A-Za-z_{}":,-]+$/;
 
 export function volunteerFrames({signal, send, deliver, stop}) {
   if (signal.aborted) throw invalid();
-  let sent = 0, next = 1, prefix = '', timer, closed = false;
+  let sent = 0, next = 1, prefix = '', timer, wall, mono, closed = false;
   function close() {
     if (closed) return;
     closed = true;
@@ -18,8 +18,13 @@ export function volunteerFrames({signal, send, deliver, stop}) {
     stop();
   }
   signal.addEventListener('abort', close, {once:true});
+  // Timer tasks may still be suspended when an ordered leg wakes up.
+  function refresh() {
+    if (prefix && (Date.now() >= wall || performance.now() >= mono)) close();
+    return !closed;
+  }
   function write(packet) {
-    if (closed) return false;
+    if (!refresh()) return false;
     try {
       const text = JSON.stringify(packet);
       if (++sent > 512 || !text || text.length > max || !alphabet.test(text)) throw invalid();
@@ -32,7 +37,7 @@ export function volunteerFrames({signal, send, deliver, stop}) {
     } catch { close(); return false; }
   }
   function read(frame) {
-    if (closed) return false;
+    if (!refresh()) return false;
     try {
       const {type, n, i, last, data} = frame;
       if (type !== 'HELP1' || Object.keys(frame).length !== 5 ||
@@ -42,6 +47,8 @@ export function volunteerFrames({signal, send, deliver, stop}) {
           prefix.length + data.length > max || !alphabet.test(data)) throw invalid();
       if (i < last) {
         if (data.length !== width) throw invalid();
+        wall = Date.now() + 5000;
+        mono = performance.now() + 5000;
         prefix = data;
         timer = setTimeout(close, 5000);
       } else {
@@ -56,5 +63,5 @@ export function volunteerFrames({signal, send, deliver, stop}) {
       return true;
     } catch { close(); return false; }
   }
-  return Object.freeze({write, read, close});
+  return Object.freeze({write, read, close, refresh});
 }

@@ -38,6 +38,14 @@ If all three browsers support it, the volunteer can choose **Allow one return** 
 
 The two turns share **five minutes from the original offer**, 512 exchanges and 4 MiB of accounted traffic plus overhead. There is no second five-minute period. The first offer can use the entire allowance. The volunteer can stop either turn through **Helping · Manage**. Nothing is saved for a future browser session.
 
+## After a brief interruption
+
+A private connection can recover on the same channel. Its temporary offer ends when that link is interrupted. If only one device notices, the others may still show the offer until that channel recovers or the offer expires. When it recovers the app withdraws the old offer. A new offer needs a new decision.
+
+Keep writing in the saved conversation. The connection status and available choices in conversation details update while the panel is open. **Try a helper** or **Find a connection** opens a review if someone has volunteered. Neither action by itself sends a request. Compare a fresh code before sharing.
+
+The [wake and interruption exercise](../browser-tests/helper-wake.py) changes a single browser’s reported connection state and advances the page clock while the test uses real ordered channels. It checks expired offers, a return that only one person requested, drafts, keyboard focus and use of the original connections. This cannot establish what happens after a phone suspends or kills the app.
+
 ## Offer help without picking the pair
 
 Suppose River is also connected privately to Kiran. River has time to help one pair, but doesn't know who needs it. The other three can ask independently without handing River their address books.
@@ -75,6 +83,7 @@ node research/match-client.mjs
 node research/match-client.mjs --named
 python3 -Bu browser-tests/peer-help.py
 python3 -Bu browser-tests/helper-return.py
+python3 -Bu browser-tests/helper-wake.py
 python3 -Bu browser-tests/helper-match.py
 python3 -Bu browser-tests/helper-choice.py
 python3 -Bu browser-tests/helper-choice.py --same-name

@@ -316,6 +316,8 @@ function activeLink(p){
 }
 async function catchUp(p,ask){
   if(!activeLink(p)||p.paused)return;
+  if(p.via&&p.relay&&!DESKTOP)refreshHelpers();
+  if(!activeLink(p)||p.host.info().status!=='connected')return;
   const {remote,binding}=p.host.info();
   if(ask&&p.resume)p.host.send({type:'RESYNC',binding,...(p.scope?{room:p.scope}:{})});
   if(!activeLink(p))return;
@@ -340,7 +342,9 @@ function scheduleCatchUp(p,ask=true){
   },wait);
 }
 function wakeLinks(){
-  if(mode==='web'&&!document.hidden)for(const p of links.values())scheduleCatchUp(p);
+  if(mode!=='web'||document.hidden)return;
+  if(!DESKTOP)refreshHelpers();
+  for(const p of links.values())scheduleCatchUp(p);
 }
 document.addEventListener('visibilitychange',wakeLinks);
 window.addEventListener('online',wakeLinks);
@@ -399,11 +403,11 @@ function startPair(expected='',scope=''){
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
     if(!DESKTOP&&typeof frame?.type==='string'&&frame.type.startsWith('TWO')){
-      if(p.canTeam&&p.support&&!p.paused)teamReceive(p.support,frame);
+      helperFrame(p,frame,true);
       return;
     }
     if(typeof frame?.type==='string'&&frame.type.startsWith('HELP')){
-      if(p.support&&!p.paused)helpers.receive(p.support,frame);
+      if(!DESKTOP)helperFrame(p,frame,false);
       return;
     }
     if(p.relay&&frame?.type==='END'){

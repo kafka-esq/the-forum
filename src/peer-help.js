@@ -49,17 +49,54 @@ function helperChanged(){
     }
   });
 }
+// During an ICE pause retain only cancellations, never a request, a
+// destination or a payload. This map belongs to one approved connection.
+// Two active single-helper directions, one team and the bounded offers
+// that could arrive before this connection recovers or is dropped.
+function holdWithdrawal(p,type,lease){
+  if(!p.paused||!activeLink(p)||!p.withdrawals||p.withdrawals.size>=10||
+    !['HELPSTOP','TWOSTOP'].includes(type)||typeof lease!=='string'||!/^[0-9a-f]{32}$/.test(lease))return false;
+  p.withdrawals.set(type+lease,{type,lease});
+  return true;
+}
+function helperFrame(p,frame,team){
+  if(!p.support||team&&!p.canTeam)return;
+  if(p.paused){
+    const opening=team?['TWOFIND','TWOWINDOW']:['HELPOFFER','HELPWINDOW','HELPNEXT'];
+    if(opening.includes(frame.type))holdWithdrawal(p,team?'TWOSTOP':'HELPSTOP',frame.lease);
+    return;
+  }
+  if(team)teamReceive(p.support,frame);
+  else helpers.receive(p.support,frame);
+}
+function refreshHelpers(){
+  helpers.refresh();
+  teamHost?.adapter.info();
+  for(const row of teamInbox.values()){
+    if(row.ask){if(row.expired())row.stop();}
+    else row.caller.refresh();
+  }
+  if(pairing?.team)pairing.host.info();
+}
 function updateHelper(p){
   if(p.support){
     if(p.paused){helpers.interrupt(p.support);teamInterrupt(p.support);}
+    else if(p.withdrawals.size){
+      const pending=[...p.withdrawals.values()];
+      p.withdrawals.clear();
+      for(const frame of pending)p.support.send(frame);
+    }
     return;
   }
   if(!activeLink(p)||p.paused||p.via||p.scope||!p.supported)return;
   const controller=p.supportStop=new AbortController();
+  p.withdrawals=new Map();
+  controller.signal.addEventListener('abort',()=>p.withdrawals.clear(),{once:true});
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
     again:p.canAskAgain===true,direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
-    send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
+    send:frame=>activeLink(p)&&!controller.signal.aborted&&
+      (p.paused?holdWithdrawal(p,frame.type,frame.lease):p.host.send(frame))
   });
   helpers.attach(link);
   p.support=link;

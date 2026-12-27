@@ -320,21 +320,62 @@ async function applyProtection(){
     pause:'Incoming mail paused. Resume in Settings → Muted and paused.','resume-mail':'Incoming mail resumed.'}[action]);
 }
 
+// Only the status and live controls change. Keep disclosures and actions
+// such as exporting an update in place while a route ends or returns.
+function refreshContactDetails(r){
+  if(!dialog.open)return;
+  const section=$('contact-route'),state=section&&reviews.get(section);
+  if(!state)return;
+  if(!r?.peer||state.id!==r.id||state.peer!==r.peer){closeSheet();return;}
+  const link=links.get(r.peer);
+  const status=$('contact-status');
+  const note=link?.via&&link.relay?
+    (link.team?'Each helper sees local contacts, timing and traffic volume.':'Your helper sees both contacts, timing and traffic volume.')+
+      ' Disconnect to end this temporary route. Group invitations and posts stay separate.':
+    link?.relay?'This site passes encrypted chat and board messages. '+
+      (link.membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+
+      'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':
+    link?.groups?'Shared group invitations and posts can travel over this connection too.':
+    link?'This link does not carry group posts.':'Keep writing here. Reconnect to share saved posts.';
+  const controls=link?button('disconnect','Disconnect','secondary','refresh')+
+    (!DESKTOP&&mode==='web'?helpAgainButton(link):''):
+    button('together','Connect together','primary','qr',r.peer)+
+    (!DESKTOP&&mode==='web'?helperRoute():'')+button('reconnect','Send invitation','secondary','share');
+  const html='<p class="sub">'+note+'</p>'+controls;
+  if(state.link===link&&state.html===html&&state.status===blurb(r))return;
+  const focused=section.contains(document.activeElement);
+  if(state.link&&!link)state.ended=true;
+  if(link)state.ended=false;
+  const message=state.ended?'Connection ended. Saved messages stay on this device.':blurb(r)+'.';
+  if(status.textContent!==message)status.textContent=message;
+  // A replacement connection may have exactly the same name and text.
+  // Never rebind a button that was already focused or pressed.
+  if(state.html!==html||state.link!==link){
+    section.innerHTML=html;
+    for(const el of section.querySelectorAll('[data-act=disconnect],[data-act=helper-again]'))reviews.set(el,link);
+    if(focused)status.focus();
+  }
+  state.link=link;
+  state.html=html;
+  state.status=blurb(r);
+}
 function info(){
   const r=current();
   if(!r)return settings();
   if(mode==='web'&&r.group)return groupReview(r.id);
-  sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.via&&links.get(r.peer).relay?'Your helper sees both contacts, timing and traffic volume. Disconnect to end this temporary route. Group invitations and posts stay separate.':links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh')+
-      (!DESKTOP&&mode==='web'?helpAgainButton(links.get(r.peer)):''):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+  sheet(r.name,(r.peer?'<p id="contact-status" tabindex="-1" role="status"></p>':'<p>'+esc(blurb(r))+'.</p>')+
+    (r.peer?'<div class="stack tight" id="contact-route"></div>'+
+    '<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
     mode==='desktop'&&!r.dm?'<p class="sub">'+(localOnly?'Anyone using this browser profile can read the saved posts and drafts.':'Each link between devices is encrypted. Every group member can read the posts they forward or keep. Use a private message to reach just one person.')+'</p><div class="stack tight">'+members.map(m=>'<div class="row">'+avatar(m.id)+'<span class="break">'+esc(m.name)+(m.id===profile.id?' · You':'')+'</span></div>').join('')+'</div>':
     r.dm?'<p class="sub">You and '+esc(person(r.dm))+' can read these messages. Approved mailboxes can see both IDs, times and message sizes. They cannot read the text. Delivered means the other device acknowledged receipt.</p>'+mailOption(r.dm):'')+
     button('settings','Settings','link','settings'));
-  const again=dialog.querySelector('[data-act=helper-again]');
-  if(again)reviews.set(again,links.get(r.peer));
+  if(r.peer){
+    reviews.set($('contact-route'),{id:r.id,peer:r.peer});
+    refreshContactDetails(r);
+  }
 }
 function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
