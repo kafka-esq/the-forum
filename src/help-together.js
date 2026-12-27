@@ -1,0 +1,183 @@
+// One two-helper trial per authenticated direct connection. Invitations
+// stay passive until reviewed. Closing a trial never closes its parent.
+const teamInbox=new Map(),teamSpent=new WeakSet();
+let teamHost=null;
+const teamFree=link=>link?.direct&&!teamSpent.has(link)&&liveSupport(link)===link;
+const teamLinks=()=>[...links.values()].map(p=>p.support).filter(teamFree);
+const teamRequests=()=>[...teamInbox.values()].filter(r=>r.ask&&!r.expired());
+const teamCurrent=row=>teamInbox.get(row.link)===row&&liveSupport(row.link)===row.link&&
+  (row.ask?!row.expired():row.view===row.caller.review());
+const teamOffers=()=>[...teamInbox.values()].filter(row=>row.caller&&teamCurrent(row));
+function teamReady(target,rows){
+  return !!target&&target===current()?.peer&&!links.has(target)&&rows.length>=1&&rows.length<=3&&
+    rows.every(row=>row.link.peer!==target&&teamCurrent(row));
+}
+function teamInterrupt(link){
+  const row=teamInbox.get(link);
+  if(row)row.stop();
+  if(teamHost?.links.includes(link))teamHost.adapter.stop();
+}
+function teamReceive(link,frame){
+  if(teamHost?.links.includes(link)){
+    const {adapter}=teamHost, before=adapter.info().phase;
+    adapter.receive(link,frame);
+    if(before!==adapter.info().phase)helperChanged();
+    return;
+  }
+  const prior=teamInbox.get(link);
+  if(prior){
+    if(prior.caller)prior.caller.receive(link,frame);
+    else if(frame.type==='TWOSTOP'&&frame.lease===prior.ask.lease)prior.clear();
+    return;
+  }
+  if(!teamFree(link)||!['TWOFIND','TWOWINDOW'].includes(frame.type)||
+    Object.keys(frame).length!==3||typeof frame.lease!=='string'||!/^[0-9a-f]{32}$/.test(frame.lease)||
+    !Number.isSafeInteger(frame.period)||Math.abs(frame.period-Math.floor(Date.now()/300000))>1)return;
+  const row={link};
+  teamSpent.add(link);
+  row.clear=()=>{
+    if(teamInbox.get(link)!==row)return;
+    teamInbox.delete(link);
+    clearTimeout(row.timer);
+    link.signal.removeEventListener('abort',row.clear);
+    helperChanged();
+  };
+  if(frame.type==='TWOFIND'){
+    const wall=Date.now()+60000,mono=performance.now()+60000;
+    row.ask=Object.freeze({...frame});
+    row.expired=()=>Date.now()>=wall||performance.now()>=mono;
+    row.stop=()=>{
+      row.clear();
+      link.send({type:'TWOSTOP',lease:row.ask.lease});
+    };
+    row.timer=setTimeout(row.stop,60000);
+    link.signal.addEventListener('abort',row.clear,{once:true});
+  }else{
+    row.caller=pairedCaller(link,{onClose:row.clear});
+    row.stop=row.caller.stop;
+    row.caller.receive(link,frame);
+    row.view=row.caller.review();
+    if(!row.view?.matching)return row.stop();
+  }
+  teamInbox.set(link,row);
+  helperChanged();
+}
+function teamMenu(){
+  const ask=teamRequests().length?button('helper-team-requests','Review help requests','secondary','people'):'';
+  return ask+(teamLinks().length>=2?button('helper-team-partner','Work with another helper','secondary','people'):'');
+}
+function teamEnded(){
+  sheet('Offer ended','<p role="status">A connection changed. Review the available choices again.</p>'+button('close','Done','primary'));
+  dialog.querySelector('[data-act=close]').focus();
+}
+function refreshTeamSheet(){
+  const item=reviews.get(dialog.querySelector('[data-act=helper-team-confirm]'));
+  if(item&&!item.valid())return teamEnded();
+  const stop=dialog.querySelector('[data-act=helper-team-stop]');
+  if(stop){
+    if(!teamHost||reviews.get(stop)!==teamHost)return teamEnded();
+    $('team-phase').textContent=teamStatus();
+  }
+  for(const el of dialog.querySelectorAll('[data-act=helper-team-pick]')){
+    const {link,request}=reviews.get(el);
+    if(request?!teamCurrent(request):!teamFree(link))return teamEnded();
+  }
+}
+function teamStatus(){
+  const phase=teamHost.adapter.info().phase;
+  return phase==='asking'?'Waiting for the other helper to agree.':
+    phase==='active'?'Two people found each other. You can end the route at any time.':
+    'Waiting for two people to choose each other.';
+}
+function manageTeam(){
+  const active=teamHost;
+  const status=teamStatus();
+  if(active!==teamHost)return teamEnded();
+  sheet('Helping together','<p>With '+groupName(person(active.bridge.peer))+'</p>'+
+    '<p role="status" id="team-phase">'+status+'</p><p>Keep the app open. This offer lasts up to five minutes. Stopping leaves your own chats connected.</p>'+
+    button('helper-team-stop','Stop helping','primary')+button('close','Keep helping','link'));
+  reviews.set(dialog.querySelector('[data-act=helper-team-stop]'),active);
+}
+function teamPartners(asked){
+  const items=asked?teamRequests().map(request=>({link:request.link,request})):teamLinks().map(link=>({link}));
+  if(!items.length)return teamEnded();
+  sheet(asked?'Review help requests':'Choose another helper',
+    '<p>You each choose who can use your side of a temporary connection. Both helpers must agree.</p>'+
+    items.map(({link})=>tab('helper-team-pick',person(link.peer),shortKey(link.peer),'people')).join('')+button('close','Cancel','link'));
+  dialog.querySelectorAll('[data-act=helper-team-pick]').forEach((el,i)=>reviews.set(el,items[i]));
+}
+function teamPicker({title,lead,items,limit,details,label,valid,submit,request}){
+  if(!valid())return teamEnded();
+  sheet(title,lead+(items.length?'<fieldset class="group-picker stack tight"><legend>Choose up to '+limit+'</legend>'+
+    items.map(({link})=>'<label class="row"><input type="checkbox" name="team-person"><span class="fill break">'+
+      groupName(person(link.peer))+'<span class="sub" dir="ltr">'+esc(shortKey(link.peer))+'</span></span></label>').join('')+'</fieldset>'+
+    '<p class="sub" id="team-count" role="status"></p>'+details+button('helper-team-confirm',label,'primary','people'):
+    '<p>You need a fresh direct connection with at least one other person first.</p>')+
+    (request?button('helper-team-decline','Decline','secondary'):'')+button('close','Cancel','link'));
+  if(request)reviews.set(dialog.querySelector('[data-act=helper-team-decline]'),request);
+  if(!items.length)return;
+  const inputs=[...dialog.querySelectorAll('[name=team-person]')];
+  const selected=()=>items.filter((_,i)=>inputs[i].checked);
+  const confirm=dialog.querySelector('[data-act=helper-team-confirm]');
+  const update=()=>{
+    const n=selected().length;
+    confirm.disabled=n<1||n>limit;
+    $('team-count').textContent=n>limit?'Choose at most '+limit+'.':n+' selected';
+  };
+  for(const el of inputs)el.onchange=update;
+  update();
+  reviews.set(confirm,{valid,apply:()=>{
+    const rows=selected();
+    if(rows.length<1||rows.length>limit||!valid())return teamEnded();
+    return submit(rows);
+  }});
+}
+function teamContacts({link:bridge,request}){
+  const items=teamLinks().filter(link=>link!==bridge).map(link=>({link}));
+  teamPicker({title:'Help with '+person(bridge.peer)+'?',request,items,limit:4,
+    lead:'<p>'+(request?'This person asked for your help. ':'')+'Choose who can use your side. The first pair to find each other can connect.</p>',
+    details:'<p>Both helpers can see timing and traffic volume. Each sees their own contacts. Comparing notes could reveal who connected.</p>'+
+      '<p class="sub">Carry encrypted traffic for up to five minutes. Allow 4 MiB plus overhead. You can stop at any time. Each link can take part once before reconnecting.</p>',
+    label:request?'Agree to help':'Ask to help together',
+    valid:()=>!teamHost&&!helpers.hosting()&&(request?teamCurrent(request):teamFree(bridge))&&items.every(i=>teamFree(i.link)),
+    submit:rows=>{
+      const contacts=rows.map(r=>r.link);
+      const host={bridge,links:[bridge,...contacts]};
+      host.adapter=pairedHelper({bridge,contacts,role:request?'pass':'match',onClose(){
+        if(teamHost===host)teamHost=null;
+        helperChanged();
+      }});
+      for(const link of host.links)teamSpent.add(link);
+      teamHost=host;
+      try{
+        if(request){
+          request.clear();
+          host.adapter.receive(bridge,request.ask);
+          host.adapter.approve(host.adapter.review());
+        }else host.adapter.offer();
+      }catch(err){host.adapter.stop();throw err;}
+      if(teamHost===host)manageTeam();
+      else teamEnded();
+    }});
+}
+function teamSearch(){
+  const target=current()?.peer,items=teamOffers().filter(row=>row.link.peer!==target);
+  if(!target||!items.length||pairing)return;
+  teamPicker({title:'Find a connection with '+person(target)+'?',items,limit:3,
+    lead:'<p>Ask them to choose <b>Find a connection</b> at the same time. Your lists can be different.</p>',
+    details:'<p>Every helper you select sees the attempt and may use up an offer. Each works with another volunteer. They see timing and traffic sizes and may infer who connected.</p>'+
+      '<p class="sub">We’ll try for 20 seconds. Compare a fresh code and both approve before your private chat and board sync. Either helper can stop the connection. It lasts up to five minutes.</p>',
+    label:'Try selected helpers',valid:()=>!pairing&&current()?.peer===target&&!links.has(target)&&items.every(teamCurrent),
+    submit:rows=>teamReady(target,rows)?together(target,'',false,false,{team:rows}):teamEnded()});
+}
+function teamAction(action,review){
+  if(action==='helper-team-partner')return teamPartners(false);
+  if(action==='helper-team-requests')return teamPartners(true);
+  if(!dialog.open||!review||![...dialog.querySelectorAll('button[data-act]')].some(
+    el=>el.dataset.act===action&&reviews.get(el)===review))return;
+  if(action==='helper-team-pick')return teamContacts(review);
+  if(action==='helper-team-confirm')return review.apply();
+  if(action==='helper-team-stop'&&review===teamHost)review.adapter.stop();
+  if(action==='helper-team-decline'&&teamCurrent(review))review.stop();
+  closeSheet();
+}

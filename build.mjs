@@ -35,16 +35,17 @@ for(const demo of [false,true]) {
 // The browser peer is also distributed as a single download. The local
 // desktop client never needs access to the browser peer's key store.
 // Trial branch only. Keep the same code under test in Node and in a
-// downloaded browser peer. These three modules have no runtime dependencies.
+// downloaded browser peer. Resolve trial imports against this bundle.
 function trialModule(name,symbol){
   const body=file('research/'+name+'.mjs')
-    .replace(/^import .*from '\.\/volunteer(?:-frames)?\.mjs';$/gm,'')
+    .replace(/^import .*from '(?:\.\/(?:volunteer(?:-frames)?|pair-window|helper-links)|\.\.\/src\/(?:core|site-link))\.mjs';$/gm,'')
     .replace(/^export\s+/gm,'');
   if(/^(import|export)\b/m.test(body))throw Error('Unknown helper dependency.');
   return 'const '+symbol+'=(()=>{\n'+body+'\nreturn '+symbol+';\n})();';
 }
 const trial=[trialModule('volunteer','openVolunteer'),trialModule('volunteer-frames','volunteerFrames'),
-  trialModule('helper-links','helperLinks')].join('\n');
+  trialModule('helper-links','helperLinks'),trialModule('pair-window','pairWindow'),
+  trialModule('paired-helpers','{pairedCaller,pairedHelper}'),trialModule('path-choice','pathChoice')].join('\n');
 const client=file('src/client.html').replace('/*css*/',()=>file('src/client.css'))
  .replace('<!--valley-->',()=>file('src/valley.svg'));
 for(const desktop of [true,false]){
@@ -54,7 +55,7 @@ for(const desktop of [true,false]){
     file('src/post-request.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),
     file('src/record.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),
     ...(desktop?[]:[trial,file('src/follow.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),file('src/meet.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),file('src/site-link.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),file('src/direct.js'),file('src/group-wire.js'),file('src/group-room.js'),file('src/travel.js'),file('src/web-drafts.js'),file('src/pocket.js'),file('src/courier.mjs').replace(/^export\s+/gm,'')]),
-    ...['screen','conversation','record-view','find-post','ask-member','desktop','pair',...(desktop?['link-view']:['together','peer-help','group-view','travel-view','follow-view']),'client'].map(name=>file('src/'+name+'.js').replace('/*arcade*/',arcade))].join('\n');
+    ...['screen','conversation','record-view','find-post','ask-member','desktop','pair',...(desktop?['link-view']:['together','peer-help','help-together','group-view','travel-view','follow-view']),'client'].map(name=>file('src/'+name+'.js').replace('/*arcade*/',arcade))].join('\n');
   if(/<\/script/i.test(logic+nacl))throw Error('Unexpected script delimiter');
   const page=client.replace('/*nacl*/',()=>nacl).replace('/*logic*/',()=>logic);
   write(new URL(desktop?'index.html':'Common-Room-Client.html',import.meta.url),page);

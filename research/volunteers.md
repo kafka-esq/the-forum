@@ -90,7 +90,15 @@ For the compatibility check, put the `research/` directory from [the previous tr
 
 ## When there is no common helper
 
-A [separate experiment](paired-helpers.md) tests two willing volunteers who already know each other. Each friend has an existing link to one of them. The helpers can choose a specific pair or [let their contacts find each other](paired-helpers.md#finding-a-pair-without-exchanging-the-lists) without exchanging lists. It cannot discover strangers or use another person’s device without their involvement. A [caller experiment](path-choice.md) tests whether people with different lists can find a shared path. The ordinary browser controls still support only a single volunteer.
+Ash knows River. Mira knows Jo. River and Jo have a direct connection. The two friends have already checked and saved each other’s contact cards. These four people can try the following flow in the **browser trial**. Each of the three existing links must be a live, approved, direct connection in this version. Site relays and routes through other helpers do not qualify.
+
+1. River opens **+ → Help two people connect → Work with another helper**, chooses Jo, selects Ash and chooses **Ask to help together**.
+2. Jo opens **+ → Review help request → Review help requests**, chooses River, selects Mira and chooses **Agree to help**. Requests expire in one minute. Each helper can choose up to four local contacts. Neither sends their contact list.
+3. Ash opens the saved conversation with Mira, chooses **Find a connection**, selects River and chooses **Try selected helpers**. Mira does the same with Jo. If there are several offers, either friend can choose up to three. Every selected helper can see the attempt. The friends have 20 seconds to find a shared route.
+4. Compare the new five groups of characters privately. Both friends must approve before the chat and board sync. If the codes differ, cancel. Groups and invitations stay separate.
+5. Either helper can open **+ → Manage help → Stop helping**. They can carry one conversation for up to five minutes. They see their own contacts, timing and traffic volume. Comparing observations can reveal relationships. Stopping preserves the original links and saved conversations.
+
+This trial permits one two-helper offer per direct link, including a declined or unused offer. Reconnect that link to try again. A withdrawn option closes the review rather than moving another name into its place. A dropped route requires a fresh decision. The [paired helpers](paired-helpers.md) and [path selection](path-choice.md) notes describe the limits. There is no global search, automatic forwarding or offline mailbox in this flow.
 
 ## Three different jobs
 

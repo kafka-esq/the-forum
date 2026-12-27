@@ -1,6 +1,6 @@
 # Finding one shared path
 
-**Research only.** Ash sees offers from two volunteers. Mira sees offers from two different volunteers. One person on Ash’s list is working with one person on Mira’s. The friends have checked each other’s cards, but neither needs to know which volunteers are working together.
+**Experimental browser branch only.** Ash sees offers from two volunteers. Mira sees offers from two different volunteers. One person on Ash’s list is working with one person on Mira’s. The friends have checked each other’s cards, but neither needs to know which volunteers are working together.
 
 Each person chooses a saved contact and reviews up to three offers. Both must be present. Only the selected volunteers receive a request. If a connection is found, the friends still compare their fresh code and both approve before exchanging posts.
 
@@ -22,7 +22,7 @@ Both phones could pick different paths if each just used its first reply. The [c
 4. Only a confirmed choice can expose a comparison or accept READY. One side can reach comparison before the other. A lost confirmation can prevent completion. No event can be sent or received through the adapter before both READY decisions on that path. The application still verifies each signed post.
 5. Stop after 20 seconds without confirmation. Check both clocks on access as well as scheduling the timeout. A path lost before a proposal may leave another approved choice available. After a proposal is accepted locally, losing it ends that attempt. Stopping, cancelling or closing it cannot resume a discarded path.
 
-The laboratory uses previously checked cards, trusted local handles and a signal bound to the current conversation. A real integration must remove the review and abort the search if the target, authorization or pinned keys change. The guard against simultaneous attempts is local to one JavaScript module instance. It does not coordinate separate tabs or devices.
+The [browser trial](volunteers.md#when-there-is-no-common-helper) binds choices to live direct links, rechecks the saved contact before starting and after selection, and attaches only after the comparison. The browser supplies both private room IDs to enable HAVE, WANT, NEXT and EVENT. The original one-room harness accepts only EVENT after approval. The guard against simultaneous attempts is local to one JavaScript module instance. It does not coordinate separate tabs or devices.
 
 ## Reproduce
 
@@ -31,8 +31,12 @@ Run from the trial checkout with locked Node dependencies, Python Playwright and
 ~~~sh
 node --test research/path-choice-check.mjs
 python3 -Bu browser-tests/volunteer.py
+npm run build:web
+python3 -Bu browser-tests/helper-search.py
 ~~~
 
 The [adapter tests](path-choice-check.mjs) try every pair of nonempty subsets of three paths in opposite list order. They also exercise a silent helper, late packets, lost nomination and acceptance, explicit cancellation, stale reviews and one signed post.
+
+The [interface scenario](../browser-tests/helper-search.py) uses eight synthetic profiles on a single machine. It exercises withdrawal while deciding, cancellation, two overlapping paths, a fresh comparison, private chat, a threaded board and all ten original direct connections.
 
 The [browser checks](../browser-tests/volunteer.py) use isolated Chromium processes on one computer with scripted decisions. The six-process trial lets each person receive a different match first. The eight-process trial gives them three offers and asks each to choose two, with exactly one overlap. The test driver compares the chosen paths, checks that unused helpers stop forwarding before approval, verifies a signed reply and a larger batch, then withdraws the chosen path. It checks every original private link afterward. These exercises cannot establish real-world reach, independent security, accessibility or adoption.

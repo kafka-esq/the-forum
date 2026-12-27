@@ -1,6 +1,6 @@
 // Research only. One reviewed search for one already verified contact.
 // No candidate may access a journal. Only the selected, mutually approved
-// live exchange accepts EVENT frames. Ordinary direct chats are independent.
+// live exchange accepts private sync frames. Ordinary direct chats are independent.
 import {relayDecode} from '../src/core.mjs';
 import {createSiteLink} from '../src/site-link.mjs';
 
@@ -12,10 +12,14 @@ const control=(frame,binding)=>frame && Object.getPrototypeOf(frame)===Object.pr
 
 // The host provides fresh pairedCaller handles, a verified card on each
 // end, a private room and an abort signal tied to the current conversation.
-export function pathChoice({me,peer,secret,room,nacl,callers,signal,onFrame}) {
+export function pathChoice({me,peer,secret,room,board,nacl,callers,signal,onFrame,onStatus}) {
   check(Array.isArray(callers) && callers.length>=1 && callers.length<=3 &&
     signal instanceof AbortSignal && !signal.aborted && typeof onFrame==='function');
   for (const value of [me.id,me.box,peer.id,peer.box,room]) relayDecode(value,32);
+  if (board!==undefined) {
+    relayDecode(board,32);
+    check(board!==room);
+  }
   const own=me.id, target=peer.id, box=me.box, remoteBox=peer.box;
   check(own!==target && box!==remoteBox);
   const key=own+'.'+target, proposes=own<target;
@@ -40,7 +44,9 @@ export function pathChoice({me,peer,secret,room,nacl,callers,signal,onFrame}) {
   function finish(reason='failed') {
     if (finished()) return;
     if (status!=='review') active.delete(key);
+    const attached=status==='connected';
     status=reason;
+    if (attached && onStatus) queueMicrotask(()=>onStatus(reason));
     clearTimeout(timer);
     signal.removeEventListener('abort',close);
     options.forEach(retire);
@@ -76,7 +82,14 @@ export function pathChoice({me,peer,secret,room,nacl,callers,signal,onFrame}) {
     resolve();
     resolve=reject=undefined;
   }
-  const event=frame=>frame?.type==='EVENT' && frame.room===room && frame.event?.room===room;
+  // The browser supplies its own two private room IDs. The one-room
+  // experiment retains the original EVENT-only contract. Never pass an
+  // unknown room to the book, where it could be interpreted as a group.
+  function permitted(frame) {
+    if (!frame || (frame.room!==room && (!board || frame.room!==board))) return false;
+    if (frame.type==='EVENT') return frame.event?.room===frame.room;
+    return !!board && ['HAVE','WANT','NEXT'].includes(frame.type);
+  }
   async function receive(c,frame) {
     if (c.retired || !live()) return;
     const current=c.link.info();
@@ -98,7 +111,7 @@ export function pathChoice({me,peer,secret,room,nacl,callers,signal,onFrame}) {
     if (frame.type==='READY') {
       check(!theirs && control(frame,current.binding));
       theirs=true;
-    } else check(ours && theirs && event(frame));
+    } else check(ours && theirs && permitted(frame));
     await onFrame(frame);
   }
   function statusChanged(c,next) {
@@ -144,12 +157,12 @@ export function pathChoice({me,peer,secret,room,nacl,callers,signal,onFrame}) {
       ours=winner.link.send(frame);
       return ours;
     }
-    return !!(ours && theirs && event(frame) && winner.link.send(frame));
+    return !!(ours && theirs && permitted(frame) && winner.link.send(frame));
   }
   function info() {
     live();
     const ready=status==='connected';
-    return {status,binding:ready?winner.link.info().binding:null,
+    return {status,local:me,remote:peer,binding:ready?winner.link.info().binding:null,
       via:ready?winner.view.link.peer:null,approved:ready && ours && theirs};
   }
   return Object.freeze({review:()=>status==='review' && live()?review:undefined, start,close,info,send});

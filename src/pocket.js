@@ -405,6 +405,12 @@ async function openPocket({onChange=()=>{}}={}) {
     return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
       ...routeContext(room,helperOrigin,helperPeriod),signal,exchange,offer,answer,accept});
   }
+  async function findPath(id,pin,{signal,callers,onFrame,onStatus}){
+    const saved=await run(()=>checkSaved(id,pin));
+    const {pair}=peer(id);
+    return pathChoice({me:requireMe(),peer:saved,room:pair.chat.id,board:pair.board.id,
+      secret:boxSecret,nacl,signal,callers,onFrame,onStatus});
+  }
   async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus,helperOrigin,helperPeriod}){
     const peer=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
     return createSiteLink({me:requireMe(),peer,room,secret:boxSecret,nacl,
@@ -671,7 +677,7 @@ async function openPocket({onChange=()=>{}}={}) {
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
-    meet,siteLink,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
+    meet,siteLink,findPath,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
     attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
     attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),

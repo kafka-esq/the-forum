@@ -45,7 +45,7 @@ function packet(data) {
 
 // The caller must explicitly review the two-helper offer. Only the local
 // codec reuses carry framing. No ordinary helper frame goes on this link.
-export function pairedCaller(parent) {
+export function pairedCaller(parent,{onClose}={}) {
   claim(parent);
   const client = helperLinks();
   let lease, finding=false, ended = false;
@@ -68,6 +68,7 @@ export function pairedCaller(parent) {
     parent.signal.removeEventListener('abort',lost);
     if (notify && lease) write(parent,{type:'TWOSTOP',lease});
     client.close();
+    onClose?.();
   }
   function stop() { finish(true); }
   function receive(source, frame) {
@@ -96,7 +97,7 @@ export function pairedCaller(parent) {
   return Object.freeze({receive, review:()=>client.offers()[0], accept, stop});
 }
 
-export function pairedHelper({contact, contacts, bridge, role}) {
+export function pairedHelper({contact, contacts, bridge, role, onClose}) {
   check(role==='match' || role==='pass');
   const matcher=role==='match', finding=contacts!==undefined;
   if (finding) check(contact===undefined && Array.isArray(contacts) && contacts.length>=1 && contacts.length<=4);
@@ -139,6 +140,7 @@ export function pairedHelper({contact, contacts, bridge, role}) {
       detach(link);
       if (link!==skip && lease && (link===bridge || offered)) write(link,{type:'TWOSTOP',lease});
     }
+    onClose?.();
   }
   function live() {
     search?.refresh();

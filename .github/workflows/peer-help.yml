@@ -47,6 +47,7 @@ jobs:
           node --test
       - name: Introduce two people and carry a separate conversation
         run: |
+          python -Bu browser-tests/helper-search.py
           python -Bu browser-tests/peer-help.py
           python -Bu browser-tests/helper-match.py
           python -Bu browser-tests/helper-choice.py

@@ -17650,6 +17650,601 @@ function helperLinks({onChange = () => {}, digest} = {}) {
 
 return helperLinks;
 })();
+const pairWindow=(()=>{
+// A single, bounded offer between two helpers. All inputs are from the
+// parent adapter's approved channels and current lease. This object cannot
+// open a connection or deliver a message. It chooses one existing leg.
+
+
+function slotOf(frame) {
+  if (Object.getPrototypeOf(frame)!==Object.prototype || Object.keys(frame).length!==3 ||
+      !Object.hasOwn(frame,'slot') || typeof frame.slot!=='string' || frame.slot.length!==43)
+    throw Error('Invalid search request.');
+  relayDecode(frame.slot,32);
+  return frame.slot;
+}
+
+function pairWindow({matcher,bridge,candidates,lease,write,retire,select,stop}) {
+  const local=new Map(candidates.map(link=>[link,{}]));
+  const remote=new Map(), seen=new Set(), spent=new Set();
+  function deadline() {
+    const wall=Date.now()+20000, mono=performance.now()+20000;
+    return ()=>Date.now()>=wall || performance.now()>=mono;
+  }
+  function activeRemote(slot) {
+    const expired=remote.get(slot);
+    return !!expired && !expired();
+  }
+  let chosen, closed=false;
+  function clear() {
+    closed=true;
+    for (const entry of local.values()) clearTimeout(entry.timer);
+    local.clear();
+    remote.clear();
+    seen.clear();
+    spent.clear();
+    chosen=undefined;
+  }
+  function control(type,slot) {
+    if (!write(bridge,{type,lease,slot})) stop();
+  }
+  function remove(link,notify=true) {
+    const entry=local.get(link);
+    if (!entry || closed) return;
+    if (chosen===link) return stop();
+    local.delete(link);
+    clearTimeout(entry.timer);
+    retire(link);
+    if (notify) write(link,{type:'TWOSTOP',lease});
+    if (!local.size) return stop();
+    if (!matcher && entry.slot && !chosen) control('TWODROP',entry.slot);
+  }
+  function refresh() {
+    // A withdrawal can lag or disappear. A ticket from the other helper
+    // cannot be used or committed past its local receipt deadline either.
+    if (chosen && matcher && !activeRemote(local.get(chosen).slot)) return stop();
+    for (const [link,entry] of local) {
+      if (link.signal.aborted || entry.expired?.()) remove(link);
+    }
+  }
+  function reserve(slot) {
+    if (chosen || closed || (matcher && !activeRemote(slot))) return;
+    for (const [link,entry] of local) {
+      if (entry.slot!==slot) continue;
+      if (entry.expired() || link.signal.aborted) return stop();
+      chosen=link;
+      control(matcher?'TWOPICK':'TWOPICKED',slot);
+      return;
+    }
+    if (!matcher) stop(); // The requested leg already left. No substitution.
+  }
+  function commit(slot) {
+    const entry=local.get(chosen);
+    if (!entry || entry.slot!==slot || entry.expired() || chosen.signal.aborted ||
+        (matcher && !activeRemote(slot))) return stop();
+    const winner=chosen;
+    for (const link of local.keys()) if (link!==winner) remove(link);
+    if (closed) return;
+    clear();
+    select(winner,slot);
+  }
+  function request(link,frame) {
+    const entry=local.get(link);
+    if (!entry) return;
+    if (frame.type==='TWOSTOP') return remove(link,false);
+    if (chosen && chosen!==link) return;
+    if (entry.slot || frame.type!=='TWOSEEK') return remove(link);
+    let slot;
+    try { slot=slotOf(frame); } catch { return remove(link); }
+    // Equal requests on the same side can never match one another.
+    if (spent.has(slot)) return remove(link);
+    spent.add(slot);
+    entry.slot=slot;
+    entry.expired=deadline();
+    entry.timer=setTimeout(()=>remove(link),20000);
+    if (!matcher) control('TWOSEEK',slot);
+    else if (activeRemote(slot)) reserve(slot);
+  }
+  function receive(link,frame) {
+    if (closed) return;
+    if (link!==bridge) return request(link,frame);
+    const slot=slotOf(frame);
+    if (matcher && frame.type==='TWOSEEK') {
+      if (seen.size>=4 || seen.has(slot)) return stop();
+      seen.add(slot);
+      remote.set(slot,deadline());
+      reserve(slot);
+    } else if (matcher && frame.type==='TWODROP') {
+      if (!remote.delete(slot) || (chosen && local.get(chosen)?.slot===slot)) stop();
+    } else if (!matcher && frame.type==='TWOPICK' && !chosen) {
+      reserve(slot);
+    } else if (frame.type===(matcher?'TWOPICKED':'TWOCOMMIT')) {
+      commit(slot);
+    } else stop();
+  }
+  return Object.freeze({receive,refresh,remove,clear});
+}
+
+return pairWindow;
+})();
+const {pairedCaller,pairedHelper}=(()=>{
+// Research only. End — matcher — forwarder — end. No public lookup,
+// chaining of offers, directory, automatic dialing or fallback.
+// A trusted local client supplies its already approved, ordered, direct
+// channels. The lab permits one trial per handle, even after a refusal.
+
+
+
+
+
+
+const used = new WeakSet();
+const check = ok => { if (!ok) throw Error('Two-helper route unavailable.'); };
+const exact = (o, ...fields) => o && Object.getPrototypeOf(o) === Object.prototype &&
+  Object.keys(o).length === fields.length && fields.every(k=>Object.hasOwn(o,k));
+const period = () => Math.floor(Date.now()/300000);
+const fresh = n => Number.isSafeInteger(n) && n>=0 && Math.abs(n-period())<=1;
+const label = s => typeof s === 'string' && /^[0-9a-f]{32}$/.test(s);
+const matches = frame => typeof frame?.type === 'string' && frame.type.startsWith('TWO');
+function claim(...links) {
+  const peers = new Set();
+  for (const link of links) {
+    check(link && Object.isFrozen(link) && !used.has(link) && link.direct===true &&
+      link.authenticated===true && link.private===true && !link.scope && !link.via &&
+      link.signal instanceof AbortSignal && !link.signal.aborted && typeof link.send==='function');
+    relayDecode(link.local,32);
+    relayDecode(link.peer,32);
+    check(link.local===links[0].local && link.local!==link.peer && !peers.has(link.peer));
+    peers.add(link.peer);
+  }
+  for (const link of links) used.add(link);
+}
+function write(link, frame) {
+  try { return !link.signal.aborted && link.send(frame)===true; }
+  catch { return false; }
+}
+function packet(data) {
+  check(typeof data==='string' && data.length>=96 && data.length<=87435);
+  check(/^[A-Za-z0-9_-]+$/.test(data));
+  const raw = data.replaceAll('-', '+').replaceAll('_', '/');
+  const payload = atob(raw);
+  check(btoa(payload).replace(/=+$/, '')===raw);
+  const size = payload.length;
+  check(size===72 || (size-40)%256===0);
+}
+
+// The caller must explicitly review the two-helper offer. Only the local
+// codec reuses carry framing. No ordinary helper frame goes on this link.
+function pairedCaller(parent,{onClose}={}) {
+  claim(parent);
+  const client = helperLinks();
+  let lease, finding=false, ended = false;
+  const link = Object.freeze({...parent, timed:true, matching:true, send(frame) {
+    if (ended || frame.lease!==lease) return false;
+    if (finding && frame.type==='HELPSEEK') return write(parent,{type:'TWOSEEK',lease,slot:frame.slot});
+    if (frame.type==='HELP1') return write(parent, {...frame,type:'TWO1'});
+    if (frame.type==='HELPCANCEL' || frame.type==='HELPSTOP') {
+      stop();
+      return true;
+    }
+    return false;
+  }});
+  client.attach(link);
+  const lost = () => finish(false);
+  parent.signal.addEventListener('abort', lost, {once:true});
+  function finish(notify) {
+    if (ended) return;
+    ended = true;
+    parent.signal.removeEventListener('abort',lost);
+    if (notify && lease) write(parent,{type:'TWOSTOP',lease});
+    client.close();
+    onClose?.();
+  }
+  function stop() { finish(true); }
+  function receive(source, frame) {
+    if (source!==parent || !matches(frame)) return false;
+    if (ended) return true;
+    if (!lease) {
+      if ((frame.type!=='TWOFFER' && frame.type!=='TWOWINDOW') || !exact(frame,'type','lease','period') ||
+          !label(frame.lease) || !fresh(frame.period)) return true;
+      lease = frame.lease;
+      finding=frame.type==='TWOWINDOW';
+      client.receive(link,{...frame,type:finding?'HELPWINDOW':'HELPOFFER',sequence:1,mode:'carry'});
+    } else if (frame.lease===lease) {
+      if (frame.type==='TWOSTOP') finish(false);
+      else if (finding && frame.type==='TWOMATCH' && exact(frame,'type','lease'))
+        client.receive(link,{type:'HELPMATCH',lease});
+      else if (frame.type==='TWO1') client.receive(link,{...frame,type:'HELP1'});
+      else stop();
+    }
+    return true;
+  }
+  function accept(review) {
+    const path = client.use(review);
+    // Separate exchange context. The .invalid label is never contacted.
+    return Object.freeze({...path,origin:(finding?'https://two-match-':'https://two-')+lease+'.invalid'});
+  }
+  return Object.freeze({receive, review:()=>client.offers()[0], accept, stop});
+}
+
+function pairedHelper({contact, contacts, bridge, role, onClose}) {
+  check(role==='match' || role==='pass');
+  const matcher=role==='match', finding=contacts!==undefined;
+  if (finding) check(contact===undefined && Array.isArray(contacts) && contacts.length>=1 && contacts.length<=4);
+  const candidates=Object.freeze(finding?[...contacts]:[contact]);
+  let links=[...candidates,bridge];
+  claim(...links);
+  const life = new AbortController(), codecs = new Map(), waiting = new Map();
+  const counters = new Map(), listeners = new Map();
+  let phase='idle', lease, started, review, expires, timer, gate, firstSide, search, slotChosen;
+  let bytes=0, requests=0, offered=false;
+  const lost = () => stop();
+  for (const link of links) {
+    const abort=()=>{
+      if (phase==='search' && link!==bridge) search.remove(link,false);
+      else stop(link);
+    };
+    listeners.set(link,abort);
+    link.signal.addEventListener('abort',abort,{once:true});
+  }
+  function detach(link) {
+    link.signal.removeEventListener('abort',listeners.get(link));
+    listeners.delete(link);
+  }
+  function begin() {
+    const wall=Date.now()+300000, mono=performance.now()+300000;
+    expires = () => Date.now()>=wall || performance.now()>=mono;
+    timer=setTimeout(lost,300000);
+  }
+  function stop(skip) {
+    if (phase==='closed') return;
+    phase='closed';
+    review=undefined;
+    clearTimeout(timer);
+    search?.clear();
+    gate?.close();
+    for (const pending of waiting.values()) clearTimeout(pending.timer);
+    waiting.clear();
+    life.abort();
+    for (const link of links) {
+      detach(link);
+      if (link!==skip && lease && (link===bridge || offered)) write(link,{type:'TWOSTOP',lease});
+    }
+    onClose?.();
+  }
+  function live() {
+    search?.refresh();
+    if (expires?.() || gate?.info().closed ||
+        [...waiting.values()].some(w=>w.expired()) || links.some(l=>l.signal.aborted)) stop();
+    return phase!=='closed';
+  }
+  function send(link,type,fields={}) {
+    if (!live() || !write(link,{...fields,type,lease})) { stop(); return false; }
+    return true;
+  }
+  function offer() {
+    check(matcher && phase==='idle' && live());
+    lease=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+    started=period();
+    begin();
+    phase='asking';
+    check(send(bridge,finding?'TWOFIND':'TWOASK',{period:started}));
+  }
+  function approve(item) {
+    check(!matcher && phase==='review' && item===review && live() && fresh(started));
+    review=undefined;
+    phase='accepted';
+    check(send(bridge,'TWOYES'));
+  }
+  function reserve(key) {
+    check(waiting.size<4 && !waiting.has(key));
+    const wall=Date.now()+25000, mono=performance.now()+25000;
+    waiting.set(key,{timer:setTimeout(lost,25000),expired:()=>Date.now()>=wall||performance.now()>=mono});
+  }
+  function charge(msg) {
+    const amount=JSON.stringify(msg).length;
+    check(amount+bytes<=4194304);
+    bytes+=amount;
+  }
+  function reply(link,key,value,index=key) {
+    if (!live()) return;
+    const item=waiting.get(index);
+    check(item);
+    clearTimeout(item.timer);
+    waiting.delete(index);
+    check(codecs.get(link).write({key,value}));
+  }
+  function deliver(link,msg) {
+    check(live() && phase==='active');
+    if (!matcher && link===bridge) {
+      check(exact(msg,'key','value') && Number.isSafeInteger(msg.key) && waiting.has(msg.key));
+      if (msg.value!==null) packet(msg.value);
+      charge(msg);
+      return reply(contact,msg.key,msg.value);
+    }
+    check(exact(msg,'key','row') && msg.key===counters.get(link)+1 &&
+      exact(msg.row,'slot','side','data') && ++requests<=512);
+    const {key,row} = msg;
+    counters.set(link,key);
+    const {slot,side,data}=row;
+    check(typeof slot==='string' && slot.length===43 && (side===0 || side===1));
+    relayDecode(slot,32);
+    packet(data);
+    if (key===1) check(data.length===96 && (!finding || slot===slotChosen));
+    // The wire sides refer to the two callers. Bind each incoming channel
+    // once, and require the other channel to use the opposite side.
+    const direction = link===contact ? side : 1-side;
+    if (firstSide===undefined) firstSide=direction;
+    check(direction===firstSide);
+    if (!matcher) {
+      charge(msg);
+      reserve(key);
+      check(codecs.get(bridge).write(msg));
+      return;
+    }
+    // openVolunteer checks its *local* channel ordering. Translate only
+    // that bookkeeping bit. Never rewrite the slot, payload or identity.
+    const neighbour=link===contact?bridge:contact;
+    const index=(link===contact?'c':'b')+key;
+    reserve(index);
+    gate.exchange(link,{slot,side:Number(link.peer>neighbour.peer),data},life.signal)
+      .then(value=>reply(link,key,value,index)).catch(lost);
+  }
+  function activate() {
+    check(fresh(started));
+    if (finding) {
+      search=pairWindow({matcher,bridge,candidates,lease,stop:lost,
+        write:(link,frame)=>write(link,frame),
+        retire(link) {
+          links=links.filter(item=>item!==link);
+          detach(link);
+        },
+        select(link,slot) {
+          contact=link;
+          slotChosen=slot;
+          search=undefined;
+          connect();
+        }});
+      phase='search';
+      if (matcher && !send(bridge,'TWOLIVE')) return;
+      offered=true;
+      for (const link of candidates) {
+        if (phase==='search' && links.includes(link)) send(link,'TWOWINDOW',{period:started});
+      }
+      return;
+    }
+    connect();
+  }
+  function connect() {
+    check(fresh(started) && links.length===2 && links.includes(contact) && links.includes(bridge));
+    for (const link of links) counters.set(link,0);
+    if (matcher) gate=openVolunteer({approved:true,links});
+    for (const link of links) codecs.set(link,volunteerFrames({
+      signal:life.signal,stop:lost,deliver:msg=>deliver(link,msg),
+      send:frame=>send(link,'TWO1',frame)
+    }));
+    phase='active';
+    if (finding) {
+      if (matcher && !send(bridge,'TWOCOMMIT',{slot:slotChosen})) return;
+      send(contact,'TWOMATCH');
+    } else {
+      if (matcher && !send(bridge,'TWOLIVE')) return;
+      offered=true;
+      send(contact,'TWOFFER',{period:started});
+    }
+  }
+  function receive(source,frame) {
+    if ((!candidates.includes(source) && source!==bridge) || !matches(frame)) return false;
+    if (!links.includes(source)) return true;
+    if (!live() || !links.includes(source)) return true;
+    if (phase==='idle') {
+      if (!matcher && source===bridge && frame.type===(finding?'TWOFIND':'TWOASK') &&
+          exact(frame,'type','lease','period') && label(frame.lease) && fresh(frame.period)) {
+        lease=frame.lease;
+        started=frame.period;
+        begin();
+        phase='review';
+        review=Object.freeze(finding?{contacts:candidates,bridge}:{contact,bridge});
+      }
+      return true;
+    }
+    if (frame.lease!==lease || (source!==bridge && !offered)) return true;
+    try {
+      if (phase==='search' && (source!==bridge || frame.type!=='TWOSTOP')) search.receive(source,frame);
+      else if (frame.type==='TWOSTOP') stop(source);
+      else if (source===bridge && exact(frame,'type','lease') &&
+        ((phase==='asking' && frame.type==='TWOYES') ||
+         (phase==='accepted' && frame.type==='TWOLIVE'))) activate();
+      else {
+        check(phase==='active' && frame.type==='TWO1');
+        const {lease:ignored,...body}=frame;
+        check(codecs.get(source).read({...body,type:'HELP1'}));
+      }
+    } catch { stop(); }
+    return true;
+  }
+  return Object.freeze({offer,approve,receive,stop:lost,review:()=>live()?review:undefined,
+    info() {
+      live();
+      return {phase,requests,bytes:gate?.info().bytes??bytes,waiting:waiting.size};
+    }});
+}
+
+return {pairedCaller,pairedHelper};
+})();
+const pathChoice=(()=>{
+// Research only. One reviewed search for one already verified contact.
+// No candidate may access a journal. Only the selected, mutually approved
+// live exchange accepts private sync frames. Ordinary direct chats are independent.
+
+
+
+const active=new Set();
+const denied=()=>Error('A shared route was not confirmed.');
+const check=value=>{ if (!value) throw denied(); };
+const control=(frame,binding)=>frame && Object.getPrototypeOf(frame)===Object.prototype &&
+  Object.keys(frame).length===2 && Object.hasOwn(frame,'type') && frame.binding===binding;
+
+// The host provides fresh pairedCaller handles, a verified card on each
+// end, a private room and an abort signal tied to the current conversation.
+function pathChoice({me,peer,secret,room,board,nacl,callers,signal,onFrame,onStatus}) {
+  check(Array.isArray(callers) && callers.length>=1 && callers.length<=3 &&
+    signal instanceof AbortSignal && !signal.aborted && typeof onFrame==='function');
+  for (const value of [me.id,me.box,peer.id,peer.box,room]) relayDecode(value,32);
+  if (board!==undefined) {
+    relayDecode(board,32);
+    check(board!==room);
+  }
+  const own=me.id, target=peer.id, box=me.box, remoteBox=peer.box;
+  check(own!==target && box!==remoteBox);
+  const key=own+'.'+target, proposes=own<target;
+  const options=Array.from(callers,caller=>{
+    const view=caller.review();
+    check(view?.matching && view.link.local===own && view.link.peer!==target &&
+      view.link.peer!==own && !view.link.signal.aborted);
+    return {caller,view,retired:false};
+  });
+  const helpers=Object.freeze(options.map(c=>c.view.link.peer));
+  check(new Set(helpers).size===options.length);
+  const review=Object.freeze({own,target,room,helpers});
+  let status='review', winner, resolve, reject, timer, expired, ours=false, theirs=false;
+  const finished=()=>status==='closed'||status==='failed';
+  function retire(c) {
+    if (c.retired) return;
+    // Abort and onStatus can re-enter this object synchronously.
+    c.retired=true;
+    if (c.path) c.caller.stop();
+    c.link?.close();
+  }
+  function finish(reason='failed') {
+    if (finished()) return;
+    if (status!=='review') active.delete(key);
+    const attached=status==='connected';
+    status=reason;
+    if (attached && onStatus) queueMicrotask(()=>onStatus(reason));
+    clearTimeout(timer);
+    signal.removeEventListener('abort',close);
+    options.forEach(retire);
+    reject?.(denied());
+    resolve=reject=undefined;
+  }
+  function close() { finish('closed'); }
+  function live() {
+    if (signal.aborted) close();
+    if (expired?.()) finish();
+    return !finished();
+  }
+  function lost(c) {
+    if (c.retired || finished()) return;
+    if (winner===c) return finish();
+    retire(c);
+    if (options.every(o=>o.retired)) finish();
+  }
+  function choose(c) {
+    check(!winner && !c.retired && status==='searching');
+    winner=c;
+    status='confirming';
+    for (const other of options) if (other!==c) retire(other);
+  }
+  function sendControl(c,type) {
+    check(c.link.send({type,binding:c.link.info().binding}));
+  }
+  function confirmed() {
+    check(live() && status==='confirming' && !winner.retired);
+    clearTimeout(timer);
+    expired=undefined;
+    status='connected';
+    resolve();
+    resolve=reject=undefined;
+  }
+  // The browser supplies its own two private room IDs. The one-room
+  // experiment retains the original EVENT-only contract. Never pass an
+  // unknown room to the book, where it could be interpreted as a group.
+  function permitted(frame) {
+    if (!frame || (frame.room!==room && (!board || frame.room!==board))) return false;
+    if (frame.type==='EVENT') return frame.event?.room===frame.room;
+    return !!board && ['HAVE','WANT','NEXT'].includes(frame.type);
+  }
+  async function receive(c,frame) {
+    if (c.retired || !live()) return;
+    const current=c.link.info();
+    check(current.status==='connected' && current.binding);
+    if (status!=='connected') {
+      check(control(frame,current.binding));
+      if (status==='searching') {
+        check(frame.type===(proposes?'AVAILABLE':'PICK'));
+        choose(c);
+        sendControl(c,proposes?'PICK':'PICKED');
+      } else {
+        check(status==='confirming' && c===winner && frame.type===(proposes?'PICKED':'COMMIT'));
+        if (proposes) sendControl(c,'COMMIT');
+        confirmed();
+      }
+      return;
+    }
+    check(c===winner);
+    if (frame.type==='READY') {
+      check(!theirs && control(frame,current.binding));
+      theirs=true;
+    } else check(ours && theirs && permitted(frame));
+    await onFrame(frame);
+  }
+  function statusChanged(c,next) {
+    if (c.retired || !live()) return;
+    if (next==='connected' && !proposes) sendControl(c,'AVAILABLE');
+    if (next==='closed' || next==='failed') lost(c);
+  }
+  async function start(decision) {
+    check(status==='review' && decision===review && live() && !active.has(key));
+    check(me.id===own && peer.id===target && me.box===box && peer.box===remoteBox);
+    for (const c of options) check(c.caller.review()===c.view && !c.view.link.signal.aborted);
+    active.add(key);
+    status='searching';
+    signal.addEventListener('abort',close,{once:true});
+    const mono=performance.now()+20000, wall=Date.now()+20000;
+    expired=()=>performance.now()>=mono || Date.now()>=wall;
+    timer=setTimeout(()=>finish(),20000);
+    // Reserve the complete reviewed set before sending the first request.
+    try {
+      const origins=new Set();
+      for (const c of options) {
+        c.path=c.caller.accept(c.view);
+        const {origin,period,exchange,signal:leg}=c.path;
+        check(/^https:\/\/two-match-[0-9a-f]{32}\.invalid$/.test(origin) && !origins.has(origin));
+        origins.add(origin);
+        c.link=createSiteLink({me,peer,secret,nacl,origin,exchange,signal:leg,
+          now:()=>period*300000,onFrame:f=>receive(c,f),onStatus:s=>statusChanged(c,s)});
+      }
+    } catch {
+      finish();
+      throw denied();
+    }
+    return new Promise((ok,no)=>{
+      resolve=ok;
+      reject=no;
+      for (const c of options) if (!c.retired && live()) c.link.start().catch(()=>lost(c));
+    });
+  }
+  function send(frame) {
+    if (!live() || status!=='connected' || winner.retired) return false;
+    if (frame?.type==='READY') {
+      if (ours || !control(frame,winner.link.info().binding)) return false;
+      ours=winner.link.send(frame);
+      return ours;
+    }
+    return !!(ours && theirs && permitted(frame) && winner.link.send(frame));
+  }
+  function info() {
+    live();
+    const ready=status==='connected';
+    return {status,local:me,remote:peer,binding:ready?winner.link.info().binding:null,
+      via:ready?winner.view.link.peer:null,approved:ready && ours && theirs};
+  }
+  return Object.freeze({review:()=>status==='review' && live()?review:undefined, start,close,info,send});
+}
+
+return pathChoice;
+})();
 // Anonymous public reader. The only network operation is a direct GET to
 // the origin the reader chose. No access to the peer store or a site's keys.
 
@@ -20022,6 +20617,12 @@ async function openPocket({onChange=()=>{}}={}) {
     return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
       ...routeContext(room,helperOrigin,helperPeriod),signal,exchange,offer,answer,accept});
   }
+  async function findPath(id,pin,{signal,callers,onFrame,onStatus}){
+    const saved=await run(()=>checkSaved(id,pin));
+    const {pair}=peer(id);
+    return pathChoice({me:requireMe(),peer:saved,room:pair.chat.id,board:pair.board.id,
+      secret:boxSecret,nacl,signal,callers,onFrame,onStatus});
+  }
   async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus,helperOrigin,helperPeriod}){
     const peer=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
     return createSiteLink({me:requireMe(),peer,room,secret:boxSecret,nacl,
@@ -20288,7 +20889,7 @@ async function openPocket({onChange=()=>{}}={}) {
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
-    meet,siteLink,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
+    meet,siteLink,findPath,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
     attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
     attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
@@ -22584,6 +23185,7 @@ function startPair(expected='',scope=''){
         p.supported=!DESKTOP&&!scope&&!p.via&&frame.help===1;
         p.canMatch=p.supported&&frame.helpMatch===1;
         p.helpPeriod=p.supported&&frame.helpPeriod===1;
+        p.canTeam=p.supported&&!p.relay&&frame.helpTeam===1;
         p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
@@ -22593,6 +23195,10 @@ function startPair(expected='',scope=''){
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(!DESKTOP&&typeof frame?.type==='string'&&frame.type.startsWith('TWO')){
+      if(p.canTeam&&p.support&&!p.paused)teamReceive(p.support,frame);
+      return;
+    }
     if(typeof frame?.type==='string'&&frame.type.startsWith('HELP')){
       if(p.support&&!p.paused)helpers.receive(p.support,frame);
       return;
@@ -22671,10 +23277,10 @@ function pairSheet(p){
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
-    const route=p.via?'<p>'+(p.relay?'Via ':'Introduced by ')+groupName(p.via)+'</p>':p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
+    const route=p.via?'<p>'+(p.relay?'Via ':'Introduced by ')+groupName(p.via)+(p.team?' and another helper':'')+'</p>':p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
     show('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
-        p.via?'<p class="sub">Only your private chat and board will sync, including offline posts. '+(p.relay?'The helper can stop forwarding at any time.':'This direct connection can continue without the helper.')+'</p>':
+        p.via?'<p class="sub">Only your private chat and board will sync, including offline posts. '+(p.team?'Either helper can end this connection.':p.relay?'The helper can stop forwarding at any time.':'This direct connection can continue without the helper.')+'</p>':
         p.relay?'<p class="sub">Your chat and board will sync, including posts written offline.</p>'+
           '<label class="row"><input id="relay-membership" type="checkbox" aria-describedby="membership-detail"><span>Exchange pending group invitations and decisions</span></label>'+
           '<p class="sub" id="membership-detail">Only if you both choose this, for this connection. You still approve introductions and joining separately. Group posts stay separate.</p>':
@@ -22805,6 +23411,11 @@ async function together(expected,scope='',manual=false,viaSite=false,helper=null
     if(!activeMeeting(p))return;
     if(helper){
       p.pinned=pinned;
+      if(helper.team){
+        p.team=helper.team;
+        p.via='Two helpers';
+        return startRelay(p);
+      }
       p.via=person(helper.link.peer);
       p.offerNumber=helper.number;
       p.path=helpers.use(helper);
@@ -22896,18 +23507,26 @@ async function startRelay(p){
   };
   p.meetDeadline=setTimeout(stop,85000);
   sheet('Connect with '+p.member,
-    (p.via?helperWait(p):'<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>')+
+    (p.team?'<p role="status">Looking for a connection for up to 20 seconds. Ask them to choose <b>Find a connection</b> now.</p>':
+      p.via?helperWait(p):'<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>')+
     '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
   focusMeeting();
   try{
-    const host=await book.siteLink(p.expected,p.scope,p.pinned,{
+    const host=p.team?await book.findPath(p.expected,p.pinned,{
+      signal,callers:p.team.map(row=>row.caller),onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
+    }):await book.siteLink(p.expected,p.scope,p.pinned,{
       signal,helperOrigin:p.path?.origin,helperPeriod:p.path?.period,exchange:p.path?p.path.exchange:(row,s)=>meetingRequest(row,s,true),
       onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
     });
     if(!activeMeeting(p)||signal.aborted){host.close();return;}
     // The direct transport is still idle. No ICE gathering or offer on this path.
     p.host=host;
-    await host.start();
+    if(p.team){
+      if(!teamReady(p.expected,p.team))return stop();
+      await host.start(host.review());
+      if(!activeMeeting(p)||signal.aborted)return;
+      p.via=person(host.info().via);
+    }else await host.start();
     await checkMeetingMember(p,p.pinned);
     if(!activeMeeting(p)||signal.aborted)return;
     p.signalled=true;
@@ -23077,6 +23696,7 @@ function helperChanged(){
     if(mode!=='web'||!$('layout'))return;
     paint();
     if(!dialog.open)return;
+    refreshTeamSheet();
     const stop=dialog.querySelector('[data-act=helper-stop]');
     const use=dialog.querySelector('[data-act=helper-use]');
     const hosted=stop&&helpers.hosting();
@@ -23104,21 +23724,21 @@ function helperChanged(){
 }
 function updateHelper(p){
   if(p.support){
-    if(p.paused)helpers.interrupt(p.support);
+    if(p.paused){helpers.interrupt(p.support);teamInterrupt(p.support);}
     return;
   }
   if(!activeLink(p)||p.paused||p.via||p.scope||!p.supported)return;
   const controller=p.supportStop=new AbortController();
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
-    matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
+    direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
     send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
   });
   helpers.attach(link);
   p.support=link;
 }
 function interruptHelpers(){
-  for(const p of links.values())if(p.support)helpers.interrupt(p.support);
+  for(const p of links.values())if(p.support){helpers.interrupt(p.support);teamInterrupt(p.support);}
 }
 window.addEventListener('pagehide',interruptHelpers);
 window.addEventListener('offline',interruptHelpers);
@@ -23133,7 +23753,8 @@ const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your c
   groupName(p.via)+' ('+offerLabel(p.offerNumber)+'). Keep both screens open.</p>';
 function helperTab(){
   if(mode!=='web')return '';
-  return helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
+  return teamHost||helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
+    teamRequests().length?tab('helper-open','Review help request','Someone you know is asking for help','people'):
     tab('helper-open','Help two people connect','Experimental · One temporary route','people');
 }
 function helperStatus(hosted){
@@ -23142,6 +23763,7 @@ function helperStatus(hosted){
   return a+' and '+b+(hosted.matching?' requested the same connection. Their offer ends when you stop.':' can use your offer now.');
 }
 function helperPanel(){
+  if(teamHost)return manageTeam();
   const hosted=helpers.hosting();
   if(hosted){
     sheet('Helping two people','<p>'+offerLabel(hosted.number)+'</p><p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
@@ -23153,14 +23775,15 @@ function helperPanel(){
     return;
   }
   const available=[...links.values()].filter(p=>p.support&&activeLink(p)&&!p.paused).map(p=>p.support);
+  const extra=teamMenu();
   if(available.length<2){
-    sheet('Help two people connect','<p>Connect privately with each person first. All three of you need this trial version.</p>'+
+    sheet('Help two people connect',extra+'<p>Connect privately with each person first. All three of you need this trial version.</p>'+
       '<p>They also need each other’s saved contact cards. Check with both before offering to help.</p>'+button('close','Done','primary'));
     return;
   }
   const matchable=available.filter(link=>link.matching).length>=3;
   sheet('Help two people connect',
-    (matchable?'<p>Pick two people, or choose up to eight and help the first two who ask for each other.</p>':
+    extra+(matchable?'<p>Pick two people, or choose up to eight and help the first two who ask for each other.</p>':
       '<p>Ask both people first. They’ll each need the other’s contact card.</p>')+
     '<fieldset class="group-picker stack tight"><legend>'+(matchable?'Choose connected people':'Choose two connected people')+'</legend>'+
     available.map(link=>'<label class="row"><input type="checkbox" name="helper-person" value="'+esc(link.peer)+'"'+
@@ -23212,7 +23835,8 @@ function liveSupport(link){
 }
 function helperRoute(){
   const offers=helpers.offers();
-  return offers.length?button('helper-route','Try a helper','','people'):'';
+  return (offers.length?button('helper-route','Try a helper','','people'):'')+
+    (teamOffers().length?button('helper-search','Find a connection','','people'):'');
 }
 function helperChoice(offer,target){
   const via=person(offer.link.peer);
@@ -23235,6 +23859,8 @@ function helperChoice(offer,target){
 }
 function helperAction(action,review){
   if(action==='helper-open')return helperPanel();
+  if(action==='helper-search')return teamSearch();
+  if(action.startsWith('helper-team-'))return teamAction(action,review);
   const target=current()?.peer;
   if(action==='helper-route'){
     if(!target||links.has(target))return;
@@ -23255,13 +23881,13 @@ function helperAction(action,review){
   }
   if(action==='helper-window')return reviewWindow(review());
   if(action==='helper-allow'){
-    if(review.some(link=>liveSupport(link)!==link))return helperPanel();
+    if(teamHost||review.some(link=>liveSupport(link)!==link))return helperPanel();
     helpers.available(review);
     return helperPanel();
   }
   if(action==='helper-meet'||action==='helper-carry'){
     const pair=review();
-    if(pair.length!==2||pair.some(link=>links.get(link.peer)?.support!==link))return helperPanel();
+    if(teamHost||pair.length!==2||pair.some(link=>links.get(link.peer)?.support!==link))return helperPanel();
     helpers.offer(pair,action==='helper-meet'?'meet':'carry');
     return helperPanel();
   }
@@ -23269,6 +23895,190 @@ function helperAction(action,review){
     throw Error('Check with the helper for a fresh offer.');
   if(action==='helper-pick')return helperChoice(review.offer,target);
   if(action==='helper-use')return together(target,'',false,false,review.offer);
+}
+
+// One two-helper trial per authenticated direct connection. Invitations
+// stay passive until reviewed. Closing a trial never closes its parent.
+const teamInbox=new Map(),teamSpent=new WeakSet();
+let teamHost=null;
+const teamFree=link=>link?.direct&&!teamSpent.has(link)&&liveSupport(link)===link;
+const teamLinks=()=>[...links.values()].map(p=>p.support).filter(teamFree);
+const teamRequests=()=>[...teamInbox.values()].filter(r=>r.ask&&!r.expired());
+const teamCurrent=row=>teamInbox.get(row.link)===row&&liveSupport(row.link)===row.link&&
+  (row.ask?!row.expired():row.view===row.caller.review());
+const teamOffers=()=>[...teamInbox.values()].filter(row=>row.caller&&teamCurrent(row));
+function teamReady(target,rows){
+  return !!target&&target===current()?.peer&&!links.has(target)&&rows.length>=1&&rows.length<=3&&
+    rows.every(row=>row.link.peer!==target&&teamCurrent(row));
+}
+function teamInterrupt(link){
+  const row=teamInbox.get(link);
+  if(row)row.stop();
+  if(teamHost?.links.includes(link))teamHost.adapter.stop();
+}
+function teamReceive(link,frame){
+  if(teamHost?.links.includes(link)){
+    const {adapter}=teamHost, before=adapter.info().phase;
+    adapter.receive(link,frame);
+    if(before!==adapter.info().phase)helperChanged();
+    return;
+  }
+  const prior=teamInbox.get(link);
+  if(prior){
+    if(prior.caller)prior.caller.receive(link,frame);
+    else if(frame.type==='TWOSTOP'&&frame.lease===prior.ask.lease)prior.clear();
+    return;
+  }
+  if(!teamFree(link)||!['TWOFIND','TWOWINDOW'].includes(frame.type)||
+    Object.keys(frame).length!==3||typeof frame.lease!=='string'||!/^[0-9a-f]{32}$/.test(frame.lease)||
+    !Number.isSafeInteger(frame.period)||Math.abs(frame.period-Math.floor(Date.now()/300000))>1)return;
+  const row={link};
+  teamSpent.add(link);
+  row.clear=()=>{
+    if(teamInbox.get(link)!==row)return;
+    teamInbox.delete(link);
+    clearTimeout(row.timer);
+    link.signal.removeEventListener('abort',row.clear);
+    helperChanged();
+  };
+  if(frame.type==='TWOFIND'){
+    const wall=Date.now()+60000,mono=performance.now()+60000;
+    row.ask=Object.freeze({...frame});
+    row.expired=()=>Date.now()>=wall||performance.now()>=mono;
+    row.stop=()=>{
+      row.clear();
+      link.send({type:'TWOSTOP',lease:row.ask.lease});
+    };
+    row.timer=setTimeout(row.stop,60000);
+    link.signal.addEventListener('abort',row.clear,{once:true});
+  }else{
+    row.caller=pairedCaller(link,{onClose:row.clear});
+    row.stop=row.caller.stop;
+    row.caller.receive(link,frame);
+    row.view=row.caller.review();
+    if(!row.view?.matching)return row.stop();
+  }
+  teamInbox.set(link,row);
+  helperChanged();
+}
+function teamMenu(){
+  const ask=teamRequests().length?button('helper-team-requests','Review help requests','secondary','people'):'';
+  return ask+(teamLinks().length>=2?button('helper-team-partner','Work with another helper','secondary','people'):'');
+}
+function teamEnded(){
+  sheet('Offer ended','<p role="status">A connection changed. Review the available choices again.</p>'+button('close','Done','primary'));
+  dialog.querySelector('[data-act=close]').focus();
+}
+function refreshTeamSheet(){
+  const item=reviews.get(dialog.querySelector('[data-act=helper-team-confirm]'));
+  if(item&&!item.valid())return teamEnded();
+  const stop=dialog.querySelector('[data-act=helper-team-stop]');
+  if(stop){
+    if(!teamHost||reviews.get(stop)!==teamHost)return teamEnded();
+    $('team-phase').textContent=teamStatus();
+  }
+  for(const el of dialog.querySelectorAll('[data-act=helper-team-pick]')){
+    const {link,request}=reviews.get(el);
+    if(request?!teamCurrent(request):!teamFree(link))return teamEnded();
+  }
+}
+function teamStatus(){
+  const phase=teamHost.adapter.info().phase;
+  return phase==='asking'?'Waiting for the other helper to agree.':
+    phase==='active'?'Two people found each other. You can end the route at any time.':
+    'Waiting for two people to choose each other.';
+}
+function manageTeam(){
+  const active=teamHost;
+  const status=teamStatus();
+  if(active!==teamHost)return teamEnded();
+  sheet('Helping together','<p>With '+groupName(person(active.bridge.peer))+'</p>'+
+    '<p role="status" id="team-phase">'+status+'</p><p>Keep the app open. This offer lasts up to five minutes. Stopping leaves your own chats connected.</p>'+
+    button('helper-team-stop','Stop helping','primary')+button('close','Keep helping','link'));
+  reviews.set(dialog.querySelector('[data-act=helper-team-stop]'),active);
+}
+function teamPartners(asked){
+  const items=asked?teamRequests().map(request=>({link:request.link,request})):teamLinks().map(link=>({link}));
+  if(!items.length)return teamEnded();
+  sheet(asked?'Review help requests':'Choose another helper',
+    '<p>You each choose who can use your side of a temporary connection. Both helpers must agree.</p>'+
+    items.map(({link})=>tab('helper-team-pick',person(link.peer),shortKey(link.peer),'people')).join('')+button('close','Cancel','link'));
+  dialog.querySelectorAll('[data-act=helper-team-pick]').forEach((el,i)=>reviews.set(el,items[i]));
+}
+function teamPicker({title,lead,items,limit,details,label,valid,submit,request}){
+  if(!valid())return teamEnded();
+  sheet(title,lead+(items.length?'<fieldset class="group-picker stack tight"><legend>Choose up to '+limit+'</legend>'+
+    items.map(({link})=>'<label class="row"><input type="checkbox" name="team-person"><span class="fill break">'+
+      groupName(person(link.peer))+'<span class="sub" dir="ltr">'+esc(shortKey(link.peer))+'</span></span></label>').join('')+'</fieldset>'+
+    '<p class="sub" id="team-count" role="status"></p>'+details+button('helper-team-confirm',label,'primary','people'):
+    '<p>You need a fresh direct connection with at least one other person first.</p>')+
+    (request?button('helper-team-decline','Decline','secondary'):'')+button('close','Cancel','link'));
+  if(request)reviews.set(dialog.querySelector('[data-act=helper-team-decline]'),request);
+  if(!items.length)return;
+  const inputs=[...dialog.querySelectorAll('[name=team-person]')];
+  const selected=()=>items.filter((_,i)=>inputs[i].checked);
+  const confirm=dialog.querySelector('[data-act=helper-team-confirm]');
+  const update=()=>{
+    const n=selected().length;
+    confirm.disabled=n<1||n>limit;
+    $('team-count').textContent=n>limit?'Choose at most '+limit+'.':n+' selected';
+  };
+  for(const el of inputs)el.onchange=update;
+  update();
+  reviews.set(confirm,{valid,apply:()=>{
+    const rows=selected();
+    if(rows.length<1||rows.length>limit||!valid())return teamEnded();
+    return submit(rows);
+  }});
+}
+function teamContacts({link:bridge,request}){
+  const items=teamLinks().filter(link=>link!==bridge).map(link=>({link}));
+  teamPicker({title:'Help with '+person(bridge.peer)+'?',request,items,limit:4,
+    lead:'<p>'+(request?'This person asked for your help. ':'')+'Choose who can use your side. The first pair to find each other can connect.</p>',
+    details:'<p>Both helpers can see timing and traffic volume. Each sees their own contacts. Comparing notes could reveal who connected.</p>'+
+      '<p class="sub">Carry encrypted traffic for up to five minutes. Allow 4 MiB plus overhead. You can stop at any time. Each link can take part once before reconnecting.</p>',
+    label:request?'Agree to help':'Ask to help together',
+    valid:()=>!teamHost&&!helpers.hosting()&&(request?teamCurrent(request):teamFree(bridge))&&items.every(i=>teamFree(i.link)),
+    submit:rows=>{
+      const contacts=rows.map(r=>r.link);
+      const host={bridge,links:[bridge,...contacts]};
+      host.adapter=pairedHelper({bridge,contacts,role:request?'pass':'match',onClose(){
+        if(teamHost===host)teamHost=null;
+        helperChanged();
+      }});
+      for(const link of host.links)teamSpent.add(link);
+      teamHost=host;
+      try{
+        if(request){
+          request.clear();
+          host.adapter.receive(bridge,request.ask);
+          host.adapter.approve(host.adapter.review());
+        }else host.adapter.offer();
+      }catch(err){host.adapter.stop();throw err;}
+      if(teamHost===host)manageTeam();
+      else teamEnded();
+    }});
+}
+function teamSearch(){
+  const target=current()?.peer,items=teamOffers().filter(row=>row.link.peer!==target);
+  if(!target||!items.length||pairing)return;
+  teamPicker({title:'Find a connection with '+person(target)+'?',items,limit:3,
+    lead:'<p>Ask them to choose <b>Find a connection</b> at the same time. Your lists can be different.</p>',
+    details:'<p>Every helper you select sees the attempt and may use up an offer. Each works with another volunteer. They see timing and traffic sizes and may infer who connected.</p>'+
+      '<p class="sub">We’ll try for 20 seconds. Compare a fresh code and both approve before your private chat and board sync. Either helper can stop the connection. It lasts up to five minutes.</p>',
+    label:'Try selected helpers',valid:()=>!pairing&&current()?.peer===target&&!links.has(target)&&items.every(teamCurrent),
+    submit:rows=>teamReady(target,rows)?together(target,'',false,false,{team:rows}):teamEnded()});
+}
+function teamAction(action,review){
+  if(action==='helper-team-partner')return teamPartners(false);
+  if(action==='helper-team-requests')return teamPartners(true);
+  if(!dialog.open||!review||![...dialog.querySelectorAll('button[data-act]')].some(
+    el=>el.dataset.act===action&&reviews.get(el)===review))return;
+  if(action==='helper-team-pick')return teamContacts(review);
+  if(action==='helper-team-confirm')return review.apply();
+  if(action==='helper-team-stop'&&review===teamHost)review.adapter.stop();
+  if(action==='helper-team-decline'&&teamCurrent(review))review.stop();
+  closeSheet();
 }
 
 // An introduction is a separate decision from joining. Keep group profiles
@@ -24313,8 +25123,8 @@ async function dispatch(action,key,review){
       p.allowMembership=!!(!p.via&&p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
       const ready=p.via?{}:p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
       if(p.relay&&!p.via)ready.end=1;
-      if(!DESKTOP&&!p.scope&&!p.via){ready.help=1;ready.helpMatch=1;ready.helpPeriod=1;}
-      if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      if(!DESKTOP&&!p.scope&&!p.via){ready.help=1;ready.helpMatch=1;ready.helpPeriod=1;if(!p.relay)ready.helpTeam=1;}
+      if(!p.host.send({type:'READY',...ready,...(p.team?{}:{resume:1}),binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
     }

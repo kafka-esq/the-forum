@@ -387,6 +387,7 @@ function startPair(expected='',scope=''){
         p.supported=!DESKTOP&&!scope&&!p.via&&frame.help===1;
         p.canMatch=p.supported&&frame.helpMatch===1;
         p.helpPeriod=p.supported&&frame.helpPeriod===1;
+        p.canTeam=p.supported&&!p.relay&&frame.helpTeam===1;
         p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
@@ -396,6 +397,10 @@ function startPair(expected='',scope=''){
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(!DESKTOP&&typeof frame?.type==='string'&&frame.type.startsWith('TWO')){
+      if(p.canTeam&&p.support&&!p.paused)teamReceive(p.support,frame);
+      return;
+    }
     if(typeof frame?.type==='string'&&frame.type.startsWith('HELP')){
       if(p.support&&!p.paused)helpers.receive(p.support,frame);
       return;
@@ -474,10 +479,10 @@ function pairSheet(p){
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
-    const route=p.via?'<p>'+(p.relay?'Via ':'Introduced by ')+groupName(p.via)+'</p>':p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
+    const route=p.via?'<p>'+(p.relay?'Via ':'Introduced by ')+groupName(p.via)+(p.team?' and another helper':'')+'</p>':p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
     show('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
-        p.via?'<p class="sub">Only your private chat and board will sync, including offline posts. '+(p.relay?'The helper can stop forwarding at any time.':'This direct connection can continue without the helper.')+'</p>':
+        p.via?'<p class="sub">Only your private chat and board will sync, including offline posts. '+(p.team?'Either helper can end this connection.':p.relay?'The helper can stop forwarding at any time.':'This direct connection can continue without the helper.')+'</p>':
         p.relay?'<p class="sub">Your chat and board will sync, including posts written offline.</p>'+
           '<label class="row"><input id="relay-membership" type="checkbox" aria-describedby="membership-detail"><span>Exchange pending group invitations and decisions</span></label>'+
           '<p class="sub" id="membership-detail">Only if you both choose this, for this connection. You still approve introductions and joining separately. Group posts stay separate.</p>':

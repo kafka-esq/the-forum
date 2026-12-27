@@ -64,6 +64,11 @@ async function together(expected,scope='',manual=false,viaSite=false,helper=null
     if(!activeMeeting(p))return;
     if(helper){
       p.pinned=pinned;
+      if(helper.team){
+        p.team=helper.team;
+        p.via='Two helpers';
+        return startRelay(p);
+      }
       p.via=person(helper.link.peer);
       p.offerNumber=helper.number;
       p.path=helpers.use(helper);
@@ -155,18 +160,26 @@ async function startRelay(p){
   };
   p.meetDeadline=setTimeout(stop,85000);
   sheet('Connect with '+p.member,
-    (p.via?helperWait(p):'<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>')+
+    (p.team?'<p role="status">Looking for a connection for up to 20 seconds. Ask them to choose <b>Find a connection</b> now.</p>':
+      p.via?helperWait(p):'<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>')+
     '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
   focusMeeting();
   try{
-    const host=await book.siteLink(p.expected,p.scope,p.pinned,{
+    const host=p.team?await book.findPath(p.expected,p.pinned,{
+      signal,callers:p.team.map(row=>row.caller),onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
+    }):await book.siteLink(p.expected,p.scope,p.pinned,{
       signal,helperOrigin:p.path?.origin,helperPeriod:p.path?.period,exchange:p.path?p.path.exchange:(row,s)=>meetingRequest(row,s,true),
       onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
     });
     if(!activeMeeting(p)||signal.aborted){host.close();return;}
     // The direct transport is still idle. No ICE gathering or offer on this path.
     p.host=host;
-    await host.start();
+    if(p.team){
+      if(!teamReady(p.expected,p.team))return stop();
+      await host.start(host.review());
+      if(!activeMeeting(p)||signal.aborted)return;
+      p.via=person(host.info().via);
+    }else await host.start();
     await checkMeetingMember(p,p.pinned);
     if(!activeMeeting(p)||signal.aborted)return;
     p.signalled=true;

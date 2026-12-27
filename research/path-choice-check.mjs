@@ -122,6 +122,30 @@ test('review binds one peer and one to three distinct live offers, no probes bef
   assert.ok(f.paths[0].a.review());
 });
 
+test('private sync stays in the pinned chat and board, and loss notifies the client once',async t=>{
+  const f=await setup(t,1),board=id(101),ended=[];
+  const a=f.client(0,[0],{board,onStatus:s=>ended.push(s)}),b=f.client(1,[0],{board});
+  assert.deepEqual(await Promise.all([begin(a),begin(b)]),[true,true]);
+  const ready={type:'READY',binding:a.info().binding};
+  const have={type:'HAVE',room:board,ids:[id(44)],page:1};
+  assert.ok(!a.send(have) && !a.send({...ready,groups:1}));
+  assert.ok(a.send(ready) && b.send(ready));
+  await until(()=>a.info().approved && b.info().approved);
+  for (const type of ['GROUP','HELP1','TWOFIND','END','RESYNC','READY'])
+    assert.equal(a.send({...have,type}),false);
+  assert.equal(a.send({...have,room:id(102)}),false);
+  assert.equal(a.send({type:'EVENT',room:board,event:{room}}),false);
+  assert.ok(a.send(have) && a.send({type:'WANT',room,ids:[id(12)]}) &&
+    a.send({type:'NEXT',room:board,page:1}));
+  await until(()=>f.received[1].length===4);
+  assert.deepEqual(f.received[1][1],have);
+  f.paths[0].left.stop();
+  await until(()=>ended.length>0);
+  a.close();
+  assert.deepEqual(ended,['failed']);
+  assert.equal(a.info().remote.id,f.people[1].card.id);
+});
+
 test('a single shared route carries one signed post only after both approvals',async t=>{
   const f=await setup(t);
   const a=f.client(0,[0,1]), b=f.client(1,[2,1]);

@@ -18,6 +18,7 @@ function helperChanged(){
     if(mode!=='web'||!$('layout'))return;
     paint();
     if(!dialog.open)return;
+    refreshTeamSheet();
     const stop=dialog.querySelector('[data-act=helper-stop]');
     const use=dialog.querySelector('[data-act=helper-use]');
     const hosted=stop&&helpers.hosting();
@@ -45,21 +46,21 @@ function helperChanged(){
 }
 function updateHelper(p){
   if(p.support){
-    if(p.paused)helpers.interrupt(p.support);
+    if(p.paused){helpers.interrupt(p.support);teamInterrupt(p.support);}
     return;
   }
   if(!activeLink(p)||p.paused||p.via||p.scope||!p.supported)return;
   const controller=p.supportStop=new AbortController();
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
-    matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
+    direct:p.canTeam===true,matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
     send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
   });
   helpers.attach(link);
   p.support=link;
 }
 function interruptHelpers(){
-  for(const p of links.values())if(p.support)helpers.interrupt(p.support);
+  for(const p of links.values())if(p.support){helpers.interrupt(p.support);teamInterrupt(p.support);}
 }
 window.addEventListener('pagehide',interruptHelpers);
 window.addEventListener('offline',interruptHelpers);
@@ -74,7 +75,8 @@ const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your c
   groupName(p.via)+' ('+offerLabel(p.offerNumber)+'). Keep both screens open.</p>';
 function helperTab(){
   if(mode!=='web')return '';
-  return helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
+  return teamHost||helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
+    teamRequests().length?tab('helper-open','Review help request','Someone you know is asking for help','people'):
     tab('helper-open','Help two people connect','Experimental · One temporary route','people');
 }
 function helperStatus(hosted){
@@ -83,6 +85,7 @@ function helperStatus(hosted){
   return a+' and '+b+(hosted.matching?' requested the same connection. Their offer ends when you stop.':' can use your offer now.');
 }
 function helperPanel(){
+  if(teamHost)return manageTeam();
   const hosted=helpers.hosting();
   if(hosted){
     sheet('Helping two people','<p>'+offerLabel(hosted.number)+'</p><p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
@@ -94,14 +97,15 @@ function helperPanel(){
     return;
   }
   const available=[...links.values()].filter(p=>p.support&&activeLink(p)&&!p.paused).map(p=>p.support);
+  const extra=teamMenu();
   if(available.length<2){
-    sheet('Help two people connect','<p>Connect privately with each person first. All three of you need this trial version.</p>'+
+    sheet('Help two people connect',extra+'<p>Connect privately with each person first. All three of you need this trial version.</p>'+
       '<p>They also need each other’s saved contact cards. Check with both before offering to help.</p>'+button('close','Done','primary'));
     return;
   }
   const matchable=available.filter(link=>link.matching).length>=3;
   sheet('Help two people connect',
-    (matchable?'<p>Pick two people, or choose up to eight and help the first two who ask for each other.</p>':
+    extra+(matchable?'<p>Pick two people, or choose up to eight and help the first two who ask for each other.</p>':
       '<p>Ask both people first. They’ll each need the other’s contact card.</p>')+
     '<fieldset class="group-picker stack tight"><legend>'+(matchable?'Choose connected people':'Choose two connected people')+'</legend>'+
     available.map(link=>'<label class="row"><input type="checkbox" name="helper-person" value="'+esc(link.peer)+'"'+
@@ -153,7 +157,8 @@ function liveSupport(link){
 }
 function helperRoute(){
   const offers=helpers.offers();
-  return offers.length?button('helper-route','Try a helper','','people'):'';
+  return (offers.length?button('helper-route','Try a helper','','people'):'')+
+    (teamOffers().length?button('helper-search','Find a connection','','people'):'');
 }
 function helperChoice(offer,target){
   const via=person(offer.link.peer);
@@ -176,6 +181,8 @@ function helperChoice(offer,target){
 }
 function helperAction(action,review){
   if(action==='helper-open')return helperPanel();
+  if(action==='helper-search')return teamSearch();
+  if(action.startsWith('helper-team-'))return teamAction(action,review);
   const target=current()?.peer;
   if(action==='helper-route'){
     if(!target||links.has(target))return;
@@ -196,13 +203,13 @@ function helperAction(action,review){
   }
   if(action==='helper-window')return reviewWindow(review());
   if(action==='helper-allow'){
-    if(review.some(link=>liveSupport(link)!==link))return helperPanel();
+    if(teamHost||review.some(link=>liveSupport(link)!==link))return helperPanel();
     helpers.available(review);
     return helperPanel();
   }
   if(action==='helper-meet'||action==='helper-carry'){
     const pair=review();
-    if(pair.length!==2||pair.some(link=>links.get(link.peer)?.support!==link))return helperPanel();
+    if(teamHost||pair.length!==2||pair.some(link=>links.get(link.peer)?.support!==link))return helperPanel();
     helpers.offer(pair,action==='helper-meet'?'meet':'carry');
     return helperPanel();
   }
