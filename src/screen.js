@@ -182,9 +182,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)resetTimeF
 const clock=t=>timeFormat.format(t);
 const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
 const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':dateFormat.format(t);
-const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/source/'+encodeURIComponent(SOURCE_VERSION)+'" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
+const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/trial/peer-help" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
 function welcome(content){
-  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
+  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+(DESKTOP?'':'<p class="notice">Peer help trial · Use sample messages only.</p>')+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
 }
 let profileIssue='',savedProfileId='';
 function showProfileIssue(){

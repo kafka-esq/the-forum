@@ -4,6 +4,7 @@ function narrowOptions(id,open=false){
 }
 async function dispatch(action,key,review){
   if(action.startsWith('group-')&&action!=='group-import'&&mode==='web')return groupAction(action,key);
+  if(!DESKTOP&&mode==='web'&&action.startsWith('helper-'))return helperAction(action,review);
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
@@ -156,9 +157,10 @@ async function dispatch(action,key,review){
         if(!current()||!activeMeeting(p))return;
       }
       // This choice is per contact and per session. It never enables group posts.
-      p.allowMembership=!!(p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
-      const ready=p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
-      if(p.relay)ready.end=1;
+      p.allowMembership=!!(!p.via&&p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
+      const ready=p.via?{}:p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
+      if(p.relay&&!p.via)ready.end=1;
+      if(!DESKTOP&&!p.scope&&!p.via)ready.help=1;
       if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;

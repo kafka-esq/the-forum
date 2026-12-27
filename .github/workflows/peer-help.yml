@@ -1,0 +1,46 @@
+name: Volunteer route trial
+on:
+  push:
+    branches:
+      - trial/peer-help
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Prepare local browser build
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:web
+          python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
+          python -m playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
+      - name: Check reproducibility and the forwarding budget
+        run: |
+          git diff --exit-code
+          node --test research/helper-check.mjs research/volunteer-check.mjs
+          node --test
+      - name: Introduce two people and carry a separate conversation
+        run: |
+          python -Bu browser-tests/peer-help.py
+          python -Bu browser-tests/bridge.py
+          python -Bu browser-tests/volunteer.py --same-host
+      - name: Keep existing direct, site and terminal clients working
+        run: |
+          python -Bu browser-tests/together.py
+          python -Bu browser-tests/relay.py
+          python -Bu browser-tests/relay-interop.py
+          python -Bu browser-tests/relay-membership-interop.py
+          python -Bu browser-tests/source.py

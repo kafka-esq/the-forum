@@ -382,15 +382,22 @@ async function openPocket({onChange=()=>{}}={}) {
     return saved;
   }
   // Never hold the store's write queue while waiting for the other person.
-  async function meet(id,room,pin,{signal,exchange,offer,answer,accept}){
+  // A temporary, shared context for this exchange. Never resolve it or
+  // pass it to fetch. Ordinary meetings always use the current site.
+  function routeContext(room,helperOrigin){
+    if(helperOrigin===undefined)return location.origin;
+    if(room||!/^https:\/\/help-[0-9a-f]{32}\.invalid$/.test(helperOrigin))throw Error('Invalid route.');
+    return helperOrigin;
+  }
+  async function meet(id,room,pin,{signal,exchange,offer,answer,accept,helperOrigin}){
     const approved=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
     return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
-      origin:location.origin,signal,exchange,offer,answer,accept});
+      origin:routeContext(room,helperOrigin),signal,exchange,offer,answer,accept});
   }
-  async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus}){
+  async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus,helperOrigin}){
     const peer=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
     return createSiteLink({me:requireMe(),peer,room,secret:boxSecret,nacl,
-      origin:location.origin,signal,exchange,onFrame,onStatus});
+      origin:routeContext(room,helperOrigin),signal,exchange,onFrame,onStatus});
   }
   async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');

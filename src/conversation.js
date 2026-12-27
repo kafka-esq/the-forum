@@ -123,6 +123,7 @@ function blurb(r){
   if(r.peer){
     const link=links.get(r.peer);
     if(!link)return 'No link here · Other tabs may sync';
+    if(link.via&&link.relay)return 'Via '+link.via+' · Encrypted chat and board only';
     if(link.relay)return link.membership?'Via this site · Chat, board and invitations':'Via this site · Encrypted chat and board only';
     return link.groups?'Connected · Encrypted between your devices':'Connected · Encrypted chat and board only';
   }
@@ -485,11 +486,13 @@ function paint(focus=false){
   else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
     '<button type="button" class="primary" data-act="together" data-key="'+esc(r.peer)+'" aria-label="Connect together">'+ic('qr')+
     '<span>Connect<span class="extra"> together</span></span></button>'+
-    '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button></div>';
+    '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button>'+
+    (mode==='web'&&!DESKTOP?helperRoute():'')+'</div>';
   else if(mode==='web'&&r?.peer){
     const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
     if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
   }
+  if(!DESKTOP&&mode==='web'&&helpers.hosting())ribbon+=button('helper-open','Helping · Manage','','people');
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
   // Never let keystrokes continue into a different conversation after

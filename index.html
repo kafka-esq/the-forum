@@ -2952,7 +2952,7 @@ var qrcode = function() {
 </script><script type="module">const DESKTOP = true;
 const SOURCE_VERSION = "2.22.2";
 /* Source code and licences for The Forum 2.22.2
-https://github.com/kafka-esq/the-forum/tree/source/2.22.2
+https://github.com/kafka-esq/the-forum/tree/trial/peer-help
 
 The Forum software licences
 
@@ -4484,9 +4484,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)resetTimeF
 const clock=t=>timeFormat.format(t);
 const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
 const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':dateFormat.format(t);
-const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/source/'+encodeURIComponent(SOURCE_VERSION)+'" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
+const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/trial/peer-help" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
 function welcome(content){
-  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
+  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+(DESKTOP?'':'<p class="notice">Peer help trial · Use sample messages only.</p>')+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
 }
 let profileIssue='',savedProfileId='';
 function showProfileIssue(){
@@ -4731,6 +4731,7 @@ function blurb(r){
   if(r.peer){
     const link=links.get(r.peer);
     if(!link)return 'No link here · Other tabs may sync';
+    if(link.via&&link.relay)return 'Via '+link.via+' · Encrypted chat and board only';
     if(link.relay)return link.membership?'Via this site · Chat, board and invitations':'Via this site · Encrypted chat and board only';
     return link.groups?'Connected · Encrypted between your devices':'Connected · Encrypted chat and board only';
   }
@@ -5093,11 +5094,13 @@ function paint(focus=false){
   else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
     '<button type="button" class="primary" data-act="together" data-key="'+esc(r.peer)+'" aria-label="Connect together">'+ic('qr')+
     '<span>Connect<span class="extra"> together</span></span></button>'+
-    '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button></div>';
+    '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button>'+
+    (mode==='web'&&!DESKTOP?helperRoute():'')+'</div>';
   else if(mode==='web'&&r?.peer){
     const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
     if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
   }
+  if(!DESKTOP&&mode==='web'&&helpers.hosting())ribbon+=button('helper-open','Helping · Manage','','people');
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
   // Never let keystrokes continue into a different conversation after
@@ -6065,7 +6068,7 @@ function info(){
   if(!r)return settings();
   if(mode==='web'&&r.group)return groupReview(r.id);
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.via&&links.get(r.peer).relay?'Your helper sees both contacts, timing and traffic volume. Disconnect to end this temporary route. Group invitations and posts stay separate.':links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
@@ -6301,7 +6304,7 @@ function connections(){
   sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Nearby','Invite someone on the same Wi-Fi','share')+
     tab('exchange','Far away',relayAvailable()?'Exchange cards for live chat via this site':'Exchange cards for encrypted files','people')+
     tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
-    tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
+    tab('link-peer','Link to my computer','Use the same group and inbox','qr')+(!DESKTOP?helperTab():'')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
 async function inspectCode(input,fromTab=false){
@@ -6471,6 +6474,8 @@ function dropPair(p,quiet=false,announce=false){
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
   p.cancelled=true;clearTimeout(p.meetDeadline);
+  p.supportStop?.abort();
+  p.path?.stop();
   clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();
   if(announce)p.host.end();
   else {p.controller?.abort();p.host.close();}
@@ -6488,6 +6493,7 @@ function startPair(expected='',scope=''){
       return;
     }
     if(!activeLink(p))return;
+    if(p.supported)updateHelper(p);
     if(!paused)scheduleCatchUp(p);
     if(mode==='web'&&$('layout'))paint();
   },onFrame:async frame=>{
@@ -6496,15 +6502,20 @@ function startPair(expected='',scope=''){
       if(frame.binding!==p.host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
         throw Error('Connection does not match.');
       if(!p.other){
-        p.groups=!scope&&!p.relay&&frame.groups===1;
-        p.remoteMembership=!!(p.relay&&p.expected&&!scope&&frame.membership===1);
+        p.supported=!DESKTOP&&!scope&&!p.via&&frame.help===1;
+        p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
+        p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
-        p.canEnd=!!(p.relay&&frame.end===1);
+        p.canEnd=!!(!p.via&&p.relay&&frame.end===1);
       }
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(typeof frame?.type==='string'&&frame.type.startsWith('HELP')){
+      if(p.support&&!p.paused)helpers.receive(p.support,frame);
+      return;
+    }
     if(p.relay&&frame?.type==='END'){
       if(!p.canEnd||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined)||
           Object.keys(frame).length!==(scope?3:2))throw Error('Connection does not match.');
@@ -6579,9 +6590,10 @@ function pairSheet(p){
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
-    const route=p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
+    const route=p.via?'<p>'+(p.relay?'Via ':'Introduced by ')+groupName(p.via)+'</p>':p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
     show('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
+        p.via?'<p class="sub">Only your private chat and board will sync, including offline posts. '+(p.relay?'The helper can stop forwarding at any time.':'This direct connection can continue without the helper.')+'</p>':
         p.relay?'<p class="sub">Your chat and board will sync, including posts written offline.</p>'+
           '<label class="row"><input id="relay-membership" type="checkbox" aria-describedby="membership-detail"><span>Exchange pending group invitations and decisions</span></label>'+
           '<p class="sub" id="membership-detail">Only if you both choose this, for this connection. You still approve introductions and joining separately. Group posts stay separate.</p>':
@@ -6622,6 +6634,7 @@ async function attachPair(p){
     const foreground=p.visible?.()&&dialog.open;
     p.visible=null;
     links.set(key,p);pairing=null;
+    if(p.supported&&!p.paused)updateHelper(p);
     if(foreground)closeSheet();
     if(p.scope){
       // Keep the selected group, scroll position, reply target and draft.
@@ -6762,6 +6775,7 @@ function narrowOptions(id,open=false){
 }
 async function dispatch(action,key,review){
   if(action.startsWith('group-')&&action!=='group-import'&&mode==='web')return groupAction(action,key);
+  if(!DESKTOP&&mode==='web'&&action.startsWith('helper-'))return helperAction(action,review);
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
@@ -6914,9 +6928,10 @@ async function dispatch(action,key,review){
         if(!current()||!activeMeeting(p))return;
       }
       // This choice is per contact and per session. It never enables group posts.
-      p.allowMembership=!!(p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
-      const ready=p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
-      if(p.relay)ready.end=1;
+      p.allowMembership=!!(!p.via&&p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
+      const ready=p.via?{}:p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
+      if(p.relay&&!p.via)ready.end=1;
+      if(!DESKTOP&&!p.scope&&!p.via)ready.help=1;
       if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;

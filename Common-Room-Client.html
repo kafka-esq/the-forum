@@ -15672,7 +15672,7 @@ nacl.setPRNG = function(fn) {
 </script><script type="module">const DESKTOP = false;
 const SOURCE_VERSION = "2.22.2";
 /* Source code and licences for The Forum 2.22.2
-https://github.com/kafka-esq/the-forum/tree/source/2.22.2
+https://github.com/kafka-esq/the-forum/tree/trial/peer-help
 
 The Forum software licences
 
@@ -17020,6 +17020,492 @@ async function readRecord(bytes){
   }
 }
 
+const openVolunteer=(()=>{
+// Research only. One host approves exactly two already-authenticated private
+// connections. Each trusted adapter supplies {local, peer, authenticated,
+// private, signal} and aborts signal on disconnect or loss of authorization.
+// These handles are local capabilities. Never construct one from a request.
+// The host sees both contacts, timing, sizes and opaque slots. It has no
+// endpoint secrets, destination lookup, offline queue or way to dial anyone.
+//
+// The adapter must bound input before parsing. A full site-link row can be
+// larger than a Forum application frame. No wire adapter is installed here.
+const limits = Object.freeze({
+  lifetimeMs: 300_000, waitMs: 20_000, maxWaiting: 4,
+  maxRequests: 512, maxBytes: 4 * 1024 * 1024
+});
+const unavailable = () => Error('Volunteer connection unavailable.');
+
+// As in meet-server.mjs, only canonical, unpadded base64url. Bound work
+// before decoding and keep this module usable in a browser without Buffer.
+function size(text, min, max = min) {
+  if (typeof text !== 'string' || text.length < Math.ceil(min * 4 / 3) ||
+      text.length > Math.ceil(max * 4 / 3) || text.length % 4 === 1 ||
+      !/^[A-Za-z0-9_-]+$/.test(text)) return 0;
+  const raw = text.replaceAll('-', '+').replaceAll('_', '/');
+  const bytes = atob(raw);
+  return btoa(bytes).replace(/=+$/, '') === raw ? bytes.length : 0;
+}
+
+function live(signal) {
+  return signal instanceof AbortSignal && !signal.aborted;
+}
+
+function openVolunteer({approved, links, ...options}) {
+  if (approved !== true || !Array.isArray(links) || links.length !== 2)
+    throw unavailable();
+  for (const [key, n] of Object.entries(options)) {
+    if (!Object.hasOwn(limits, key) || !Number.isSafeInteger(n) || n < 1 || n > limits[key])
+      throw RangeError('Invalid volunteer limit.');
+  }
+  const cap = {...limits, ...options};
+  const [a, b] = links;
+  for (const link of [a, b]) {
+    if (link?.authenticated !== true || link.private !== true || !live(link.signal) ||
+        !size(link.local, 32) || !size(link.peer, 32) || link.local === link.peer)
+      throw unavailable();
+  }
+  if (a.local !== b.local || a.peer === b.peer) throw unavailable();
+
+  // Bind each direction to its authenticated channel, using the exact
+  // ordering of createSiteLink. A copied handle or a claimed ID cannot match.
+  const sides = new Map([[a, Number(a.peer > b.peer)], [b, Number(b.peer > a.peer)]]);
+  const signals = [a.signal, b.signal];
+  const waiting = new Map();
+  let closed = false, requests = 0, bytes = 0;
+  // Timer callbacks can be delayed by a suspended tab. Check on access too,
+  // including wall time on platforms whose monotonic clock pauses in sleep.
+  function deadline(ms) {
+    const then = performance.now() + ms, wall = Date.now() + ms;
+    return () => performance.now() >= then || Date.now() >= wall;
+  }
+  const expired = deadline(cap.lifetimeMs);
+  const timer = setTimeout(close, cap.lifetimeMs);
+  for (const signal of signals) signal.addEventListener('abort', close, {once:true});
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    for (const signal of signals) signal.removeEventListener('abort', close);
+    sides.clear();
+    for (const entry of waiting.values()) entry.cancel();
+  }
+  function refresh() {
+    if (expired() || signals.some(s => s.aborted)) close();
+    for (const entry of waiting.values()) {
+      if (entry.expired()) entry.finish(null);
+    }
+  }
+  async function exchange(link, row, signal) {
+    refresh();
+    if (closed || !sides.has(link) || !live(signal)) throw unavailable();
+    // Count even invalid attempts by an approved link. Malformed requests
+    // terminate this lease instead of buying unlimited unmetered parsing.
+    if (requests >= cap.maxRequests) { close(); throw unavailable(); }
+    requests++;
+    let slot, side, data, cost;
+    try {
+      if (!row || Object.getPrototypeOf(row) !== Object.prototype ||
+          Reflect.ownKeys(row).length !== 3) throw unavailable();
+      const fields = Object.getOwnPropertyDescriptors(row);
+      slot = fields.slot?.value;
+      side = fields.side?.value;
+      data = fields.data?.value;
+      const length = size(data, 72, 65576);
+      // 32-byte handshake or receipt, or a batch padded to 256 bytes,
+      // plus the existing 40-byte site-link envelope.
+      if (side !== sides.get(link) || !size(slot, 32) || !length ||
+          (length !== 72 && (length - 40) % 256 !== 0)) throw unavailable();
+      // All row characters are ASCII. Reserve the same allowance for the
+      // return path even if an unmatched request expires without a reply.
+      cost = 2 * JSON.stringify({slot, side, data}).length;
+      if (bytes + cost > cap.maxBytes) throw unavailable();
+    } catch {
+      close();
+      throw unavailable();
+    }
+    bytes += cost;
+    refresh();
+    if (closed || signal.aborted) throw unavailable();
+    const other = waiting.get(slot);
+    if (other) {
+      if (other.side === side) throw unavailable();
+      other.finish(data);
+      return other.data;
+    }
+    if (waiting.size >= cap.maxWaiting) throw unavailable();
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        if (expired()) close();
+        else finish(null); // same unmatched result as the site's HTTP 204
+      }, cap.waitMs);
+      function finish(value) {
+        clearTimeout(timeout);
+        signal.removeEventListener('abort', cancel);
+        waiting.delete(slot);
+        if (value === undefined) reject(unavailable());
+        else resolve(value);
+      }
+      const cancel = () => finish();
+      waiting.set(slot, {side, data, finish, cancel, expired:deadline(cap.waitMs)});
+      signal.addEventListener('abort', cancel, {once:true});
+    });
+  }
+  function info() {
+    refresh();
+    return {closed, waiting:waiting.size, requests, bytes};
+  }
+  return Object.freeze({exchange, close, info});
+}
+
+return openVolunteer;
+})();
+const volunteerFrames=(()=>{
+// Research transport for one explicitly approved leg. The underlying
+// private ordered connection supplies its own sender and receiver.
+// A full row can exceed 87,000 ASCII characters. Use one or two pieces
+// below the existing 49,152-byte Forum frame limit. No arbitrary routes.
+const width = 44000, max = 87600;
+const invalid = () => Error('Unusable volunteer frame.');
+const alphabet = /^[0-9A-Za-z_{}":,-]+$/;
+
+function volunteerFrames({signal, send, deliver, stop}) {
+  if (signal.aborted) throw invalid();
+  let sent = 0, next = 1, prefix = '', timer, closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    prefix = '';
+    signal.removeEventListener('abort', close);
+    stop();
+  }
+  signal.addEventListener('abort', close, {once:true});
+  function write(packet) {
+    if (closed) return false;
+    try {
+      const text = JSON.stringify(packet);
+      if (++sent > 512 || !text || text.length > max || !alphabet.test(text)) throw invalid();
+      const last = text.length > width ? 1 : 0;
+      for (let i = 0; i <= last; i++) {
+        const data = text.slice(i * width, (i+1) * width);
+        if (closed || !send({type:'HELP1', n:sent, i, last, data})) throw invalid();
+      }
+      return true;
+    } catch { close(); return false; }
+  }
+  function read(frame) {
+    if (closed) return false;
+    try {
+      const {type, n, i, last, data} = frame;
+      if (type !== 'HELP1' || Object.keys(frame).length !== 5 ||
+          next > 512 || n !== next || i !== (prefix ? 1 : 0) ||
+          (last !== 0 && last !== 1) || i > last ||
+          typeof data !== 'string' || data.length > width ||
+          prefix.length + data.length > max || !alphabet.test(data)) throw invalid();
+      if (i < last) {
+        if (data.length !== width) throw invalid();
+        prefix = data;
+        timer = setTimeout(close, 5000);
+      } else {
+        clearTimeout(timer);
+        const text = prefix + data;
+        prefix = '';
+        next++;
+        const packet = JSON.parse(text);
+        if (JSON.stringify(packet) !== text) throw invalid();
+        deliver(packet);
+      }
+      return true;
+    } catch { close(); return false; }
+  }
+  return Object.freeze({write, read, close});
+}
+
+return volunteerFrames;
+})();
+const helperLinks=(()=>{
+// Experimental multiplexing over already approved, ordered private links.
+// Handles come from the local client only. No identity, route or address
+// can be chosen by a wire packet. Ordinary traffic never enters the codec.
+
+
+
+function helperLinks({onChange = () => {}} = {}) {
+  const attached = new Map(), offers = new Map();
+  let host = null, use = null, closing = false;
+  const invalid = () => Error('This helper connection is unavailable.');
+  const require = ok => { if (!ok) throw invalid(); };
+  const modeOK = mode => mode === 'carry' || mode === 'meet';
+  const idOK = id => typeof id === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(id);
+  const exact = (obj, ...keys) => obj && Object.getPrototypeOf(obj) === Object.prototype &&
+    Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj, k));
+  const valid = link => link?.authenticated === true && link.private === true &&
+    idOK(link.local) && idOK(link.peer) && link.local !== link.peer &&
+    link.signal instanceof AbortSignal && !link.signal.aborted && typeof link.send === 'function';
+  function active(link) {
+    const arm = attached.get(link);
+    return arm && valid(link) && arm.local === link.local && arm.peer === link.peer &&
+      arm.signal === link.signal && arm.send === link.send;
+  }
+  function send(link, frame) {
+    try { return active(link) && link.send(frame) === true; }
+    catch { return false; }
+  }
+  function expires(mode, stop) {
+    const ms = mode === 'meet' ? 60000 : 300000;
+    const wall = Date.now() + ms, mono = performance.now() + ms;
+    const timer = setTimeout(stop, ms);
+    return {expired:() => Date.now() >= wall || performance.now() >= mono,
+      clear:() => clearTimeout(timer)};
+  }
+  function refresh() {
+    for (const [link, arm] of attached) if (!active(link)) arm.detach();
+    if (host && (host.clock.expired() || host.gate.info().closed)) host.stop();
+    if (use?.clock.expired()) use.stop();
+    for (const item of offers.values()) if (item.clock.expired()) item.stop();
+  }
+  // A browser pause can end the temporary route while the parent chat
+  // survives. Keep the replay and burst counters until the parent closes.
+  function interrupt(link) {
+    if (host?.arms.has(link)) host.stop();
+    if (use?.link === link) use.stop();
+    offers.get(link)?.stop();
+  }
+  function attach(link) {
+    require(!closing && valid(link) && !attached.has(link));
+    for (const arm of attached.values())
+      require(arm.local === link.local && arm.peer !== link.peer);
+    const detach = () => {
+      const arm = attached.get(link);
+      if (!arm) return;
+      arm.signal.removeEventListener('abort', detach);
+      attached.delete(link);
+      if (host?.arms.has(link)) host.stop();
+      if (use?.link === link) use.stop(false);
+      offers.get(link)?.stop(false);
+    };
+    const {local, peer, signal, send} = link;
+    attached.set(link, {local, peer, signal, send, detach, sent:0, seen:0, arrivals:[]});
+    signal.addEventListener('abort', detach, {once:true});
+  }
+  const stopFrame = lease => ({type:'HELPSTOP', lease});
+  // Only site-link batch padding or the meeting exchange's smaller code
+  // packets. The switch also checks canonical encoding and channel role.
+  function packet(mode, value) {
+    if (typeof value !== 'string' || value.length < 96 ||
+        value.length > (mode === 'meet' ? 43744 : 87435) ||
+        !/^[A-Za-z0-9_-]+$/.test(value)) return false;
+    if (value.length % 4 === 1 ||
+        (value.length % 4 === 2 && !/[AQgw]$/.test(value)) ||
+        (value.length % 4 === 3 && !/[AEIMQUYcgkosw048]$/.test(value))) return false;
+    const n = Math.floor(value.length * 3 / 4);
+    return n === 72 || (n - 40) % (mode === 'meet' ? 2048 : 256) === 0;
+  }
+  const rowOK = (mode, row) => exact(row, 'slot', 'side', 'data') && idOK(row.slot) &&
+    (row.side === 0 || row.side === 1) && packet(mode, row.data);
+
+  function offer(pair, mode) {
+    refresh();
+    require(!closing && !host && modeOK(mode) && Array.isArray(pair) &&
+      pair.length === 2 && pair.every(active));
+    const links = Object.freeze([...pair]);
+    const lease = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      n => n.toString(16).padStart(2, '0')).join('');
+    const gate = openVolunteer({links, approved:true, ...(mode === 'meet' ?
+      {lifetimeMs:60000, maxRequests:6, maxWaiting:1, maxBytes:180000} : {})});
+    const life = new AbortController(), arms = new Map();
+    const view = Object.freeze({links, mode, stop:() => stop()});
+    let advertised = false, replies = 0;
+    const state = host = {lease, arms, view, gate, stop, clock:expires(mode, () => stop())};
+    function stop(skip, complete = false) {
+      if (host !== state) return;
+      host = null;
+      state.clock.clear();
+      gate.close();
+      life.abort();
+      for (const [link, arm] of arms) {
+        arm.calls.clear();
+        if (!complete && link !== skip && arm.sent) send(link, stopFrame(lease));
+      }
+      if (advertised) onChange();
+    }
+    function prepare(link) {
+      let key = 0;
+      const calls = new Map();
+      const codec = volunteerFrames({signal:life.signal, stop:() => stop(),
+        send:frame => send(link, {...frame, lease}),
+        deliver(message) {
+          require(exact(message, 'key', 'row') && message.key === ++key &&
+            rowOK(mode, message.row) && calls.size < (mode === 'meet' ? 1 : 4));
+          const call = new AbortController();
+          calls.set(key, call);
+          const n = key;
+          // Never await a match on the parent's ordered read loop.
+          gate.exchange(link, message.row, call.signal).then(value => {
+            if (host !== state || !calls.delete(n)) return;
+            if (state.clock.expired() || gate.info().closed || !codec.write({key:n, value})) {
+              stop();
+              return;
+            }
+            // The final two replies already cross the ordered channels.
+            // An extra STOP here could abort the endpoint's accept callback.
+            if (mode === 'meet' && ++replies === 6) stop(null, true);
+          }, () => { if (calls.delete(n)) stop(); });
+        }
+      });
+      arms.set(link, {codec, calls, sent:false});
+    }
+    for (const link of links) prepare(link);
+    for (const [link, arm] of arms) {
+      arm.sent = true;
+      const sequence = ++attached.get(link).sent;
+      if (!send(link, {type:'HELPOFFER', lease, mode, sequence}) || host !== state) {
+        stop();
+        throw invalid();
+      }
+    }
+    advertised = true;
+    onChange();
+    return view;
+  }
+
+  function invited(link, frame) {
+    const {mode, lease, sequence} = frame;
+    const arm = attached.get(link);
+    if (!exact(frame, 'type', 'lease', 'mode', 'sequence') || !modeOK(mode) ||
+        !Number.isSafeInteger(sequence) || sequence <= arm.seen ||
+        lease === host?.lease || lease === use?.lease || offers.has(link) || use?.link === link) return;
+    arm.seen = sequence;
+    // A trusted contact can still try to repaint the invitation list in a
+    // loop. Bound new offers per connection, never withdrawals or replies.
+    const now = performance.now();
+    arm.arrivals = arm.arrivals.filter(t => now - t < 60000);
+    if (arm.arrivals.length >= 6 || arm.arrivals.filter(t => now - t < 5000).length >= 3) return;
+    arm.arrivals.push(now);
+    const view = Object.freeze({link, mode});
+    const item = {view, link, mode, lease, stop, clock:expires(mode, () => item.stop())};
+    function stop(notify = true) {
+      if (offers.get(link) !== item) return;
+      offers.delete(link);
+      item.clock.clear();
+      if (notify) send(link, stopFrame(lease));
+      onChange();
+    }
+    offers.set(link, item);
+    onChange();
+  }
+
+  function choose(view) {
+    refresh();
+    const item = offers.get(view?.link);
+    require(!closing && !use && item && item.view === view && active(item.link));
+    const {link, lease, mode} = item;
+    const life = new AbortController(), calls = new Map();
+    let key = 0;
+    const state = use = {link, lease, stop, clock:item.clock};
+    offers.delete(link);
+    // Preserve the original offer deadline. Transfer its ownership from
+    // the invitation list to the active use without renewing the lease.
+    item.stop = stop;
+    function stop(notify = true) {
+      if (use !== state) return;
+      use = null;
+      state.clock.clear();
+      for (const call of calls.values()) call.finish();
+      if (notify && !state.complete) send(link, stopFrame(lease));
+      life.abort();
+    }
+    const codec = state.codec = volunteerFrames({signal:life.signal, stop:() => stop(),
+      send:frame => send(link, {...frame, lease}),
+      deliver(message) {
+        require(exact(message, 'key', 'value') && Number.isSafeInteger(message.key) &&
+          message.key > 0 && message.key <= key &&
+          (message.value === null || packet(mode, message.value)));
+        // A response already in flight can race a withdrawn read.
+        calls.get(message.key)?.finish(message.value);
+      }
+    });
+    async function exchange(row, signal) {
+      refresh();
+      require(use === state && active(link) && signal instanceof AbortSignal &&
+        !signal.aborted && rowOK(mode, row));
+      if (calls.size >= (mode === 'meet' ? 1 : 4) || key >= (mode === 'meet' ? 3 : 512)) {
+        stop();
+        throw invalid();
+      }
+      const n = ++key;
+      return new Promise((resolve, reject) => {
+        function finish(value) {
+          if (!calls.delete(n)) return;
+          clearTimeout(timer);
+          signal.removeEventListener('abort', cancel);
+          // The other side may still be opening its answer. The helper
+          // retires this offer after sending both final replies.
+          if (mode === 'meet' && n === 3 && value) state.complete = true;
+          if (value === undefined) reject(invalid());
+          else resolve(value);
+        }
+        function cancel() {
+          finish();
+          // A graceful site disconnect can withdraw a read before sending
+          // its last encrypted batch. Withdraw only that one row.
+          if (mode === 'meet' || !send(link, {type:'HELPCANCEL', lease, key:n})) stop();
+        }
+        const timer = setTimeout(() => stop(), 26000);
+        calls.set(n, {finish});
+        signal.addEventListener('abort', cancel, {once:true});
+        if (!codec.write({key:n, row})) stop();
+      });
+    }
+    const path = Object.freeze({origin:'https://help-' + lease + '.invalid',
+      exchange, signal:life.signal, stop:() => stop()});
+    onChange();
+    return path;
+  }
+
+  function receive(link, frame) {
+    if (typeof frame?.type !== 'string' || !frame.type.startsWith('HELP')) return false;
+    refresh();
+    if (closing || !active(link) || typeof frame.lease !== 'string' ||
+        !/^[0-9a-f]{32}$/.test(frame.lease)) return true;
+    const {type, lease, ...body} = frame;
+    const serving = host?.lease === lease && host.arms.get(link);
+    const receiving = use?.lease === lease && use.link === link;
+    if (type === 'HELPOFFER') invited(link, frame);
+    else if (type === 'HELPSTOP' && exact(frame, 'type', 'lease')) {
+      if (serving) host.stop(link);
+      else if (receiving) use.stop(false);
+      else if (offers.get(link)?.lease === lease) offers.get(link).stop(false);
+    } else if (type === 'HELPCANCEL' && serving && exact(frame, 'type', 'lease', 'key')) {
+      const call = serving.calls.get(frame.key);
+      if (call) { serving.calls.delete(frame.key); call.abort(); }
+    } else if (type === 'HELP1') {
+      const codec = serving ? serving.codec : receiving ? use.codec : null;
+      codec?.read({type, ...body});
+    }
+    return true;
+  }
+
+  function close() {
+    if (closing) return;
+    closing = true;
+    try {
+      host?.stop();
+      use?.stop();
+      for (const item of offers.values()) item.stop();
+      for (const arm of attached.values()) arm.detach();
+    } finally { closing = false; }
+  }
+  return Object.freeze({attach, offer, use:choose, receive, interrupt, close,
+    hosting() { refresh(); return host?.view ?? null; },
+    offers() { refresh(); return Array.from(offers.values(), item => item.view); }
+  });
+}
+
+return helperLinks;
+})();
 // Anonymous public reader. The only network operation is a direct GET to
 // the origin the reader chose. No access to the peer store or a site's keys.
 
@@ -19369,15 +19855,22 @@ async function openPocket({onChange=()=>{}}={}) {
     return saved;
   }
   // Never hold the store's write queue while waiting for the other person.
-  async function meet(id,room,pin,{signal,exchange,offer,answer,accept}){
+  // A temporary, shared context for this exchange. Never resolve it or
+  // pass it to fetch. Ordinary meetings always use the current site.
+  function routeContext(room,helperOrigin){
+    if(helperOrigin===undefined)return location.origin;
+    if(room||!/^https:\/\/help-[0-9a-f]{32}\.invalid$/.test(helperOrigin))throw Error('Invalid route.');
+    return helperOrigin;
+  }
+  async function meet(id,room,pin,{signal,exchange,offer,answer,accept,helperOrigin}){
     const approved=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
     return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
-      origin:location.origin,signal,exchange,offer,answer,accept});
+      origin:routeContext(room,helperOrigin),signal,exchange,offer,answer,accept});
   }
-  async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus}){
+  async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus,helperOrigin}){
     const peer=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
     return createSiteLink({me:requireMe(),peer,room,secret:boxSecret,nacl,
-      origin:location.origin,signal,exchange,onFrame,onStatus});
+      origin:routeContext(room,helperOrigin),signal,exchange,onFrame,onStatus});
   }
   async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');
@@ -19915,9 +20408,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)resetTimeF
 const clock=t=>timeFormat.format(t);
 const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
 const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':dateFormat.format(t);
-const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/source/'+encodeURIComponent(SOURCE_VERSION)+'" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
+const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/trial/peer-help" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
 function welcome(content){
-  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
+  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+(DESKTOP?'':'<p class="notice">Peer help trial · Use sample messages only.</p>')+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
 }
 let profileIssue='',savedProfileId='';
 function showProfileIssue(){
@@ -20162,6 +20655,7 @@ function blurb(r){
   if(r.peer){
     const link=links.get(r.peer);
     if(!link)return 'No link here · Other tabs may sync';
+    if(link.via&&link.relay)return 'Via '+link.via+' · Encrypted chat and board only';
     if(link.relay)return link.membership?'Via this site · Chat, board and invitations':'Via this site · Encrypted chat and board only';
     return link.groups?'Connected · Encrypted between your devices':'Connected · Encrypted chat and board only';
   }
@@ -20524,11 +21018,13 @@ function paint(focus=false){
   else if(r?.peer&&!links.has(r.peer))ribbon='<div class="ways">'+
     '<button type="button" class="primary" data-act="together" data-key="'+esc(r.peer)+'" aria-label="Connect together">'+ic('qr')+
     '<span>Connect<span class="extra"> together</span></span></button>'+
-    '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button></div>';
+    '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button>'+
+    (mode==='web'&&!DESKTOP?helperRoute():'')+'</div>';
   else if(mode==='web'&&r?.peer){
     const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
     if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
   }
+  if(!DESKTOP&&mode==='web'&&helpers.hosting())ribbon+=button('helper-open','Helping · Manage','','people');
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
   // Never let keystrokes continue into a different conversation after
@@ -21496,7 +21992,7 @@ function info(){
   if(!r)return settings();
   if(mode==='web'&&r.group)return groupReview(r.id);
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.via&&links.get(r.peer).relay?'Your helper sees both contacts, timing and traffic volume. Disconnect to end this temporary route. Group invitations and posts stay separate.':links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. '+(links.get(r.peer).membership?'You both allowed pending group invitations and decisions for this connection. Group posts stay separate. ':'')+'It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
@@ -21732,7 +22228,7 @@ function connections(){
   sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Nearby','Invite someone on the same Wi-Fi','share')+
     tab('exchange','Far away',relayAvailable()?'Exchange cards for live chat via this site':'Exchange cards for encrypted files','people')+
     tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
-    tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
+    tab('link-peer','Link to my computer','Use the same group and inbox','qr')+(!DESKTOP?helperTab():'')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
 async function inspectCode(input,fromTab=false){
@@ -21902,6 +22398,8 @@ function dropPair(p,quiet=false,announce=false){
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
   p.cancelled=true;clearTimeout(p.meetDeadline);
+  p.supportStop?.abort();
+  p.path?.stop();
   clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();
   if(announce)p.host.end();
   else {p.controller?.abort();p.host.close();}
@@ -21919,6 +22417,7 @@ function startPair(expected='',scope=''){
       return;
     }
     if(!activeLink(p))return;
+    if(p.supported)updateHelper(p);
     if(!paused)scheduleCatchUp(p);
     if(mode==='web'&&$('layout'))paint();
   },onFrame:async frame=>{
@@ -21927,15 +22426,20 @@ function startPair(expected='',scope=''){
       if(frame.binding!==p.host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
         throw Error('Connection does not match.');
       if(!p.other){
-        p.groups=!scope&&!p.relay&&frame.groups===1;
-        p.remoteMembership=!!(p.relay&&p.expected&&!scope&&frame.membership===1);
+        p.supported=!DESKTOP&&!scope&&!p.via&&frame.help===1;
+        p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
+        p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
-        p.canEnd=!!(p.relay&&frame.end===1);
+        p.canEnd=!!(!p.via&&p.relay&&frame.end===1);
       }
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(typeof frame?.type==='string'&&frame.type.startsWith('HELP')){
+      if(p.support&&!p.paused)helpers.receive(p.support,frame);
+      return;
+    }
     if(p.relay&&frame?.type==='END'){
       if(!p.canEnd||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined)||
           Object.keys(frame).length!==(scope?3:2))throw Error('Connection does not match.');
@@ -22010,9 +22514,10 @@ function pairSheet(p){
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
-    const route=p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
+    const route=p.via?'<p>'+(p.relay?'Via ':'Introduced by ')+groupName(p.via)+'</p>':p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
     show('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
+        p.via?'<p class="sub">Only your private chat and board will sync, including offline posts. '+(p.relay?'The helper can stop forwarding at any time.':'This direct connection can continue without the helper.')+'</p>':
         p.relay?'<p class="sub">Your chat and board will sync, including posts written offline.</p>'+
           '<label class="row"><input id="relay-membership" type="checkbox" aria-describedby="membership-detail"><span>Exchange pending group invitations and decisions</span></label>'+
           '<p class="sub" id="membership-detail">Only if you both choose this, for this connection. You still approve introductions and joining separately. Group posts stay separate.</p>':
@@ -22053,6 +22558,7 @@ async function attachPair(p){
     const foreground=p.visible?.()&&dialog.open;
     p.visible=null;
     links.set(key,p);pairing=null;
+    if(p.supported&&!p.paused)updateHelper(p);
     if(foreground)closeSheet();
     if(p.scope){
       // Keep the selected group, scroll position, reply target and draft.
@@ -22113,11 +22619,12 @@ window.addEventListener('offline',()=>{
 function checkMeetingMember(p,peer){
   return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
 }
-async function together(expected,scope='',manual=false,viaSite=false){
+async function together(expected,scope='',manual=false,viaSite=false,helper=null){
   if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
   const g=scope?groupById(scope):null;
   if(scope?(here!==scope||g?.status!=='active'):expected!==current()?.peer)return;
   if(pairing?.together&&!dialog.open)cancelMeeting();
+  if(helper&&(scope||manual||viaSite||pairing))throw Error('Finish your other connection first.');
   if(pairing){
     if(!scope&&!pairing.scope)return choosePair(expected,true);
     return sheet('One connection at a time','<p>Finish or cancel the invitation already open on this device.</p>'+
@@ -22139,6 +22646,13 @@ async function together(expected,scope='',manual=false,viaSite=false){
   try{
     await checkMeetingMember(p,pinned);
     if(!activeMeeting(p))return;
+    if(helper){
+      p.pinned=pinned;
+      p.via=person(helper.link.peer);
+      p.path=helpers.use(helper);
+      p.path.signal.addEventListener('abort',()=>helperEnded(p),{once:true});
+      return helper.mode==='carry'?startRelay(p):startMeeting(p);
+    }
     if(!manual&&document.querySelector('meta[name="forum-meet"][content="1"]')&&
         window.isSecureContext&&['http:','https:'].includes(location.protocol)&&
         ['/','/index.html'].includes(location.pathname)){
@@ -22224,12 +22738,12 @@ async function startRelay(p){
   };
   p.meetDeadline=setTimeout(stop,85000);
   sheet('Connect with '+p.member,
-    '<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>'+
+    (p.via?helperWait(p):'<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>')+
     '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
   focusMeeting();
   try{
     const host=await book.siteLink(p.expected,p.scope,p.pinned,{
-      signal,exchange:(row,s)=>meetingRequest(row,s,true),
+      signal,helperOrigin:p.path?.origin,exchange:p.path?p.path.exchange:(row,s)=>meetingRequest(row,s,true),
       onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
     });
     if(!activeMeeting(p)||signal.aborted){host.close();return;}
@@ -22243,7 +22757,7 @@ async function startRelay(p){
   }catch{stop();}
 }
 async function startMeeting(p){
-  if(!activeMeeting(p)||p.assisted||p!==reviews.get(dialog.querySelector('[data-act=meet]')))return;
+  if(!activeMeeting(p)||p.assisted||(!p.path&&p!==reviews.get(dialog.querySelector('[data-act=meet]'))))return;
   p.assisted=true;
   p.controller=new AbortController();
   const {signal}=p.controller;
@@ -22254,7 +22768,7 @@ async function startMeeting(p){
   };
   p.meetDeadline=setTimeout(stop,90000);
   window.addEventListener('offline',stop,{signal});
-  sheet('Connecting with '+p.member,'<p id="meet-wait" role="status">Ask them to choose <b>Connect without scanning</b> now. Keep both screens open.</p>'+meetingStop());
+  sheet('Connecting with '+p.member,(p.via?helperWait(p):'<p id="meet-wait" role="status">Ask them to choose <b>Connect without scanning</b> now. Keep both screens open.</p>')+meetingStop());
   focusMeeting();
   async function verify(code,type){
     const remote=code===undefined?null:await readDirect(code,p.scope);
@@ -22264,12 +22778,19 @@ async function startMeeting(p){
   }
   try{
     await book.meet(p.expected,p.scope,p.pinned,{
-      signal,
-      exchange:async row=>{await verify();return meetingRequest(row,signal);},
+      signal,helperOrigin:p.path?.origin,
+      exchange:async row=>{await verify();return p.path?p.path.exchange(row,signal):meetingRequest(row,signal);},
       offer:async()=>{await verify();return p.host.offer(profile);},
       answer:async code=>{await verify(code,'offer');return p.host.answer(code,profile);},
       accept:async code=>{await verify(code,'answer');return p.host.accept(code);}
     });
+    // Both descriptions arrived. From here the two browsers can finish
+    // connecting and comparing without a live route to the volunteer.
+    if(p.path){
+      const path=p.path;
+      p.path=null;
+      path.stop();
+    }
     await verify();
     p.signalled=true;
     pairSheet(p);
@@ -22277,6 +22798,12 @@ async function startMeeting(p){
   finally{window.removeEventListener('offline',stop);}
 }
 function meetingFailed(p,reason){
+  if(p.via){
+    sheet('Connection ended','<p role="alert">The temporary route is no longer available. Your saved messages stay here.</p>'+
+      '<p>Check with both people before trying another offer. You can also pass an encrypted file.</p>'+
+      button('pack','Send an encrypted file','secondary','folder',p.expected)+button('close','Done','link'));
+    return;
+  }
   if(p.assisted){
     const advice=p.comparisonShown?comparisonEnded:p.relay?
       'Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.':
@@ -22370,6 +22897,143 @@ async function meetingInput(p,input){
   }catch(e){
     if(activeMeeting(p))throw e;
   }finally{p.reading=false;}
+}
+
+// Browser trial. The volunteer sees both contacts. An offer tells each
+// recipient only who volunteered and what kind of route is available.
+// There is no query for the helper's contacts or the target's presence.
+const helpers=helperLinks({onChange:helperChanged});
+let helpDirty=false;
+function helperChanged(){
+  if(helpDirty)return;
+  helpDirty=true;
+  queueMicrotask(()=>{
+    helpDirty=false;
+    if(mode!=='web'||!$('layout'))return;
+    paint();
+    if(!dialog.open)return;
+    const stop=dialog.querySelector('[data-act=helper-stop]');
+    const use=dialog.querySelector('[data-act=helper-use]');
+    if(stop&&reviews.get(stop)!==helpers.hosting()||
+       use&&!helpers.offers().includes(reviews.get(use)?.offer)){
+      sheet('Offer ended','<p role="status">This offer is no longer available.</p>'+button('close','Done','primary'));
+    }
+  });
+}
+function updateHelper(p){
+  if(p.support){
+    if(p.paused)helpers.interrupt(p.support);
+    return;
+  }
+  if(!activeLink(p)||p.paused||p.via||p.scope||!p.supported)return;
+  const controller=p.supportStop=new AbortController();
+  const link=Object.freeze({
+    local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
+    signal:controller.signal,
+    send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
+  });
+  helpers.attach(link);
+  p.support=link;
+}
+function interruptHelpers(){
+  for(const p of links.values())if(p.support)helpers.interrupt(p.support);
+}
+window.addEventListener('pagehide',interruptHelpers);
+window.addEventListener('offline',interruptHelpers);
+function helperEnded(p){
+  if(!p.path||p.cancelled)return;
+  const waiting=activeMeeting(p);
+  dropPair(p);
+  if(waiting)meetingFailed(p);
+  else toast('Temporary route ended. Your messages stay here.');
+}
+const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your chat, tap <b>Try a helper</b> and choose the offer from '+
+  groupName(p.via)+'. Keep both screens open.</p>';
+function helperTab(){
+  if(mode!=='web')return '';
+  return helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
+    tab('helper-open','Help two people connect','Experimental · One temporary route','people');
+}
+function helperPanel(){
+  const hosted=helpers.hosting();
+  if(hosted){
+    const [a,b]=hosted.links.map(link=>groupName(person(link.peer)));
+    sheet('Helping two people','<p role="status">'+a+' and '+b+' can use your offer now.</p>'+
+      '<p>'+(hosted.mode==='carry'?'You can carry encrypted traffic for up to five minutes. Stopping ends their temporary route.':
+        'The introduction ends when the connection details pass through or after one minute. They can stay connected directly.')+'</p>'+
+      '<p class="sub">Keep this screen or the app open. Your own conversations stay connected if you stop helping.</p>'+
+      button('helper-stop','Stop helping','primary')+button('close','Keep helping','link'));
+    reviews.set(dialog.querySelector('[data-act=helper-stop]'),hosted);
+    return;
+  }
+  const available=[...links.values()].filter(p=>p.support&&activeLink(p)&&!p.paused).map(p=>p.support);
+  if(available.length<2){
+    sheet('Help two people connect','<p>Connect privately with each person first. All three of you need this trial version.</p>'+
+      '<p>They also need each other’s saved contact cards. Check with both before offering to help.</p>'+button('close','Done','primary'));
+    return;
+  }
+  sheet('Help two people connect',
+    '<p>Ask both people first. They’ll each need the other’s contact card.</p>'+
+    '<fieldset class="group-picker stack tight"><legend>Choose two connected people</legend>'+
+    available.map(link=>'<label class="row"><input type="checkbox" name="helper-person" value="'+esc(link.peer)+'"'+
+      (available.length===2?' checked':'')+'>'+groupName(person(link.peer))+'</label>').join('')+'</fieldset>'+
+    '<p class="sub">You can see when they connect and how much data passes through. Their messages stay encrypted. Stop at any time.</p>'+
+    '<p>On shared Wi-Fi, introduce them for up to a minute. They can keep talking after you leave.</p>'+
+    button('helper-meet','Introduce only','secondary','people')+
+    '<p>Across networks, carry encrypted traffic for up to five minutes. Budget 4 MiB plus overhead.</p>'+
+    button('helper-carry','Carry messages','secondary','lock')+button('close','Cancel','link'));
+  const inputs=[...dialog.querySelectorAll('[name=helper-person]')];
+  const actions=[...dialog.querySelectorAll('[data-act=helper-carry],[data-act=helper-meet]')];
+  const selected=()=>available.filter((_,i)=>inputs[i].checked);
+  const changed=()=>{for(const el of actions)el.disabled=selected().length!==2;};
+  for(const el of actions)reviews.set(el,selected);
+  for(const el of inputs)el.onchange=changed;
+  changed();
+}
+function helperRoute(){
+  const offers=helpers.offers();
+  return offers.length?button('helper-route','Try a helper','','people'):'';
+}
+function helperChoice(offer,target){
+  const via=person(offer.link.peer);
+  const carry=offer.mode==='carry';
+  sheet('Connect with '+person(target)+'?',
+    '<p>'+groupName(via)+' offered to help. Check with them that you and '+groupName(person(target))+' are the intended pair.</p>'+
+    '<p>'+(carry?'For up to five minutes, your helper can pass encrypted messages. The connection ends when they stop.':
+      'Your helper can pass encrypted connection details for one minute. A direct connection shares your local network address with your contact and can continue without the helper.')+'</p>'+
+    '<p class="sub">The helper sees who connects, when and how much data moves. You both compare a code and approve before your chat and board sync.</p>'+
+    button('helper-use','Connect via '+via,'primary','lock')+button('close','Cancel','link'));
+  reviews.set(dialog.querySelector('[data-act=helper-use]'),{offer,target});
+}
+function helperAction(action,review){
+  if(action==='helper-open')return helperPanel();
+  const target=current()?.peer;
+  if(action==='helper-route'){
+    if(!target||links.has(target))return;
+    const offers=helpers.offers();
+    if(offers.length===1)return helperChoice(offers[0],target);
+    sheet('Choose a helper','<p>Confirm the offer with your helper first.</p>'+offers.map(o=>
+      tab('helper-pick',person(o.link.peer),o.mode==='carry'?'Carry messages':'Introduce only','people')).join('')+
+      button('close','Cancel','link'));
+    dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target}));
+    return;
+  }
+  if(!dialog.open||!review||![...dialog.querySelectorAll('button[data-act]')].some(
+    el=>el.dataset.act===action&&reviews.get(el)===review))return;
+  if(action==='helper-stop'){
+    if(helpers.hosting()===review)review.stop();
+    return closeSheet();
+  }
+  if(action==='helper-meet'||action==='helper-carry'){
+    const pair=review();
+    if(pair.length!==2||pair.some(link=>links.get(link.peer)?.support!==link))return helperPanel();
+    helpers.offer(pair,action==='helper-meet'?'meet':'carry');
+    return helperPanel();
+  }
+  if(!target||target!==review.target||links.has(target)||!helpers.offers().includes(review.offer))
+    throw Error('Check with the helper for a fresh offer.');
+  if(action==='helper-pick')return helperChoice(review.offer,target);
+  if(action==='helper-use')return together(target,'',false,false,review.offer);
 }
 
 // An introduction is a separate decision from joining. Keep group profiles
@@ -22546,6 +23210,7 @@ async function sharePost(id){
 }
 function groupRouteHint(id){
   if(links.get(id)?.paused)return 'Private chat · Reconnecting…';
+  if(links.get(id)?.via)return 'Private chat and board only';
   if(links.get(id)?.membership)return 'Via this site · Invitations enabled';
   if(links.get(id)?.relay)return 'Via this site · Chat and board only';
   return links.get(id)?.groups?'Private chat · Group link open here':
@@ -23257,6 +23922,7 @@ function narrowOptions(id,open=false){
 }
 async function dispatch(action,key,review){
   if(action.startsWith('group-')&&action!=='group-import'&&mode==='web')return groupAction(action,key);
+  if(!DESKTOP&&mode==='web'&&action.startsWith('helper-'))return helperAction(action,review);
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
@@ -23409,9 +24075,10 @@ async function dispatch(action,key,review){
         if(!current()||!activeMeeting(p))return;
       }
       // This choice is per contact and per session. It never enables group posts.
-      p.allowMembership=!!(p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
-      const ready=p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
-      if(p.relay)ready.end=1;
+      p.allowMembership=!!(!p.via&&p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
+      const ready=p.via?{}:p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
+      if(p.relay&&!p.via)ready.end=1;
+      if(!DESKTOP&&!p.scope&&!p.via)ready.help=1;
       if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;

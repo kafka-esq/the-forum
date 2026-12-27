@@ -35,11 +35,12 @@ window.addEventListener('offline',()=>{
 function checkMeetingMember(p,peer){
   return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
 }
-async function together(expected,scope='',manual=false,viaSite=false){
+async function together(expected,scope='',manual=false,viaSite=false,helper=null){
   if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
   const g=scope?groupById(scope):null;
   if(scope?(here!==scope||g?.status!=='active'):expected!==current()?.peer)return;
   if(pairing?.together&&!dialog.open)cancelMeeting();
+  if(helper&&(scope||manual||viaSite||pairing))throw Error('Finish your other connection first.');
   if(pairing){
     if(!scope&&!pairing.scope)return choosePair(expected,true);
     return sheet('One connection at a time','<p>Finish or cancel the invitation already open on this device.</p>'+
@@ -61,6 +62,13 @@ async function together(expected,scope='',manual=false,viaSite=false){
   try{
     await checkMeetingMember(p,pinned);
     if(!activeMeeting(p))return;
+    if(helper){
+      p.pinned=pinned;
+      p.via=person(helper.link.peer);
+      p.path=helpers.use(helper);
+      p.path.signal.addEventListener('abort',()=>helperEnded(p),{once:true});
+      return helper.mode==='carry'?startRelay(p):startMeeting(p);
+    }
     if(!manual&&document.querySelector('meta[name="forum-meet"][content="1"]')&&
         window.isSecureContext&&['http:','https:'].includes(location.protocol)&&
         ['/','/index.html'].includes(location.pathname)){
@@ -146,12 +154,12 @@ async function startRelay(p){
   };
   p.meetDeadline=setTimeout(stop,85000);
   sheet('Connect with '+p.member,
-    '<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>'+
+    (p.via?helperWait(p):'<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>')+
     '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
   focusMeeting();
   try{
     const host=await book.siteLink(p.expected,p.scope,p.pinned,{
-      signal,exchange:(row,s)=>meetingRequest(row,s,true),
+      signal,helperOrigin:p.path?.origin,exchange:p.path?p.path.exchange:(row,s)=>meetingRequest(row,s,true),
       onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
     });
     if(!activeMeeting(p)||signal.aborted){host.close();return;}
@@ -165,7 +173,7 @@ async function startRelay(p){
   }catch{stop();}
 }
 async function startMeeting(p){
-  if(!activeMeeting(p)||p.assisted||p!==reviews.get(dialog.querySelector('[data-act=meet]')))return;
+  if(!activeMeeting(p)||p.assisted||(!p.path&&p!==reviews.get(dialog.querySelector('[data-act=meet]'))))return;
   p.assisted=true;
   p.controller=new AbortController();
   const {signal}=p.controller;
@@ -176,7 +184,7 @@ async function startMeeting(p){
   };
   p.meetDeadline=setTimeout(stop,90000);
   window.addEventListener('offline',stop,{signal});
-  sheet('Connecting with '+p.member,'<p id="meet-wait" role="status">Ask them to choose <b>Connect without scanning</b> now. Keep both screens open.</p>'+meetingStop());
+  sheet('Connecting with '+p.member,(p.via?helperWait(p):'<p id="meet-wait" role="status">Ask them to choose <b>Connect without scanning</b> now. Keep both screens open.</p>')+meetingStop());
   focusMeeting();
   async function verify(code,type){
     const remote=code===undefined?null:await readDirect(code,p.scope);
@@ -186,12 +194,19 @@ async function startMeeting(p){
   }
   try{
     await book.meet(p.expected,p.scope,p.pinned,{
-      signal,
-      exchange:async row=>{await verify();return meetingRequest(row,signal);},
+      signal,helperOrigin:p.path?.origin,
+      exchange:async row=>{await verify();return p.path?p.path.exchange(row,signal):meetingRequest(row,signal);},
       offer:async()=>{await verify();return p.host.offer(profile);},
       answer:async code=>{await verify(code,'offer');return p.host.answer(code,profile);},
       accept:async code=>{await verify(code,'answer');return p.host.accept(code);}
     });
+    // Both descriptions arrived. From here the two browsers can finish
+    // connecting and comparing without a live route to the volunteer.
+    if(p.path){
+      const path=p.path;
+      p.path=null;
+      path.stop();
+    }
     await verify();
     p.signalled=true;
     pairSheet(p);
@@ -199,6 +214,12 @@ async function startMeeting(p){
   finally{window.removeEventListener('offline',stop);}
 }
 function meetingFailed(p,reason){
+  if(p.via){
+    sheet('Connection ended','<p role="alert">The temporary route is no longer available. Your saved messages stay here.</p>'+
+      '<p>Check with both people before trying another offer. You can also pass an encrypted file.</p>'+
+      button('pack','Send an encrypted file','secondary','folder',p.expected)+button('close','Done','link'));
+    return;
+  }
   if(p.assisted){
     const advice=p.comparisonShown?comparisonEnded:p.relay?
       'Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.':

@@ -172,6 +172,7 @@ async function sharePost(id){
 }
 function groupRouteHint(id){
   if(links.get(id)?.paused)return 'Private chat · Reconnecting…';
+  if(links.get(id)?.via)return 'Private chat and board only';
   if(links.get(id)?.membership)return 'Via this site · Invitations enabled';
   if(links.get(id)?.relay)return 'Via this site · Chat and board only';
   return links.get(id)?.groups?'Private chat · Group link open here':

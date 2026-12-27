@@ -88,7 +88,7 @@ if (kind === 'protocol') {
   } else copy('TWEETNACL-LICENSE.txt', nacl);
   const client = target(kind === 'website' ? 'web/index.html' : 'Common-Room-Client.html');
   ok(client.includes(qr.trim()) && client.includes(nacl.trim()), 'Missing browser notice');
-  ok(client.includes('https://github.com/kafka-esq/the-forum/tree/source/' + version),
+  ok(client.includes('https://github.com/kafka-esq/the-forum/tree/trial/peer-help'),
     'Missing browser source link');
   for (const file of ['LICENSE', 'PROTOCOL-FILES.json', ...Object.keys(licences)]) {
     ok(client.includes(target(file).trim()), 'Missing browser notice for ' + file);

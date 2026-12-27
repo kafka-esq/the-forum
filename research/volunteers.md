@@ -1,8 +1,46 @@
-# Can another member help two people connect?
+# Help two people connect
 
-Imagine River and Robin can each reach Maya, but they cannot reach one another. Maya can offer a temporary path between the two links. River and Robin already know and have checked one another’s contact cards. They still decide whether to talk. Helping gives Maya no membership, vote or right to keep the conversation.
+Ash can reach River on a local network. Mira can reach River through a site. Ash and Mira cannot reach one another directly. River can offer to carry their conversation.
 
-**Research experiment.** The installed client does not volunteer anyone’s device. No public directory, address service or default relay has been introduced.
+**Browser experiment on the trial/peer-help branch.** This is a private test using fictional names and sample messages. The regular 2.22.2 downloads, the desktop peer and the Python terminal do not provide this option. Use a separate browser profile for each test person. Keep this version away from real conversations.
+
+## Try it
+
+Use the [standalone client](../Common-Room-Client.html) from this branch in three separate local browser profiles that support WebRTC. Or build this checkout with Node 24 and the locked dependencies and serve it locally.
+
+~~~sh
+npm ci --ignore-scripts
+npm run build:web
+python3 -m http.server --directory dist/web --bind 127.0.0.1 8080
+~~~
+
+Open the local address printed by the server in each test profile. A static installation has no forwarding service. For a test with different transports on each side, use the automated mixed connection check below.
+
+1. **River** opens **+ → Nearby** to connect separately with Ash and Mira. Each pair exchanges an invitation and reply, compares the five code groups and approves. Leave both private conversations connected.
+2. **Ash and Mira** use **+ → Far away** to exchange contact cards privately. Each opens the other’s card, checks the code with its owner and saves it. They open their chat with each other. Existing saved contacts can skip this step.
+3. **River** asks both, then chooses **+ → Help two people connect**. Check the two names. Choose **Introduce only** if both people can talk directly on the same Wi-Fi. Otherwise choose **Carry messages**. Keep the app open.
+4. **Ash and Mira** each choose **Try a helper** in their conversation with each other. Check with River that this offer is for them. It can appear in any disconnected personal chat because it contains no other contact’s name. Choose **Connect via River** within a few seconds of each other. Compare all five groups of the fresh code directly over a trusted call or in person. Both must approve before chat or board posts sync. If a code differs, cancel.
+5. **River** can choose **Helping · Manage → Stop helping**. If the introduction already finished the new direct link can stay up. A carried conversation needs River to stay connected. Either endpoint can also disconnect. The saved posts stay on their devices. A new offer needs a new decision.
+
+| What River chooses | What Ash sees |
+| --- | --- |
+| <img src="../docs/images/helper.png" width="292" alt="Two checked friends and separate buttons for introducing them or carrying messages"> | <img src="../docs/images/helper-use.png" width="281" alt="Ash reviews River’s offer for the chat with Mira and can connect or cancel"> |
+
+River knows the selected pair and observes timing and traffic volume. A site carrying either link can see that link’s network metadata. A direct connection can reveal local network details to the other endpoint. A volunteer can drop, delay or record traffic. The volunteer receives encrypted packets and no chat keys, moderation authority or vote. Do not assume anonymity. A compromised client or device can disclose its own data.
+
+## What we tested in the interface
+
+Run with Python, Playwright and Chromium after building the web client above. Set CHROMIUM to the executable path when needed.
+
+~~~sh
+node --test research/helper-check.mjs research/volunteer-check.mjs
+python3 -Bu browser-tests/peer-help.py
+python3 -Bu browser-tests/bridge.py
+~~~
+
+- [Three profiles](../browser-tests/peer-help.py) uses two real WebRTC channels with loopback candidates. It checks withdrawal before use, the point at which offline posts sync, unsent drafts, traffic observed by River and a direct chat after River closes the browser context. Looking for sample text is a regression check. Independent security review is still needed.
+- [Mixed connections](../browser-tests/bridge.py) uses a static installation for Ash and disables WebRTC for Mira. River has a direct link to Ash and an opted-in site link to Mira. The test checks cancellation while one person is waiting, then a fresh offer, two-way chat, a board topic and a reply. Ending the temporary link leaves the two original conversations available.
+- These tests run on one computer. Separate origins and browser contexts do not establish reach across real carriers, background reliability, battery cost or independent security. [Wire format and limits](helper-wire.md) describes the trial for other implementers.
 
 ## Three different jobs
 
@@ -14,7 +52,7 @@ Imagine River and Robin can each reach Maya, but they cannot reach one another. 
 
 [BitTorrent’s distributed directory](https://www.bittorrent.org/beps/bep_0005.html) separates finding a peer from obtaining the file. For a private conversation, publishing who is looking for whom would defeat part of the purpose. Here we start from two existing private links. How people find a mutual helper without giving an observer a list of contacts remains open.
 
-## What the experiment checks
+## Earlier experiments below the interface
 
 Run from a checkout with the locked dependencies installed.
 
@@ -33,7 +71,7 @@ The third check needs Playwright and Chromium. Set CHROMIUM to the executable pa
 1. **Introduce and leave.** The helper matches six encrypted requests from the existing meeting exchange. The two people check the signed offer and answer against the contacts they already know. The helper’s browser exits. Only after both links to it close do the two people approve their new direct link and exchange a signed post and reply. This needs an independent direct route. The temporary offer allows six requests, one waiting row, one minute and 180,000 budgeted bytes. A lost round can require a fresh offer. This small budget bounds the work, but cannot tell the helper what is inside encrypted rows.
 2. **Stay and carry.** No direct channel joins the endpoints. The helper carries a separate encrypted session. The test verifies 22 signed posts, including a reply and a batch that needs both pieces. Dropping one leg stops delivery.
 
-Both trials block posts after only one person approves. Neither trial discovers strangers, exercises the shipping interface or tests separate physical networks. No volunteer is selected automatically. An invitation can tell people where to start, but they still need to reach the helper.
+Both trials block posts after only one person approves. These earlier checks use injected approvals. The interface tests above exercise each choice. No volunteer is selected automatically. An invitation can tell people where to start, but they still need to reach the helper.
 
 A helper sees its two neighbours, sizes and timing. It can obstruct delivery or retain traffic. Endpoint approval and identity checks remain necessary. The tests do not establish anonymity or resistance to colluding observers.
 
@@ -42,6 +80,6 @@ A helper sees its two neighbours, sizes and timing. It can obstruct delivery or 
 - The experiment takes two distinct authenticated, private link handles from a trusted adapter. It requires a local decision to create a lease. An incoming message cannot name the destination.
 - The lease lasts up to five minutes. It admits up to four unmatched requests, a twenty-second wait, 512 requests and a 4 MiB budget counting each serialized row twice. Framing and network overhead are extra. All are experimental limits on one offer.
 - Closing a link or withdrawing the offer clears unmatched traffic. Timeouts and retries need to stay visible. No automatic fallback should contact a different person.
-- Before client integration, define how a user offers help without disclosing contacts, how a request is scoped and withdrawn, and how to share a total device budget across offers. Test sleep, metered connections, power use and abuse on separate networks. Review the design independently before any wider use.
+- Before wider testing, decide how to handle mobile suspension, the cost of repeated offers and a device budget across tabs. Test sleep, metered connections, power use and abuse on separate networks. Review the design independently before any wider use.
 
 A working helper cannot solve first contact from an empty address book. A private invitation can supply a starting point. Communities should be free to maintain more than one route, including direct and offline alternatives.

@@ -186,7 +186,7 @@ function connections(){
   sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Nearby','Invite someone on the same Wi-Fi','share')+
     tab('exchange','Far away',relayAvailable()?'Exchange cards for live chat via this site':'Exchange cards for encrypted files','people')+
     tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
-    tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
+    tab('link-peer','Link to my computer','Use the same group and inbox','qr')+(!DESKTOP?helperTab():'')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
 async function inspectCode(input,fromTab=false){
@@ -356,6 +356,8 @@ function dropPair(p,quiet=false,announce=false){
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
   p.cancelled=true;clearTimeout(p.meetDeadline);
+  p.supportStop?.abort();
+  p.path?.stop();
   clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();
   if(announce)p.host.end();
   else {p.controller?.abort();p.host.close();}
@@ -373,6 +375,7 @@ function startPair(expected='',scope=''){
       return;
     }
     if(!activeLink(p))return;
+    if(p.supported)updateHelper(p);
     if(!paused)scheduleCatchUp(p);
     if(mode==='web'&&$('layout'))paint();
   },onFrame:async frame=>{
@@ -381,15 +384,20 @@ function startPair(expected='',scope=''){
       if(frame.binding!==p.host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
         throw Error('Connection does not match.');
       if(!p.other){
-        p.groups=!scope&&!p.relay&&frame.groups===1;
-        p.remoteMembership=!!(p.relay&&p.expected&&!scope&&frame.membership===1);
+        p.supported=!DESKTOP&&!scope&&!p.via&&frame.help===1;
+        p.groups=!p.via&&!scope&&!p.relay&&frame.groups===1;
+        p.remoteMembership=!!(!p.via&&p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
-        p.canEnd=!!(p.relay&&frame.end===1);
+        p.canEnd=!!(!p.via&&p.relay&&frame.end===1);
       }
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(typeof frame?.type==='string'&&frame.type.startsWith('HELP')){
+      if(p.support&&!p.paused)helpers.receive(p.support,frame);
+      return;
+    }
     if(p.relay&&frame?.type==='END'){
       if(!p.canEnd||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined)||
           Object.keys(frame).length!==(scope?3:2))throw Error('Connection does not match.');
@@ -464,9 +472,10 @@ function pairSheet(p){
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
-    const route=p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
+    const route=p.via?'<p>'+(p.relay?'Via ':'Introduced by ')+groupName(p.via)+'</p>':p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
     show('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
+        p.via?'<p class="sub">Only your private chat and board will sync, including offline posts. '+(p.relay?'The helper can stop forwarding at any time.':'This direct connection can continue without the helper.')+'</p>':
         p.relay?'<p class="sub">Your chat and board will sync, including posts written offline.</p>'+
           '<label class="row"><input id="relay-membership" type="checkbox" aria-describedby="membership-detail"><span>Exchange pending group invitations and decisions</span></label>'+
           '<p class="sub" id="membership-detail">Only if you both choose this, for this connection. You still approve introductions and joining separately. Group posts stay separate.</p>':
@@ -507,6 +516,7 @@ async function attachPair(p){
     const foreground=p.visible?.()&&dialog.open;
     p.visible=null;
     links.set(key,p);pairing=null;
+    if(p.supported&&!p.paused)updateHelper(p);
     if(foreground)closeSheet();
     if(p.scope){
       // Keep the selected group, scroll position, reply target and draft.

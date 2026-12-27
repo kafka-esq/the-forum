@@ -121,6 +121,8 @@ The optional **Keep public rooms offline** setting writes a separate unencrypted
 
 ## Selective routing
 
+**Browser trial.** An [optional two-contact route](research/helper-wire.md) lets a volunteer use two already approved personal links. Peers without support continue with their original conversation. The trial has no effect on community membership, voting or custody.
+
 Each peer starts with the same list of participants and addresses. Groups of up to five keep a direct link between every pair, initiated by the smaller ID. Larger groups use two circular orders.
 
 1. **Stable ring.** Sort signing IDs lexicographically. The last wraps around to the first.

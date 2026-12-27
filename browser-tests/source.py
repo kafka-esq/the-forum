@@ -16,7 +16,7 @@ from client import WEB, Quiet, fits
 from desktop import demo, local_ports
 
 VERSION = json.loads((Path(__file__).resolve().parents[1]/'package.json').read_text())['version']
-URL = 'https://github.com/kafka-esq/the-forum/tree/source/' + VERSION
+URL = 'https://github.com/kafka-esq/the-forum/tree/trial/peer-help'
 NAME = 'Source code and licences on GitHub (opens in a new tab)'
 
 
@@ -87,4 +87,4 @@ if __name__ == '__main__':
             check(browser, urls[0], desktop=True)
         browser.close()
     print('PASS source links at 320px and 200% text in welcome and both settings screens')
-    print('PASS keyboard activation opened the versioned source without an opener or referrer')
+    print('PASS keyboard activation opened the trial source without an opener or referrer')
