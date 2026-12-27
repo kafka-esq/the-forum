@@ -1,4 +1,4 @@
-let incoming=null,pairing=null,transfer='',attachment='',shareName='',channel=null;
+let incoming=null,pairing=null,channel=null;
 // A button can only accept the exact object it was rendered for.
 const reviews=new WeakMap();
 function reviewSheet(state,title,html){
@@ -49,17 +49,28 @@ function inspectScan(text){
   });
 }
 function shareBlock(code,title){
-  attachment=code;shareName=title;
   const webLink=location.protocol==='https:'&&code.startsWith('CR2.')&&!DESKTOP;
-  transfer=webLink?location.origin+location.pathname+'#join='+code:code;
+  const transfer=webLink?location.origin+location.pathname+'#join='+code:code;
   const useFile=title==='update'||title==='group update',pairCode=isPairCode(code,title);
   return '<div class="stack tight">'+(navigator.share?button('share','Share '+title,'primary','share'):'')+
     button('copy',webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
     (pairCode?button('show-qr','Show QR code','secondary','qr')+
       button('email','Email '+title,'link','envelope'):'')+
     button('download','Save as a file',useFile?'secondary':'link','folder')+
-    '<details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
+    '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
 }
+// The file belongs to its visible sheet. Replacing or closing the sheet
+// retires its actions, including a delayed clipboard completion.
+function currentShare(){
+  const field=$('outgoing');
+  if(!field||!dialog.open||!dialog.contains(field))throw Error('Open the message to share again.');
+  const shareName=field.dataset.shareName,transfer=field.defaultValue;
+  const attachment=transfer.startsWith('https:')?extract(transfer):transfer;
+  return {field,shareName,transfer,attachment};
+}
+dialog.addEventListener('close',()=>{
+  if(!dialog.open&&($('outgoing')||$('one-post'))) $('sheet-body').replaceChildren();
+});
 function receiveBox(label='Paste an invitation, card or update'){
   return (parts.length?'':button('scan-qr','Scan QR code','secondary','qr'))+
     '<form id="paste" class="stack"><label>'+label+'<textarea id="input-code" class="code" rows="3" autocapitalize="off" spellcheck="false" autocomplete="off" required placeholder="Paste a link or code"></textarea></label><button class="primary">Review</button></form>'+
@@ -152,9 +163,11 @@ async function inspectCode(input,fromTab=false){
   if(code.startsWith('CRG2.')){
     const result=await book.unpackGroup(code);
     if(outdated())return;
-    reviewSheet({code},'Add to '+(groupById(result.id)?.name||result.name)+'?',
-      '<p class="break">Group update from <bdi>'+esc(result.profile.name)+'</bdi>. The file contains '+result.count+
-      ' signed posts. '+result.missing+' new here.</p><p class="sub">These posts can sync with everyone in this group.</p>'+
+    const group=groupById(result.id);
+    if(group?.status!=='active')throw Error('This group is no longer available.');
+    reviewSheet({code},'Add to '+group.name+'?',
+      '<p class="break" data-update-room="'+esc(result.id)+'">Group update from <bdi>'+esc(groupPerson(group,result.profile.id))+'</bdi>. The file contains '+result.count+
+      ' signed post'+(result.count===1?'':'s')+'. '+result.missing+' new here.</p><p class="sub">These posts can sync with everyone in this group.</p>'+
       '<details><summary>Check sender and conversation</summary><p class="break">Sender · '+shortKey(result.profile.id)+
       '</p><p class="break">Conversation · '+shortKey(result.id)+'</p></details>'+
       button('group-import','Add group posts','primary','check')+button('close','Cancel','link'));

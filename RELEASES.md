@@ -1,5 +1,43 @@
 # Release record
 
+## The Forum 2.13.0 · Private beta · 2026-12-26 Winnipeg
+
+### Send an encrypted copy of one message
+
+If someone missed a change of plan, open **Message options → Send one encrypted message** in a standalone chat or board. In a group choose the member who needs a copy. Check the message and name before sharing. The [illustrated steps](docs/first-conversation.md#send-one-message-offline) show who can read the post. A group message can still sync to all three members. Anyone with the file can see the sender and recipient IDs.
+
+A single-message update opens the exact signed post, even on repeat delivery. A reply can arrive before its parent. The two rejoin when the original arrives. This uses the existing [encrypted file formats](docs/browser-protocol.md#file-exchange) and needs no database migration.
+
+### Continue a group in another client
+
+An independent [Python client](interop/pocket.md#continue-a-group) can now verify three-person browser groups, reply to an existing conversation, receive encrypted updates and carry the same identity and history back to a fresh browser. It preserves pending invitations and local departures. It cannot join, leave or connect live. Do that in the browser. Website boards and desktop memberships remain separate.
+
+Keep the backup and recovery key private and separate. Use one active copy. Each edited owner backup uses the original key and a fresh nonce. Anyone holding the key and a backup can act as its owner. A previous copy cannot be revoked. Neither the backup nor the key goes to another member.
+
+### Verification on one Linux x64 host
+
+| Check | Evidence |
+| --- | --- |
+| [Group transfer](browser-tests/group-travel.py) | With the organizer offline, guests exchanged signed replies without a new private contact. Preserved two boards with identical names, one pending invitation, one departed group, one private contact and seven posts. Tested the extracted 2.13 website and Python kit, restoring into 2.12 and sending a reply back to 2.13. |
+| [One-message updates](browser-tests/one-post.py) | Replay refocused the intended message. A delayed parent restored the thread. Closing a preview during preparation or leaving a group in another tab retired its controls. A third profile could not open a pair update. |
+| [Large board](browser-tests/group-interop.py) | Imported a 2,000-event update with one duplicate into a three-post board. The resulting 2,002 posts exceeded the whole-file limit. Python verified the one selected earlier reply, original author and parent ID. |
+| [Upgrades](browser-tests/profile-upgrade.py) | Tested interruption and retry from 2.10, 2.11 and 2.12. A saved 2.12 draft retained its reply target through both attempts and stayed out of the restored profile. The 2.12 Linux executable migrated to 2.13 with queued mail and group history. |
+| Regression | 183 tests passed on each of Node 24 and 26. Passed 40 Chromium scripts, JavaScript and Python mail exchanges, admission and deputy simulations. The network fixtures used loopback assistance. No physical-device or participant trials. |
+| Distribution | Passed 183 tests in the extracted portable application, 35 in the protocol kit, 36 in the website kit and 34 against the Linux executable. No skips. Repeated builds under the same toolchain matched byte for byte. Checked manifests and local documentation links. |
+
+Use sample data. [Independent review and physical trials](docs/review.md), [rights clearance](docs/rights.md), full cross-client operation and voluntary use remain open. No live public service was deployed.
+
+### SHA-256
+
+```text
+ebdb8b09ecf7924bcba03a96ca83511943ac512ec567029f1ca5ad97a6b5cdd1  The-Forum-2.13.0-linux-x64.tar.xz
+99734bf9520ef0d617fb371bbee209272e723f9115e2703fbd18819dca63f9e4  The-Forum-2.13.0-portable.zip
+c5266a5a568b796639a149ac4e96b3320795b23c8c7a2530d0733c68037ec8f4  The-Forum-2.13.0-protocol-kit.zip
+4f25b0cb5b5431167eefc4ef17f1fac9ad44a6cee65377767ab0e393eace6782  The-Forum-2.13.0-website.zip
+5194b3393e69ded0f303b8dc8d614d80a42049058866d8b42b75c711496e329f  The-Forum-Client-2.13.0.html
+26133edeab241317f91fff42067323c877045680c90203a4121edeb50bf7aa18  The-Forum-Device-Check-2.13.0.html
+```
+
 ## The Forum 2.12.0 · Private beta · 2026-12-26 Winnipeg
 
 ### Keep your place after closing the app

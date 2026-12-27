@@ -475,6 +475,16 @@ async function openPocket({onChange=()=>{}}={}) {
     await verify(key,t[1],t[0]);
     return profile;
   }
+  // Separate from the full-history APIs. Even a missing or invalid ID must
+  // never expand the selection. A pair's engine holds two different rooms.
+  async function packPost(room,id,to){
+    await refresh();
+    if(!rooms.has(room))return shared.packPost(room,id,to);
+    const entry=peer(to),event=entry.engine.get(id);
+    if(!hasRoom(entry,room)||!event||event.room!==room)
+      throw Error('Choose a message in this conversation.');
+    return sealPair(to,entry.profile,[event]);
+  }
   async function pack(id,options){
     // Only an omitted options argument means full history. Invalid choices
     // must never silently turn a small handoff into a whole conversation.
@@ -489,6 +499,9 @@ async function openPocket({onChange=()=>{}}={}) {
       events=events.filter(event=>event.author===own.id).slice(-latest);
       if(!events.length)throw Error('Write a message in this chat or board before sending a small update.');
     }
+    return sealPair(id,profile,events);
+  }
+  async function sealPair(id,profile,events){
     if(events.length>maxEvents)throw Error('There are too many messages for a file. Connect directly.');
     const data=encode([packet,own.id,id,events]);
     if(data.length>maxCode)throw Error('The conversation is too large for a file. Connect directly.');
@@ -523,8 +536,12 @@ async function openPocket({onChange=()=>{}}={}) {
       const added=await store(from,[...items.values()]);
       result.added=added.length;
       for(const {id} of Object.values(pair))await report(peer(from).engine,id,items.keys(),profile);
-      // Only the IDs newly inserted by this transaction affect navigation.
-      if(showRoom&&added.length){
+      // A single verified post is also a useful pointer to an older
+      // conversation, even when a previous delivery reached us first.
+      if(showRoom&&items.size===1){
+        const [event]=items.values();
+        result.room=event.room;result.post=event.id;
+      }else if(showRoom&&added.length){
         const rooms=new Set(added.map(id=>items.get(id).room));
         if(rooms.size===1)result.room=items.get(added[0]).room;
       }
@@ -568,6 +585,7 @@ async function openPocket({onChange=()=>{}}={}) {
     }),
     post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),
     events:(id,format)=>peer(id).engine.events(format===undefined?null:getRoom(id,format).id),
+    packPost:(room,id,to)=>run(()=>packPost(room,id,to)),
     makeCard,readCard,pack:(id,options)=>run(()=>pack(id,options)),
     unpack:code=>run(()=>unpack(code,false)),importPack:(code,{showRoom}={})=>run(()=>unpack(code,true,showRoom)),close
   };

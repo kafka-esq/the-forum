@@ -219,6 +219,9 @@ def exercise(browser, origin):
     assert b.evaluate("id=>p.groupEvents(id)", room) == [post]
     assert b.evaluate("s=>p.unpack(s)", a.evaluate("id=>p.pack(id)", key(b)))['count'] == 1
     rejected(a, 'p.packGroup(...arg)', [room, key(d)])
+    for bad in ([room, post['id'], key(d)], [room, None, key(c)], [None, post['id'], key(c)],
+                [room, post['id'], key(a)], [room, post['id']]):
+        rejected(a, 'p.packPost(...arg)', bad)
     code = b.evaluate('a=>p.packGroup(...a)', [room, key(c)])
     rejected(d, 'p.unpackGroup(arg)', code)
     assert c.evaluate('code=>p.importGroup(code)', code)['added'] == 1
@@ -228,6 +231,7 @@ def exercise(browser, origin):
     # A second group has a different pair of guests. One later saves a
     # separate personal contact with the same signing key under a new name.
     extra, _, a, d, c = form(a, d, c, 'Orchard')
+    rejected(a, 'p.packPost(...arg)', [extra, post['id'], key(c)])
     alias = dict(profiles[c], name='A different name')
     d.evaluate('person=>p.add(person)', alias)
     reopen(d)

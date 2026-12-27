@@ -42,6 +42,8 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .stack{display:flex;flex-direction:column;gap:1rem;min-width:0}.stack.tight{gap:.5rem}
 .row{display:flex;align-items:center;gap:.7rem;min-width:0}.row>*{min-width:0}.spread{justify-content:space-between}
 .fill{flex:1;min-width:0}.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}.break{overflow-wrap:anywhere}
+.one-message{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24vh;overflow:auto;background:var(--tint);border-radius:.9rem;padding:.8rem 1rem}
+#one-people small{display:block;overflow-wrap:anywhere}
 .loading{margin:24vh auto;text-align:center}
 .welcome{display:grid;min-height:100vh;min-height:100dvh;place-items:center;padding:2.9rem 4vw}
 .arrival{width:100%;max-width:65rem;display:grid;grid-template-columns:1.03fr 1fr;background:var(--panel);border-radius:1.85rem;box-shadow:var(--shadow);overflow:hidden;border:1px solid var(--line)}
@@ -4456,10 +4458,11 @@ function info(){
 function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
   const saved=data?.memory?.saved.some(s=>s.id===id);
-  sheet('Message','<p class="break" data-message-preview="'+esc(event.id)+'">'+esc(event.content.slice(0,300))+'</p>'+
+  sheet('Message','<p class="break" data-message-room="'+esc(event.room)+'" data-message-preview="'+esc(event.id)+'">'+esc(event.content.slice(0,300))+'</p>'+
    (showCopyState(event)?'<p class="sub" id="copy-detail" data-room="'+esc(event.room)+'" data-copy-id="'+esc(event.id)+'">'+esc(copyDetail(current(),id))+'</p>':'')+
    (!event.private?button('reply','Reply','secondary','chat',id):'')+
    (mode==='desktop'&&!event.private&&!localOnly&&!event.parent?button(saved?'unsave':'save',saved?'Remove from saved':'Save post','secondary','save',id):'')+
+   (mode==='web'&&event.signature?button('share-post','Send one encrypted message','secondary','lock',id):'')+
    button('copy-post','Copy text','secondary','copy',id)+
    (DESKTOP&&!localOnly&&event.signature?recordOption(event):'')+
    (event.private?mailOption(current()?.dm):
@@ -4490,7 +4493,7 @@ function exportMine(){
   closeSheet();
 }
 
-let incoming=null,pairing=null,transfer='',attachment='',shareName='',channel=null;
+let incoming=null,pairing=null,channel=null;
 // A button can only accept the exact object it was rendered for.
 const reviews=new WeakMap();
 function reviewSheet(state,title,html){
@@ -4541,17 +4544,28 @@ function inspectScan(text){
   });
 }
 function shareBlock(code,title){
-  attachment=code;shareName=title;
   const webLink=location.protocol==='https:'&&code.startsWith('CR2.')&&!DESKTOP;
-  transfer=webLink?location.origin+location.pathname+'#join='+code:code;
+  const transfer=webLink?location.origin+location.pathname+'#join='+code:code;
   const useFile=title==='update'||title==='group update',pairCode=isPairCode(code,title);
   return '<div class="stack tight">'+(navigator.share?button('share','Share '+title,'primary','share'):'')+
     button('copy',webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
     (pairCode?button('show-qr','Show QR code','secondary','qr')+
       button('email','Email '+title,'link','envelope'):'')+
     button('download','Save as a file',useFile?'secondary':'link','folder')+
-    '<details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
+    '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
 }
+// The file belongs to its visible sheet. Replacing or closing the sheet
+// retires its actions, including a delayed clipboard completion.
+function currentShare(){
+  const field=$('outgoing');
+  if(!field||!dialog.open||!dialog.contains(field))throw Error('Open the message to share again.');
+  const shareName=field.dataset.shareName,transfer=field.defaultValue;
+  const attachment=transfer.startsWith('https:')?extract(transfer):transfer;
+  return {field,shareName,transfer,attachment};
+}
+dialog.addEventListener('close',()=>{
+  if(!dialog.open&&($('outgoing')||$('one-post'))) $('sheet-body').replaceChildren();
+});
 function receiveBox(label='Paste an invitation, card or update'){
   return (parts.length?'':button('scan-qr','Scan QR code','secondary','qr'))+
     '<form id="paste" class="stack"><label>'+label+'<textarea id="input-code" class="code" rows="3" autocapitalize="off" spellcheck="false" autocomplete="off" required placeholder="Paste a link or code"></textarea></label><button class="primary">Review</button></form>'+
@@ -4644,9 +4658,11 @@ async function inspectCode(input,fromTab=false){
   if(code.startsWith('CRG2.')){
     const result=await book.unpackGroup(code);
     if(outdated())return;
-    reviewSheet({code},'Add to '+(groupById(result.id)?.name||result.name)+'?',
-      '<p class="break">Group update from <bdi>'+esc(result.profile.name)+'</bdi>. The file contains '+result.count+
-      ' signed posts. '+result.missing+' new here.</p><p class="sub">These posts can sync with everyone in this group.</p>'+
+    const group=groupById(result.id);
+    if(group?.status!=='active')throw Error('This group is no longer available.');
+    reviewSheet({code},'Add to '+group.name+'?',
+      '<p class="break" data-update-room="'+esc(result.id)+'">Group update from <bdi>'+esc(groupPerson(group,result.profile.id))+'</bdi>. The file contains '+result.count+
+      ' signed post'+(result.count===1?'':'s')+'. '+result.missing+' new here.</p><p class="sub">These posts can sync with everyone in this group.</p>'+
       '<details><summary>Check sender and conversation</summary><p class="break">Sender · '+shortKey(result.profile.id)+
       '</p><p class="break">Conversation · '+shortKey(result.id)+'</p></details>'+
       button('group-import','Add group posts','primary','check')+button('close','Cancel','link'));
@@ -5025,6 +5041,8 @@ async function dispatch(action,key,review){
       if(!localOnly)return newSpace();
       return toast('Open the desktop app to create a space.');
     case 'post-actions':return messageMenu(key);
+    case 'share-post':if(mode==='web')return sharePost(key);
+      return;
     case 'protections':return showProtections();
     case 'mute':case 'unmute':case 'pause':case 'resume-mail':return reviewProtection(action,key);
     case 'protect-confirm':return applyProtection();
@@ -5067,9 +5085,11 @@ async function dispatch(action,key,review){
     case 'paste-invite':case 'receive':return pasteSheet();
     case 'choose-file':return $('pick-code').click();
     case 'scan-qr':return window.handoff.scan(inspectScan);
-    case 'show-qr':case 'email':
+    case 'show-qr':case 'email':{
+      const {attachment,shareName,transfer}=currentShare();
       if(!isPairCode(attachment,shareName))throw Error('Open an invitation, reply or contact card first.');
       return action==='show-qr'?window.handoff.show(attachment,shareName):window.handoff.email(transfer,shareName);
+    }
     case 'invite':return offer();
     case 'resume':if(pairing)pairSheet(pairing);return;
     case 'cancel-pair':dropPair(pairing);closeSheet();return;
@@ -5129,13 +5149,13 @@ async function dispatch(action,key,review){
     }
     case 'group-import':{
       if(mode!=='web'||!review)throw Error('Reopen this group update.');
-      const result=await book.importGroup(review.code);
-      showBook();showThread(result.id);
+      const result=await book.importGroup(review.code,{showRoom:true});
+      showBook();showThread(result.id,result.post);
       toast(!result.added?'Already up to date.':result.added===1?'1 new group post.':result.added+' new group posts.');return;
     }
     case 'import':{
       const result=await book.importPack(review.code,{showRoom:true});
-      showBook();showThread(result.room||savedRoom(result.profile.id));
+      showBook();showThread(result.room||savedRoom(result.profile.id),result.post);
       toast(result.added===0?'Already up to date.':result.added===1?'1 new message.':result.added+' new messages.');return;
     }
     case 'discard-parts':parts=[];closeSheet();return;
@@ -5146,13 +5166,19 @@ async function dispatch(action,key,review){
       sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. The messages are encrypted between your two profiles. The complete file shows both public IDs.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
     }
     case 'download':{
+      const {attachment,shareName}=currentShare();
       const link=document.createElement('a');
       link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download='Common-Room-'+shareName+'.txt';document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(link.href),15000);return;
     }
-    case 'copy':try{await navigator.clipboard.writeText(transfer);$('sheet-title').textContent='Copied to clipboard';}
-      catch{$('manual').open=true;$('outgoing').focus();$('outgoing').select();}return;
+    case 'copy':{
+      const {field,transfer}=currentShare();
+      try{await navigator.clipboard.writeText(transfer);if(field.isConnected&&dialog.open){$('share-status').hidden=false;$('share-status').textContent='Copied to clipboard';}}
+      catch{if(field.isConnected&&dialog.open){$('manual').open=true;field.focus();field.select();}}
+      return;
+    }
     case 'share':{
+      const {attachment,shareName,transfer}=currentShare();
       const file=new File([attachment],'Common-Room-'+shareName+'.txt',{type:'text/plain'});
       try{
         if((shareName==='update'||shareName==='group update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});

@@ -20,7 +20,7 @@ for (const [name, version] of Object.entries(pins)) {
 }
 NODE
 
-name=The-Forum-2.12.0-linux-x64
+name=The-Forum-2.13.0-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -45,7 +45,7 @@ sed -i 's|(../|(https://github.com/kafka-esq/the-forum/blob/main/|g' "$out/docs/
 # Compiled Linux distribution omits the source tree and optional web service.
 sed -i 's|(../board/|(https://github.com/kafka-esq/the-forum/blob/main/board/|g; s|(../src/|(https://github.com/kafka-esq/the-forum/blob/main/src/|g' "$out"/docs/*.md
 sed 's|(bench/Live.md)|(Live.md)|g' BETA.md > "$out/BETA.md"
-sed -i 's|(board/|(https://github.com/kafka-esq/the-forum/blob/main/board/|g' "$out/CLI.md" "$out/BETA.md" "$out/PROTOCOL.md"
+sed -i 's|(board/|(https://github.com/kafka-esq/the-forum/blob/main/board/|g; s|(interop/|(https://github.com/kafka-esq/the-forum/blob/main/interop/|g' "$out/CLI.md" "$out/BETA.md" "$out/PROTOCOL.md"
 cp bench/Live.md "$out/Live.md"
 sed -i 's|../bench/results/|../results/|g' "$out/docs/recall.md"
 cp bench/README.md "$out/Propagation.md"

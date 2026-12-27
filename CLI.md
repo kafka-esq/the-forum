@@ -1,4 +1,4 @@
-# Run The Forum 2.12.0
+# Run The Forum 2.13.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -84,6 +84,8 @@ To start with one friend, open `Common-Room-Client.html` in a recent browser wit
 4. If local networking is blocked or you cannot be online together, use **Connect without Wi-Fi** and exchange contact cards. Verify the contact independently, then exchange encrypted updates manually. Each person must send their own updates. [Browser exchange format](docs/browser-protocol.md)
 
 For a [three-person conversation](docs/first-conversation.md#bring-one-more-person), open **Conversation details → Start a group**. Choose two saved contacts. Each guest must receive the invitation over an approved live link with the organizer. Reconnect until both introductions and all three approvals have arrived. Existing pair files contain no group history. Once the group opens, two members on 2.9 can choose **Connect together** inside the group to [sync only that conversation](docs/first-conversation.md#come-back-without-the-organizer). The organizer can be offline. **Members and updates** also lets you pass an encrypted copy of the group posts to one member.
+
+For just one signed chat message, topic or reply use [Send one encrypted message](docs/first-conversation.md#send-one-message-offline). To continue in another program, the [Python client](interop/pocket.md#continue-a-group) can reply to an existing group or pair, accept encrypted updates offline, then write a new private backup for a fresh browser.
 
 In **Appearance**, select Match device, Light or Dark, choose one of five accent colours, adjust text size and spacing, or hide the illustrations. Browser contacts are separate from the desktop roster and mailboxes. The classic `Common-Room.html` is an isolated simulation.
 

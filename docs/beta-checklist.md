@@ -1,6 +1,6 @@
 # What can a new member actually do?
 
-**The Forum 2.12 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
+**The Forum 2.13 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
 
 | Task | Available in this build | What still needs work |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 | Make decisions | Signed proposals, leadership replacement, one vote per eligible key | Unique participation without universal IDs, private ballots, community device rules and disclosed automation |
 | Move a browser identity | [Check a backup and restore offline](first-conversation.md#move-your-browser-profile) into an empty profile | Physical device file handling, recovery-key usability, independent review and revocation of compromised copies |
 | Recover | [Save, check and restore](backup.md) an encrypted desktop backup from setup | Audited replacement procedure for lost keys, independent factors and optional trusted peers |
-| Choose another client | [Independent Python file client](../interop/pocket.md), mail interoperability checks, website board reader | Full group-client compatibility tests, migration and open-source licence grant |
+| Choose another client | [Independent Python file client](../interop/pocket.md) for pairs and active groups, mail checks, website reader | Joining and leaving in independent clients, live interoperability, desktop and website integration, licensing |
 
 [Try the first conversation](first-conversation.md) · [Measure a voluntary return separately from a scheduled test](adoption.md) · [24-peer mixed-version trial](../bench/PrivateRequests.md)
 

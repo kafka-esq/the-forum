@@ -1,4 +1,4 @@
-# The Forum 2.12.0 · Private beta
+# The Forum 2.13.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -23,13 +23,17 @@ Each browser profile and origin has a separate identity. Do not clear site data 
 
 ## Optional third person in the browser
 
-Use three 2.12 browser profiles. Keep the two private histories easy to recognize with different sample messages.
+Use three 2.13 browser profiles. Keep the two private histories easy to recognize with different sample messages.
 
 1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
 2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.
 3. To test ambiguous names, create a second board with the same title. Close the organizer’s browser. Both guests should make separate edits while offline. Ask them to catch up on one board without adding each other as contacts. Check what travels after only one approval, then after both. Look for private messages, drafts or posts that belong to the other board. Stop if any appear.
 4. Use the connection count to disconnect. Have the guests exchange encrypted group updates both ways through **Members and updates**. Cancel a review, then import the same file twice. Reopen offline and check that each post appears once.
 5. Leave the group on one device. Confirm the private chats remain, the old update cannot bring the group back and the others retain their copies. Try a separate chat invitation and decline it. Check that declining sends no notice.
+
+## Catch up on one change
+
+With the organizer away, give one guest a group topic and reply the other has never seen. Use [Send one encrypted message](docs/first-conversation.md#send-one-message-offline) for the reply first. Before sharing, ask who gets this file and who can read the post later. Verify the earlier topic is missing, then send just the topic. Check that the reply moves underneath it. Reopen the first file and check there is still one reply. Stop if anyone tries to send a recovery key or profile backup.
 
 ## Switch browsers without losing the conversation
 

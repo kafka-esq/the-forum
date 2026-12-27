@@ -321,10 +321,11 @@ function info(){
 function messageMenu(id){
   const event=all.find(e=>e.id===id&&e.room===here);if(!event)return;
   const saved=data?.memory?.saved.some(s=>s.id===id);
-  sheet('Message','<p class="break" data-message-preview="'+esc(event.id)+'">'+esc(event.content.slice(0,300))+'</p>'+
+  sheet('Message','<p class="break" data-message-room="'+esc(event.room)+'" data-message-preview="'+esc(event.id)+'">'+esc(event.content.slice(0,300))+'</p>'+
    (showCopyState(event)?'<p class="sub" id="copy-detail" data-room="'+esc(event.room)+'" data-copy-id="'+esc(event.id)+'">'+esc(copyDetail(current(),id))+'</p>':'')+
    (!event.private?button('reply','Reply','secondary','chat',id):'')+
    (mode==='desktop'&&!event.private&&!localOnly&&!event.parent?button(saved?'unsave':'save',saved?'Remove from saved':'Save post','secondary','save',id):'')+
+   (mode==='web'&&event.signature?button('share-post','Send one encrypted message','secondary','lock',id):'')+
    button('copy-post','Copy text','secondary','copy',id)+
    (DESKTOP&&!localOnly&&event.signature?recordOption(event):'')+
    (event.private?mailOption(current()?.dm):

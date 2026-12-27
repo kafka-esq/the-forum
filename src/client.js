@@ -47,6 +47,8 @@ async function dispatch(action,key,review){
       if(!localOnly)return newSpace();
       return toast('Open the desktop app to create a space.');
     case 'post-actions':return messageMenu(key);
+    case 'share-post':if(mode==='web')return sharePost(key);
+      return;
     case 'protections':return showProtections();
     case 'mute':case 'unmute':case 'pause':case 'resume-mail':return reviewProtection(action,key);
     case 'protect-confirm':return applyProtection();
@@ -89,9 +91,11 @@ async function dispatch(action,key,review){
     case 'paste-invite':case 'receive':return pasteSheet();
     case 'choose-file':return $('pick-code').click();
     case 'scan-qr':return window.handoff.scan(inspectScan);
-    case 'show-qr':case 'email':
+    case 'show-qr':case 'email':{
+      const {attachment,shareName,transfer}=currentShare();
       if(!isPairCode(attachment,shareName))throw Error('Open an invitation, reply or contact card first.');
       return action==='show-qr'?window.handoff.show(attachment,shareName):window.handoff.email(transfer,shareName);
+    }
     case 'invite':return offer();
     case 'resume':if(pairing)pairSheet(pairing);return;
     case 'cancel-pair':dropPair(pairing);closeSheet();return;
@@ -151,13 +155,13 @@ async function dispatch(action,key,review){
     }
     case 'group-import':{
       if(mode!=='web'||!review)throw Error('Reopen this group update.');
-      const result=await book.importGroup(review.code);
-      showBook();showThread(result.id);
+      const result=await book.importGroup(review.code,{showRoom:true});
+      showBook();showThread(result.id,result.post);
       toast(!result.added?'Already up to date.':result.added===1?'1 new group post.':result.added+' new group posts.');return;
     }
     case 'import':{
       const result=await book.importPack(review.code,{showRoom:true});
-      showBook();showThread(result.room||savedRoom(result.profile.id));
+      showBook();showThread(result.room||savedRoom(result.profile.id),result.post);
       toast(result.added===0?'Already up to date.':result.added===1?'1 new message.':result.added+' new messages.');return;
     }
     case 'discard-parts':parts=[];closeSheet();return;
@@ -168,13 +172,19 @@ async function dispatch(action,key,review){
       sheet('Small update','<p>For '+esc(person(key))+' · '+lines.length+' numbered parts. The messages are encrypted between your two profiles. The complete file shows both public IDs.</p><p class="sub">Includes up to '+n+' of your latest messages across this chat and board. Missing parts can be sent again from the same file.</p>'+shareBlock(lines.join('\n'),'update'));return;
     }
     case 'download':{
+      const {attachment,shareName}=currentShare();
       const link=document.createElement('a');
       link.href=URL.createObjectURL(new Blob([attachment],{type:'text/plain'}));link.download='Common-Room-'+shareName+'.txt';document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(link.href),15000);return;
     }
-    case 'copy':try{await navigator.clipboard.writeText(transfer);$('sheet-title').textContent='Copied to clipboard';}
-      catch{$('manual').open=true;$('outgoing').focus();$('outgoing').select();}return;
+    case 'copy':{
+      const {field,transfer}=currentShare();
+      try{await navigator.clipboard.writeText(transfer);if(field.isConnected&&dialog.open){$('share-status').hidden=false;$('share-status').textContent='Copied to clipboard';}}
+      catch{if(field.isConnected&&dialog.open){$('manual').open=true;field.focus();field.select();}}
+      return;
+    }
     case 'share':{
+      const {attachment,shareName,transfer}=currentShare();
       const file=new File([attachment],'Common-Room-'+shareName+'.txt',{type:'text/plain'});
       try{
         if((shareName==='update'||shareName==='group update'||transfer.length>6000)&&navigator.canShare?.({files:[file]}))await navigator.share({files:[file]});

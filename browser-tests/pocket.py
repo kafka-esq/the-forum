@@ -285,6 +285,13 @@ def exercise(browser,origin):
     last=a.evaluate("id=>p.post(other,'board','Final reply',id)",root['id'])
     authored=a.evaluate('p.events(other)')
     assert len(authored)==24 and authored[-1]==last
+    for bad in ([root['room'],root['id']], [root['room'],None,C['id']],
+                [root['room'],root['id'],B['id']], [root['room'],root['id'],A['id']],
+                [authored[-2]['room'],root['id'],C['id']]):
+        rejected(a,'p.packPost(...arg)',bad)
+    single=a.evaluate('args=>p.packPost(...args)',[root['room'],root['id'],C['id']])
+    assert c.evaluate('s=>p.unpack(s)',single)==dict(profile=A,count=1)
+    print('PASS one earlier post only, wrong room, missing ID and wrong recipient refused')
     small=a.evaluate('p.pack(other,{latest:1})')
     assert small.startswith('CRP2.')
     assert c.evaluate('s=>p.unpack(s)',small)==dict(profile=A,count=1)

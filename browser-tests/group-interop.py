@@ -16,7 +16,7 @@ from threading import Thread
 import time
 
 from playwright.sync_api import sync_playwright
-from direct import launch_options
+from direct import launch_options, rejected
 from pocket import Handler
 
 interop = Path(__file__).resolve().parents[1] / 'interop'
@@ -137,6 +137,32 @@ def exercise(page, root):
     page.wait_for_function('window.ready')
     assert page.evaluate('id=>p.groupEvents(id)', room) == expected
     print('PASS four browser/Python group files, two replies, three authors, replay and reload')
+
+    # Fill one real update to the event limit. Its author can be offline
+    # when the organizer passes one earlier signed reply to the other guest.
+    writer, reader = guests
+    batch = [expected[0]]
+    for n in range(1999):
+        at = expected[-1]['time'] + n + 1
+        signed = ['relay.post.v1', room, writer.me, at, expected[0]['id'], f'Proof {n}']
+        batch.append(dict(room=room, author=writer.me, time=at, parent=signed[4], content=signed[5],
+                          id=digest(signed), signature=encode(writer.signer.sign(wire(signed)))))
+    plain = wire([DOMAIN, writer.me, organizer, room, batch])
+    nonce = secrets.token_bytes(24)
+    cipher = c.create_string_buffer(len(plain)+16)
+    assert sodium.crypto_box_easy(cipher, plain, len(plain), nonce, public, writer.secret) == 0
+    body = [DOMAIN, writer.me, organizer, encode(nonce), encode(cipher.raw)]
+    big = client.signed_code(b'CRG2.', body, writer.signer).decode('ascii')
+    assert page.evaluate('s=>p.importGroup(s)', big)['added'] == 1999
+    assert page.evaluate('r=>p.groupEvents(r).length', room) == 2002
+    rejected(page, 'p.packGroup(...arg)', [room, reader.me], 'Too many posts')
+    selected = batch[7]
+    result = page.evaluate('a=>p.packPost(...a)', [room, selected['id'], reader.me])
+    path = root / 'one.txt'
+    path.write_bytes(result.encode('ascii'))
+    sender, events = client.open_update(path, reader.me, {organizer: public}, reader.secret, room)
+    assert sender == organizer and events == [selected] and len(result) < len(big) // 500
+    print('PASS one earlier signed reply sent from 2,002 posts, preserving its author and parent ID')
 
 
 if __name__ == '__main__':

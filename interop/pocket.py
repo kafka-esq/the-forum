@@ -18,6 +18,7 @@ from mail import decode, digest, encode, sodium, verify, wire
 
 CARD = "common-room.pocket.contact.v2"
 UPDATE = "common-room.pocket.exchange.v2"
+GROUP_UPDATE = "common-room.pocket.group-update.v1"
 LIMIT = 2097152
 SPACE = "\t\n\v\f\r \xa0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(map(chr, range(0x2000, 0x200b)))
 
@@ -97,6 +98,60 @@ def label(card):
     return display(name) + "  " + code
 
 
+def validate_post(record, rooms, members):
+    require(type(record) is dict and record.keys() ==
+            {"id", "room", "author", "time", "parent", "content", "signature"})
+    room, author, at = record["room"], record["author"], record["time"]
+    parent, text = record["parent"], record["content"]
+    require(room in rooms and author in members)
+    require(type(at) is int and 0 <= at <= 8640000000000000)
+    if parent is not None:
+        require(type(parent) is str)
+        decode(parent, 32)
+    require(type(text) is str and text.strip(SPACE) and len(text.encode("utf-16-le")) <= 4000,
+            "Use 1 to 2,000 UTF-16 units of nonblank text.")
+    body = ["relay.post.v1", room, author, at, parent, text]
+    require(digest(body) == record["id"] and type(record["signature"]) is str)
+    verify(body, author, record["signature"])
+
+
+def make_update(event, sender, recipient, public, signer, secret, room=None):
+    prefix, domain = (b"CRP2.", UPDATE) if room is None else (b"CRG2.", GROUP_UPDATE)
+    header = [domain, sender, recipient]
+    plain = wire(header + ([] if room is None else [room]) + [[event]])
+    nonce = secrets.token_bytes(24)
+    cipher = c.create_string_buffer(len(plain) + 16)
+    require(len(public) == len(secret) == 32)
+    require(sodium.crypto_box_easy(cipher, plain, len(plain), nonce, public, secret) == 0)
+    return signed_code(prefix, header + [encode(nonce), encode(cipher.raw)], signer)
+
+
+def open_update(path, owner, authorized, secret, room=None):
+    """Only open a file from the caller's approved contacts or one selected roster."""
+    prefix, domain = (b"CRP2.", UPDATE) if room is None else (b"CRG2.", GROUP_UPDATE)
+    body, sig = unpack(load(path, LIMIT), prefix, domain)
+    _, sender, recipient, nonce, cipher = body
+    require(recipient == owner and sender != owner and sender in authorized,
+            "This update belongs to a different pair or group.")
+    verify(body, sender, sig)
+    cipher = decode(cipher)
+    public = authorized[sender]
+    require(len(cipher) > 16 and len(public) == len(secret) == 32)
+    plain = c.create_string_buffer(len(cipher) - 16)
+    try:
+        require(sodium.crypto_box_open_easy(plain, cipher, len(cipher), decode(nonce, 24),
+                                            public, secret) == 0)
+        data = parse(plain.raw)
+    finally:
+        c.memset(plain, 0, len(plain))
+    header = body[:3] + ([] if room is None else [room])
+    require(type(data) is list and data[:-1] == header)
+    records = data[-1]
+    require(type(records) is list and len(records) <= 2000)
+    # Callers still verify every event, including relay authors and duplicates.
+    return sender, records
+
+
 class Profile:
     def __init__(self, root, name=None):
         self.pin = root / "contacts.json"
@@ -142,20 +197,7 @@ class Profile:
         self.rooms = {fmt: digest(["common-room.pocket.room.v2", members, fmt]) for fmt in ("chat", "board")}
 
     def validate(self, record):
-        require(type(record) is dict and record.keys() ==
-                {"id", "room", "author", "time", "parent", "content", "signature"})
-        room, author, at = record["room"], record["author"], record["time"]
-        parent, text = record["parent"], record["content"]
-        require(room in self.rooms.values() and author in (self.me, self.other))
-        require(type(at) is int and 0 <= at <= 8640000000000000)
-        if parent is not None:
-            require(type(parent) is str)
-            decode(parent, 32)
-        require(type(text) is str and text.strip(SPACE) and len(text.encode("utf-16-le")) <= 4000,
-                "Use 1 to 2,000 UTF-16 units of nonblank text.")
-        body = ["relay.post.v1", room, author, at, parent, text]
-        require(digest(body) == record["id"] and type(record["signature"]) is str)
-        verify(body, author, record["signature"])
+        validate_post(record, self.rooms.values(), (self.me, self.other))
 
     def write(self, room, text, parent=None):
         at = time.time_ns() // 1_000_000
@@ -163,27 +205,10 @@ class Profile:
         record = dict(room=room, author=self.me, time=at, parent=parent, content=text,
                       id=digest(body), signature=encode(self.signer.sign(wire(body))))
         self.validate(record)
-        plain = wire([UPDATE, self.me, self.other, [record]])
-        nonce = secrets.token_bytes(24)
-        cipher = c.create_string_buffer(len(plain) + 16)
-        require(sodium.crypto_box_easy(cipher, plain, len(plain), nonce, self.public, self.secret) == 0)
-        payload = [UPDATE, self.me, self.other, encode(nonce), encode(cipher.raw)]
-        return signed_code(b"CRP2.", payload, self.signer)
+        return make_update(record, self.me, self.other, self.public, self.signer, self.secret)
 
     def read(self, path):
-        body, sig = unpack(load(path, LIMIT), b"CRP2.", UPDATE)
-        _, sender, recipient, nonce, cipher = body
-        require(recipient == self.me and sender == self.other, "This update belongs to a different pair.")
-        verify(body, sender, sig)
-        cipher = decode(cipher)
-        require(len(cipher) > 16)
-        plain = c.create_string_buffer(len(cipher) - 16)
-        require(sodium.crypto_box_open_easy(plain, cipher, len(cipher), decode(nonce, 24),
-                                            self.public, self.secret) == 0)
-        data = parse(plain.raw)
-        require(type(data) is list and len(data) == 4 and data[:3] == body[:3])
-        records = data[3]
-        require(type(records) is list and len(records) <= 2000)
+        _, records = open_update(path, self.me, {self.other: self.public}, self.secret)
         events = {}
         for record in records:
             self.validate(record)

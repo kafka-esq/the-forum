@@ -15,6 +15,12 @@ const groupProfiles=g=>withContactLabels(g.profiles).map(p=>
   p.id!==profile.id&&nameKey(p.name)==='you'?{...p,name:shortKey(p.id).slice(0,9)+' · '+p.name}:p);
 const groupPerson=(g,id)=>groupProfiles(g).find(p=>p.id===id)?.name||'Unknown';
 function closeDepartedGroups(){
+  const panel=dialog.querySelector('[data-update-room],[data-message-room]');
+  const scope=panel?.dataset.updateRoom||panel?.dataset.messageRoom;
+  if(scope&&!spaces.some(r=>r.id===scope)){
+    $('sheet-body').replaceChildren();
+    if(dialog.open){closeSheet();toast('This conversation is no longer available.');}
+  }
   const gone=p=>p?.scope&&!spaces.some(r=>r.group&&r.id===p.scope);
   for(const p of links.values())if(gone(p))dropPair(p,true);
   if(gone(pairing)){dropPair(pairing,true);closeSheet();toast('This group is no longer available.');}
@@ -108,6 +114,57 @@ function groupRoster(g){
       '<p class="sub">Public signing key</p><div class="code" dir="ltr">'+esc(p.id)+'</div>'+
       '<p class="sub">Public encryption key</p><div class="code" dir="ltr">'+esc(p.box)+'</div></details>';
   }).join('')+'</div>';
+}
+// One signed message keeps its original audience. A recipient is chosen
+// only from this room, even when they also belong to another conversation.
+async function sharePost(id){
+  const room=current(),owner=book,me=profile.id;
+  const event=all.find(e=>e.room===room?.id&&e.id===id&&e.signature);
+  const preview=dialog.querySelector('[data-message-preview]');
+  if(!dialog.open||!event||preview?.dataset.messagePreview!==id||preview.dataset.messageRoom!==room.id)return;
+  const group=room.group;
+  const people=group?groupProfiles(group).filter(p=>p.id!==me):
+    withContactLabels(owner.contacts()).filter(p=>p.id===room.peer);
+  const safe=panel=>panel.isConnected&&dialog.open&&owner===book&&mode==='web'&&profile?.id===me&&
+    here===room.id&&(!group||groupById(room.id)?.status==='active');
+  const format=room.format==='board'?'Board':'Chat';
+  const summary='<div class="stack tight"><p class="sub break">'+(group?format+' · '+groupName(room.name):format+' · One to one')+'</p>'+
+    '<p class="one-message" dir="auto">'+esc(event.content)+'</p></div>';
+  const audience=group?'This stays a group post. All three members can read it when they sync.':
+    'Only your two profiles have this conversation.';
+  const wrap=html=>'<div id="one-post" data-update-room="'+esc(room.id)+'" class="stack">'+html+'</div>';
+  async function prepare(panel,recipient){
+    if(!safe(panel))return;
+    let code;
+    try{code=await owner.packPost(room.id,id,recipient.id);}
+    catch(error){if(safe(panel))throw error;return;}
+    if(!safe(panel))return;
+    sheet('Encrypted for '+recipient.name,wrap(summary+
+      '<p>Only this message is in the file.'+(event.parent?' The reply keeps a reference to the earlier message.':'')+'</p>'+
+      '<p class="sub">'+audience+' Anyone with the file can see both public IDs.</p>'+
+      '<details><summary>Check recipient</summary><p class="break">'+groupName(recipient.name)+'</p><div class="pair-code" dir="ltr">'+shortKey(recipient.id)+'</div></details>'+
+      shareBlock(code,group?'group update':'update')+button('close','Done','link')));
+    groupFocus();
+  }
+  if(!group&&people.length===1)return prepare(preview,people[0]);
+  if(!group||people.length!==2)throw Error('Reopen the conversation before sharing.');
+  sheet('Who needs a copy?',wrap(summary+'<p>'+audience+'</p><div class="stack tight" id="one-people"></div>'+
+    button('close','Cancel','link')));
+  const panel=$('one-post');
+  for(const recipient of people){
+    const choice=document.createElement('button');
+    choice.type='button';choice.className='tab';
+    choice.innerHTML=ic('lock')+'<span class="fill break">'+groupName(recipient.name)+'<small class="sub" dir="ltr">'+shortKey(recipient.id)+'</small></span>'+ic('next');
+    choice.onclick=()=>handle(async()=>{
+      if(!safe(panel)||choice.disabled)return;
+      const choices=panel.querySelectorAll('#one-people button');
+      choices.forEach(el=>el.disabled=true);
+      try{await prepare(panel,recipient);}
+      finally{choices.forEach(el=>el.disabled=false);}
+    });
+    $('one-people').append(choice);
+  }
+  groupFocus();
 }
 function groupRouteHint(id){
   if(links.get(id)?.paused)return 'Private chat · Reconnecting…';
@@ -251,7 +308,7 @@ async function groupAction(action,key){
     if(g.status!=='active')return;
     const code=await book.packGroup(id,key);
     if(!panel.isConnected||!dialog.open||groupById(id)?.status!=='active')return;
-    sheet('Send to '+groupPerson(g,key),'<p>Includes the signed posts in <b>'+groupName(g.name)+'</b> only. The encrypted file shows both public IDs. Share it privately.</p>'+
+    sheet('Send to '+groupPerson(g,key),'<p data-update-room="'+esc(id)+'">Includes the signed posts in <b>'+groupName(g.name)+'</b> only. The encrypted file shows both public IDs. Share it privately.</p>'+
       shareBlock(code,'group update')+button('close','Done','link'));
     return;
   }

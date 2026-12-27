@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.12.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.13.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -22,6 +22,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.13
+
+**One-message updates.** A copy contains the selected signed post, its original author and room, and the parent ID for a reply. Other messages and drafts stay out. Only the selected recipient can open the file with their profile. A group reply can later reach all members. People outside the conversation who hold the encrypted file can see the sender and recipient IDs and the file size. A file cannot prove delivery. Leaving a room cannot recall a downloaded copy.
+
+**Other clients.** A [Python owner transfer](https://github.com/kafka-esq/the-forum/blob/main/interop/pocket.md#continue-a-group) now includes group approvals, pending invitations and departures. It places the full identity in the other program’s care. Keep terminal output private. Updated backups use the same recovery key as their input. Keep every backup private and use only one active copy. Move through a trusted client on a trusted device.
 
 ## What changed in 2.12
 

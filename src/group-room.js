@@ -341,11 +341,20 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     return event;
   }
   const packet='common-room.pocket.group-update.v1';
+  function packPost(id,post,to){
+    const entry=known(id),event=entry.engine?.get(post);
+    if(!event||event.room!==id)throw Error('Choose a message in this group.');
+    return sealGroup(entry,to,[event]);
+  }
   async function pack(id,to){
     await refresh();
-    const entry=known(id),from=me().id,target=inRoom(entry,to);
+    const entry=known(id);
+    if(!entry.engine)throw Error('Wait for everyone to join before sharing posts.');
+    return sealGroup(entry,to,entry.engine.events());
+  }
+  async function sealGroup(entry,to,events){
+    const id=entry.state.id,from=me().id,target=inRoom(entry,to);
     if(!target||from===to)throw Error('Choose another member of this conversation.');
-    const events=entry.engine.events();
     if(events.length>maxEvents)throw Error('Too many posts for one file. Connect live instead.');
     const data=encode([packet,from,to,id,events]);
     if(data.length>maxCode)throw Error('This group is too large for a file. Connect live instead.');
@@ -356,7 +365,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     if(code.length>maxCode)throw Error('The group is too large for a file. Connect live instead.');
     return code;
   }
-  async function unpack(code,save){
+  async function unpack(code,save,showRoom=false){
     await refresh();
     const t=readText(code,'CRG2.',maxCode);
     if(!Array.isArray(t)||t.length!==2||!Array.isArray(t[0])||t[0].length!==5||t[0][0]!==packet)
@@ -385,6 +394,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
         missing:[...items.keys()].filter(k=>!entry.engine.get(k)).length};
       if(save){
         result.added=await saveEvents(entry,[...items.values()]);
+        if(showRoom&&items.size===1)result.post=items.keys().next().value;
         await report(entry.engine,id,items.keys(),undefined,entry.revision);
       }
       return result;
@@ -392,7 +402,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     throw Error('This group file could not be opened.');
   }
   return {
-    stateRange,stateKey,historyKey,indexKey,load,sync,receive,
+    stateRange,stateKey,historyKey,indexKey,load,sync,receive,packPost,
     activeRevision:id=>entries.get(id)?.engine?entries.get(id).revision:null,
     close(){closed=true;for(const entry of entries.values())stopDirect(entry);},
     hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),
@@ -414,7 +424,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
       postGroup:(id,text,parent)=>run(()=>post(id,text,parent)),
       packGroup:(id,to)=>run(()=>pack(id,to)),
       unpackGroup:code=>run(()=>unpack(code,false)),
-      importGroup:code=>run(()=>unpack(code,true))
+      importGroup:(code,{showRoom}={})=>run(()=>unpack(code,true,showRoom))
     }
   };
 }

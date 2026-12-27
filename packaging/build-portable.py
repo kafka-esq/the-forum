@@ -139,7 +139,7 @@ https://github.com/kafka-esq/the-forum
     protocol_kit(files, version)
     kit_files = BOARD | {
         "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/profile-restore.png", "docs/images/connect-together.png",
-        "docs/images/group-board.png", "docs/images/group-connect.png",
+        "docs/images/group-board.png", "docs/images/group-connect.png", "docs/images/one-post.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
         "docs/website-boards.md", "docs/images/website-boards.png", "docs/device-check.html",
         "src/follow.mjs", "test/follow.test.mjs",
@@ -233,7 +233,8 @@ With Node.js 24 or later, use this directory as your working directory.
 
 Begin with PROTOCOL.md and test/threads.test.mjs. For public discussions,
 see docs/board-protocol.md and src/follow.mjs. For browser profile handoff
-see docs/browser-protocol.md and interop/pocket.md. Python examples need the
+see docs/browser-protocol.md and interop/pocket.md. For existing pair and
+three-person groups use interop/travel.py. Python examples need the
 separate dependencies in their guides. interop/mail.py supplies helpers.
 Its optional desktop comparison needs the full repository.
 

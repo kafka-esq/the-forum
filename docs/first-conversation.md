@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.12 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.13 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -70,6 +70,18 @@ Only posts from that group travel over this connection. The third member can cat
 **Using different networks or version 2.8?** Open **Members and updates**, choose the other member under **Share a group update** and pass the encrypted file privately. It contains this group’s history and shows both public IDs. They select **Open update**, review it and choose **Add group posts**. Send a file back for replies. Joining a group doesn’t add contacts.
 
 **Leave group** permanently hides the group in this browser. Others keep their copies and receive no notice. Start a fresh group if you need a different audience.
+
+## Send one message offline
+
+Suppose one friend missed a change of plans. In a standalone chat or board, open **Message options** beside the message they need. Choose **Send one encrypted message**. For a group, pick the person who needs a copy. Check the name and code. Only that member can open this file with their profile. The message still belongs to the group and can reach everyone when they sync.
+
+<img src="images/one-post.png" width="304" alt="The Field Notes group. Ash can choose Mira or River to receive an encrypted copy of the message about the door opening at six.">
+
+1. Check the message and recipient. Choose **Save as a file** or **Share** if available. Give them only the update. Keep profile backups and keys to yourself.
+2. They open **Connect with someone → Use an invitation → Choose a file** and check who sent the update. In a group they can also use **Members and updates → Open update**.
+3. On approval, the app opens that message. Opening another copy takes them back to it without adding it again. If a reply arrives first, the earlier post can arrive separately. The reply returns to its place when the original arrives.
+
+This works when you are never online together. The file shows both public IDs. Passing it along cannot tell you whether anybody received it. In an older app, the message may need to be located manually.
 
 ## Move your browser profile
 

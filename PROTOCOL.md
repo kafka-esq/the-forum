@@ -8,6 +8,8 @@ The Forum is the reference client. A display name, website address or icon grant
 
 Implement the [signed post](#public-room-posts) once. Then specify how peers agree on a room, its audience and a way to exchange those posts. This document covers desktop peers. The [browser peer](docs/browser-protocol.md) and [hosted board](docs/board-protocol.md) use the same signed post but different membership and transport rules. Sharing the format alone cannot join these networks. A linked browser controls an existing desktop member.
 
+The Forum 2.13 supports [encrypted copies of individual posts](docs/browser-protocol.md#file-exchange) and [continuing an existing group in a second client](interop/pocket.md#continue-a-group). Existing signed events, consent records, owner backups and file envelopes stay unchanged. A selected update can be incomplete. It creates no membership, delivery receipt or new private contact.
+
 The Forum 2.12 introduces [optional public board feeds](docs/board-protocol.md#public-following) and an independent implementation kit. A subscription is a private client choice. Operators must opt in before publication. Replies return to the original audience and signing context. Desktop membership and browser links are unchanged.
 
 The Forum 2.11 introduces an optional [owner backup](docs/browser-protocol.md#owner-backup) for independent browser profiles. A second implementation can carry the same identity and pair history offline. The backup is never a peer message, invitation or additional vote.

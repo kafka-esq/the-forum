@@ -1,5 +1,5 @@
 """Pass extracted older and newer website web/ directories, in that order.
-Supports 2.10 to 2.11 and 2.11 to 2.12.
+Checks same-origin upgrades from version 2.10 onwards.
 
 Exercise an interrupted upgrade, retry and first encrypted backup of an
 existing profile. Restore into an empty, separately cached browser offline.
@@ -22,6 +22,7 @@ from update import App, UPDATE, shells
 
 
 previous = import_module('web-upgrade')
+drafts = import_module('cold-start')
 
 
 def settings(page):
@@ -142,6 +143,22 @@ def check(web, browser, old, new):
     first.open_room(a, board)
     post(a, first.LATER)
     before = snapshot(a, chat, board)
+    # Test the capabilities of the supplied old build. 2.10 predates
+    # backups and 2.11 predates opt-in drafts. 2.12 already has both.
+    has_drafts = b'id="remember-drafts"' in prior['index.html']
+    has_backup = b"'travel-backup'" in prior['index.html']
+    if has_drafts:
+        settings(a)
+        checkbox = a.locator('#remember-drafts')
+        expect(checkbox).not_to_be_checked()
+        checkbox.check()
+        expect(checkbox).to_be_enabled()
+        first.enter(a, '#dismiss')
+        first.open_room(a, board)
+        first.enter(a, '.response [data-act=reply]')
+        a.fill('#write', drafts.DRAFT)
+        expect(a.locator('#web-draft-status')).to_contain_text('Draft saved here')
+        drafts.check_draft(a)
 
     a.context.set_offline(False)
     web.sites['profile'] = (release, True)
@@ -151,10 +168,11 @@ def check(web, browser, old, new):
     assert 'common-room-shell:'+base+':'+old_key in a.evaluate('caches.keys()')
     previous.offline_icons(a, prior)
     assert snapshot(a, chat, board) == before
+    if has_drafts:
+        drafts.check_draft(a)
     settings(a)
-    expect(a.locator('#sheet #remember-drafts')).to_have_count(0)
-    has_backup = a.locator('#sheet [data-act=travel-backup]').count()
-    assert has_backup in (0, 1)
+    expect(a.locator('#sheet #remember-drafts')).to_have_count(int(has_drafts))
+    expect(a.locator('#sheet [data-act=travel-backup]')).to_have_count(int(has_backup))
     first.enter(a, '#dismiss')
     print('PASS interrupted installation kept the previous version usable offline with original identity, chat, board and pending post')
 
@@ -163,9 +181,13 @@ def check(web, browser, old, new):
     previous.upgrade_and_open_offline(a, base, old_key, new_key)
     previous.offline_icons(a, release)
     assert snapshot(a, chat, board) == before
+    if has_drafts:
+        drafts.check_draft(a)
     settings(a)
     expect(a.locator('#sheet [data-act=travel-backup]')).to_have_count(1)
-    if has_backup:
+    if has_drafts:
+        expect(a.locator('#sheet #remember-drafts')).to_be_checked()
+    elif b'id="remember-drafts"' in release['index.html']:
         expect(a.locator('#sheet #remember-drafts')).not_to_be_checked()
     first.enter(a, '#dismiss')
     with TemporaryDirectory() as folder:
@@ -177,6 +199,14 @@ def check(web, browser, old, new):
     # Copy reports belong to the old installation. A restored browser must
     # not imply it has heard from the other peer since the move.
     assert snapshot(fresh, chat, board, restored=True) == before
+    if has_drafts:
+        expect(fresh.locator('#write')).to_have_value('')
+        expect(fresh.locator('#replying')).to_be_hidden()
+        settings(fresh)
+        expect(fresh.locator('#remember-drafts')).not_to_be_checked()
+        first.enter(fresh, '#dismiss')
+        first.open_room(fresh, board)
+        print('PASS draft and parent persisted through failed and successful upgrades and stayed out of the owner backup')
     first.enter(fresh, '.topic:has-text("'+first.TOPIC+'") > [data-act=reply]')
     post(fresh, first.REPLY)
     fresh.reload()

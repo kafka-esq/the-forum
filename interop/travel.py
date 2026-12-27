@@ -1,4 +1,4 @@
-"""Read or reply offline using your own encrypted browser profile. See interop/pocket.md."""
+"""Read, reply or receive updates offline using your own encrypted browser profile. See interop/pocket.md."""
 import argparse
 import ctypes as c
 import getpass
@@ -8,6 +8,7 @@ import re
 import secrets
 import sys
 import time
+import unicodedata
 import warnings
 
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
@@ -16,8 +17,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 
 from mail import decode, digest, encode, sodium, verify, wire
-from pocket import (CARD, UPDATE, Profile, Refuse, check_name, display, label, load,
-                    parse, require, save, signed_code)
+from pocket import (CARD, SPACE, Profile, Refuse, check_name, display, label, load,
+                    make_update, open_update, parse, require, save, validate_post)
 
 HEADER = b'CRB1\n'
 DOMAIN = 'common-room.pocket.backup.v1'
@@ -105,20 +106,121 @@ class Pair(Profile):
             author = 'You' if event['author'] == self.me else display(self.peer[2])
             print(event['id'], kind, '|', author, '|', display(event['content']))
 
-    def update(self, event, signer, secret):
-        message = wire([UPDATE, self.me, self.other, [event]])
-        nonce = secrets.token_bytes(24)
-        cipher = c.create_string_buffer(len(message) + 16)
-        require(sodium.crypto_box_easy(cipher, message, len(message), nonce, self.public, secret) == 0)
-        payload = [UPDATE, self.me, self.other, encode(nonce), encode(cipher.raw)]
-        return signed_code(b'CRP2.', payload, signer)
+
+def group_name(name, size):
+    check_name(name)
+    require(len(name) <= size and name == unicodedata.normalize('NFC', name.strip(SPACE)))
+
+
+def roster(profiles, box):
+    """Verify each group pin and the canonical order committed to by the organizer."""
+    members, keys = {}, set()
+    previous = ''
+    for profile in profiles:
+        card = public_card(profile)
+        _, ident, name, public, _ = card
+        group_name(name, 64)
+        require(ident > previous and public not in keys)
+        raw = decode(public, 32)
+        require(int.from_bytes(raw, 'little') < 2**255 - 19)
+        box.exchange(X25519PublicKey.from_public_bytes(raw))
+        members[ident] = card
+        keys.add(public)
+        previous = ident
+    return members
+
+
+class Group:
+    """A verified active group. Its member keys do not create personal contacts."""
+
+    def __init__(self, state, members, posts):
+        self.room = state['id']
+        self.name = state['name']
+        self.kind = state['format']
+        self.members = members
+        self.posts = posts
+
+    def validate(self, event):
+        validate_post(event, (self.room,), self.members)
+
+    def title(self):
+        return f'{display(self.name)} {self.kind} {self.room}'
+
+    def show_posts(self, me):
+        print('Group:', self.title())
+        for ident, card in self.members.items():
+            if ident != me:
+                print('Member:', label(card), ident)
+        for event in sorted(self.posts, key=lambda e: (e['time'], e['id'])):
+            kind = self.kind
+            if event['parent'] is not None:
+                kind += ' reply to ' + event['parent']
+            author = event['author']
+            who = 'You' if author == me else label(self.members[author])
+            print(event['id'], kind, '|', who, '|', display(event['content']))
+
+
+def inspect_group(row, owner, people, box):
+    """Preserve pending approvals and departures without giving them a route."""
+    room, state, targets, posts = row
+    if state is None:
+        require(targets is None and not posts)
+        return None
+    require(type(state) is dict and state.keys() ==
+            {'id', 'creator', 'name', 'format', 'nonce', 'introductions', 'joins'})
+    creator, name, kind = state['creator'], state['name'], state['format']
+    introductions, joins = state['introductions'], state['joins']
+    require(state['id'] == room and kind in ('chat', 'board'))
+    group_name(name, 40)
+    require(type(introductions) is list and 1 <= len(introductions) <= 3)
+    require(type(joins) is list and 1 <= len(joins) <= 3)
+    require(all(type(i) is dict and i.keys() == {'profile', 'signature'} for i in introductions))
+    introduced = roster([i['profile'] for i in introductions], box)
+    require(creator in introduced)
+    founder = creator == owner[1]
+    if founder:
+        require(type(targets) is list and len(targets) == 3)
+        members = roster(targets, box)
+        require(all(members.get(i) == card for i, card in introduced.items()))
+    else:
+        require(targets is None and (len(introduced) == 1 or owner[1] in introduced))
+        members = introduced
+    for ident, card in members.items():
+        if ident == owner[1]:
+            require(card == owner)
+        elif founder or ident == creator:
+            require(ident in people and people[ident].peer == card)
+
+    nonce = state['nonce']
+    if founder or len(introduced) == 3:
+        decode(nonce, 32)
+        fields = [card[1:] for card in members.values()]
+        require(digest(['common-room.pocket.group.v1', nonce, creator, name, kind, fields]) == room)
+    else:
+        require(nonce == '')
+    for intro in introductions:
+        ident = intro['profile']['id']
+        verify(['common-room.pocket.introduce.v1', room, creator, name, kind, members[ident][1:]],
+               ident, intro['signature'])
+    joined = []
+    for entry in joins:
+        require(type(entry) is dict and entry.keys() == {'id', 'signature'})
+        ident = entry['id']
+        require(ident in introduced and (not joined or ident > joined[-1]))
+        verify(['common-room.pocket.join.v1', room, ident], ident, entry['signature'])
+        joined.append(ident)
+    require(creator in joined and (len(introduced) == 3 or len(joined) == 1))
+    if len(joined) < 3:
+        require(not posts)
+        return None
+    return Group(state, members, posts)
 
 
 def validate(data):
     require(type(data) is list and len(data) == 7 and data[0] == DOMAIN)
     _, created, last, device, contacts, events, groups = data
     require(all(type(n) is int and 0 <= n <= MAX_TIME for n in (created, last)))
-    require(groups == [], 'This client supports pair-only profiles. Open the full backup in The Forum.')
+    require(type(groups) is list and len(groups) <= 500)
     require(type(contacts) is list and len(contacts) <= 500)
     require(type(events) is list and len(events) <= MAX_POSTS)
     require(type(device) is list and len(device) == 3)
@@ -142,15 +244,59 @@ def validate(data):
         for room in pair.rooms.values():
             require(room not in rooms)
             rooms[room] = pair
+
+    def index(event):
+        require(event['id'] not in posts)
+        require(event['author'] != owner[1] or event['time'] <= last)
+        posts[event['id']] = event
+
     for event in events:
         require(type(event) is dict and event.get('room') in rooms)
         pair = rooms[event['room']]
         pair.validate(event)
-        require(event['id'] not in posts)
-        require(event['author'] != owner[1] or event['time'] <= last)
-        posts[event['id']] = event
+        index(event)
         pair.posts.append(event)
+    seen = set(rooms)
+    for row in groups:
+        require(type(row) is list and len(row) == 4)
+        room, _, _, history = row
+        decode(room, 32)
+        require(room not in seen and type(history) is list and len(history) + len(posts) <= MAX_POSTS)
+        seen.add(room)
+        group = inspect_group(row, owner, people, box)
+        if group:
+            rooms[room] = group
+            for event in history:
+                group.validate(event)
+                index(event)
     return owner, signer, secret, people, rooms, posts
+
+
+def receive(args, data, key, owner, secret, people, rooms, posts):
+    if args.room is None:
+        authorized = {ident: pair.public for ident, pair in people.items()}
+        dest = data[5]
+    else:
+        group = rooms.get(args.room)
+        require(isinstance(group, Group), 'Choose the exact active group ID from this backup.')
+        authorized = {ident: decode(card[3], 32) for ident, card in group.members.items()}
+        dest = group.posts
+    sender, records = open_update(args.from_file, owner[1], authorized, secret, args.room)
+    scope = people[sender] if args.room is None else group
+    incoming = {}
+    for event in records:
+        scope.validate(event)
+        if event['id'] not in posts:
+            incoming[event['id']] = event
+    require(len(posts) + len(incoming) <= MAX_POSTS, 'This update exceeds the backup limit.')
+    dest.extend(incoming.values())
+    data[1] = time.time_ns() // 1_000_000
+    # An earlier snapshot can recover a more recent local post from a peer.
+    for event in incoming.values():
+        if event['author'] == owner[1]:
+            data[2] = max(data[2], event['time'])
+    save(args.output, seal(data, key))
+    print('Added', len(incoming), 'post' if len(incoming) == 1 else 'posts')
 
 
 def run(args):
@@ -160,7 +306,16 @@ def run(args):
         print('Profile:', label(owner))
         for pair in people.values():
             pair.show_posts()
+        pending = sum(1 for _, state, _, _ in data[6] if state and len(state['joins']) < 3)
+        left = sum(1 for _, state, _, _ in data[6] if state is None)
+        if pending or left:
+            print(f'Also preserved {pending} pending and {left} departed or dismissed groups.')
+        for group in rooms.values():
+            if isinstance(group, Group):
+                group.show_posts(owner[1])
         return
+    if args.action == 'receive':
+        return receive(args, data, key, owner, secret, people, rooms, posts)
 
     require(args.to in posts, 'Choose the exact post ID from this backup.')
     require(len(posts) < MAX_POSTS and data[2] < MAX_TIME, 'This backup cannot hold another post.')
@@ -168,13 +323,27 @@ def run(args):
     # save() also enforces exclusive creation if the paths change later.
     if args.update:
         require(args.output.resolve() != args.update.resolve(),
-                'Choose different files for the private backup and contact update.')
+                'Choose different files for the private backup and encrypted reply.')
     for path in (args.output, args.update):
         if path and os.path.lexists(path):
             raise FileExistsError
     room = posts[args.to]['room']
-    pair = rooms[room]
-    print('Replying to', label(pair.peer), file=sys.stderr)
+    scope = rooms[room]
+    if isinstance(scope, Group):
+        if args.update:
+            require(args.member in scope.members and args.member != owner[1],
+                    'Use --member with the full ID of another person in this group.')
+            recipient = scope.members[args.member]
+            print('Update for', label(recipient), file=sys.stderr)
+        else:
+            require(args.member is None, 'Use --member only with --update.')
+        print('Group reply for all members of', scope.title(), file=sys.stderr)
+        dest, group_id = scope.posts, room
+    else:
+        require(args.member is None, 'Use --member only for a group update.')
+        recipient = scope.peer
+        print('Replying to', label(recipient), file=sys.stderr)
+        dest, group_id = data[5], None
     if sys.stdin.isatty():
         print('Reply: ', end='', file=sys.stderr, flush=True)
         raw = sys.stdin.buffer.readline(6002)
@@ -186,32 +355,45 @@ def run(args):
     body = ['relay.post.v1', room, owner[1], at, args.to, text]
     event = dict(room=room, author=owner[1], time=at, parent=args.to, content=text,
                  id=digest(body), signature=encode(signer.sign(wire(body))))
-    pair.validate(event)
+    scope.validate(event)
     require(event['id'] not in posts)
     data[1:3] = [now, at]
-    data[5].append(event)
-    update = pair.update(event, signer, secret) if args.update else None
+    dest.append(event)
+    if args.update:
+        update = make_update(event, owner[1], recipient[1], decode(recipient[3], 32), signer, secret, group_id)
     # Commit the private copy first. Never emit a shareable update if that failed.
     save(args.output, seal(data, key))
     print('Saved reply', event['id'])
-    if update:
+    if args.update:
         try:
             save(args.update, update)
         except OSError:
-            raise Refuse('The backup was saved. Could not save the contact update. Keep both backups private.')
-        print('Encrypted update for', label(pair.peer))
+            raise Refuse('The backup was saved. Could not save the reply file. Keep both backups private.')
+        print('Encrypted update for', label(recipient))
 
 
 if __name__ == '__main__':
     parser = PrivateParser(description=__doc__)
     parser.add_argument('backup', type=Path, help='Your private browser backup file')
     sub = parser.add_subparsers(required=True, dest='action')
-    sub.add_parser('show', help='Verify and display the saved pair conversations')
+    sub.add_parser('show', help='Verify and display the saved pair and group conversations')
     reply = sub.add_parser('reply', help='Reply to one post and save a new private backup')
     reply.add_argument('output', type=Path, help='New private backup, opened with the same recovery key')
     reply.add_argument('--to', required=True, help='Full post ID printed by show')
-    reply.add_argument('--update', type=Path, help='Optional separate file for the other person')
-    args = parser.parse_args()
+    reply.add_argument('--update', type=Path, help='Optional encrypted reply file for one recipient')
+    reply.add_argument('--member', help='For group updates only, the full ID of one other group member')
+    receive_cmd = sub.add_parser('receive', help='Check an encrypted update and save a new private backup')
+    receive_cmd.add_argument('output', type=Path, help='New private backup, opened with the same recovery key')
+    receive_cmd.add_argument('--from-file', type=Path, required=True, help='An encrypted pair or group update')
+    receive_cmd.add_argument('--room', help='Required for group files only, the full active group ID')
+    # A base64url ID can start with "-" and look like an option to argparse.
+    argv = []
+    for token in sys.argv[1:]:
+        if argv and argv[-1] in ('--to', '--member', '--room') and re.fullmatch('[-_A-Za-z0-9]{43}', token):
+            argv[-1] += '=' + token
+        else:
+            argv.append(token)
+    args = parser.parse_args(argv)
     if os.name != 'posix' or not hasattr(os, 'O_NOFOLLOW'):
         parser.exit(1, 'Use this experimental client on a POSIX system.\n')
     try:
@@ -222,5 +404,5 @@ if __name__ == '__main__':
         parser.exit(1, 'Output file already exists. Nothing replaced.\n')
     except (getpass.GetPassWarning, KeyboardInterrupt, EOFError):
         parser.exit(1, 'Use a private terminal with hidden recovery key entry.\n')
-    except (InvalidSignature, UnsupportedAlgorithm, ValueError, TypeError, RuntimeError, OSError):
+    except (InvalidSignature, UnsupportedAlgorithm, ValueError, TypeError, RuntimeError, OSError, OverflowError):
         parser.exit(1, 'Cannot verify or save this backup. Check the file, recovery key and output location.\n')

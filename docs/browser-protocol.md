@@ -104,10 +104,13 @@ file = "CRP2." + B(J([payload, S(payload)]))
 
 Here `from` and `to` are signing IDs. The reference implementation uses TweetNaCl `box` with raw box keys, a fresh random 24-byte nonce per export and the combined authenticated ciphertext. The file limit is 2,000 events **and** 2,097,152 characters including the prefix and encoding overhead. These limits apply after selecting events. A direct connection can sync larger histories.
 
-**Choose the size before exporting.** Both options use the exact same signed and encrypted `CRP2.` envelope.
+**Choose the size before exporting.** All three options use the same signed and encrypted `CRP2.` envelope.
 
+- `book.packPost(roomId, postId, peerId)` looks up one stored signed event by its exact room and ID. Either pair member may have written it. Never accept supplied event contents, a post from the other room or an unspecified selection. Do not fall back to a broader export when the method is absent or fails.
 - `book.pack(peerId)` exports the whole available chat and board for this contact, including both authors’ posts.
 - `book.pack(peerId, {latest: 5})` exports up to five posts written by this device for this contact. The accepted counts are 1, 5 and 20. Combine both rooms, keep only events signed by this device and take the last N in time and ID order. Preserve that order in the file. If the sender has no posts or the option is invalid, the export fails. Omit the options argument for the full history.
+
+With `{showRoom:true}`, the browser import methods return the post ID in `post` for a file with one verified distinct event, including a repeat delivery. Pair imports return its `room` and group imports already return the room as `id`. The receiving app can open the exact message without creating a duplicate.
 
 A small update can carry a reply without its parent. Preserve the signed reply and wait for the parent in the same room. A later full file or live sync can fill gaps, including earlier replies. The file has no selection marker, automatic follow-up or deletion instruction. Repeated updates may overlap. Sending a file does not change what is retained on either device.
 
@@ -276,7 +279,7 @@ plain = J([domain, from, to, id, events])
 file = "CRG2." + B(J([payload, S(payload)]))
 ```
 
-Include the available history of this group only. Apply the same size limits, signature checks and privacy cautions as for `CRP2.`. Require distinct sender and recipient profiles in this active group. Use their roster keys even if they have no personal link. Verify the inner identifiers and every author, room and event before approval and merge. A file cannot convey membership. Pair files never contain group posts.
+Include posts from this group only. Use `book.packGroup(roomId, peerId)` for available history or `book.packPost(roomId, postId, peerId)` for a single original signed event. This may be a reply or another member’s post. Leave other messages out, including parent text. The member receiving a file may sync that event with the rest of this group. Sending one encrypted file never makes a group post private. Apply the same size limits, signature checks and privacy cautions as for `CRP2.`. Require distinct sender and recipient profiles in this active group. Use their roster keys even if they have no personal link. Verify the inner identifiers and every author, room and event before approval and merge. A file cannot convey membership. Pair files never contain group posts.
 
 Leaving or declining deletes local group state and history and keeps a dismissal marker to ignore replays. It sends no notice, revokes no signatures and cannot erase other copies. To change membership, start a new group.
 
@@ -309,6 +312,7 @@ The reference browser modules share a scope with [core.mjs](https://github.com/k
 | `await register(name)` | Create one identity in an empty browser store. A second tab cannot overwrite it. |
 | `await makeCard()`, `await readCard(code)`, `await add(profile)` | Export, preview and explicitly pin a contact. |
 | `room(peerId, format)`, `events(peerId, format)`, `await post(peerId, format, text, parent)` | Look up a room, read ordered events and commit a new signed event. Omit the parent for a root. |
+| `await packPost(roomId, postId, peerId)` | Send one selected event to a contact or active group member. The current room determines the admission rules, keys and envelope. |
 | `await pack(peerId)`, `await unpack(code)`, `await importPack(code)` | Export, preview and merge. Import returns `{profile, count, added}`. |
 | `createDirect({sign: book.sign, onFrame, onStatus})` | Create a link. Keep the signer private to trusted client code. Preview a code with `await readDirect(code)` before accepting it. |
 | `await link.offer(book.self())`, `await link.answer(code, book.self())`, `await link.accept(reply)` | Produce the invitation, create a reply on the other device, and consume it on the original device. |
@@ -354,8 +358,10 @@ npm run build:web
 python3 -B browser-tests/travel-storage.py
 # The offline handoff also requires POSIX, Python cryptography and libsodium.
 python3 -B browser-tests/travel.py
+python3 -B browser-tests/group-travel.py
+python3 -B browser-tests/one-post.py
 # Use two extracted website builds for the interrupted-upgrade check.
-# python3 -B browser-tests/profile-upgrade.py /path/to/2.10/web /path/to/2.11/web
+# python3 -B browser-tests/profile-upgrade.py /path/to/2.12/web /path/to/2.13/web
 python3 -B browser-tests/resume.py
 python3 -B browser-tests/cold-start.py
 python3 -B browser-tests/web-drafts.py
