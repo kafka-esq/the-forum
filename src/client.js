@@ -48,6 +48,16 @@ async function dispatch(action,key,review){
       if(mode==='preview')return sheet('Practice room','<p>Try replying in the chat or on the board. Leave this practice room to connect with someone you know.</p>'+button('end-demo','Leave example','primary'));
       if(!localOnly)return newSpace();
       return toast('Open the desktop app to create a space.');
+    case 'refresh-posts':{
+      if(mode!=='web'||!book.postPending(here))return;
+      const room=here,owner=book;
+      try{await owner.refreshPosts();}
+      catch{throw Error('Your post is saved. Check browser storage, then try Refresh again.');}
+      if(mode!=='web'||owner!==book)return;
+      showBook();
+      if(room===here){paint(true);$('write').focus();}
+      return;
+    }
     case 'check-sharing':return checkSharing(key);
     case 'more-copies':return refreshSharing(true);
     case 'locate-copy':return locateCopy(key);

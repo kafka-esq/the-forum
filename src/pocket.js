@@ -246,6 +246,7 @@ async function openPocket({onChange=()=>{}}={}) {
       // for a report whose own local transaction failed.
     }
   }
+  const pendingPosts=new Set();
   async function refresh(){
     const rows=await transact(['device','contacts','journal'],false,(get,finish)=>{
       const snapshot={};
@@ -308,7 +309,20 @@ async function openPocket({onChange=()=>{}}={}) {
       }
       seenStamp=rows.stamp;changed=true;
     }
+    if(pendingPosts.size){pendingPosts.clear();changed=true;}
     if(changed&&ready)notify();
+  }
+  // Called only after the append and any matching draft removal committed.
+  // Retry the read, never the signed write. A persistent read failure must
+  // leave the author with a way to refresh instead of a second Send.
+  async function afterAppend(added,localPost){
+    if(added)broadcast();
+    try{await refresh();}
+    catch(error){
+      if(!localPost)throw error;
+      try{await refresh();}
+      catch{pendingPosts.add(localPost.room);notify();}
+    }
   }
   async function register(name){
     if(own)throw Error('A profile is already saved here.');
@@ -400,8 +414,7 @@ async function openPocket({onChange=()=>{}}={}) {
         if(e.target.result===undefined){log.add(row);added.push(row.id);}
       };
     },peer(id).profile);
-    await refresh();
-    if(added.length)broadcast();
+    await afterAppend(added.length,localPost);
     return added;
   }
   async function reserveTime(contact){
@@ -609,7 +622,7 @@ async function openPocket({onChange=()=>{}}={}) {
   }
   const localDrafts=createWebDrafts({run,transact,broadcast,encode,decode,me:requireMe,
     archive:()=>archive,rooms,groups:()=>shared});
-  const shared=createGroupRooms({localDrafts,run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
+  const shared=createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me:requireMe,identity:()=>identity,archive:()=>archive,
     boxSecret:()=>boxSecret,sign,verify,peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime,report,clearCopies});
   const transfer=createProfileTransfer({run,transact,refresh,broadcast,encode,decode,shared,
     current:()=>own,checkDevice,checkPin,peers,verifyDevice,verifyContact,pairRooms,sameProfile});
@@ -620,6 +633,7 @@ async function openPocket({onChange=()=>{}}={}) {
   return {
     ...shared.api,...transfer,...localDrafts.api,
     self:()=>own,register:name=>run(()=>register(name)),sign,
+    postPending:room=>pendingPosts.has(room),refreshPosts:()=>run(refresh),
     // A welcome page can outlive registration or restoration in another tab.
     // Check the saved identity again before displaying its conversations.
     resumeProfile:id=>run(async()=>{

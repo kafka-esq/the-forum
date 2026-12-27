@@ -1,12 +1,15 @@
 """Disposable terminal profiles. No browser, network, terminal prompts or user data."""
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import secrets
 import stat
 from tempfile import TemporaryDirectory
+from threading import Barrier
 import unittest
 from unittest.mock import patch
 
+from live import install_profile
 from live_store import Store, create, install, unlocked
 from mail import digest, encode, wire
 from pocket import Refuse
@@ -94,6 +97,101 @@ class LiveStore(unittest.TestCase):
         with self.assertRaises(Refuse), unlocked(self.root):
             self.fail('Public directory accepted')
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_first_write_failure_allows_same_folder_retry(self):
+        original = self.path.read_bytes()
+        target = self.root.parent / 'restored'
+        for error, expected in ((OSError('disk full'), Refuse), (KeyboardInterrupt(), KeyboardInterrupt)):
+            with patch('live_store.os.fsync', side_effect=error), self.assertRaises(expected) as failure:
+                install_profile(target, self.owner.data, self.key)
+            if expected is Refuse:
+                self.assertIn('try again in an unused folder', str(failure.exception))
+            self.assertEqual(list(target.parent.iterdir()), [self.root])
+            self.assertEqual(self.path.read_bytes(), original)
+        install_profile(target, self.owner.data, self.key)
+        with unlocked(target) as restored:
+            self.assertEqual(restored.profile, self.owner.profile)
+
+    def test_failed_publication_removes_only_our_empty_folder(self):
+        target = self.root.parent / 'fresh'
+        with patch('live_store.os.link', side_effect=OSError('disk full')):
+            self.assertRaises(OSError, install, target, self.owner.data, self.key)
+        self.assertEqual(list(target.parent.iterdir()), [self.root])
+        target.mkdir()
+        self.assertRaises(FileExistsError, install, target, self.owner.data, self.key)
+        self.assertTrue(target.is_dir())
+        self.assertFalse(list(target.iterdir()))
+
+    def test_replaced_staging_file_is_neither_published_nor_removed(self):
+        target = self.root.parent / 'fresh'
+        other = self.path.read_bytes()
+        sync = os.fsync
+
+        def swap(fd):
+            sync(fd)
+            scratch, = target.parent.glob('.forum-init-*')
+            scratch.unlink()
+            scratch.write_bytes(other)
+
+        with patch('live_store.os.fsync', side_effect=swap):
+            self.assertRaises(Refuse, install, target, self.other.data, self.key)
+        self.assertFalse(target.exists())
+        replacement, = target.parent.glob('.forum-init-*')
+        self.assertEqual(replacement.read_bytes(), other)
+
+    def test_first_save_never_replaces_a_competing_file(self):
+        target = self.root.parent / 'fresh'
+        other = self.path.read_bytes()
+        link = os.link
+
+        def race(*args, **kwargs):
+            (target / 'profile.crb').symlink_to(self.path)
+            link(*args, **kwargs)
+
+        with patch('live_store.os.link', side_effect=race):
+            self.assertRaises(FileExistsError, install, target, self.other.data, self.key)
+        self.assertTrue((target / 'profile.crb').is_symlink())
+        self.assertEqual(self.path.read_bytes(), other)
+        self.assertEqual(set(target.parent.iterdir()), {self.root, target})
+
+    def test_only_one_concurrent_install_claims_the_destination(self):
+        target = self.root.parent / 'fresh'
+        ready, sync = Barrier(2), os.fsync
+
+        def rendezvous(fd):
+            sync(fd)
+            if stat.S_ISREG(os.fstat(fd).st_mode):
+                ready.wait(timeout=5)
+
+        def publish(person):
+            try:
+                install(target, person.data, self.key)
+                return person.profile
+            except FileExistsError:
+                return None
+
+        with patch('live_store.os.fsync', side_effect=rendezvous), ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(publish, [self.owner, self.other]))
+        self.assertEqual(results.count(None), 1)
+        with unlocked(target) as restored:
+            self.assertIn(restored.profile, results)
+        self.assertEqual(set(target.parent.iterdir()), {self.root, target})
+
+    def test_directory_sync_failure_preserves_published_profile(self):
+        target = self.root.parent / 'fresh'
+        sync = os.fsync
+
+        def fail_directory_sync(fd):
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError('sync failed')
+            sync(fd)
+
+        with patch('live_store.os.fsync', side_effect=fail_directory_sync):
+            with self.assertRaisesRegex(Refuse, 'Keep the key and reopen'):
+                install_profile(target, self.owner.data, self.key)
+        with unlocked(target) as restored:
+            self.assertEqual(restored.profile, self.owner.profile)
+        self.assertEqual(set(target.parent.iterdir()), {self.root, target})
 
     def test_reading_an_invitation_does_not_add_a_contact(self):
         before = self.path.read_bytes()

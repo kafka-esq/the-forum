@@ -48,6 +48,8 @@ jobs:
           python -Bu browser-tests/cold-start.py
           python -Bu browser-tests/welcome-race.py
           python -Bu browser-tests/setup-storage.py
+          python -Bu browser-tests/send-storage.py
+          python -Bu browser-tests/travel-storage.py
           python -Bu browser-tests/worker-install.py
           python -Bu browser-tests/worker-claim.py
           python -Bu browser-tests/source.py

@@ -1,5 +1,5 @@
 """One private terminal profile. Persist the browser's encrypted owner format."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import fcntl
 import os
 import secrets
@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 
 from mail import digest, encode, wire
-from pocket import SPACE, Refuse, check_name, load, require, save
+from pocket import SPACE, Refuse, check_name, load, require
 from travel import (DOMAIN, LIMIT, MAX_POSTS, MAX_TIME, Group, Pair, inspect_group, public_card,
                     read_backup, seal, validate)
 
@@ -34,11 +34,66 @@ def create(name):
     return [DOMAIN, now(), 0, [profile, encode(seed), encode(box.private_bytes_raw())], [], [], []]
 
 
+@contextmanager
+def _staged_profile(parent, raw):
+    # Complete the encrypted write before claiming the requested folder.
+    name = '.forum-init-' + secrets.token_hex(16)
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=parent)
+    # Keep the inode open until cleanup so a replacement cannot reuse its ID.
+    with os.fdopen(fd, 'wb') as output:
+        info = os.fstat(fd)
+
+        def unchanged():
+            return os.path.samestat(info, os.stat(name, dir_fd=parent, follow_symlinks=False))
+
+        try:
+            output.write(raw)
+            output.flush()
+            os.fsync(fd)
+            require(unchanged(), 'The new profile changed on disk. Choose a private folder.')
+            yield name, info
+        finally:
+            with suppress(FileNotFoundError):
+                if unchanged():
+                    os.unlink(name, dir_fd=parent)
+
+
 def install(root, data, key):
+    """Publish only a complete first save. Never replace an existing profile."""
     validate(data)
     raw = seal(data, key)
-    root.mkdir(mode=0o700)
-    save(root / 'profile.crb', raw)
+    parent = os.open(root.parent, os.O_RDONLY | os.O_DIRECTORY)
+    directory = None
+    try:
+        with _staged_profile(parent, raw) as (staged, original):
+            os.mkdir(root.name, 0o700, dir_fd=parent)
+            folder = os.stat(root.name, dir_fd=parent, follow_symlinks=False)
+            try:
+                directory = os.open(root.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                require(os.path.samestat(folder, os.fstat(directory)) and
+                        folder.st_uid == os.getuid() and folder.st_mode & 0o077 == 0,
+                        'Choose a private folder for the new profile.')
+                # An exclusive link cannot replace a file that arrived meanwhile.
+                os.link(staged, 'profile.crb', src_dir_fd=parent, dst_dir_fd=directory,
+                        follow_symlinks=False)
+            except BaseException:
+                # Remove only our own empty directory. Never remove a competing file.
+                with suppress(OSError):
+                    if os.path.samestat(folder, os.stat(root.name, dir_fd=parent, follow_symlinks=False)):
+                        os.rmdir(root.name, dir_fd=parent)
+                raise
+        # The staging link is gone before another session can unlock this file.
+        saved = os.stat('profile.crb', dir_fd=directory, follow_symlinks=False)
+        require(os.path.samestat(folder, root.lstat()) and os.path.samestat(original, saved)
+                and saved.st_nlink == 1 and saved.st_mode & 0o077 == 0,
+                'The saved profile changed on disk. Keep the key and check the private folder.')
+        os.fsync(directory)
+        os.fsync(parent)
+    finally:
+        if directory is not None:
+            os.close(directory)
+        os.close(parent)
 
 
 @contextmanager

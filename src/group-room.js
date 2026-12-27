@@ -1,7 +1,7 @@
 // A group is a fixed conversation with its own engine, roster, file and
 // journal. It can use a pair connection or a link limited to this room.
 // Array keys in the existing device store keep older clients compatible.
-function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,boxSecret,sign,verify,
+function createGroupRooms({localDrafts,run,transact,refresh,afterAppend,me,identity,archive,boxSecret,sign,verify,
   peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime,report,clearCopies}){
   const wire=createGroupWire({sign}),entries=new Map();
   let closed=false;
@@ -236,8 +236,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
         });
       });
     },contact);
-    await refresh();
-    if(added)broadcast();
+    await afterAppend(added,localPost);
     return added;
   }
   async function create(ids,name,format){

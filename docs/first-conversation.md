@@ -54,6 +54,12 @@ Your own posts start with **Saved here**. **Another copy reported** means at lea
 
 **Two tabs open?** If you create a profile in one while the other holds an invitation, the second tab offers **Continue as** with the saved name. Check that it’s yours before continuing. You still decide whether to accept the invitation. Declining keeps your saved profile. If the name belongs to someone else, open the original invitation in your own browser profile.
 
+## If you’re unsure whether a post was saved
+
+After a failed save, check the text still in the writing box and the draft indicator before leaving the tab. If you see **Saved on this device** and a **Refresh** button above the writing box, choose **Refresh**. This reads the saved post again without sending another copy. Check the conversation before typing the message again. A local save alone says nothing about which other devices have a copy.
+
+After an abrupt exit the app can reopen in another conversation. Check both the chat and the board for the plan before posting a second time.
+
 ## Check sharing
 
 If you wrote something while apart, look under the conversation in the list. Select **No copy reported** to see which of your posts might still need to reach someone. Select a post to jump back to it. Your unfinished text stays in the composer.

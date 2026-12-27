@@ -223,6 +223,8 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
  #website-boards .boards-tools .link span{display:none}
  #boards-follow{flex:1}
 }
+#post-status{flex-wrap:wrap;max-width:48rem;margin:auto;font-size:.88rem;overflow-wrap:anywhere}
+#post-status .fill{min-width:min(12rem,100%)}
 #web-draft-status{max-width:48rem;margin:0 auto .35rem;font-size:.8rem;padding-inline:.65rem;overflow-wrap:anywhere}
 
 /* Compare the available width with the reader’s text size. A tall sticky

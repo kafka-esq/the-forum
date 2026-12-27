@@ -2,7 +2,7 @@
 // build.mjs stamps the client type, final asset bytes and worker logic into the release.
 const scope = self.registration.scope;
 const prefix = 'common-room-shell:' + scope + ':';
-const release = 'desktop-a2ac7ec5f4e2b03729a89a87197495fb3a2444cc81d50b92fa643b3db6efec38';
+const release = 'desktop-a1cec10bb22b33cf0bf5941eccb8033bcd8b543bedd597f812644d37a27fc769';
 const files = ["./","./index.html","./Memory-Lab.html","./Governance-Lab.html","./app.webmanifest","./icon-192.png","./icon-512.png","./apple-touch-icon.png","./advanced.html","./Common-Room-Client.html"];
 const version = prefix + release;
 const assets = new Set(files.map(path => new URL(path, scope).href));

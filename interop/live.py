@@ -501,6 +501,18 @@ def launch(pw):
     return pw.chromium.launch(executable_path=os.getenv('CHROMIUM'), chromium_sandbox=True)
 
 
+def install_profile(folder, data, key):
+    try:
+        install(folder, data, key)
+    except FileExistsError:
+        raise Refuse('Choose a new folder. Existing profiles stay untouched.') from None
+    except OSError:
+        if os.path.lexists(folder / 'profile.crb'):
+            raise Refuse('Could not confirm the save. Keep the key and reopen this profile before retrying.') from None
+        raise Refuse('Could not create the profile. Check available space and permissions, '
+                     'then try again in an unused folder.') from None
+
+
 def run(args):
     require(sys.stdin.isatty() and sys.stdout.isatty(), 'Use a private interactive terminal.')
     if args.action in ('init','import') and os.path.lexists(args.folder):
@@ -510,7 +522,7 @@ def run(args):
         print('Save this recovery key separately. It unlocks all conversations and your identity.')
         print(key.hex(' ', 4).upper())
         require(recovery_key() == key, 'Key did not match. Nothing was created.')
-        install(args.folder, data, key)
+        install_profile(args.folder, data, key)
         print('Profile created. Clear terminal scrollback and keep the key private.')
         return
     if args.action == 'import':
@@ -518,7 +530,7 @@ def run(args):
         print('Importing', label(validate(data)[0]))
         require(input('Close the original client. Type import to keep only one active copy > ') == 'import',
                 'Cancelled.')
-        install(args.folder, data, key)
+        install_profile(args.folder, data, key)
         print('Imported. Keep the original backup private.')
         return
     with unlocked(args.folder) as store:

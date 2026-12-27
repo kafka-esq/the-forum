@@ -83,7 +83,7 @@ function openShell(){
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
    '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
-   '<form id="composer"><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
+   '<form id="composer"><div id="post-status" class="row" hidden><span role="status" class="fill">Saved on this device. Refresh to see your post.</span>'+button('refresh-posts','Refresh','link','refresh')+'</div><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
   $('search').oninput=()=>{search=$('search').value;renderList();};
   $('write').oninput=()=>{drafts.set(here,{text:$('write').value,parent:reply});if(mode==='desktop')cacheDraft();else if(mode==='web')saveWebDraft();sizeComposer();};
@@ -366,7 +366,9 @@ function paint(focus=false){
 function sizeComposer(){
   const el=$('write');if(!el)return;
   el.style.height='auto';el.style.height=el.scrollHeight+'px';
-  $('deliver').disabled=!el.value.trim()||saving||localOnly||unavailableReply();
+  const pending=mode==='web'&&book.postPending(here);
+  $('post-status').hidden=!pending;
+  $('deliver').disabled=pending||!el.value.trim()||saving||localOnly||unavailableReply();
 }
 const draftProblems=new WeakMap();
 function showDraftState(){
@@ -411,7 +413,8 @@ function renderReply(){
     '</div>'+iconBtn('cancel-reply','Cancel reply','close');
 }
 async function sendMessage(){
-  if(saving||localOnly||!current()||unavailableReply())return;
+  if(saving||localOnly||!current()||unavailableReply()||(mode==='web'&&book.postPending(here)))return;
+  const originalDraft=drafts.get(here);
   const text=$('write').value.trim();if(!text)return;
   const r=current(),parent=reply,author=profile.id,startedIn=mode;
   saving=true;sizeComposer();
@@ -423,7 +426,7 @@ async function sendMessage(){
     else await api('post',{room:r.id,content:text,parent});
     if(profile?.id!==author||startedIn!==mode)return;
     const latest=drafts.get(r.id);
-    if(latest?.text.trim()===text&&latest.parent===parent)drafts.delete(r.id);
+    if(latest===originalDraft&&latest?.text.trim()===text&&latest.parent===parent)drafts.delete(r.id);
     if(mode==='desktop'&&!r.dm&&cacheEnabled&&!drafts.has(r.id)){
       const row=storeGet(draftId(r.id));
       if(row?.content?.trim()===text&&row.parent===parent)storeSet(draftId(r.id),null);

@@ -4,6 +4,10 @@ Two people can use different programs. Meet directly over private Wi-Fi, or exch
 
 This is a developer preview for fictional conversations. Use a trusted computer and a private terminal. The ordinary [browser guide](../docs/first-conversation.md) is the easier place to start with friends.
 
+## If setup is interrupted
+
+Use a private local POSIX filesystem with hard links and directory sync. The terminal writes a complete encrypted file before publishing the profile. If setup fails, keep the original backup and key. With an empty destination path, correct the storage problem and try again. If a profile exists, try opening it with its saved key first. Never overwrite it. A forced exit during publication can leave a second link to the encrypted file. The terminal refuses a file with extra links. Keep the files private and recover from the original backup into a separate unused folder if available.
+
 ## What crosses the connection
 
 | Choice | What the other person can receive |

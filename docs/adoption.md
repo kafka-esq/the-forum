@@ -43,6 +43,10 @@ With permission, try a second run with a different schedule. One group can reply
 
 For the return check, let the guests decide whether to use the board for a second small task after the organizer closes the app. Record whether the choice and any later transfer were voluntary, delayed, assisted or unobserved. Never request the files or inspect the task itself. A completed setup alone cannot establish adoption.
 
+## Rehearse with a browser agent
+
+[The simulated user brief](claude-trial.md) gives a browser agent fictional tasks. Give it a private disposable environment with the test build and no access to real accounts. For the bundled exercise, put the extracted website kit in a folder named `site` beside the brief. Require the agent to stop if it cannot operate a browser. Label these reports as simulations. A report can suggest a test for a person. Never add it to a participant count.
+
 ## First-use recovery
 
 With consent, offer a separate troubleshooting exercise after the unaided session. Use a disposable browser profile with storage restricted. Ask whether the participant can tell what happened, what was saved, and how to continue. Stop before changing anyone’s everyday browser settings. Record only whether they found the explanation and how much help they needed. Keep this exercise separate from a decision to return.
