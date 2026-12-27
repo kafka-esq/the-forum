@@ -6,9 +6,11 @@ import asyncio
 import unittest
 from unittest.mock import patch
 
-from live import Session
+from live import Session, exchange_cards, review_card
 from live_relay import Exchange, Refuse, Relay, site_origin, unpack
 from mail import wire
+from pocket import signed_code
+from direct_wire import comparison
 from test_live_store import attach, temporary
 
 
@@ -70,6 +72,34 @@ class RelayChecks(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Refuse):
             await link.start(ash.secret)
         self.assertEqual(len(calls), 3)
+
+    @patch('builtins.print')
+    def test_cards_need_comparison_and_a_fresh_identity(self, output):
+        ash, mira = temporary('Ash'), temporary('Mira')
+        card = signed_code(b'CRC2.', mira.owner, mira.signer).decode()
+        with patch('builtins.input', return_value=''):
+            self.assertIsNone(exchange_cards(ash))
+        self.assertFalse(ash.people)
+        with patch('builtins.input', side_effect=[card, 'wrong']), self.assertRaises(Refuse):
+            exchange_cards(ash)
+        self.assertFalse(ash.people)
+        with patch('builtins.input', side_effect=[card, comparison(mira.owner[1])]):
+            saved = exchange_cards(ash)
+        self.assertEqual(saved.peer, mira.owner)
+        self.assertEqual(ash.people, {mira.owner[1]:saved})
+        with self.assertRaises(Refuse):
+            review_card(ash, card)
+        with self.assertRaises(Refuse):
+            review_card(mira, card)
+        self.assertFalse(mira.people)
+
+    def test_site_rejects_a_card_signed_by_someone_else(self):
+        from cryptography.exceptions import InvalidSignature
+        ash, mira = temporary('Ash'), temporary('Mira')
+        wrong = signed_code(b'CRC2.', mira.owner, ash.signer).decode()
+        with self.assertRaises(InvalidSignature):
+            review_card(ash, wrong)
+        self.assertFalse(ash.people)
 
     def test_sites(self):
         for site in ('http://[::1]:8132', 'http://127.0.0.1:8012', 'http://localhost',

@@ -250,8 +250,9 @@ separate dependencies in their guides. interop/mail.py supplies helpers.
 Its optional desktop comparison needs the full repository.
 
 For live conversations with the browser, start with interop/live.md.
-The Python client implements the protocol separately and uses Chromium
-for WebRTC. It requires your own installation of the dependencies.
+The Python client uses Chromium for direct WebRTC and aiohttp for the
+optional site relay. You can exchange cards and use the relay without
+installing Chromium. Install dependencies as described in the guide.
 Run the offline Python checks with
     python3 -B -m unittest discover -s interop -p 'test_*.py'
 

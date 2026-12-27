@@ -1,4 +1,4 @@
-# The Forum 2.16.0 · Private beta
+# The Forum 2.16.1 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -45,7 +45,7 @@ Use a disposable profile. Follow [Move your browser profile](docs/first-conversa
 
 ## Two different programs
 
-On a trusted private network, have one consenting tester use the [Python terminal client](interop/live.md) and the other use the browser. Start from different identities. Stop once at comparison and check neither gained a contact. Try again, agree on a topic and reply to it. Disconnect, make separate changes offline, then reconnect and check each change appears once. Repeat from a group without creating a private contact. Never collect recovery keys, invitations or copies of the conversation. Mark this developer trial separately from ordinary first-use sessions.
+On a trusted private network, have one consenting tester use the [Python terminal client](interop/live.md) and the other use the browser. Start from different identities. Stop once at comparison and check neither gained a contact. Try again, agree on a topic and reply to it. Disconnect, make separate changes offline, then reconnect and check each change appears once. Repeat from a group without creating a private contact. If the site offers forwarding, repeat with **Exchange contact cards** on two fresh profiles. Confirm that declining leaves no contact or request. Ask each person which code verifies the card and which one approves the live connection. Check the private chat and group separately through the relay. Never collect recovery keys, invitations or copies of the conversation. Mark this developer trial separately from ordinary first-use sessions.
 
 ## One person, two screens
 

@@ -8,6 +8,8 @@ The Forum is the reference client. A display name, website address or icon grant
 
 Implement the [signed post](#public-room-posts) once. Then specify how peers agree on a room, its audience and a way to exchange those posts. This document covers desktop peers. The [browser peer](docs/browser-protocol.md) and [hosted board](docs/board-protocol.md) use the same signed post but different membership and transport rules. Sharing the format alone cannot join these networks. A linked browser controls an existing desktop member.
 
+The Forum 2.16.1 terminal exchanges signed browser contact cards and can choose the same optional relay without WebRTC. Both peers check the contact independently and approve each new session. Existing 2.16 browser clients need no protocol change. See [connecting through a private site](interop/live.md#connect-through-a-private-site).
+
 The Forum 2.16 adds an experimental [live browser relay](docs/browser-protocol.md#optional-live-relay) for consenting saved contacts or two members of one group on the same private site. It uses fresh approval, bounded inventory pages and the same signed records. Support is optional. Direct and file exchanges remain available.
 
 The Forum 2.15 adds a [separate Python client](interop/live.md) for live browser conversations. It implements signed descriptions, consent, pair and group inventories, and encrypted owner storage. A personal link carries chat and board only. An active group uses its own scoped link. The client uses Chromium for WebRTC and makes no change to the signed post or invitation formats.

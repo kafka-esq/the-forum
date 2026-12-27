@@ -1,6 +1,6 @@
 # Join a browser conversation from Python
 
-Two people can use different programs on the same private Wi-Fi. One can use the browser app. The other can use this terminal client to meet them for the first time, continue a chat or board, work offline and return. Two members of an existing group can also connect just that group while the organizer is away.
+Two people can use different programs. Meet directly over private Wi-Fi, or exchange contact cards and choose a trusted private site that offers forwarding. One can use the browser app. The other can use this terminal client to meet them for the first time, continue a chat or board, work offline and return. Two members of an existing group can also connect just that group while the organizer is away.
 
 This is a developer preview for fictional conversations. Use a trusted computer and a private terminal. The ordinary [browser guide](../docs/first-conversation.md) is the easier place to start with friends.
 
@@ -9,27 +9,30 @@ This is a developer preview for fictional conversations. Use a trusted computer 
 | Choice | What the other person can receive |
 | --- | --- |
 | Meet a new person | A name and public keys, local connection details, then a new chat and board once both approve |
+| Exchange contact cards | A nickname, public keys and proof, shared by you outside the app. Saving the card makes no connection. |
 | Open a saved contact | Missing posts in your private chat and board together, including offline changes |
 | Open an active group | Posts from that group only. Every member can read and forward them. This never creates a private contact. |
 | Work offline | No active connection. Your messages can travel when you connect later. |
 
-Each invitation and reply contains readable local connection information. Share them privately. The comparison step protects against approving a different connection by mistake. It cannot establish that a person is human or owns a particular name. Check the other person directly.
+Each direct invitation and reply contains readable local connection information. Share them privately. The comparison step protects against approving a different connection by mistake. It cannot establish that a person is human or owns a particular name. Check the other person directly.
 
 ## Set up
 
-Use a POSIX computer with Python 3.10+, a private local filesystem with advisory locks, the libsodium shared library, Python cryptography with the raw key APIs (40+) and Playwright for Python. Install Chromium through Playwright or set `CHROMIUM` to a trusted compatible executable. These packages are separate from the kit. Keep the browser sandbox enabled. Do not run as root.
+Use a POSIX computer with Python 3.10+, a private local filesystem with advisory locks, the libsodium shared library and Python cryptography with the raw key APIs (40+). The site route also requires aiohttp. For direct WebRTC only, install Playwright and Chromium or set `CHROMIUM` to a trusted compatible browser executable. Keep its sandbox enabled. Do not run as root. These packages are separate from the kit.
 
 From a source checkout, portable directory or protocol kit, the following example uses a new virtual environment. It downloads dependencies. Install libsodium using your system package manager if needed.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install 'cryptography>=40' playwright
-python3 -m playwright install chromium
+python3 -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4'
+# Also run these two commands if you want direct WebRTC.
+# python3 -m pip install playwright
+# python3 -m playwright install chromium
 python3 -B -m unittest discover -s interop -p 'test_*.py'
 ```
 
-Python implements the invitation format, signature and membership checks, approvals, history, storage and inventory exchange. A fresh blank Chromium page supplies the WebRTC data channel. It processes connection descriptions and readable frames. It never needs the signing secret, box secret or recovery key. The client loads no Forum website or JavaScript from the reference app. Both implementations currently rely on Chromium for the tested transport.
+Python implements the invitation format, signature and membership checks, approvals, history, storage and inventory exchange. A fresh blank Chromium page supplies the WebRTC data channel. It processes connection descriptions and readable frames. It never needs the signing secret, box secret or recovery key. The client loads no Forum website or JavaScript from the reference app. The site route runs in Python without a browser. It uses the same signing keys and rooms as the direct route.
 
 ## Choose one way to start
 
@@ -47,7 +50,23 @@ python3 -B interop/live.py import "$HOME/forum-trial" "/path/to/your-backup.crb"
 
 Use one active copy. An older profile can still act as you and can diverge. No device can revoke another copy of this key. The working file is `profile.crb` in the chosen directory. Losing the file or key can mean losing access. Do not put either in a shared, synced or web-served folder.
 
-## Talk live
+## Connect through a private site
+
+Use the same trusted private HTTPS site as the other person. The operator must enable forwarding in advance. For setup see [the operator guide](../docs/meet.md#optional-live-relay). A browser contact should keep the original site and browser profile.
+
+```sh
+python3 -B interop/live.py open "$HOME/forum-trial"
+```
+
+1. If you’re new to each other, choose **Exchange contact cards**. Share only the line starting with `CRC2.` privately. Never send the profile or recovery key. Have the other person send their own card. In the browser use **Exchange contact cards → Share my card**.
+2. Paste their card. Call each other or meet in person. Ask them to read their own comparison code. Check their name and enter the five groups. Both people should save the other person’s card. Enter alone leaves the new contact unsaved. Saving a card establishes no group membership.
+3. Choose **Connect via this site**. Existing contacts can select their chat and board or one current group and member. In the browser start from **Connect together** in that conversation. In the terminal type only the private site origin, for example `https://forum.example.test`. HTTP is limited to local testing on one computer. Do not paste a link from an invitation.
+4. Check the site. It sees both network addresses, timing and traffic volume. It can retain packets and serve modified browser code. Type `connect` only if you accept that. This starts a request even if the other person never turns up. Prefer direct or offline exchange if you do not want forwarding.
+5. Compare the **new session code** on both screens, independently of the site. Enter all five groups read by the other person. In the browser choose **The codes match**. If anything differs, cancel. Both people must approve before posts can sync. Keep both programs open.
+
+Use the same commands below for either route. On interruption reopen the saved profile and reconnect. The site holds no offline mail for this conversation. A copy report, a sent request and text in a local terminal are different from a message being read. The client never reconnects on its own.
+
+## Talk directly over Wi-Fi
 
 ```sh
 python3 -B interop/live.py open "$HOME/forum-trial"
@@ -75,9 +94,9 @@ Quit the terminal program first. Keep the working directory intact. In an empty 
 
 ## Limits and review
 
-- Manual codes only. No scan-free helper, waking a closed program, background sync, desktop community membership, website-board account or implied access to another service.
+- Direct links use manual codes. The site route supports encrypted forwarding for saved peers only. Neither route wakes a closed program, performs background sync, joins a desktop community or grants a website-board account.
 - Group creation, introductions, joining and leaving still require the browser. The terminal preserves pending invitations and departures. Its personal links carry no group invitations or posts.
 - One working profile per directory and one live connection per session. Every change replaces the encrypted file after writing a fresh encrypted copy. This favors small conversations. Full history rewrites cost more as the file grows. Browser backup limits apply, including 16 MiB and 20,000 posts. Keep space for two copies.
 - The key, messages and codes may appear on screen. Terminal capture, browser debugging, tracing, extensions and device access can disclose sensitive information. Do not record sessions. The client has not been independently audited.
 
-For the wire format read [browser protocol](../docs/browser-protocol.md). For file-only exchange see [Python offline client](pocket.md). The full repository includes [live protocol checks](../browser-tests/live-interop.py) and [interactive terminal checks](../browser-tests/live-terminal.py). They use disposable identities, simulated input and local WebRTC. Tests can supply loopback addresses on hosts with no network adapter. No test addresses are embedded in the client.
+For the wire format read [browser protocol](../docs/browser-protocol.md). For file-only exchange see [Python offline client](pocket.md). The full repository includes [live protocol checks](../browser-tests/live-interop.py) and [interactive terminal checks](../browser-tests/live-terminal.py). They use disposable identities, simulated input and local WebRTC. Tests can supply loopback addresses on hosts with no network adapter. No test addresses are embedded in the client. Separate checks cover new [cards](../browser-tests/relay-cards.py), [browser and Python](../browser-tests/relay-interop.py), [two terminals](../browser-tests/relay-terminal.py) and a [local HTTPS proxy](../browser-tests/relay-https.py).

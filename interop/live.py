@@ -12,8 +12,8 @@ from direct_wire import issue, read, comparison
 from live_rtc import Channel
 from live_store import create, install, now, unlocked
 from live_sync import Sync
-from mail import wire
-from pocket import Refuse, display, label, load, parse, require
+from mail import verify, wire
+from pocket import CARD, Refuse, display, label, load, parse, require, signed_code, unpack
 from travel import Group, PrivateParser, public_card, read_backup, recovery_key, validate
 
 
@@ -167,7 +167,42 @@ def pick(store):
     for group in store.rooms.values():
         if isinstance(group, Group):
             options.append(('Group only · ' + group.title(), group))
+    options.append(('Exchange contact cards', 'cards'))
     return choose('Choose a conversation', options)
+
+
+def review_card(store, text):
+    """Review the same signed card as the browser without writing a pin."""
+    require(type(text) is str and text.isascii() and 5 < len(text) < 4000,
+            'Paste a complete contact card.')
+    card, signature = unpack(text.encode(), b'CRC2.', CARD)
+    verify(card, card[1], signature)
+    remote = dict(zip(('id', 'name', 'box', 'proof'), card[1:]))
+    # Reuse the full identity proof, key agreement and contact limit checks.
+    contact = store.contact(remote)
+    return contact, remote
+
+
+def exchange_cards(store):
+    store.verify_current()
+    print('Send this signed contact card privately. It includes your name and public keys.')
+    print(signed_code(b'CRC2.', store.owner, store.signer).decode('ascii'))
+    print('Your comparison code', label(store.owner))
+    text = input('Paste their contact card, or Enter to finish > ').strip()
+    if not text:
+        return None
+    contact, remote = review_card(store, text)
+    if any(p.peer[2].casefold() == remote['name'].casefold() for p in store.people.values()):
+        print('Same name, different identity. Existing conversations will stay separate.')
+    print('Check directly with', label(contact.peer))
+    print('Ask them to read their own code to you by a trusted call or in person.')
+    entered = input('Enter the five groups from their card, or Enter to cancel > ')
+    require(entered.strip().upper() == comparison(contact.other),
+            'Codes differ or approval was cancelled. Nothing saved.')
+    store.attach(contact, remote)
+    print('Saved contact', label(contact.peer))
+    print('Ask them to check and save your card too. Nothing has been sent.')
+    return contact
 
 
 def target(store, contact, via_site=False):
@@ -341,6 +376,10 @@ def run(args):
     with unlocked(args.folder) as store:
         print('Signed in as', label(store.owner))
         contact = pick(store)
+        if contact == 'cards':
+            contact = exchange_cards(store)
+            if contact is None:
+                return
         route = choose('How would you like to continue?', [
             ('Connect together', 'direct'), ('Work offline', 'offline'),
             ('Connect via this site', 'site')]) if contact else 'direct'

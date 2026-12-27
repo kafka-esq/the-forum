@@ -23,6 +23,7 @@ At the 2.11 baseline the GitHub connector returned 28 commits back to the initia
 | qrcode-generator 2.0.4 and jsQR 1.4.0 | MIT and Apache-2.0 in [QR notices](qr-notices.md) and bundled client code |
 | TweetNaCl.js 1.0.3 | Unlicense text in the browser bundle, dependency directory and relevant distribution notices |
 | Node.js 26.15.1 in Linux x64 | Distribution licence and third-party notices copied as `NODE-LICENSE.txt` |
+| Terminal forwarding | [aiohttp](https://github.com/aio-libs/aiohttp/blob/master/LICENSE.txt) and its dependencies are separately installed for the optional Python relay. No Python package wheels are bundled. Review exact distribution notices before including any of them. |
 | Terminal transport and test environment | [Playwright Python](https://github.com/microsoft/playwright-python/blob/main/LICENSE) and [Chromium](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) are installed independently. Review the exact builds and bundled third-party terms before redistributing either. |
 | Python cryptography and libsodium | External dependencies. See [cryptography terms](https://github.com/pyca/cryptography/blob/main/LICENSE) and [libsodium terms](https://github.com/jedisct1/libsodium/blob/master/LICENSE). Review again before redistribution. |
 

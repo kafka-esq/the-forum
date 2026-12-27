@@ -12,7 +12,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.16.0
+## Start with The Forum 2.16.1
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -35,7 +35,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 
 **Building a different client?** A discussion site can group signed posts into topics and nested replies, choose how to sort them and give each community its own style. The [website kit](board/README.md) has one readable board per service. Readers can follow public sites individually and read their topics together. Shared discovery, content voting and server-to-server federation remain open. Community elections are separate from ranking posts.
 
-**Two programs can now share a live conversation.** The [Python terminal client](interop/live.md) can meet someone using the browser, post, reply, close, work offline and reconnect. In an existing group, two guests can sync only that group while the organizer is away. Python implements the protocol separately and uses Chromium for WebRTC. Group setup and membership decisions still use the browser. [Offline transfer](interop/pocket.md#continue-your-own-browser-conversations) remains available.
+**Two programs can now share a live conversation.** The [Python terminal client](interop/live.md) can meet someone using the browser, post, reply, close, work offline and reconnect. In an existing group, two guests can sync only that group while the organizer is away. Python implements the protocol separately. A direct WebRTC link uses Chromium. Two terminals or a terminal and browser can also [exchange contact cards and use the private relay](interop/live.md#connect-through-a-private-site). On this route Python needs no browser. Group setup and membership decisions still use the browser. [Offline transfer](interop/pocket.md#continue-your-own-browser-conversations) remains available.
 
 [Try it with someone](BETA.md) · [Two-device worksheet](docs/device-check.html) · [External review plan](docs/review.md) · [Founding constitution](CONSTITUTION.md) · [Open charter questions](research/charter-review.md) · [Protocol specification](PROTOCOL.md) · [Browser peers](docs/browser-protocol.md) · [Website boards](docs/board-protocol.md)
 
@@ -73,7 +73,7 @@ Choose a name. On the same private Wi-Fi, one person selects **Invite someone**,
 
 **Coming back after closing the app?** Open your saved chat or board on both devices. On the same private Wi-Fi, both choose **Connect together**. If you both see **Connect without scanning**, you can choose it to skip exchanging QR codes. [The optional site](docs/meet.md) sees both network addresses and timing. You can always use QR or text instead. Compare all five groups of the new code together before approving. There’s no directory or automatic search for people nearby.
 
-**Can’t connect directly?** On a [private site offering forwarding](docs/meet.md#optional-live-relay), both choose **Connect together → Connect via this site** and compare the full code. The site can observe addresses, timing and traffic volume. A personal connection carries your encrypted chat and board. For one existing group, connect inside that group. The option is off by default and requires two open browsers. For a first meeting, choose **Exchange contact cards** and verify each other’s codes first.
+**Can’t connect directly?** On a [private site offering forwarding](docs/meet.md#optional-live-relay), both choose **Connect together → Connect via this site** and compare the full code. The site can observe addresses, timing and traffic volume. A personal connection carries your encrypted chat and board. For one existing group, connect inside that group. The option is off by default and requires two open clients. For a first meeting, choose **Exchange contact cards** and verify each other’s codes first.
 
 If you’re online at different times, choose **More ways → Send encrypted file**. Your contact can open the file and send one back. For a first meeting without Wi-Fi, use **Connect without Wi-Fi** and verify each other’s cards. Keep the same browser profile and site. Clearing site data can erase your identity and history.
 

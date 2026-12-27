@@ -1,6 +1,6 @@
 # Independent review and field trials
 
-**Status for 2.16.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+**Status for 2.16.1** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
 
 ## Review materials
 
@@ -29,20 +29,20 @@ Map applicable web requirements to [OWASP ASVS 5.0](https://asvs.owasp.org/), mo
 
 ## Reproduce the local checks
 
-Use the portable directory, or install the locked dependencies in a clean checkout. The browser checks need Python, Playwright, Chromium, cryptography and libsodium. Use `CHROMIUM` for a specific executable. Run in a fresh private workspace.
+Use the portable directory, or install the locked dependencies in a clean checkout. The browser checks need Python, Playwright, Chromium, cryptography, aiohttp and libsodium. For HTTPS checks also install OpenSSL. Use `CHROMIUM` for a specific executable. Run in a fresh private workspace.
 
 ```sh
 node --test
 npm run build:web
 python3 -B interop/mail.py
 python3 -B -m unittest discover -s interop -p 'test_*.py'
-for check in live-interop live-terminal cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
+for check in live-interop live-terminal relay-terminal relay-interop relay-https relay-cards relay-host cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
 do
   python3 -B "browser-tests/$check.py" || exit 1
 done
 ```
 
-For upgrades pass the previous and current extracted website `web/` directories to `browser-tests/profile-upgrade.py`. Pass the previous and current Linux executable paths to `browser-tests/upgrade.py`. Chromium tests can supply loopback addresses when there is no local network. Record that condition separately. The cold start test supports `NATIVE_LAN=1` to suppress loopback assistance. A local Chromium process cannot establish whether Safari, physical cameras or hardware background policies work.
+For upgrades pass the previous and current extracted website `web/` directories to `browser-tests/profile-upgrade.py`. Pass the previous and current Linux executable paths to `browser-tests/upgrade.py`. Chromium tests can supply loopback addresses when there is no local network. Record that condition separately. The cold start test supports `NATIVE_LAN=1` to suppress loopback assistance. For a separate restart check run `python3 -B browser-tests/relay-host.py` with one of `chromium`, `firefox` or `webkit`. The test closes the host process, exits both browsers, starts them from disk with the server still absent and checks both offline edits after the same origin returns. Verify the HTTPS and client tests separately. Browser engines on hosted runners cannot establish whether Safari, physical cameras or hardware background policies work.
 
 ## Physical trials still required
 

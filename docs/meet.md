@@ -41,7 +41,7 @@ The /meet endpoint exchanges connection details only. It holds pending requests 
 
 ## Optional live relay
 
-**Off by default.** If a direct route is unavailable, a community operator can offer forwarding between two open browsers. It uses the same trusted private site and does not require WebRTC. There is no directory, offline inbox, notification or background connection. A saved contact on another origin cannot use this relay. Keep the original profile and origin. The terminal, linked desktop and static file do not provide this option.
+**Off by default.** If a direct route is unavailable, a community operator can offer forwarding between two open clients. It uses the same trusted private site and does not require WebRTC. There is no directory, offline inbox, notification or background connection. A saved contact on another origin cannot use this relay. Keep the original profile and origin. The [Python terminal](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md#connect-through-a-private-site) can choose this site explicitly. Its HTTPS client relies on machine trust and does not run the website. The linked desktop and static browser file do not offer this option.
 
 For a local trial stop the helper, then run the following from the website kit.
 

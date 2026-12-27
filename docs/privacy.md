@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.16.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.16.1 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -25,15 +25,17 @@ In an end-to-end encrypted conversation the intended participants still see the 
 
 ## Optional live forwarding in 2.16
 
-**Connect via this site** lets an operator forward encrypted conversation traffic between two open browsers. The operator can see both network addresses, approximate packet sizes, direction, intervals and when you stop. Repeated initial requests can be linked within a five-minute window. The first choice sends a request even if the other person never joins. The app will never switch to this route on its own. Both people must check the new code and approve before posts are exchanged.
+**Connect via this site** lets an operator forward encrypted conversation traffic between two open clients. The operator can see both network addresses, approximate packet sizes, direction, intervals and when you stop. Repeated initial requests can be linked within a five-minute window. The first choice sends a request even if the other person never joins. The app will never switch to this route on its own. Both people must check the new code and approve before posts are exchanged.
 
 A personal connection covers only that pair’s chat and board. Connecting inside one group covers posts in that group alone. Other authorized members can still receive copies later. Other open tabs can hold separate connections. Disconnect each one to stop sending. The helper has no offline inbox. An operator can retain traffic, deny service or replace the served app. Use fictional messages until the [experimental design](browser-protocol.md#optional-live-relay) and deployment have been independently assessed. To avoid forwarding, use a direct connection or pass encrypted files.
+
+The independent [Python terminal](../interop/live.md#connect-through-a-private-site) asks for a trusted origin each time. Check it before typing `connect`. The terminal makes no request merely to preview a card or display the address. It posts encrypted rounds to that site directly, without executing website code. No intermediary can be assumed to delete traffic. Group membership and local history remain sensitive even when passwords are absent.
 
 ## Using another client in 2.15
 
 [The terminal client](https://github.com/kafka-esq/the-forum/blob/main/interop/live.md) can hold the same identity as the browser. Keep one active copy. Its personal connection syncs your chat and board. A group connection shares just that group. Both users must approve a new session. Invitation details travel before approval.
 
-The working profile is encrypted with the recovery key. A new profile displays that key once. Protect the terminal, screen, scrollback, backups, browser runtime and all earlier copies. A blank Chromium page handles the live connection and can see its data. The client gives it no recovery key or private signing material. Keep tracing disabled. Use fictional messages until independent review.
+The working profile is encrypted with the recovery key. A new profile displays that key once. Protect the terminal, screen, scrollback, backups, browser runtime and all earlier copies. For a direct link a blank Chromium page handles WebRTC and can see its data. The client gives it no recovery key or private signing material. Keep tracing disabled. Use fictional messages until independent review.
 
 ## What changed in 2.13
 

@@ -208,7 +208,7 @@ The operator can correlate addresses, timing, sizes and identical first slots in
 5. **History.** Send `HAVE` inventories in pages of at most 128 IDs with an additional positive safe integer `page` starting at 1 and increasing across rooms and fresh inventories on this connection. Include a page for an empty room. Allow one page outstanding per direction. After processing the inventory and draining the missing-post requests, reply `{type:"NEXT",room,page}`. Advance only on the exact outstanding pair of room and page. A timed-out request can be retried at the next reconciliation. NEXT grants flow control only. Keep live announcements unnumbered and group adjacent announcements only within the same room. A new synchronization request during paging schedules one further pass. Direct transports retain their existing frames.
 6. **Stop.** Cancel all pending requests and discard the session on failure, disconnect, shutdown or loss of scope. Never reuse a slot after an interrupted transfer. Reconnect with a fresh exchange and both approvals. A previously connected peer may take a timeout to notice the loss.
 
-The helper forwards ciphertext, without durable storage. It can observe both addresses, correlate first slots for a five-minute window, estimate sizes and traffic direction, and interrupt traffic. A site able to replace the client could read its data. There is no independent review of this composition. Treat this as an experimental extension. Python and desktop clients do not implement it.
+The helper forwards ciphertext, without durable storage. It can observe both addresses, correlate first slots for a five-minute window, estimate sizes and traffic direction, and interrupt traffic. A site able to replace the client could read its data. There is no independent review of this composition. Treat this as an experimental extension. The independent Python terminal in 2.16.1 supports the same exchange and inventory pages, including connection to a 2.16 browser or another terminal. The terminal obtains the site from a user-entered origin on each attempt. It initiates no discovery requests or background connections. The linked desktop does not implement forwarding.
 
 ### Description handling
 
@@ -410,6 +410,16 @@ node bench/meet.mjs
 python3 -B browser-tests/relay.py
 python3 -B browser-tests/group-relay.py
 python3 -B browser-tests/relay-pages.py
+# New Python relay clients need aiohttp, cryptography and libsodium on POSIX.
+python3 -B browser-tests/relay-terminal.py
+python3 -B browser-tests/relay-interop.py
+python3 -B browser-tests/relay-cards.py
+# Linux, with a disposable local certificate from OpenSSL.
+python3 -B browser-tests/relay-https.py
+# Install the matching Playwright engines before these private browser trials.
+python3 -B browser-tests/relay-host.py chromium
+python3 -B browser-tests/relay-host.py firefox
+python3 -B browser-tests/relay-host.py webkit
 node bench/relay.mjs
 python3 -B browser-tests/groups.py
 python3 -B browser-tests/group-chat.py
