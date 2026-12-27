@@ -12,9 +12,9 @@ const denied = /helper connection is unavailable/;
 
 // Only locally approved handles can send. Passing an ordinary chat frame
 // through receive() must return false, including after a helper failure.
-function setup(t) {
+function setup(t, versions = [helperLinks, helperLinks, helperLinks], support = [false,false,false]) {
   const wires = [], changes = [0, 0, 0], take = [null, null];
-  const clients = changes.map((_, i) => helperLinks({onChange:() => changes[i]++}));
+  const clients = versions.map((factory, i) => factory({onChange:() => changes[i]++}));
   const [a, b, h] = clients;
   const drops = [new AbortController(), new AbortController()];
   const incoming = [], outgoing = [];
@@ -27,8 +27,8 @@ function setup(t) {
       const deliver = () => host ? client.receive(incoming[i], copy) : h.receive(outgoing[i], copy);
       return host && take[i] ? take[i](copy, deliver) : deliver();
     }
-    outgoing.push({...base, local:text(3), peer:text(i+1), send:f => pass(true, f)});
-    incoming.push({...base, local:text(i+1), peer:text(3), send:f => pass(false, f)});
+    outgoing.push({...base, timed:support[i], matching:true, local:text(3), peer:text(i+1), send:f => pass(true, f)});
+    incoming.push({...base, timed:support[2], matching:true, local:text(i+1), peer:text(3), send:f => pass(false, f)});
     h.attach(outgoing[i]);
     client.attach(incoming[i]);
   }
@@ -38,6 +38,78 @@ function setup(t) {
     return [a,b].map(c => c.use(c.offers()[0]));
   }
   return {a,b,h,drops,incoming,outgoing,wires,changes,take,connect};
+}
+
+for (const mode of ['meet', 'carry']) {
+  test('named ' + mode + ' keeps the offer period across a boundary without extending its deadline', async t => {
+    const clock = t.mock.method(Date, 'now', () => 599999);
+    const {a,b,h,wires,outgoing} = setup(t, undefined, [true,true,true]);
+    h.offer(outgoing, mode);
+    const x = a.use(a.offers()[0]);
+    clock.mock.mockImplementation(() => 600001);
+    const y = b.use(b.offers()[0]);
+    assert.equal(x.period, 1);
+    assert.equal(y.period, 1);
+    assert.equal(x.origin, y.origin);
+    assert.match(x.origin, /^https:\/\/help-[a-f0-9]{32}\.invalid$/);
+    for (const {frame} of wires) {
+      assert.deepEqual(frame, {type:'HELPOFFER', mode, sequence:1, lease:wires[0].frame.lease, period:1});
+    }
+    const finish = 599999 + (mode === 'meet' ? 60000 : 300000);
+    clock.mock.mockImplementation(() => finish - 1);
+    assert.ok(h.hosting());
+    clock.mock.mockImplementation(() => finish);
+    assert.equal(h.hosting(), null);
+    assert.ok(x.signal.aborted && y.signal.aborted);
+  });
+
+  test('matching support alone cannot change either named ' + mode + ' offer', t => {
+    for (const flags of [[false,true,true], [true,false,true], [false,false,true]]) {
+      const {connect,wires} = setup(t, undefined, flags);
+      const paths = connect(mode);
+      assert.equal(wires.length, 2);
+      assert.ok(wires.every(({frame}) => !Object.hasOwn(frame, 'period')));
+      assert.ok(paths.every(path => !Object.hasOwn(path, 'period')));
+    }
+  });
+}
+
+test('timed named offers reject unnegotiated, malformed and stale periods before use', t => {
+  const clock = t.mock.method(Date, 'now', () => 899999);
+  const frame = {type:'HELPOFFER', lease:'a'.repeat(32), mode:'carry', sequence:1};
+  const {a,incoming} = setup(t, undefined, [true,true,true]);
+  const legacy = setup(t);
+  legacy.a.receive(legacy.incoming[0], {...frame,period:2});
+  assert.deepEqual(legacy.a.offers(), []);
+  for (const period of [null,undefined,'2',2.5,NaN,Infinity,true,-1,0,4]) {
+    a.receive(incoming[0], {...frame, period});
+    assert.deepEqual(a.offers(), []);
+  }
+  // One period behind at receipt, then two behind before the click.
+  a.receive(incoming[0], {...frame,period:1});
+  const offered = a.offers()[0];
+  assert.ok(offered);
+  clock.mock.mockImplementation(() => 900001);
+  assert.throws(() => a.use(offered), denied);
+  assert.deepEqual(a.offers(), []);
+});
+
+if (process.env.FORUM_TEST_OLD_HELPER === '1') {
+  // Use a separately checked-out copy of the last matching client.
+  const {helperLinks:older} = await import('../.previous-helper/research/helper-links.mjs');
+  test('all eight old and new combinations exchange on both named routes', async t => {
+    for (const mode of ['meet','carry']) for (let mask=0;mask<8;mask++) {
+      const versions = [1,2,4].map(bit => mask & bit ? helperLinks : older);
+      const {connect,wires} = setup(t, versions, versions.map(v => v === helperLinks));
+      const [x,y] = connect(mode);
+      assert.equal(wires.length, 2);
+      for (const {frame} of wires) assert.equal(Object.hasOwn(frame,'period'), mask===7);
+      assert.equal(x.period, y.period);
+      assert.equal(x.origin, y.origin);
+      const received = await Promise.all([ask(x,0,1), ask(y,1,1)]);
+      assert.deepEqual(received, [text(2,72), text(1,72)]);
+    }
+  });
 }
 
 test('only trusted local handles, stable offers and one explicit hosting decision', t => {

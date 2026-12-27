@@ -51,8 +51,9 @@ Run with Python, Playwright, Chromium, Firefox and WebKit after building the web
 node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs
 node research/helper-load.mjs
 node research/match-load.mjs
-# The next check also needs the Python dependencies in interop/live.md.
+# Both checks need the Python dependencies in interop/live.md.
 node research/match-client.mjs
+node research/match-client.mjs --named
 python3 -Bu browser-tests/peer-help.py
 python3 -Bu browser-tests/helper-match.py
 python3 -Bu browser-tests/helper-choice.py
@@ -63,7 +64,9 @@ python3 -Bu browser-tests/bridge.py --mixed
 python3 -Bu browser-tests/bridge.py --mixed webkit
 ~~~
 
-- [Three profiles](../browser-tests/peer-help.py) uses two real WebRTC channels with loopback candidates. It checks withdrawal before use, the point at which offline posts sync, unsent drafts, traffic observed by River and a direct chat after River closes the browser context. Looking for sample text is a regression check. Independent security review is still needed.
+For the compatibility check, put the `research/` directory from [the previous trial](https://github.com/kafka-esq/the-forum/tree/a04d00ae0aa4d7a659caffaf4fe66c968ebbdb2a/research) under `.previous-helper/research/` and run `FORUM_TEST_OLD_HELPER=1 node --test research/helper-check.mjs`. This tries every combination of updated and older routing code for the volunteer and the two callers. All three need the update to share a time period on a named offer. Older combinations can still miss each other around a five-minute boundary.
+
+- [Three profiles](../browser-tests/peer-help.py) uses two real WebRTC channels with loopback candidates. For both a direct introduction and a carried chat it starts the first caller just before a five-minute boundary and the second just after it. It checks withdrawal before use, the point at which offline posts sync, unsent drafts, traffic observed by River and a direct chat after River closes the browser context. Looking for sample text is a regression check. Independent security review is still needed.
 - [Four profiles](../browser-tests/helper-match.py) uses three approved WebRTC links on one machine. An earlier unmatched request does not capture the route. Two people with clocks just either side of a five-minute boundary connect, compare, approve and exchange posts. The test also checks withdrawal and that the original links still work.
 - [Competing requests](match-load.mjs) simulates 600 independent offers to four contacts each, 3,000 peers in all. Forty offers run at a time using ordered in-memory links. In 150 circles nobody chose each other and no connection formed. In each of the other 450 offers a single pair connected despite other requests, competition between two pairs, or withdrawals and lost links. The pairs received 900 exact test payloads.
 - [Two helpers](../browser-tests/helper-choice.py) lets River and Jo offer separate routes to Ash and Mira. River withdraws while Ash reviews and Mira chooses. Ash sees the offer end. Mira’s list marks River’s offer as ended and moves focus to Cancel if River’s offer had focus. Both must choose Jo themselves and compare a fresh code.

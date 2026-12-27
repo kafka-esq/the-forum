@@ -10,6 +10,12 @@ This is the experimental browser extension on the [trial branch](https://github.
 4. The endpoints run the selected exchange with their own keys. Derive the normal exchange context for a named pair using the string formed from https://help- followed by the 32 lowercase hex digits of the offer label and .invalid as its origin, with no path or trailing slash. The room is empty. This string only separates sessions. Never resolve it or fetch it. Carry each exchange row through the chosen leg. A mismatch can time out or terminate the offer. Avoid revealing why.
 5. Require the fresh comparison and both READYs before delivering personal chat and board history. Do not negotiate membership, group posts, further help or site END on this inner link. Pair cancellation uses the outer offer. Never select a different person, service or transport automatically.
 
+## Named pairs across a time boundary
+
+Advertise numeric `helpPeriod` equal to 1 alongside `help` in the first approved personal READY. Ignore later capability changes. A helper supporting this extension includes the same `period` in both HELPOFFER frames when both contacts advertise it. This works for meet and carry. `helpMatch` alone is insufficient. If either contact lacks support, omit the field on both legs. Recipients still accept the original offer. Older combinations can miss one another if the callers start on opposite sides of a five-minute boundary.
+
+Use the integer floor of the helper’s Unix milliseconds divided by 300000 when making the offer. Reject a supplied period unless the helper advertised support and the value is a nonnegative safe integer within one period of the local clock. Check at receipt and again at use. Apply it only to the initial exchange and its transcript under the named offer’s origin. It cannot change the clock for signatures, ordinary sites, groups, expiry or traffic limits.
+
 ## First mutually requesting pair
 
 This optional extension adds numeric helpMatch equal to 1 alongside help in the first approved personal READY. Never upgrade a running link from a later announcement. A helper can offer a single carried route to three through eight distinct, compatible contacts. Confirm locally before sending. The offer carries no list. Its sequence uses the same per-link counter as a named offer.
@@ -27,7 +33,7 @@ Every row below has a type and a lease. The lease is the offer label, 16 random 
 
 | Type | Additional fields | Purpose |
 | --- | --- | --- |
-| HELPOFFER | mode, sequence | Volunteer to each recipient. Mode is meet or carry. Sequence increases independently on each ordered leg to suppress replay. |
+| HELPOFFER | mode, sequence, optional period | Volunteer to each recipient. Mode is meet or carry. Sequence increases independently on each ordered leg to suppress replay. |
 | HELPWINDOW | mode, sequence, period | Volunteer to selected contacts. Mode must be carry. |
 | HELPSEEK | slot | Caller to volunteer. Existing hello slot, 32 bytes in canonical unpadded base64url. |
 | HELPMATCH | None | Volunteer to each winner. Permit the first encrypted exchange. |
@@ -41,7 +47,7 @@ The [fragment codec](volunteer-frames.mjs) accepts up to 87,600 characters per c
 
 ## Independent client check
 
-From the source checkout, install the locked Node dependencies and the Python dependencies in the [terminal guide](../interop/live.md). Run `node research/match-client.mjs` with Python 3 on the path. The [JavaScript driver](match-client.mjs) and [Python endpoint](../browser-tests/match-peer.py) use disposable public key pairs, simulated trusted parents and the real encrypted exchange. Neither program loads a saved profile. Python passes the validated offer period to `Exchange.start`. The extra time input is restricted to personal match labels. Ordinary site exchanges continue to use local time.
+From the source checkout, install the locked Node dependencies and the Python dependencies in the [terminal guide](../interop/live.md). Run `node research/match-client.mjs` for a mutual request and `node research/match-client.mjs --named` for a named pair with Python 3 on the path. The [JavaScript driver](match-client.mjs) and [Python endpoint](../browser-tests/match-peer.py) use disposable public key pairs, simulated trusted parents and the real encrypted exchange. Neither program loads a saved profile. Python passes the validated offer period to `Exchange.start`. The time input is restricted to personal offers with the exact named or mutual request origin. Ordinary site exchanges continue to use local time.
 
 An ordered channel can batch READY and the first message together when the sender has already received approval. Process every item in order. A receiver must still check the binding and its own consent before accepting the first message. The check uses artificial application frames, not real signed posts, and covers one request at a time on the Python side. It is a wire example for developers. The [terminal client](../interop/live.py) has no user controls for this extension.
 
@@ -59,4 +65,4 @@ Each unmatched row waits up to 20 seconds. A slow start, a clock difference or a
 
 These are application limits. They exclude transport framing, retransmissions and traffic already on the original chats. There is no device-wide cap across different windows. A volunteer may still observe which two contacts are active together. Encryption cannot compel forwarding, honest deletion or accurate availability claims. An introduction limits the bytes the volunteer agrees to carry. The volunteer cannot inspect their encrypted purpose. No offline store, public route directory or general proxy is defined here.
 
-See the [ordered link adapter](helper-links.mjs), [matching rule](volunteer.mjs), [browser controls](../src/peer-help.js) [failure checks](helper-check.mjs) and [mutual request checks](match-check.mjs).
+See the [ordered link adapter](helper-links.mjs), [matching rule](volunteer.mjs), [browser controls](../src/peer-help.js), [failure checks](helper-check.mjs) and [mutual request checks](match-check.mjs).

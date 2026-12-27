@@ -224,6 +224,20 @@ class RelayChecks(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(slots.waiting)
         self.assertEqual(len(slots.requests), 4)
 
+    async def test_named_volunteer_uses_offer_period(self):
+        ash, mira = temporary('Ash'), temporary('Mira')
+        slots = Slots()
+        origin = 'https://help-' + 'a' * 32 + '.invalid'
+        a, b = [Exchange(origin, local.owner, peer.owner, '', slots.post)
+                for local, peer in ((ash, mira), (mira, ash))]
+        with patch('live_relay.time.time_ns', side_effect=[599999999999, 600000000001]):
+            first, second = await asyncio.wait_for(asyncio.gather(
+                a.start(ash.secret, helper_period=1),
+                b.start(mira.secret, helper_period=1)), 4)
+        self.assertEqual(first, second)
+        self.assertEqual(len(slots.requests), 4)
+        self.assertFalse(slots.waiting)
+
     async def test_volunteer_period_is_scoped_and_current(self):
         ash, mira = temporary('Ash'), temporary('Mira')
         helper = 'https://match-' + 'b' * 32 + '.invalid'
@@ -233,6 +247,8 @@ class RelayChecks(unittest.IsolatedAsyncioTestCase):
                 ('https://forum.example', '', period), (helper + '.example', '', period),
                 (helper, ash.owner[1], period), (helper, '', period-2), (helper, '', period+2),
                 (helper, '', str(period)), (helper, '', float(period)), (helper, '', True),
+                (helper.replace('match-', 'help-'), ash.owner[1], period),
+                (helper.replace('match-', 'help-'), '', period-2),
             ]:
                 send = Mock()
                 exchange = Exchange(site, ash.owner, mira.owner, scope, send)

@@ -10,6 +10,7 @@ export function helperLinks({onChange = () => {}} = {}) {
   const invalid = () => Error('This helper connection is unavailable.');
   const require = ok => { if (!ok) throw invalid(); };
   const period = () => Math.floor(Date.now()/300000);
+  const currentPeriod = value => Number.isSafeInteger(value) && value >= 0 && Math.abs(value-period()) <= 1;
   const modeOK = mode => mode === 'carry' || mode === 'meet';
   const idOK = id => typeof id === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(id);
   const exact = (obj, ...keys) => obj && Object.getPrototypeOf(obj) === Object.prototype &&
@@ -37,7 +38,9 @@ export function helperLinks({onChange = () => {}} = {}) {
     for (const [link, arm] of attached) if (!active(link)) arm.detach();
     host?.refresh();
     if (use?.clock.expired()) use.stop();
-    for (const item of offers.values()) if (item.clock.expired()) item.stop();
+    for (const item of offers.values()) {
+      if (item.clock.expired() || (item.period !== undefined && !currentPeriod(item.period))) item.stop();
+    }
   }
   // A browser pause can end the temporary route while the parent chat
   // survives. Keep the replay and burst counters until the parent closes.
@@ -93,7 +96,11 @@ export function helperLinks({onChange = () => {}} = {}) {
     // The first caller may choose the contact just before a five-minute
     // boundary. Fix the common hello period for this single, fresh offer.
     // Host and recipients still enforce independent real-time deadlines.
-    const timing = matching ? {period:period()} : {};
+    // A named offer must use one format for both recipients. A peer
+    // supporting the older matching extension may still need HELPOFFER
+    // without any extra fields.
+    const timed = matching || links.every(link => link.timed === true);
+    const timing = timed ? {period:period()} : {};
     const limits = mode === 'meet' ?
       {lifetimeMs:60000, maxRequests:6, maxWaiting:1, maxBytes:180000} : {};
     const life = new AbortController(), arms = new Map();
@@ -213,10 +220,12 @@ export function helperLinks({onChange = () => {}} = {}) {
   function invited(link, frame) {
     const {mode, lease, sequence} = frame;
     const matching = frame.type === 'HELPWINDOW';
-    if (matching && (link.matching !== true || mode !== 'carry' ||
-        !Number.isSafeInteger(frame.period) || Math.abs(frame.period-period()) > 1)) return;
+    const timed = Object.hasOwn(frame, 'period');
+    if (matching ? (link.matching !== true || mode !== 'carry' || !timed) :
+        (timed && link.timed !== true)) return;
+    if (timed && !currentPeriod(frame.period)) return;
     const arm = attached.get(link);
-    if (!exact(frame, 'type', 'lease', 'mode', 'sequence', ...(matching ? ['period'] : [])) || !modeOK(mode) ||
+    if (!exact(frame, 'type', 'lease', 'mode', 'sequence', ...(timed ? ['period'] : [])) || !modeOK(mode) ||
         !Number.isSafeInteger(sequence) || sequence <= arm.seen ||
         lease === host?.lease || lease === use?.lease || offers.has(link) || use?.link === link) return;
     arm.seen = sequence;
@@ -227,7 +236,7 @@ export function helperLinks({onChange = () => {}} = {}) {
     if (arm.arrivals.length >= 6 || arm.arrivals.filter(t => now - t < 5000).length >= 3) return;
     arm.arrivals.push(now);
     const view = Object.freeze(matching ? {link, mode, matching:true} : {link, mode});
-    const item = {view, link, mode, lease, stop, period:frame.period, clock:expires(mode, () => item.stop())};
+    const item = {view, link, mode, lease, stop, period:timed ? frame.period : undefined, clock:expires(mode, () => item.stop())};
     function stop(notify = true) {
       if (offers.get(link) !== item) return;
       offers.delete(link);
@@ -336,7 +345,7 @@ export function helperLinks({onChange = () => {}} = {}) {
     }
     const path = Object.freeze({
       origin:'https://' + (view.matching ? 'match-' : 'help-') + lease + '.invalid',
-      ...(view.matching ? {period:item.period} : {}),
+      ...(item.period !== undefined ? {period:item.period} : {}),
       exchange, signal:life.signal, stop:() => stop()});
     onChange();
     return path;

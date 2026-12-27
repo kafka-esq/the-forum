@@ -45,7 +45,7 @@ function updateHelper(p){
   const controller=p.supportStop=new AbortController();
   const link=Object.freeze({
     local:profile.id,peer:p.host.info().remote.id,authenticated:true,private:true,
-    matching:p.canMatch===true,signal:controller.signal,
+    matching:p.canMatch===true,timed:p.helpPeriod===true,signal:controller.signal,
     send:frame=>activeLink(p)&&!p.paused&&!controller.signal.aborted&&p.host.send(frame)
   });
   helpers.attach(link);

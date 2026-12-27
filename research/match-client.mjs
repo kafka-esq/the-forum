@@ -9,10 +9,12 @@ import nacl from 'tweetnacl';
 import {helperLinks} from './helper-links.mjs';
 import {createSiteLink} from '../src/site-link.mjs';
 
+const named = process.argv[2] === '--named';
+if (process.argv.length !== (named ? 3 : 2)) throw Error('Use node research/match-client.mjs [--named]');
 const encode = bytes => Buffer.from(bytes).toString('base64url');
 const id = () => encode(nacl.randomBytes(32));
 const check = ok => { if (!ok) throw Error('Unexpected trial state'); };
-const child = spawn('python3', ['-B','browser-tests/match-peer.py'], {
+const child = spawn('python3', ['-B','browser-tests/match-peer.py',...(named ? ['--named'] : [])], {
   cwd:fileURLToPath(new URL('../',import.meta.url)), stdio:['pipe','pipe','ignore']
 });
 const lines = createInterface({input:child.stdout, crlfDelay:Infinity});
@@ -40,12 +42,13 @@ function inspect(i, parent, frame) {
   check(Buffer.byteLength(text) <= 49152 && !text.includes('x'.repeat(80)) &&
     !text.includes('y'.repeat(80)) && !text.includes('eHh4'.repeat(20)) && !text.includes('eXl5'.repeat(20)));
   if (frame.type === 'HELPSEEK') {
-    check(!parent && !searches.has(i) && Object.keys(frame).sort().join() === 'lease,slot,type');
+    check(!named && !parent && !searches.has(i) && Object.keys(frame).sort().join() === 'lease,slot,type');
     searches.set(i, frame.slot);
     if (i === 2) stray.resolve();
   }
   if (frame.type === 'HELP1') {
-    check(i !== 2 && searches.get(0) && searches.get(0) === searches.get(1));
+    check(i !== 2);
+    if (!named) check(searches.get(0) && searches.get(0) === searches.get(1));
     if (!parent && frame.i === 1) fragments.add(i);
   }
   if (parent && i === 1 && frame.type === 'HELPSTOP') check(stopping);
@@ -75,7 +78,7 @@ async function run() {
   cards[1] = await contact.promise;
   write({contact:cards[0]});
   for (const [i, client] of clients.entries()) {
-    const common = {private:true, authenticated:true, matching:true, signal:new AbortController().signal};
+    const common = {private:true, authenticated:true, matching:true, timed:true, signal:new AbortController().signal};
     const deliver = (parent, frame) => {
       try {
         inspect(i, parent, frame);
@@ -95,7 +98,7 @@ async function run() {
     helper.attach(out);
     client?.attach(back);
   }
-  const offer = helper.available(arms);
+  const offer = named ? helper.offer(arms.slice(0,2), 'carry') : helper.available(arms);
   await turn();
   function endpoint(i, target, onFrame) {
     const path = clients[i].use(clients[i].offers()[0]);
@@ -118,9 +121,14 @@ async function run() {
     links.push(link);
     return link;
   }
-  const other = endpoint(2, 0, fail).start().then(fail, () => true);
-  await stray.promise;
-  check(offer.pair === null);
+  let other;
+  if (named) {
+    check(!clients[2].offers().length);
+  } else {
+    other = endpoint(2, 0, fail).start().then(fail, () => true);
+    await stray.promise;
+    check(offer.pair === null);
+  }
   const js = endpoint(0, 1, frame => {
     const fields = Object.keys(frame).sort().join();
     if (!ready) {
@@ -140,8 +148,10 @@ async function run() {
   await js.start();
   await Promise.all([other, gotBoth.promise, acknowledged.promise]);
   await turn();
-  check(offer.pair?.includes(arms[0]) && offer.pair.includes(arms[1]) &&
-    searches.get(2) !== searches.get(0) && fragments.size === 2);
+  const pair = named ? offer.links : offer.pair;
+  check(pair?.length === 2 && pair.includes(arms[0]) && pair.includes(arms[1]) && fragments.size === 2);
+  if (named) check(searches.size === 0);
+  else check(searches.get(2) !== searches.get(0));
   stopping = true;
   offer.stop();
   check(helper.hosting() === null);
@@ -150,7 +160,8 @@ async function run() {
 
 try {
   await Promise.race([run(), failed.promise]);
-  console.log('PASS JavaScript and Python matched, excluded a third search, compared bindings, exchanged two 39,000-byte payloads and stopped');
+  console.log('PASS JavaScript and Python', named ? 'used a named pair' : 'matched and excluded a third search',
+    'with identical bindings, two 39,000-byte payloads and a verified stop');
 } catch {
   process.exitCode = 1;
   console.error('Cross-language helper trial failed. Frames and key material omitted.');

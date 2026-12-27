@@ -194,7 +194,7 @@ async function startMeeting(p){
   }
   try{
     await book.meet(p.expected,p.scope,p.pinned,{
-      signal,helperOrigin:p.path?.origin,
+      signal,helperOrigin:p.path?.origin,helperPeriod:p.path?.period,
       exchange:async row=>{await verify();return p.path?p.path.exchange(row,signal):meetingRequest(row,signal);},
       offer:async()=>{await verify();return p.host.offer(profile);},
       answer:async code=>{await verify(code,'offer');return p.host.answer(code,profile);},

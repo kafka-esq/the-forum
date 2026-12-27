@@ -5,6 +5,7 @@ browser-tests/peer-help.py. Uses real ordered channels over the loopback fixture
 No test group, external site, imported identities or preapproved connection.
 """
 from base64 import urlsafe_b64decode
+from contextlib import contextmanager
 import json
 
 from playwright.sync_api import expect
@@ -131,6 +132,30 @@ def withdraw(host, ash, mira, room):
     print('PASS withdrawing before use invalidated both open offers without synchronization')
 
 
+@contextmanager
+def crossing(ash, mira):
+    # Both clocks advance normally. Only shift their starting point, after
+    # the original links and offer are established. Leave all real timers on.
+    edge, offset = ash.evaluate("""() => {
+        const now = Date.now(), edge = Math.floor(now / 300000) * 300000;
+        return [edge, edge - 5000 - now];
+    }""")
+    changed = []
+    try:
+        for page in ash, mira:
+            page.evaluate("""offset => {
+                const original = Date.now;
+                const shifted = () => original() + (Date.now === shifted ? offset : 0);
+                window.restoreClock = () => { Date.now = original; delete window.restoreClock; };
+                Date.now = shifted;
+            }""", offset)
+            changed.append(page)
+        yield edge
+    finally:
+        for page in changed:
+            page.evaluate('window.restoreClock()')
+
+
 def connect(host, ash, mira, room, previous=None):
     carrying = previous is None
     before = [meet.saved_events(page, room) for page in (ash, mira)]
@@ -145,18 +170,26 @@ def connect(host, ash, mira, room, previous=None):
             expect(mira.locator('#messages')).not_to_contain_text(LATER)
 
     offer(host, ash, mira, carrying)
-    # Put both choices in one five-minute window for the initial hello.
     separate()
-    ash.wait_for_function('Date.now() % 300000 < 294000')
-    first.enter(ash, SHEET % 'helper-use')
-    expect(mira.locator(SHEET % 'helper-use')).to_be_visible()
-    separate()
-    first.enter(mira, SHEET % 'helper-use')
-    for page, name in ((ash, 'Mira'), (mira, 'Ash')):
-        expect(page.locator('#matching')).to_be_visible(timeout=12000)
-        expect(page.locator('#sheet-title')).to_contain_text(name)
-        expect(page.locator('#sheet')).to_contain_text('Via River' if carrying else 'Introduced by River')
-        expect(page.locator('#relay-membership')).to_have_count(0)
+    count = """() => incoming[0].filter(text => {
+        const f = JSON.parse(text);
+        return f.type === 'HELP1' && f.n === 1 && f.i === 0;
+    }).length"""
+    sent = host.evaluate(count)
+    with crossing(ash, mira) as edge:
+        first.enter(ash, SHEET % 'helper-use')
+        host.wait_for_function(f'before => ({count})() > before', arg=sent, timeout=5000)
+        assert ash.evaluate('Date.now()') < edge, 'First hello missed the test boundary'
+        expect(mira.locator(SHEET % 'helper-use')).to_be_visible()
+        separate()
+        mira.wait_for_function('edge => Date.now() >= edge', arg=edge)
+        first.enter(mira, SHEET % 'helper-use')
+        for page, name in ((ash, 'Mira'), (mira, 'Ash')):
+            expect(page.locator('#matching')).to_be_visible(timeout=12000)
+            expect(page.locator('#sheet-title')).to_contain_text(name)
+            expect(page.locator('#sheet')).to_contain_text('Via River' if carrying else 'Introduced by River')
+            expect(page.locator('#relay-membership')).to_have_count(0)
+    print('PASS named', 'carry' if carrying else 'introduction', 'across a five-minute boundary')
     # Compare all five groups. Check the journal and the visible chat
     # before either approval and once again after only one approval.
     code = meet.approve(ash, mira, room, previous, separate)

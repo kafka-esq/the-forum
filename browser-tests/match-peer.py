@@ -34,13 +34,15 @@ def read():
 
 
 class Route:
-    def __init__(self):
+    def __init__(self, named):
+        self.named = named
         offer = read()
         self.lease = offer['lease']
         self.period = offer['period']
         assert re.fullmatch('[0-9a-f]{32}', self.lease)
         assert type(self.period) is int and abs(self.period - time.time_ns() // 300_000_000_000) <= 1
-        assert offer == dict(type='HELPWINDOW', lease=self.lease, sequence=1,
+        kind = 'HELPOFFER' if named else 'HELPWINDOW'
+        assert offer == dict(type=kind, lease=self.lease, sequence=1,
                              period=self.period, mode='carry')
         self.n = 0
         self.split_in = self.split_out = False
@@ -48,7 +50,7 @@ class Route:
     async def request(self, row):
         self.n += 1
         assert self.n <= 512
-        if self.n == 1:
+        if self.n == 1 and not self.named:
             send(dict(type='HELPSEEK', lease=self.lease, slot=row['slot']))
             assert read() == dict(type='HELPMATCH', lease=self.lease)
         raw = wire(dict(key=self.n, row=row)).decode('ascii')
@@ -85,8 +87,9 @@ async def run():
     peer = read()['contact']
     for field in ('id', 'box'):
         decode(peer[field], 32)
-    route = Route()
-    origin = 'https://match-' + route.lease + '.invalid'
+    assert sys.argv[1:] in ([], ['--named'])
+    route = Route(bool(sys.argv[1:]))
+    origin = ('https://help-' if route.named else 'https://match-') + route.lease + '.invalid'
     exchange = live_relay.Exchange(origin, (None, me['id'], None, me['box']),
                                    (None, peer['id'], None, peer['box']), '', route.request)
     binding, key = await exchange.start(secret.private_bytes_raw(), helper_period=route.period)

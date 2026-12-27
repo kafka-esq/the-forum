@@ -384,24 +384,31 @@ async function openPocket({onChange=()=>{}}={}) {
   // Never hold the store's write queue while waiting for the other person.
   // A temporary, shared context for this exchange. Never resolve it or
   // pass it to fetch. Ordinary meetings always use the current site.
-  function routeContext(room,helperOrigin){
-    if(helperOrigin===undefined)return location.origin;
-    if(room||!/^https:\/\/(?:help|match)-[0-9a-f]{32}\.invalid$/.test(helperOrigin))throw Error('Invalid route.');
-    return helperOrigin;
+  function routeContext(room,helperOrigin,period){
+    const invalid=()=>Error('Invalid route.');
+    if(helperOrigin===undefined){
+      if(period!==undefined)throw invalid();
+      return {origin:location.origin};
+    }
+    if(room||typeof helperOrigin!=='string'||!/^https:\/\/(?:help|match)-[0-9a-f]{32}\.invalid$/.test(helperOrigin))throw invalid();
+    if(period===undefined){
+      if(helperOrigin.startsWith('https://match-'))throw invalid();
+      return {origin:helperOrigin};
+    }
+    if(!Number.isSafeInteger(period)||period<0||Math.abs(period-Math.floor(Date.now()/300000))>1)throw invalid();
+    // Only the hello and its transcript share this period. Offer expiry,
+    // signed invitations, posts and transport timeouts keep their own clocks.
+    return {origin:helperOrigin,now:()=>period*300000};
   }
-  async function meet(id,room,pin,{signal,exchange,offer,answer,accept,helperOrigin}){
+  async function meet(id,room,pin,{signal,exchange,offer,answer,accept,helperOrigin,helperPeriod}){
     const approved=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
     return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
-      origin:routeContext(room,helperOrigin),signal,exchange,offer,answer,accept});
+      ...routeContext(room,helperOrigin,helperPeriod),signal,exchange,offer,answer,accept});
   }
   async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus,helperOrigin,helperPeriod}){
     const peer=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
-    const origin=routeContext(room,helperOrigin);
-    const matching=helperOrigin!==undefined&&origin.startsWith('https://match-');
-    if(matching?(!Number.isSafeInteger(helperPeriod)||Math.abs(helperPeriod-Math.floor(Date.now()/300000))>1):
-      helperPeriod!==undefined)throw Error('Invalid route.');
     return createSiteLink({me:requireMe(),peer,room,secret:boxSecret,nacl,
-      origin,signal,exchange,onFrame,onStatus,now:matching?()=>helperPeriod*300000:Date.now});
+      ...routeContext(room,helperOrigin,helperPeriod),signal,exchange,onFrame,onStatus});
   }
   async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');
