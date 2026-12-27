@@ -1,0 +1,47 @@
+name: Browser and terminal relay checks
+on:
+  push:
+    branches:
+      - trial/python-relay-client
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Prepare local browser build
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:web
+          python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
+          python -m playwright install chromium
+          python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
+      - name: Verify Python and JavaScript clients
+        run: |
+          python -B -m unittest discover -s interop -p 'test_*.py'
+          node --test test/site-link.test.mjs test/relay-inventory.test.mjs test/meet-server.test.mjs
+      - name: Exercise the installed website and Python kits on loopback
+        run: |
+          python -B packaging/build-portable.py
+          mkdir -p "$RUNNER_TEMP/kit"
+          unzip -q dist/*-protocol-kit.zip -d "$RUNNER_TEMP/kit"
+          unzip -q dist/*-website.zip -d "$RUNNER_TEMP/kit"
+          kit=$(echo "$RUNNER_TEMP"/kit/*-protocol-kit)
+          site=$(echo "$RUNNER_TEMP"/kit/*-website)
+          (cd "$kit" && sha256sum --quiet --check SHA256SUMS)
+          (cd "$site" && sha256sum --quiet --check SHA256SUMS)
+          python -Bu browser-tests/relay-terminal.py "$kit" "$site"
+          python -Bu browser-tests/relay-interop.py "$site/web" "$kit"
+          python -Bu browser-tests/relay.py
+          python -Bu browser-tests/live-interop.py "$site/web" "$kit"

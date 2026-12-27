@@ -69,8 +69,35 @@ class Session:
         else:
             answer = issue(self.store.profile, self.store.signer, self.channel.describe(remote['sdp']),
                            offer=remote, scope=self.scope)
-        self.contact, self.binding = contact, answer['digest']
-        self.expires = answer['expires']
+        self.binding, self.expires = answer['digest'], answer['expires']
+        self._prepare(contact, profile)
+        if not self.pending:
+            return answer['code']
+
+    def relay(self):
+        """Open the chosen route only for an existing contact or active group."""
+        require(self.expected and not self.closed and not self.pending and not self.sync,
+                'Choose an existing conversation first.')
+        if self.scope:
+            group = self.store.rooms.get(self.scope)
+            require(isinstance(group, Group) and self.expected in group.members,
+                    'Choose a member of this active group.')
+            peer = group.members[self.expected]
+        else:
+            require(self.expected in self.store.people, 'Choose a saved contact.')
+            peer = self.store.people[self.expected].peer
+        profile = dict(zip(('id', 'name', 'box', 'proof'), peer[1:]))
+        contact = self.store.contact(profile, self.expected, self.scope)
+        self.expires = now() + 900_000
+        try:
+            self.binding = self.channel.start(self.store.owner, peer, self.store.secret, self.scope)
+            self._prepare(contact, profile, paged=True)
+        except BaseException:
+            self.close()
+            raise
+
+    def _prepare(self, contact, profile, paged=False):
+        self.contact = contact
         allowed = [self.scope] if self.scope else contact.rooms.values()
         rooms = {r: [e for e in contact.posts if e['room'] == r] for r in allowed}
 
@@ -83,9 +110,7 @@ class Session:
                 self.notify(event)
 
         self.sync = Sync(self.binding, rooms, lambda frame: self.channel.send(wire(frame).decode()),
-                         attach, receive, self.scope)
-        if not self.pending:
-            return answer['code']
+                         attach, receive, self.scope, paged=paged)
 
     def compare(self):
         require(not self.closed and self.sync)
@@ -108,10 +133,16 @@ class Session:
 
     def poll(self):
         require(not self.closed and self.sync)
-        for raw in self.channel.poll():
-            require(isinstance(raw, str) and len(raw.encode()) <= 49152)
-            self.sync.receive(parse(raw.encode()))
-        self.sync.tick()
+        try:
+            if not self.sync.active:
+                require(self.expires > now(), 'The connection request expired.')
+            for raw in self.channel.poll():
+                require(isinstance(raw, str) and len(raw.encode()) <= 49152)
+                self.sync.receive(parse(raw.encode()))
+            self.sync.tick()
+        except Exception:
+            self.close()
+            raise
 
     def post(self, room, content, parent=None):
         require(not self.closed and self.sync and self.sync.active)
@@ -139,7 +170,7 @@ def pick(store):
     return choose('Choose a conversation', options)
 
 
-def target(store, contact):
+def target(store, contact, via_site=False):
     if contact is None:
         role = choose('Who starts?', [('I will send the invitation', True), ('I have their invitation', False)])
         return None, '', role
@@ -149,7 +180,8 @@ def target(store, contact):
         room = contact.room
     else:
         peer, room = contact.other, ''
-    print('Both choose Connect together in the same conversation. Use QR or text and open the text option.')
+    if not via_site:
+        print('Both choose Connect together in the same conversation. Use QR or text and open the text option.')
     return peer, room, store.owner[1] < peer
 
 
@@ -169,15 +201,46 @@ def exchange(session, first):
     if result:
         print('Send this reply privately')
         print(result)
+    confirm(session)
+
+
+def confirm(session, via_site=False):
     print('Compare all five groups directly with the other person.')
     print('Only this group will sync.' if session.scope else 'Your chat and board will sync.')
     print(session.compare())
-    session.approve(input('Enter the five groups they read back, or press Enter to cancel > '))
+    prompt = 'Enter the five groups they read back, or press Enter to cancel > '
+    if via_site:
+        print(prompt, end='', flush=True)
+        while not select.select([sys.stdin], [], [], 0.2)[0]:
+            session.poll()
+        text = input()
+    else:
+        text = input(prompt)
+    session.approve(text)
     print('Waiting for both approvals. Press Ctrl+C to stop.')
     while not session.sync.active:
         require(now() < session.expires, 'The invitation expired.')
         session.poll()
         time.sleep(0.04)
+
+
+def site_conversation(store, expected, scope):
+    from live_relay import Relay
+    print('Use a private site you already trust. Never enter a personal invitation or key.')
+    channel = Relay(input('Private site origin > '))
+    print('Selected site', channel.origin)
+    print('The site sees both network addresses, timing and traffic volume. It forwards encrypted messages.')
+    print('Only this group will sync.' if scope else 'Your chat and board will sync.')
+    require(input('Type connect to continue, or Enter to cancel > ').strip() == 'connect', 'Cancelled.')
+    print('Ask the other person to choose Connect via this site now. Press Ctrl+C to cancel.', flush=True)
+    session = Session(store, channel, expected, scope)
+    try:
+        session.relay()
+        confirm(session, via_site=True)
+        print('Via this site', channel.origin)
+        conversation(store, session.contact, session)
+    finally:
+        session.close()
 
 
 def conversation(store, contact, session=None):
@@ -278,10 +341,14 @@ def run(args):
     with unlocked(args.folder) as store:
         print('Signed in as', label(store.owner))
         contact = pick(store)
-        if contact and choose('How would you like to continue?',
-                              [('Connect together', False), ('Work offline', True)]):
+        route = choose('How would you like to continue?', [
+            ('Connect together', 'direct'), ('Work offline', 'offline'),
+            ('Connect via this site', 'site')]) if contact else 'direct'
+        if route == 'offline':
             return conversation(store, contact)
-        expected, scope, first = target(store, contact)
+        expected, scope, first = target(store, contact, via_site=route == 'site')
+        if route == 'site':
+            return site_conversation(store, expected, scope)
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw, launch(pw) as browser:
             page = browser.new_page()

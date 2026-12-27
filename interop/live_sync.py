@@ -15,6 +15,7 @@ from pocket import Refuse, require
 
 
 PAGE = 128
+MAX_PAGE = 2**53 - 1
 IN_FLIGHT = 16
 WAITING = 16384
 TIMEOUT = 20
@@ -50,9 +51,10 @@ class Sync:
     returning. The callbacks must raise on failure. Call tick() periodically.
     """
 
-    def __init__(self, binding, rooms, send, on_attach, on_event, scope=''):
+    def __init__(self, binding, rooms, send, on_attach, on_event, scope='', paged=False):
         self._binding = _identifier(binding)
         require(type(scope) is str and 1 <= len(rooms) <= 2)
+        require(type(paged) is bool)
         if scope:
             require(len(rooms) == 1 and scope in rooms, "Select only the approved group.")
         self._scope = scope
@@ -68,6 +70,12 @@ class Sync:
         self._next_reply = 0
         self._pending = {}
         self._waiting = OrderedDict()
+        # A site link has one inventory page in flight in each direction.
+        # Live post announcements share the link but carry no page number.
+        self._paged = paged
+        self._sending = self._sent_room = self._credit = None
+        self._sent_page = self._received_page = 0
+        self._again = False
 
     def _emit(self, frame):
         require(self._send(frame) is not False, "The connection could not send the update.")
@@ -95,11 +103,35 @@ class Sync:
             self.active = True
             self._inventory()
 
-    def _inventory(self):
+    def _pages(self):
+        # Snapshot one room at a time. New posts can arrive between NEXTs.
         for room, history in self._rooms.items():
             ids = list(history)
             for start in range(0, len(ids) or 1, PAGE):
-                self._emit(dict(type='HAVE', room=room, ids=ids[start:start + PAGE]))
+                yield dict(type='HAVE', room=room, ids=ids[start:start + PAGE])
+
+    def _inventory(self):
+        if not self._paged:
+            for frame in self._pages():
+                self._emit(frame)
+        elif self._sending is not None:
+            self._again = True
+        else:
+            self._sending = self._pages()
+            self._advance()
+
+    def _advance(self):
+        frame = next(self._sending, None)
+        if frame is None:
+            self._sending = self._sent_room = None
+            if self._again:
+                self._again = False
+                self._inventory()
+            return
+        require(self._sent_page < MAX_PAGE, 'Reconnect to resume this inventory.')
+        self._sent_page += 1
+        self._sent_room = frame['room']
+        self._emit(dict(frame, page=self._sent_page))
 
     def _pump(self, retry=False):
         now = monotonic()
@@ -119,6 +151,11 @@ class Sync:
             requests.setdefault(room, []).append(key)
         for room, ids in requests.items():
             self._emit(dict(type='WANT', room=room, ids=ids))
+        # A credit permits another page. Timed-out requests may be retried
+        # at the next reconciliation, so this never attests to delivery.
+        if self._credit and not self._pending and not self._waiting:
+            self._emit(self._credit)
+            self._credit = None
 
     @_action
     def tick(self):
@@ -156,7 +193,21 @@ class Sync:
             require(frame.keys() == {'type', 'room', 'event'})
             self._store(room, frame['event'], incoming=True)
             return
-        require(kind in ('HAVE', 'WANT') and frame.keys() == {'type', 'room', 'ids'})
+        fields = {'type', 'room', 'ids'}
+        if 'page' in frame:
+            page = frame['page']
+            require(self._paged and type(page) is int and 1 <= page <= MAX_PAGE,
+                    'Invalid inventory page.')
+            if kind == 'NEXT':
+                require(frame.keys() == {'type', 'room', 'page'})
+                # A stale or mismatched credit cannot advance this snapshot.
+                if self._sent_room == room and self._sent_page == page:
+                    self._advance()
+                return
+            require(kind == 'HAVE' and self._credit is None and page == self._received_page + 1,
+                    'Inventory out of order. Reconnect to try again.')
+            fields.add('page')
+        require(kind in ('HAVE', 'WANT') and frame.keys() == fields)
         require(type(frame['ids']) is list and len(frame['ids']) <= PAGE)
         ids = dict.fromkeys(_identifier(key) for key in frame['ids'])
         history = self._rooms[room]
@@ -173,6 +224,9 @@ class Sync:
             token = room, key
             if key not in history and token not in self._pending:
                 self._waiting[token] = None
+        if 'page' in frame:
+            self._received_page = page
+            self._credit = dict(type='NEXT', room=room, page=page)
         self._pump()
 
     @_action

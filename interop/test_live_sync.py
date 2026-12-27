@@ -33,7 +33,7 @@ class LiveSync(unittest.TestCase):
         self.attached = []
         self.stored = []
 
-    def open(self, rooms=None, scope='', ready=READY):
+    def open(self, rooms=None, scope='', ready=READY, paged=False):
         if rooms is None:
             rooms = {CHAT: [], BOARD: []}
 
@@ -41,7 +41,7 @@ class LiveSync(unittest.TestCase):
             verify(event)
             self.stored.append(event)
 
-        session = Sync(LINK, rooms, self.out.append, lambda: self.attached.append(True), persist, scope)
+        session = Sync(LINK, rooms, self.out.append, lambda: self.attached.append(True), persist, scope, paged)
         if ready:
             session.receive(ready)
             session.approve()
@@ -245,6 +245,11 @@ class LiveSync(unittest.TestCase):
         self.assertEqual(self.out[-1], dict(type='WANT', room=CHAT, ids=ids[16:]))
 
     def test_two_live_sessions_exchange_three_inventory_pages_and_late_parent(self):
+        for paged in (False, True):
+            with self.subTest(paged=paged):
+                self.exchange_posts(paged)
+
+    def exchange_posts(self, paged):
         outgoing = [deque(), deque()]
         histories = [[], []]
         posts = [post(n) for n in range(310)]
@@ -255,7 +260,7 @@ class LiveSync(unittest.TestCase):
                 verify(record)
                 histories[index].append(record)
             rooms = {CHAT: [] if index else posts, BOARD: [reply] if index else []}
-            return Sync(LINK, rooms, outgoing[index].append, lambda: None, store)
+            return Sync(LINK, rooms, outgoing[index].append, lambda: None, store, paged=paged)
 
         peers = [endpoint(0), endpoint(1)]
         for peer in peers:
@@ -278,6 +283,123 @@ class LiveSync(unittest.TestCase):
         drain()
         self.assertEqual(histories[1], posts + [parent])
         self.assertEqual(histories[0], [reply])
+
+    def test_relay_one_page_per_direction_for_large_known_histories(self):
+        # Only IDs are needed for two matching inventories, no post transfer.
+        ids = [digest([i]) for i in range(25000)]
+        rooms = {CHAT: [dict(room=CHAT, id=key) for key in ids]}
+        queues = [deque(), deque()]
+        peers = [Sync(LINK, rooms, q.append, lambda: None, self.fail, paged=True) for q in queues]
+        for peer in peers:
+            peer.approve()
+        for i, queue in enumerate(queues):
+            peers[1-i].receive(queue.popleft())
+        for page, index in enumerate(range(0, len(ids), 128), 1):
+            for i, queue in enumerate(queues):
+                frame = queue.popleft()
+                self.assertEqual(frame, dict(type='HAVE', room=CHAT, page=page, ids=ids[index:index+128]))
+                peers[1-i].receive(frame)
+            for i, queue in enumerate(queues):
+                frame = queue.popleft()
+                self.assertEqual(frame, dict(type='NEXT', room=CHAT, page=page))
+                peers[1-i].receive(frame)
+        self.assertFalse(any(queues))
+
+    @patch('live_sync.monotonic', return_value=0)
+    def test_relay_one_snapshot_at_a_time_with_stale_credits_and_resync(self, clock):
+        posts = [post(i) for i in range(256)]
+        ids = [p['id'] for p in posts]
+        session = self.open({CHAT: posts, BOARD: []}, ready=None, paged=True)
+        session.receive(READY)
+        self.assertFalse(self.out)
+        session.approve()
+        self.assertEqual(self.out, [dict(type='READY', binding=LINK, resume=1),
+                                    dict(type='HAVE', room=CHAT, page=1, ids=ids[:128])])
+        self.out.clear()
+        for t in (0, 5, 10):
+            clock.return_value = t
+            session.receive(dict(type='RESYNC', binding=LINK))
+        first = dict(type='NEXT', room=CHAT, page=1)
+        session.receive(dict(first, page=2))
+        session.receive(dict(first, room=BOARD))
+        self.assertFalse(self.out)
+        later = post(256)
+        session.publish(later)
+        self.assertEqual(self.out.pop(), dict(type='HAVE', room=CHAT, ids=[later['id']]))
+        previous = CHAT
+        for number, (room, batch) in enumerate([(CHAT, ids[128:]), (BOARD, []),
+                                               (CHAT, ids[:128]), (CHAT, ids[128:]),
+                                               (CHAT, [later['id']]), (BOARD, [])], 1):
+            session.receive(dict(first, page=number, room=previous))
+            session.receive(first)  # duplicate
+            self.assertEqual(self.out, [dict(type='HAVE', room=room, page=number+1, ids=batch)])
+            self.out.clear()
+            previous = room
+        session.receive(dict(first, room=BOARD, page=7))
+        session.receive(dict(first, room=BOARD, page=7))
+        self.assertFalse(self.out)
+
+    @patch('live_sync.monotonic', return_value=0)
+    def test_relay_wait_for_requests_and_live_updates_then_release_credit_on_timeout(self, clock):
+        session = self.open(paged=True)
+        posts = [post(i) for i in range(17)]
+        ids = [p['id'] for p in posts]
+        page = dict(type='HAVE', room=CHAT, page=1, ids=ids)
+        session.receive(page)
+        self.assertEqual(self.out, [dict(type='WANT', room=CHAT, ids=ids[:16])])
+        session.receive(dict(type='HAVE', room=BOARD, ids=[GROUP]))
+        for event in posts:
+            session.receive(dict(type='EVENT', room=CHAT, event=event))
+        wants = [f for f in self.out if f['type'] == 'WANT']
+        self.assertEqual(wants[1:], [dict(type='WANT', room=CHAT, ids=ids[16:]),
+                                    dict(type='WANT', room=BOARD, ids=[GROUP])])
+        self.assertFalse(any('page' in f for f in self.out))
+        self.assertEqual(self.stored, posts)
+        self.out.clear()
+        clock.return_value = 20
+        session.tick()
+        session.tick()
+        self.assertEqual(self.out, [dict(type='NEXT', room=CHAT, page=1)])
+        session.receive(dict(type='HAVE', room=BOARD, ids=[], page=2))
+        self.assertEqual(self.out[-1], dict(type='NEXT', room=BOARD, page=2))
+
+    def test_relay_group_page_waits_for_verified_commit(self):
+        event = post(7, GROUP)
+        page = dict(type='HAVE', room=GROUP, ids=[event['id']], page=1)
+        ready = dict(type='READY', binding=LINK, room=GROUP, resume=1)
+        for frame in (dict(type='NEXT', room=CHAT, page=1),
+                      dict(page, room=CHAT), dict(page, page=2),
+                      dict(type='EVENT', room=GROUP, event=dict(event, content='invalid'))):
+            session = self.open({GROUP: []}, GROUP, ready, paged=True)
+            session.receive(page)
+            self.assertEqual(self.out.pop(), dict(type='WANT', room=GROUP, ids=page['ids']))
+            with self.assertRaises(Refuse):
+                session.receive(frame)
+            self.assertFalse(session.active)
+            self.assertFalse(self.out + self.stored)
+        session = self.open({GROUP: []}, GROUP, ready, paged=True)
+        session.receive(page)
+        session.receive(dict(type='EVENT', room=GROUP, event=event))
+        self.assertEqual(self.stored, [event])
+        self.assertEqual(self.out[-2:], [dict(type='HAVE', room=GROUP, ids=page['ids']),
+                                         dict(type='NEXT', room=GROUP, page=1)])
+
+    def test_relay_invalid_paging_never_issues_credit(self):
+        page = dict(type='HAVE', room=CHAT, page=1, ids=[CHAT])
+        ack = dict(type='NEXT', room=CHAT, page=1)
+        bad = [dict(page, type='WANT'), dict(ack, ids=[]), dict(page, page=2),
+               dict(type='NEXT', room=CHAT), dict(page, ids=[CHAT, 'invalid'])]
+        for frame in (page, ack):
+            for number in (-1, 0, True, '1', 1.0, 2**53, None):
+                bad.append(dict(frame, page=number))
+        for paged, frames in ((False, [page, ack]), (True, bad)):
+            for frame in frames:
+                with self.subTest(frame=frame):
+                    session = self.open(paged=paged)
+                    with self.assertRaises(Refuse):
+                        session.receive(frame)
+                    self.assertFalse(session.active)
+                    self.assertFalse(self.out)
 
 
 if __name__ == '__main__':
