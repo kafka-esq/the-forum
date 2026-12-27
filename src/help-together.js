@@ -7,7 +7,7 @@ const teamLinks=()=>[...links.values()].map(p=>p.support).filter(teamFree);
 const teamRequests=()=>[...teamInbox.values()].filter(r=>r.ask&&!r.expired());
 const teamCurrent=row=>teamInbox.get(row.link)===row&&liveSupport(row.link)===row.link&&
   (row.ask?!row.expired():row.view===row.caller.review());
-const teamOffers=()=>[...teamInbox.values()].filter(row=>row.caller&&teamCurrent(row));
+const teamOffers=target=>[...teamInbox.values()].filter(row=>row.caller&&row.link.peer!==target&&teamCurrent(row));
 function teamReady(target,rows){
   return !!target&&target===current()?.peer&&!links.has(target)&&rows.length>=1&&rows.length<=3&&
     rows.every(row=>row.link.peer!==target&&teamCurrent(row));
@@ -63,15 +63,34 @@ function teamReceive(link,frame){
   helperChanged();
 }
 function teamMenu(){
-  const ask=teamRequests().length?button('helper-team-requests','Review help requests','secondary','people'):'';
-  return ask+(teamLinks().length>=2?button('helper-team-partner','Work with another helper','secondary','people'):'');
+  return '<div id="helper-requests" class="stack tight" aria-live="polite">'+
+    button('helper-team-requests','Review help requests','secondary','people')+
+    button('helper-team-partner','Work with another helper','secondary','people')+'</div>';
+}
+function refreshHelpMenu(){
+  const entry=$('helper-tab'),panel=$('helper-requests');
+  if(!entry&&!panel)return;
+  const waiting=teamRequests().length>0;
+  if(entry){
+    const [label,hint]=helpEntry(waiting);
+    const [title,sub]=entry.querySelectorAll('.cut');
+    if(title.textContent!==label)title.textContent=label;
+    if(sub.textContent!==hint)sub.textContent=hint;
+  }
+  if(!panel)return;
+  const [ask,partner]=panel.querySelectorAll('button');
+  const eligible=teamLinks().length>=2;
+  if((!waiting&&document.activeElement===ask)||(!eligible&&document.activeElement===partner))focusMeeting();
+  ask.hidden=!waiting;
+  partner.hidden=!eligible;
+  panel.hidden=!waiting&&!eligible;
 }
 function teamEnded(){
   sheet('Offer ended','<p role="status">A connection changed. Review the available choices again.</p>'+button('close','Done','primary'));
   dialog.querySelector('[data-act=close]').focus();
 }
 function refreshTeamSheet(){
-  if($('team-new')&&teamOffers().some(row=>!reviews.get($('team-new'))?.includes(row)))
+  if($('team-new')&&teamOffers(current()?.peer).some(row=>!reviews.get($('team-new'))?.includes(row)))
     $('team-new').textContent='Another offer arrived. Cancel and reopen to see all offers.';
   const item=reviews.get(dialog.querySelector('[data-act=helper-team-confirm]'));
   if(item&&!item.refresh())return teamEnded();
@@ -176,7 +195,7 @@ function teamContacts({link:bridge,request}){
     }});
 }
 function teamSearch(){
-  const target=current()?.peer,items=teamOffers().filter(row=>row.link.peer!==target);
+  const target=current()?.peer,items=teamOffers(target);
   if(!target||!items.length||pairing)return;
   teamPicker({title:'Find a connection with '+person(target)+'?',items,limit:3,
     lead:'<p>Ask them to choose <b>Find a connection</b> at the same time. Your lists can be different.</p><span id="team-new" role="status" class="sub"></span>',

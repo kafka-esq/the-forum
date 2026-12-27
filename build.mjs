@@ -45,7 +45,7 @@ function trialModule(name,symbol){
 }
 const trial=[trialModule('volunteer','openVolunteer'),trialModule('volunteer-frames','volunteerFrames'),
   trialModule('helper-links','{helperLinks,offerLookup}'),trialModule('pair-window','pairWindow'),
-  trialModule('guest-link','{guestCaller,guestCode}'),
+  trialModule('guest-link','{guestCaller,guestCode,readGuestTicket}'),
   trialModule('paired-helpers','{pairedCaller,pairedHelper}'),trialModule('path-choice','pathChoice')].join('\n');
 const client=file('src/client.html').replace('/*css*/',()=>file('src/client.css'))
  .replace('<!--valley-->',()=>file('src/valley.svg'));

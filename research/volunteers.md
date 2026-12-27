@@ -56,6 +56,14 @@ A private connection can recover on the same channel. Its temporary offer ends w
 
 Keep writing in the saved conversation. The connection status and available choices in conversation details update while the panel is open. **Try a helper** or **Find a connection** opens a review if someone has volunteered. Neither action by itself sends a request. Compare a fresh code before sharing.
 
+### Waiting for someone to help
+
+If you already have a live connection to another contact, open **More ways** in the chat you want to reconnect. You can leave this open while a mutual contact volunteers. An offer also appears on the screen after an unsuccessful connection. Choose the button showing how many offers of help you can review. If the offer ends, the app keeps your saved posts and unsent draft in place.
+
+This count comes from offers already received on this device. Looking sends no request and tells you nothing about whether your friend is online. You may see different offers, including ones meant for a different pair. Check with the volunteer before connecting. You still choose who can see the attempt and both friends compare a fresh code.
+
+If another volunteer asks you to work together, the **+** menu and **Help two people connect** screen can show the request while open. You have a minute to review it. Your checked names stay as you left them until you choose to open the request. Nothing accepts on your behalf.
+
 The [wake and interruption exercise](../browser-tests/helper-wake.py) changes a single browser’s reported connection state and advances the page clock while the test uses real ordered channels. It checks expired offers, a return that only one person requested, drafts, keyboard focus and use of the original connections. This cannot establish what happens after a phone suspends or kills the app.
 
 ## Offer help without picking the pair

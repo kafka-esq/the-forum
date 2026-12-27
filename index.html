@@ -166,6 +166,11 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .statusbar button{padding:.2rem;min-height:32px;font-size:.85rem;text-decoration:underline;text-underline-offset:.15em;flex-shrink:0}
 .ways,.qh-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.24rem .85rem}
 .ways{justify-content:center}.ways button{min-height:44px;flex-shrink:1}
+#helper-ribbon{display:contents}
+#helper-options{display:grid;grid-template-columns:minmax(0,1fr);align-items:center}
+#helper-options>*{grid-area:1/1}
+#helper-options button:disabled,#helper-options.offered #helper-notice span:first-child{visibility:hidden}
+#helper-notice span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ways button.primary{padding:.52rem .75rem;min-height:44px;text-decoration:none}
 #together-qr canvas{width:min(100%,48dvh);width:round(down,min(100%,48dvh),var(--qr-grid));height:auto;image-rendering:pixelated;display:block;margin:auto;border-radius:.45rem}
 #together-qr button{background:var(--tint);color:var(--high);padding:.4rem .65rem}
@@ -5098,7 +5103,7 @@ function paint(focus=false){
     '<button type="button" class="primary" data-act="together" data-key="'+esc(r.peer)+'" aria-label="Connect together">'+ic('qr')+
     '<span>Connect<span class="extra"> together</span></span></button>'+
     '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button>'+
-    (mode==='web'&&!DESKTOP?helperRoute():'')+'</div>';
+    (mode==='web'&&!DESKTOP?'<span id="helper-ribbon"></span>':'')+'</div>';
   else if(mode==='web'&&r?.peer){
     const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
     if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
@@ -5106,7 +5111,12 @@ function paint(focus=false){
   if(!DESKTOP&&mode==='web'&&(teamHost||helpers.hosting()))ribbon+=button('helper-open','Helping · Manage','','people');
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
-  if(mode==='web'&&!DESKTOP&&dialog.open)refreshHelperSetup();
+  if(mode==='web'&&!DESKTOP){
+    // A volunteer coming or going must not replace the button which
+    // opened More ways. The native dialog needs it to return focus.
+    if($('helper-ribbon'))refreshHelperRibbon();
+    if(dialog.open){refreshHelperSetup();refreshHelpMenu();refreshHelperOptions();}
+  }
   // Never let keystrokes continue into a different conversation after
   // navigation or removal of a room. A fresh selection is required.
   const composer=$('composer');
@@ -6315,7 +6325,14 @@ function receiveBox(label='Paste an invitation, card or update'){
     '<input type="file" id="pick-code" hidden accept=".txt,.commonroom,text/plain">';
 }
 function listenReceive(){
-  $('paste').onsubmit=e=>{e.preventDefault();handle(()=>inspectCode($('input-code').value));};
+  // Only an explicit paste or file selection can enter the guest picker.
+  // Never accept guest invitations in a site link or from another tab.
+  function review(input){
+    const code=String(input).trim();
+    if(!DESKTOP&&mode==='web'&&/^FGR?1\./.test(code))return guestPick(code);
+    return inspectCode(input);
+  }
+  $('paste').onsubmit=e=>{e.preventDefault();handle(()=>review($('input-code').value));};
   $('pick-code').onchange=e=>handle(async()=>{
     const f=e.target.files[0];if(!f)return;
     if(f.size>4194304)throw Error('This file is too large. Choose a Forum file.');
@@ -6323,7 +6340,7 @@ function listenReceive(){
     let code;
     try{code=await f.text();}
     catch{if(visible())throw Error('Couldn’t read this file. Choose it again.');return;}
-    if(visible()&&input.files[0]===f)await inspectCode(code);
+    if(visible()&&input.files[0]===f)await review(code);
   });
 }
 function pasteSheet(){

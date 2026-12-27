@@ -5,16 +5,57 @@ function closeGuest(){
   const g=pendingGuest;
   pendingGuest=null;
   g?.caller?.stop();
+  if(!dialog.open&&$('guest-step'))$('sheet-body').replaceChildren();
+  if(!dialog.open&&/^FGR?1\./.test($('input-code')?.value.trim()||''))$('input-code').value='';
 }
 dialog.addEventListener('close',()=>{if(!dialog.open)closeGuest();});
 // Keep the unsent input usable. Once a reply exists, retire it visibly.
 window.addEventListener('offline',()=>pendingGuest?.caller?.stop());
 window.addEventListener('pagehide',()=>{
-  if(pendingGuest?.step&&dialog.open&&pendingGuest.step===$('guest-step'))closeSheet();
+  if(dialog.open&&$('guest-step'))closeSheet();
   closeGuest();
 });
-function guestOpen(id){
-  if(!dialog.open||!relayAvailable()||!id||id!==current()?.peer||links.has(id)||pairing)return;
+// A guest invitation identifies a volunteer session, never the intended
+// friend. Even with one saved contact the person must choose explicitly.
+function guestPick(ticket){
+  if(!dialog.open||!$('paste'))return;
+  if(ticket.startsWith('FGR1.'))throw Error('This is a reply for the helper. Ask them for your invitation.');
+  try{readGuestTicket(ticket);}
+  catch{throw Error('Paste the full guest invitation or ask the helper for a new one.');}
+  if(!relayAvailable())throw Error('Open this invitation on your trusted Forum site with forwarding enabled.');
+  if(pairing||parts.length)throw Error('Finish or cancel the current exchange first.');
+  const owner=book,saved=profile?owner.contacts():[];
+  if(!saved.length)throw Error('First exchange and verify contact cards with the friend you want to reach.');
+  const contacts=saved.filter(c=>!links.has(c.id));
+  if(!contacts.length)throw Error('Your saved contacts are already connected.');
+  sheet('Who do you want to reach?',
+    '<div id="guest-step" class="stack"><p>Choose the friend you want to talk to. The helper sent you each a separate invitation.</p>'+
+    '<p class="sub">Choosing a chat stays on this device. Check the contact code if two names look alike.</p>'+
+    withContactLabels(contacts).map(c=>'<button type="button" class="tab guest-chat"><span class="pic">'+ic('chat')+'</span>'+
+      '<span class="fill break">'+groupName(c.name)+'<bdi dir="ltr" class="sub">'+shortKey(c.id)+'</bdi></span>'+ic('next')+'</button>').join('')+
+    button('close','Cancel','link')+'</div>');
+  const visible=watchStep();
+  let choosing=false;
+  dialog.querySelectorAll('.guest-chat').forEach((el,i)=>{
+    const peer=contacts[i];
+    el.onclick=()=>handle(async()=>{
+      if(choosing||!visible()||owner!==book)return;
+      choosing=true;
+      try{
+        await owner.checkSaved(peer.id,peer);
+        if(!visible()||owner!==book)return;
+        if(pairing||links.has(peer.id)||!relayAvailable())throw Error('The connection changed. Open the invitation again.');
+        try{readGuestTicket(ticket);}catch{throw Error('Ask the helper for a new invitation.');}
+        showBook();
+        showThread(owner.room(peer.id,'chat').id);
+        guestOpen(peer.id,ticket);
+      }finally{choosing=false;}
+    });
+  });
+  focusMeeting();
+}
+function guestOpen(id,ticket=''){
+  if((!dialog.open&&!ticket)||!relayAvailable()||!id||id!==current()?.peer||links.has(id)||pairing)return;
   closeGuest();
   const g=pendingGuest={id};
   const name=groupName(person(id));
@@ -93,4 +134,5 @@ function guestOpen(id){
         catch{if(field.isConnected&&currentStep()){field.focus();field.select();$('guest-copied').textContent='Copy the selected reply.';}}
       };
     });
+  $('guest-ticket').value=ticket;
 }

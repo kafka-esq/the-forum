@@ -160,6 +160,11 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .statusbar button{padding:.2rem;min-height:32px;font-size:.85rem;text-decoration:underline;text-underline-offset:.15em;flex-shrink:0}
 .ways,.qh-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.24rem .85rem}
 .ways{justify-content:center}.ways button{min-height:44px;flex-shrink:1}
+#helper-ribbon{display:contents}
+#helper-options{display:grid;grid-template-columns:minmax(0,1fr);align-items:center}
+#helper-options>*{grid-area:1/1}
+#helper-options button:disabled,#helper-options.offered #helper-notice span:first-child{visibility:hidden}
+#helper-notice span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ways button.primary{padding:.52rem .75rem;min-height:44px;text-decoration:none}
 #together-qr canvas{width:min(100%,48dvh);width:round(down,min(100%,48dvh),var(--qr-grid));height:auto;image-rendering:pixelated;display:block;margin:auto;border-radius:.45rem}
 #together-qr button{background:var(--tint);color:var(--high);padding:.4rem .65rem}

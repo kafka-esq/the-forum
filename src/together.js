@@ -7,7 +7,7 @@ function moreWays(){
   // Pin the choice to the message shown here. A later post from another
   // tab must never change what gets shared after someone reads the preview.
   const last=room.format==='chat'&&all.findLast(e=>e.room===room.id&&e.author===profile.id&&e.signature);
-  sheet('More ways to connect','<p class="break">With <bdi>'+esc(person(id))+'</bdi> at different times, pass an encrypted file privately. Drafts stay here.</p>'+
+  connectionOptions(id,'More ways to connect','<p class="break">To reach <bdi>'+esc(person(id))+'</bdi> later, send a file privately. Drafts stay here.</p>',
     (last?'<div class="stack tight"><p class="sub">Your last saved chat message</p>'+
       '<p class="break" dir="auto" data-message-room="'+esc(room.id)+'" data-message-preview="'+esc(last.id)+'">'+
       esc(last.content.length>140?last.content.slice(0,140)+'…':last.content)+'</p>'+
@@ -248,8 +248,8 @@ async function startMeeting(p){
 }
 function meetingFailed(p,reason){
   if(p.via){
-    sheet('Connection ended','<p role="alert">The temporary route is no longer available. Your saved messages stay here.</p>'+
-      '<p>Check with both people before trying another offer. You can also pass an encrypted file.</p>'+
+    connectionOptions(p.expected,'Connection ended','<p role="alert">The temporary route is no longer available. Your saved messages stay here.</p>'+
+      '<p>Check with both people before trying another offer. You can also pass an encrypted file.</p>',
       button('pack','Send an encrypted file','secondary','folder',p.expected)+button('close','Done','link'));
     return;
   }
@@ -258,7 +258,7 @@ function meetingFailed(p,reason){
       'Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.':
       'Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.';
     const problem='<p id="'+(p.relay?'relay':'meet')+'-problem" role="alert">'+advice+'</p>';
-    sheet(p.comparisonShown?'Connection ended':'Couldn’t connect',problem+(!p.relay&&relayAvailable()?siteChoice(p):'')+
+    connectionOptions(!p.scope&&p.expected,p.comparisonShown?'Connection ended':'Couldn’t connect',problem,(!p.relay&&relayAvailable()?siteChoice(p):'')+
       manualChoice()+(p.scope?button('group-connect','Try again','secondary','refresh',p.scope)+
         button('group-review','Share a group update','secondary','folder',p.scope):
         button('together','Try again','secondary','refresh',p.expected)+
@@ -268,7 +268,7 @@ function meetingFailed(p,reason){
     return;
   }
   const advice=p.comparisonShown?comparisonEnded:'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.';
-  sheet('Connection ended','<p>'+esc(reason||advice)+'</p>'+
+  connectionOptions(!p.scope&&p.expected,'Connection ended','<p>'+esc(reason||advice)+'</p>',
     (p.scope?button('group-connect','Try again','primary','refresh',p.scope)+
       button('group-review','Share a group update','secondary','folder',p.scope):
       button('together','Try again','primary','refresh',p.expected)+

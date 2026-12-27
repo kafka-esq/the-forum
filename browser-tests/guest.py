@@ -29,6 +29,26 @@ USE = SHEET % 'guest-use'
 TOPIC, REPLY = 'Plans for next month', 'Can we meet at the library again?'
 
 
+def open_guest(page, ticket, card, from_file=False):
+    ui.plus(page)
+    first.enter(page, SHEET % 'receive')
+    if from_file:
+        page.set_input_files('#pick-code', {'name':'invitation.txt', 'mimeType':'text/plain',
+                                             'buffer':(ticket+'\n').encode()})
+    else:
+        page.fill('#input-code', ticket)
+        first.enter(page, '#paste button')
+    expect(page.locator('#sheet-title')).to_have_text('Who do you want to reach?')
+    expect(page.locator('.guest-chat')).to_have_count(1)
+    expect(page.locator('.guest-chat .sub')).to_have_text(card[1])
+    expect(page.locator('#guest-ticket, #guest-reply')).to_have_count(0)
+    fits(page)
+    first.enter(page, '.guest-chat')
+    expect(page.locator('#guest-ticket')).to_be_visible()
+    assert page.input_value('#guest-ticket') == ticket
+    expect(page.locator('#guest-reply')).to_have_count(0)
+
+
 @contextmanager
 def volunteer(sites):
     # Comparisons can arrive in either order. Never log a private reply.
@@ -117,6 +137,24 @@ def check(users, sites):
         page.fill('#write', ui.DRAFTS[i])
     with volunteer(sites) as (send, receive):
         ticket, _ = receive('Invite 1', 'Invite 2')
+        ui.plus(ash)
+        first.enter(ash, SHEET % 'receive')
+        for code, hint in ((ticket+'!', 'full guest invitation'), ('FGR1.', 'reply for the helper')):
+            ash.fill('#input-code', code)
+            first.enter(ash, '#paste button')
+            expect(ash.locator('#problem')).to_contain_text(hint)
+            assert code not in ash.inner_text('#problem')
+            expect(ash.locator('.guest-chat')).to_have_count(0)
+        ash.keyboard.press('Escape')
+        expect(ash.locator('#input-code')).to_have_value('')
+        open_guest(ash, ticket, cards[1], from_file=True)
+        first.enter(ash, SHEET % 'guest-prepare')
+        expect(ash.locator('#guest-reply')).to_be_visible()
+        first.enter(ash, SHEET % 'close')
+        expect(ash.locator('#guest-step, #guest-reply')).to_have_count(0)
+        blocked()
+        assert not any(seen)
+        print('PASS generic invitation picker stays local, rejects bad tickets and clears cancelled replies')
         first.enter(ash, '#ribbon [data-act=more-ways]')
         first.enter(ash, SHEET % 'guest-open')
         ash.fill('#guest-ticket', ticket[:-2]+'!!')
@@ -141,9 +179,12 @@ def check(users, sites):
         assert tickets[0] != tickets[1]
         replies = []
         for page, ticket in zip(users, tickets):
-            first.enter(page, '#ribbon [data-act=more-ways]')
-            first.enter(page, SHEET % 'guest-open')
-            page.fill('#guest-ticket', ticket)
+            if page == mira:
+                open_guest(page, ticket, cards[0])
+            else:
+                first.enter(page, '#ribbon [data-act=more-ways]')
+                first.enter(page, SHEET % 'guest-open')
+                page.fill('#guest-ticket', ticket)
             first.enter(page, SHEET % 'guest-prepare')
             reply = page.locator('#guest-reply')
             expect(reply).to_be_visible()

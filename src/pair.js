@@ -149,7 +149,14 @@ function receiveBox(label='Paste an invitation, card or update'){
     '<input type="file" id="pick-code" hidden accept=".txt,.commonroom,text/plain">';
 }
 function listenReceive(){
-  $('paste').onsubmit=e=>{e.preventDefault();handle(()=>inspectCode($('input-code').value));};
+  // Only an explicit paste or file selection can enter the guest picker.
+  // Never accept guest invitations in a site link or from another tab.
+  function review(input){
+    const code=String(input).trim();
+    if(!DESKTOP&&mode==='web'&&/^FGR?1\./.test(code))return guestPick(code);
+    return inspectCode(input);
+  }
+  $('paste').onsubmit=e=>{e.preventDefault();handle(()=>review($('input-code').value));};
   $('pick-code').onchange=e=>handle(async()=>{
     const f=e.target.files[0];if(!f)return;
     if(f.size>4194304)throw Error('This file is too large. Choose a Forum file.');
@@ -157,7 +164,7 @@ function listenReceive(){
     let code;
     try{code=await f.text();}
     catch{if(visible())throw Error('Couldn’t read this file. Choose it again.');return;}
-    if(visible()&&input.files[0]===f)await inspectCode(code);
+    if(visible()&&input.files[0]===f)await review(code);
   });
 }
 function pasteSheet(){

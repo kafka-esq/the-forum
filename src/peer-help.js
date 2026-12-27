@@ -176,11 +176,14 @@ function helperEnded(p){
 }
 const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your chat, tap <b>Try a helper</b> and choose the offer from '+
   groupName(p.via)+' ('+offerLabel(p.offerNumber)+'). Keep both screens open.</p>';
+function helpEntry(waiting){
+  return teamHost||helpers.hosting()?['Manage help','Stop at any time']:
+    waiting?['Review help request','Someone you know is asking for help']:
+    ['Help two people connect','Experimental · One temporary route'];
+}
 function helperTab(){
   if(mode!=='web')return '';
-  return teamHost||helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
-    teamRequests().length?tab('helper-open','Review help request','Someone you know is asking for help','people'):
-    tab('helper-open','Help two people connect','Experimental · One temporary route','people');
+  return '<div id="helper-tab" aria-live="polite">'+tab('helper-open',...helpEntry(teamRequests().length),'people')+'</div>';
 }
 function helperStatus(hosted){
   if(hosted.matching&&!hosted.pair)return 'Waiting for two people to choose each other. Only the contacts you selected can use this offer.';
@@ -218,7 +221,7 @@ function helperSetup(extra){
       '<span class="sub"></span></span>'+ic('next')+'</button>';
   }).join('');
   const list=contacts.length>3?'<details><summary>Saved chats</summary>'+chats+'</details>':chats;
-  sheet('Help two people connect',extra+'<div id="helper-setup" class="stack">'+
+  sheet('Help two people connect','<div id="helper-setup" class="stack">'+
     '<p id="helper-progress" class="break" role="status"></p>'+
     '<div id="helper-choose" hidden>'+button('helper-open','Choose two people','primary','people')+'</div>'+
     '<p>Connect privately with each person in this tab. All three of you need the trial app. Keep the first chat connected while you start the second.</p>'+
@@ -229,7 +232,8 @@ function helperSetup(extra){
     tab('receive','Open an invitation or card','Scan, paste or open a file','arrive')+
     tab('exchange','Exchange contact cards',relayAvailable()?'Then connect via this site':'Save a contact for later','people')+
     '<p class="sub">Come back to <b>+ → Help two people connect</b> to make your offer. Ask both first. They’ll also need each other’s cards.</p>'+
-    button('close','Done','link')+'</div>');
+    extra+button('close','Done','link')+'</div>');
+  refreshHelpMenu();
   refreshHelperSetup();
   focusMeeting();
 }
@@ -251,7 +255,7 @@ function helperPanel(){
   if(available.length<2)return helperSetup(extra);
   const matchable=available.filter(link=>link.matching).length>=3;
   sheet('Help two people connect',
-    extra+(matchable?'<p>Pick two people, or choose up to eight and help the first two who ask for each other.</p>':
+    (matchable?'<p>Pick two people, or choose up to eight and help the first two who ask for each other.</p>':
       '<p>Ask both people first. They’ll each need the other’s contact card.</p>')+
     '<fieldset class="group-picker stack tight"><legend>'+(matchable?'Choose connected people':'Choose two connected people')+'</legend>'+
     available.map(link=>'<label class="row"><input type="checkbox" name="helper-person" value="'+esc(link.peer)+'"'+
@@ -265,7 +269,8 @@ function helperPanel(){
     button('helper-meet','Introduce only','secondary','people')+
     '<p>Across networks, carry encrypted traffic for up to five minutes. Budget 4 MiB plus overhead.</p>'+
     button('helper-carry','Carry messages','secondary','lock')+
-    button('helper-repeat','Allow one return','secondary','refresh')+'</div>'+button('close','Cancel','link'));
+    button('helper-repeat','Allow one return','secondary','refresh')+'</div>'+extra+button('close','Cancel','link'));
+  refreshHelpMenu();
   const inputs=[...dialog.querySelectorAll('[name=helper-person]')];
   const actions=[...dialog.querySelectorAll('[data-act=helper-carry],[data-act=helper-meet]')];
   const repeat=dialog.querySelector('[data-act=helper-repeat]');
@@ -322,10 +327,73 @@ function helpAgainButton(p){
     button('helper-again','Finish and ask to return','secondary','people');
 }
 function helperRoute(){
-  const offers=helpers.offers(current()?.peer);
-  const count=teamOffers().length;
+  const id=current()?.peer;
+  const offers=helpers.offers(id);
+  const count=teamOffers(id).length;
   return (offers.length?button('helper-route','Try a helper','','people'):'')+
     (count?button('helper-search','Find a connection · '+count+(count===1?' offer':' offers'),'','people'):'');
+}
+function refreshHelperRibbon(){
+  const region=$('helper-ribbon');
+  const before=region.contains(document.activeElement)&&document.activeElement.dataset.act;
+  replaceIfChanged('helper-ribbon',helperRoute());
+  if(before&&!region.contains(document.activeElement)){
+    const same=[...region.querySelectorAll('button')].find(b=>b.dataset.act===before);
+    (same||$('ribbon').querySelector('[data-act=more-ways]')).focus();
+  }
+}
+// Only count offers the device has already received. This view cannot
+// start a connection, even if a volunteer was replaced during review.
+function connectionOptions(target,title,lead,content){
+  if(!target||pairing||current()?.peer!==target||links.has(target)||!availableHelpers().length)
+    return sheet(title,lead+content);
+  // Reserve the same space for guidance and review so an incoming offer
+  // cannot move the message preview or a send button under a finger.
+  sheet(title,lead+'<div id="helper-options">'+
+    '<p id="helper-notice" role="status" tabindex="-1" class="sub">'+
+    '<span>No offers yet. A mutual contact connected to both of you can choose + → Help two people connect.</span>'+
+    '<span></span></p><button type="button" data-act="helper-options" class="secondary" disabled>'+
+    ic('people')+'<span>Review 1 offer of help</span></button></div>'+content);
+  const el=$('helper-options').querySelector('button');
+  reviews.set(el,{target,valid:watchStep()});
+  refreshHelperOptions();
+}
+function refreshHelperOptions(){
+  const panel=$('helper-options');
+  if(!panel)return;
+  const btn=panel.querySelector('button'),review=reviews.get(btn);
+  if(!review)return;
+  const {target,valid}=review;
+  const eligible=valid()&&!pairing&&!links.has(target)&&current()?.peer===target;
+  const count=eligible?helpers.offers(target).length+teamOffers(target).length:0;
+  const note=$('helper-notice');
+  const status=count?(count===1?'1 offer of help.':count+' offers of help.')+' Review privately on this device.':'';
+  const text=count>1?'Review '+count+' offers of help':'Review 1 offer of help';
+  if(btn.lastElementChild.textContent!==text)btn.lastElementChild.textContent=text;
+  if(note.lastElementChild.textContent!==status)note.lastElementChild.textContent=status;
+  panel.classList.toggle('offered',!!count);
+  if(!count&&btn===document.activeElement){
+    if(eligible)note.focus();
+    else focusMeeting();
+  }
+  btn.disabled=!count;
+  panel.hidden=!eligible;
+}
+function reviewHelperOptions(review){
+  const btn=$('helper-options')?.querySelector('button');
+  if(!dialog.open||!review||!btn||reviews.get(btn)!==review||btn.disabled||!review.valid())return;
+  const id=review.target;
+  if(pairing||links.has(id)||current()?.peer!==id)return;
+  const single=helpers.offers(id).length,teams=teamOffers(id).length;
+  if(single&&teams){
+    sheet('Review offers','<p>Choose the same option as '+groupName(person(id))+'.</p>'+
+      tab('helper-route','Try a helper','If you both know the same volunteer','people')+
+      tab('helper-search','Find a connection','If two volunteers are working together','people')+
+      button('close','Cancel','link'));
+    focusMeeting();
+  }else if(single)helperList(id);
+  else if(teams)teamSearch();
+  else refreshHelperOptions();
 }
 function helperChoice(offer,target,original=[]){
   const via=person(offer.link.peer);
@@ -358,6 +426,7 @@ function helperChoice(offer,target,original=[]){
 }
 function helperAction(action,review){
   if(action==='helper-open')return helperPanel();
+  if(action==='helper-options')return reviewHelperOptions(review);
   if(action==='helper-search')return teamSearch();
   if(action.startsWith('helper-team-'))return teamAction(action,review);
   const target=current()?.peer;

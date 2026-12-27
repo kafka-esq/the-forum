@@ -207,10 +207,16 @@ export function guestHost({nacl, onCompare, onActive, onClose}) {
     },
     approve:s.approve, stop:s.stop, refresh:s.refresh});
 }
-export function guestCaller({nacl, ticket, onCompare, onActive, onClose}) {
+// The invitation picker can check a ticket locally without starting a
+// session. Check again at preparation since the person may have waited.
+export function readGuestTicket(ticket) {
   const [until, room, peer] = parse(ticket, 'FG1', 3), expires = Number(until);
   check(/^[0-9]{13}$/.test(until) && expires > Date.now() && expires <= Date.now() + LIMIT + 60000 &&
     publicKey(room) !== publicKey(peer));
+  return {room, peer, expires};
+}
+export function guestCaller({nacl, ticket, onCompare, onActive, onClose}) {
+  const {room, peer, expires} = readGuestTicket(ticket);
   const s = session({nacl, room, expires, host:false, onCompare:(_,b) => onCompare(b), onActive, onClose});
   return Object.freeze({reply:['FGR1', peer, s.arms[0].box].join('.'),
     start:site => s.connect(0, peer, site), approve:b => s.approve([b]),

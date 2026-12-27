@@ -487,7 +487,7 @@ function paint(focus=false){
     '<button type="button" class="primary" data-act="together" data-key="'+esc(r.peer)+'" aria-label="Connect together">'+ic('qr')+
     '<span>Connect<span class="extra"> together</span></span></button>'+
     '<button type="button" data-act="more-ways" aria-label="More ways"><span>More<span class="extra"> ways</span></span></button>'+
-    (mode==='web'&&!DESKTOP?helperRoute():'')+'</div>';
+    (mode==='web'&&!DESKTOP?'<span id="helper-ribbon"></span>':'')+'</div>';
   else if(mode==='web'&&r?.peer){
     const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
     if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
@@ -495,7 +495,12 @@ function paint(focus=false){
   if(!DESKTOP&&mode==='web'&&(teamHost||helpers.hosting()))ribbon+=button('helper-open','Helping · Manage','','people');
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
-  if(mode==='web'&&!DESKTOP&&dialog.open)refreshHelperSetup();
+  if(mode==='web'&&!DESKTOP){
+    // A volunteer coming or going must not replace the button which
+    // opened More ways. The native dialog needs it to return focus.
+    if($('helper-ribbon'))refreshHelperRibbon();
+    if(dialog.open){refreshHelperSetup();refreshHelpMenu();refreshHelperOptions();}
+  }
   // Never let keystrokes continue into a different conversation after
   // navigation or removal of a room. A fresh selection is required.
   const composer=$('composer');

@@ -17,6 +17,8 @@ PICK = ui.SHEET % 'helper-team-pick'
 OK = ui.SHEET % 'helper-team-confirm'
 STOP = ui.SHEET % 'helper-team-stop'
 CLOSE = ui.SHEET % 'close'
+REQUESTS = ui.SHEET % 'helper-team-requests'
+ENTRY = '#helper-tab [data-act=helper-open]'
 TOPIC = 'Which hall can we book?'
 REPLY = 'The library has a room.'
 
@@ -27,16 +29,37 @@ def select(page, name):
     expect(item).to_be_checked()
 
 
-def offer(left, right, left_name, right_name):
+def ask(left, right_name, contact='Ash'):
     ui.manage(left)
     first.enter(left, ui.SHEET % 'helper-team-partner')
     left.locator(PICK).filter(has_text=right_name).press('Enter')
     expect(left.locator(OK)).to_be_disabled()
-    select(left, 'Ash')
+    select(left, contact)
     first.enter(left, OK)
     expect(left.locator('#team-phase')).to_contain_text('Waiting for the other helper')
-    ui.manage(right)
-    first.enter(right, ui.SHEET % 'helper-team-requests')
+
+def offer(left, right, left_name, right_name):
+    if right_name == 'Jo':
+        # A request may arrive while the volunteer is already choosing.
+        ui.manage(right)
+        choice = right.get_by_role('checkbox', name='Mira')
+        choice.uncheck()
+        choice.focus()
+        expect(right.locator(REQUESTS)).to_be_hidden()
+        ask(left, right_name)
+        expect(right.locator(REQUESTS)).to_be_visible()
+        expect(choice).to_be_focused()
+        expect(choice).not_to_be_checked()
+    else:
+        ui.plus(right)
+        right.locator(ENTRY).focus()
+        expect(right.locator(ENTRY)).to_contain_text('Help two people connect')
+        ask(left, right_name)
+        expect(right.locator(ENTRY)).to_contain_text('Review help request')
+        expect(right.locator(ENTRY)).to_be_focused()
+        first.enter(right, ENTRY)
+    expect(left.locator('#team-phase')).to_contain_text('Waiting for the other helper')
+    first.enter(right, REQUESTS)
     right.locator(PICK).filter(has_text=left_name).press('Enter')
     expect(right.locator(OK)).to_be_disabled()
     select(right, 'Mira')
@@ -44,6 +67,26 @@ def offer(left, right, left_name, right_name):
     for helper in (left, right):
         expect(helper.locator('#team-phase')).to_contain_text('Waiting for two people')
         fits(helper)
+
+
+def expiry(host, ash, mira, base):
+    observed = [meet.observe(page, base) for page in (host, ash, mira)]
+    legs = groups.setup(host, ash, mira, base)
+    ui.manage(ash)
+    expect(ash.locator('#helper-progress')).to_contain_text('1 of 2')
+    expect(ash.locator(REQUESTS)).to_be_hidden()
+    ask(host, 'Ash', 'Mira')
+    expect(ash.locator(REQUESTS)).to_be_visible()
+    ash.locator(REQUESTS).focus()
+    import_module('helper-wake').back_from_sleep(ash, 61000)
+    expect(ash.locator(REQUESTS)).to_be_hidden()
+    expect(ash.locator('#sheet-title')).to_be_focused()
+    expect(host.locator('#sheet-title')).to_have_text('Offer ended')
+    first.enter(ash, CLOSE)
+    first.open_room(ash, legs[0])
+    expect(ash.locator('#write')).to_have_value(groups.DRAFT)
+    assert not any(observed)
+    print('PASS a request appeared in setup, expired without approval and preserved the draft')
 
 
 def board_keys(page):
@@ -107,7 +150,14 @@ def check(river, ash, mira, base):
             return [user.evaluate('window.seeks') for user in users]
 
         offer(river, jo, 'River', 'Jo')
+        first.enter(ash, '#ribbon [data-act=more-ways]')
+        expect(ash.locator(ui.SHEET % 'helper-options')).to_have_text('Review 1 offer of help')
+        first.enter(ash, ui.SHEET % 'helper-options')
+        expect(ash.locator('[name=team-person]')).to_have_count(1)
+        expect(ash.locator(OK)).to_be_disabled()
+        first.enter(ash, CLOSE)
         offer(pat, tao, 'Pat', 'Tao')
+        print('PASS pending requests in both open menus and review of an available team from More ways')
         for user in users:
             expect(user.locator(SEARCH)).to_contain_text('2 offers')
             first.enter(user, SEARCH)
@@ -204,4 +254,5 @@ def check(river, ash, mira, base):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable assertions.')
+    groups.run(expiry)
     groups.run(check)
