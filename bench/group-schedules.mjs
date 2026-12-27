@@ -85,16 +85,40 @@ function run(slots, files) {
   return null;
 }
 
+// Sequential files: give one guest the roster, then wait to include their
+// decision in the other guest's roster. Only the first guest needs a final
+// copy. The last guest still has to return their decision to the organizer.
+// With a single inbox check, each arrival must be after the previous visit.
+function sequential(slots, first) {
+  const second = first === 2 ? 4 : 2;
+  const next = (bit, time) => {
+    if (time === null) return null;
+    const result = slots.findIndex((mask, i) => i > time && (mask & bit));
+    return result < 0 ? null : result;
+  };
+  const a = next(first, 0), b = next(second, 0);
+  if (a === null || b === null) return null;
+  const bothIntroduced = next(1, Math.max(a, b));
+  const firstJoined = next(1, next(first, bothIntroduced));
+  const bothJoined = next(1, next(second, firstJoined));
+  return next(first, bothJoined);
+}
+
 const simultaneous = visits('same', 1);
 const staggered = visits('separate', 1);
 invariant(run(simultaneous, false) === 0);
 invariant(run(simultaneous, true) === 60);
 invariant(run(staggered, false) === null);
 invariant(run(staggered, true) === 32);
+invariant(sequential(simultaneous, 2) === 84);
+invariant(sequential(staggered, 2) === 40);
+invariant(sequential(staggered, 4) === 44);
+invariant(sequential([1, 6, 1, 2, 1, 4, 1], 2) === null);
+invariant(sequential([1, 6, 1, 2, 1, 4, 1, 2], 2) === 7);
 
 const pairs = Array.from({length: count}, (_, i) => {
   const slots = visits('variable', (20260101 + Math.imul(i, 2654435761)) >>> 0);
-  return [run(slots, false), run(slots, true)];
+  return [run(slots, false), run(slots, true), sequential(slots, 2), sequential(slots, 4)];
 });
 function summary(route) {
   const times = pairs.map(pair => pair[route]).filter(t => t !== null).sort((a, b) => a - b);
@@ -102,5 +126,14 @@ function summary(route) {
   return {groups: count, completed: times.length, medianCompletedHours: percentile(.5),
     p90CompletedHours: percentile(.9)};
 }
+function compare(route) {
+  const both = pairs.filter(row => row[1] !== null && row[route] !== null);
+  return {...summary(route), comparedToParallel: {
+    earlier: both.filter(row => row[route] < row[1]).length,
+    same: both.filter(row => row[route] === row[1]).length,
+    later: both.filter(row => row[route] > row[1]).length
+  }};
+}
 console.log(JSON.stringify({days: horizon / 24, sameHours: [0, 60], separateHours: [null, 32],
-  variable: {direct: summary(0), files: summary(1)}}, null, 2));
+  variable: {direct: summary(0), files: summary(1), sequentialAFirst: compare(2),
+    sequentialBFirst: compare(3)}}, null, 2));
