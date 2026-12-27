@@ -35,7 +35,8 @@ async function dispatch(action,key,review){
     case 'appearance':return appearance();
     case 'accent':setPref('accent',key);appearance();return;
     case 'reset-appearance':prefs={...defaults};styleNow();storeSet('cr-appearance',null);return appearance();
-    case 'decline-invite':incoming=null;home();$('nickname').focus();return;
+    case 'continue-profile':return continueProfile(key);
+    case 'decline-invite':incoming=null;home();$('nickname')?.focus();return;
     case 'demo':if(pairing)dropPair(pairing);return previewRoom();
     case 'end-demo':return endDemo();
     case 'open':return showThread(key);
@@ -252,7 +253,12 @@ async function boot(){
   try{
     book=await openPocket({onChange(){
       if(mode!=='web'||repaintTimer)return;
-      repaintTimer=setTimeout(()=>{repaintTimer=null;if(mode==='web'&&profile&&book?.self())showBook();},120);
+      repaintTimer=setTimeout(()=>{
+        repaintTimer=null;
+        if(mode!=='web'||!book?.self())return;
+        if(profile)showBook();
+        else if($('register')&&!$('register').dataset.busy&&!dialog.open)home();
+      },120);
     }});
   }catch(e){home();fail(Error('This browser couldn’t open a local profile. Allow site storage and use a current browser on HTTPS or localhost. You can still try the example.'));return;}
   if(mode==='preview')return;

@@ -192,13 +192,17 @@ class Session:
         return event
 
 
-def choose(title, options):
-    print(title)
-    for i, (name, _) in enumerate(options, 1):
-        print(f'{i}. {name}')
-    answer = input('Number or Enter to cancel > ').strip()
-    require(answer.isdecimal() and len(answer) <= 5 and 1 <= int(answer) <= len(options), 'Cancelled.')
-    return options[int(answer)-1][1]
+def choose(title, options, *, retry=False):
+    while True:
+        print(title)
+        for i, (name, _) in enumerate(options, 1):
+            print(f'{i}. {name}')
+        answer = input('Number or Enter to cancel > ').strip()
+        if answer.isdecimal() and len(answer) <= 5 and 1 <= int(answer) <= len(options):
+            return options[int(answer)-1][1]
+        if not retry or not answer:
+            raise Refuse('Cancelled.')
+        print('Choose a number from the list or press Enter to cancel.')
 
 
 def pick(store):

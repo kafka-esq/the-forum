@@ -50,6 +50,38 @@ class OfflineSetup(unittest.TestCase):
             setup_session(self.a, '1', 'introduce')
         self.assertEqual(groups.status(self.a, self.a.data[6][0]), 'offer')
 
+    def test_bad_selection_and_file_retry_without_saving(self):
+        missing, invalid, other = (self.folder / name for name in ('missing', 'invalid', 'other'))
+        invalid.write_bytes(b'not a membership file')
+        other.write_bytes(files.pack(self.host, self.room, self.b.owner[1]))
+        self.a.commit = Mock()
+        text = setup_session(self.a, 'bad', '42', '2', str(missing), '2', str(invalid), '2', str(other), '')
+        self.assertEqual(text.count('Choose a number from the list'), 2)
+        self.assertIn('Could not read', text)
+        self.assertEqual(text.count('Could not verify'), 2)
+        self.assertNotIn('Tuesday', text)
+        self.a.commit.assert_not_called()
+        self.assertFalse(self.a.data[6])
+
+    def test_stale_profile_and_failed_import_are_fatal(self):
+        path = self.folder / 'offer'
+        path.write_bytes(files.pack(self.host, self.room, self.a.owner[1]))
+        stale = Refuse('Profile changed')
+        with patch.object(self.a, 'verify_current', side_effect=[None, stale, stale]):
+            with self.assertRaisesRegex(Refuse, 'Profile changed'):
+                setup_session(self.a, '2', str(path))
+        self.a.commit = Mock(side_effect=OSError('Write failed'))
+        with self.assertRaisesRegex(OSError, 'Write failed'):
+            setup_session(self.a, '2', str(path), 'save')
+        self.assertFalse(self.a.data[6])
+
+    def test_cancelled_recipient_and_path_never_pack(self):
+        with patch.object(files, 'pack') as pack:
+            setup_session(self.host, '1', 'send', '99', '1', '',
+                          '1', 'send', '2', 'confirm', '', '')
+            pack.assert_not_called()
+        self.assertFalse(list(self.folder.iterdir()))
+
     def test_parallel_rosters_and_two_final_files(self):
         for guest in self.guests:
             files.import_file(guest, files.pack(self.host, self.room, guest.owner[1]))

@@ -114,6 +114,18 @@ function home(){
   const invitation=incoming;
   const heading=invitation?
     (invitation.card?'Contact card from ':'Invitation from ')+'<bdi>'+esc(invitation.name)+'</bdi>':'Start a conversation';
+  const saved=book?.self();
+  if(saved&&!profile&&mode==='web'){
+    welcome('<div id="resume-profile" class="stack">'+
+      '<h1 class="break" tabindex="-1">'+(invitation?heading:'Welcome back')+'</h1>'+
+      '<p>This browser already has a profile. Continue only if it’s yours.</p>'+
+      (invitation?'<p class="sub">You’ll review this '+(invitation.card?'contact card':'invitation')+' before deciding.</p>':'')+
+      button('continue-profile','Continue as '+saved.name,'primary break','next',saved.id)+
+      (invitation?button('decline-invite','Decline','secondary'):'')+
+      '<p class="sub">Sharing this device? Use your own browser profile or a different browser.</p></div>');
+    if(!dialog.open)$('resume-profile').querySelector('h1').focus({preventScroll:true});
+    return;
+  }
   const description=invitation?
     (invitation.card?'Compare contact codes before adding each other.':
       'You’ll need the same Wi-Fi. Send a reply, then compare codes together.')+
@@ -139,7 +151,13 @@ function home(){
     const controls=[...$('client').querySelectorAll('button,input')];
     controls.forEach(el=>el.disabled=true);
     try{
-      await book.register(name);
+      try{await book.register(name);}
+      catch(error){
+        if(book.self()&&form.isConnected&&incoming===invitation&&mode==='web'&&!profile){
+          home();return;
+        }
+        throw error;
+      }
       if(!form.isConnected||incoming!==invitation||mode!=='web')return;
       profile=book.self();
       incoming=null;showBook();
@@ -149,4 +167,14 @@ function home(){
       controls.forEach(el=>el.disabled=false);
     }
   });};
+}
+async function continueProfile(id){
+  const panel=$('resume-profile'),invitation=incoming,owner=book;
+  if(!panel||mode!=='web'||profile||owner?.self()?.id!==id||dialog.open)return;
+  const saved=await owner.resumeProfile(id);
+  if(!panel.isConnected||mode!=='web'||profile||book!==owner||incoming!==invitation||dialog.open)return;
+  profile=saved;
+  incoming=null;
+  showBook();
+  if(invitation)await inspectCode(invitation.code);
 }

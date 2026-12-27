@@ -1,4 +1,5 @@
 """Terminal consent prompts. The caller holds the profile lock throughout."""
+from functools import partial
 from pathlib import Path
 import unicodedata
 
@@ -84,11 +85,25 @@ def _path(prompt):
 
 
 def _open(store, guided):
-    path = _path('Path to membership file, or Enter to cancel > ')
-    if not path:
+    try:
+        path = _path('Path to membership file, or Enter to cancel > ')
+        if not path:
+            return
+        code = load(path, files.FILE_LIMIT)
+    except (OSError, Refuse, ValueError, RuntimeError):
+        if not guided:
+            raise
+        print('Could not read that membership file. Check the path and choose the file again.')
         return
-    code = load(path, files.FILE_LIMIT)
-    info = files.preview(store, code)
+    try:
+        info = files.preview(store, code)
+    except Refuse:
+        if not guided:
+            raise
+        # A stale profile must abort the session. Only file selection can be retried.
+        store.verify_current()
+        print('Could not verify this membership file. Check the recipient, saved contact and group.')
+        return
     print('From', label(store.people[info['from']].peer))
     print('Group', display(info['name']), info['format'], info['id'])
     if not info['changed']:
@@ -158,6 +173,7 @@ def menu(store, choose, session=None, *, guided=False):
     """Stay open only for the dedicated offline setup command."""
     require(not guided or session is None)
     if guided:
+        choose = partial(choose, retry=True)
         print('Offline group setup. This profile stays unlocked until you finish.')
         print('Press Enter at Manage groups to close. Each confirmed change is saved as you go.')
     while True:

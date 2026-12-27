@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.19 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.19.1 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -19,6 +19,8 @@
 Keep both apps open. While **Reconnecting…** is showing, you can still post. If the same link returns, the apps check what each missed. If the link closes, use **Connect together**. Your contact stays saved.
 
 Your own posts start with **Saved here**. **Another copy reported** means at least one other profile reported having the post. It might be just one person in a group of three. Nobody has to open the message for that to happen. Select **Message options** for details.
+
+**Two tabs open?** If you create a profile in one while the other holds an invitation, the second tab offers **Continue as** with the saved name. Check that it’s yours before continuing. You still decide whether to accept the invitation. Declining keeps your saved profile. If the name belongs to someone else, open the original invitation in your own browser profile.
 
 ## Come back later
 

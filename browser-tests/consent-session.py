@@ -43,11 +43,11 @@ def run(kit, folder):
         return [*steps, ('Type confirm or press Enter to cancel > ', 'confirm'),
                 ('New membership file path, or Enter to cancel > ', str(folder / file))]
 
-    def receive(file, *, stale=False):
+    def receive(file, *, save=True):
         path = folder / file
         assert path.read_bytes().startswith(b'CRJ2.')
         steps = [(NUMBER, 'Open membership file'), ('Path to membership file, or Enter to cancel > ', str(path))]
-        if not stale:
+        if save:
             steps.append(('Type save or press Enter to cancel > ', 'save'))
         return steps
 
@@ -56,11 +56,18 @@ def run(kit, folder):
                  *send('Ash.offer', 'Ash'), (NUMBER, 'Waiting'), *send('Lee.offer', 'Lee'))
     assert host.count('Nothing was sent automatically') == 2
     for guest, other in (('Ash', 'Lee'), ('Lee', 'Ash')):
+        # Send a literal invalid number, then try a missing file and the other guest's file.
+        retry = [('or Enter to cancel > ', '999'), (NUMBER, 'Open membership file'),
+                 ('Path to membership file, or Enter to cancel > ', str(folder / 'missing')),
+                 *receive(other + '.offer', save=False)]
         # Cancelling must leave the offer pending. Select it again without unlocking.
-        text = visit(guest, *receive(guest + '.offer'), (BACK, ''), (NUMBER, 'Invitation'),
+        text = visit(guest, *retry, *receive(guest + '.offer'), (BACK, ''), (NUMBER, 'Invitation'),
                      (BACK, 'introduce'), *send(guest + '.intro'))
+        assert 'Choose a number from the list' in text and 'Could not read' in text and 'Could not verify' in text
+        assert text.count('Type save or press Enter') == 1
         assert '"Host"' in text and f'"{other}"' not in text
         assert text.count('Introduce yourself as') == 2 and 'Check everyone above' not in text
+    print('PASS menu typo, missing file and wrong recipient recovered without unlocking again')
     print('PASS both invitations in one visit, cancelled introductions and no early disclosure')
 
     first = visit('Host', *receive('Ash.intro'), *receive('Lee.intro'), *send('Ash.roster', 'Ash'))
@@ -77,7 +84,7 @@ def run(kit, folder):
 
     host = visit('Host', *receive('Lee.join'), *send('Ash.final', 'Ash'))
     assert 'Only guests still waiting' in host
-    ash = visit('Ash', *receive('Ash.final'), *receive('Ash.offer', stale=True), (NUMBER, 'Active'), (BACK, ''))
+    ash = visit('Ash', *receive('Ash.final'), *receive('Ash.offer', save=False), (NUMBER, 'Active'), (BACK, ''))
     assert 'Already up to date. Nothing changed.' in ash
 
     rooms = set()

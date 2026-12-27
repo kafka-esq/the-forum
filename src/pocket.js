@@ -604,6 +604,13 @@ async function openPocket({onChange=()=>{}}={}) {
   return {
     ...shared.api,...transfer,...localDrafts.api,
     self:()=>own,register:name=>run(()=>register(name)),sign,
+    // A welcome page can outlive registration or restoration in another tab.
+    // Check the saved identity again before displaying its conversations.
+    resumeProfile:id=>run(async()=>{
+      await refresh();
+      if(!id||own?.id!==id)throw Error('The saved profile changed. Reopen the app.');
+      return own;
+    }),
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),

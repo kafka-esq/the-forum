@@ -110,7 +110,7 @@ Once the organizer and both guests have verified their contact cards, use the gr
 python3 -B interop/live.py groups "$HOME/forum-trial"
 ```
 
-This keeps one profile unlocked for the session. Press Enter at the main group menu to finish before stepping away. Reopen the same directory next time. The original `open` command still offers **Manage groups** for a single visit.
+This keeps one profile unlocked for the session. You can retry a mistyped number or choose a different file from the menu. If a profile check or save fails, the session stops. Reopen the original profile and check its state before trying again. Press Enter at the main group menu to finish before stepping away. Reopen the same directory next time. The original `open` command still offers **Manage groups** for a single visit.
 
 Choose the group, type `send` and choose the recipient if asked. Check their identity and type `confirm` to write a new file. Use neutral filenames, keep them separate and send each file privately. The two public IDs are visible to anyone holding that file.
 
