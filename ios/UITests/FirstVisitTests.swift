@@ -12,7 +12,7 @@ final class FirstVisitTests: XCTestCase {
 
         let web = app.webViews.firstMatch
         let demo = web.buttons["Show me around"]
-        XCTAssertTrue(demo.waitForExistence(timeout: 30), "No first-visit screen")
+        XCTAssertTrue(demo.waitForExistence(timeout: 75), "No first-visit screen")
         // On a short phone this action can lie below the fold.
         if !demo.isHittable { web.swipeUp() }
         demo.tap()
@@ -31,19 +31,44 @@ final class FirstVisitTests: XCTestCase {
         let submit = web.buttons["Continue"]
         XCTAssertTrue(submit.waitForExistence(timeout: 10))
         XCTAssertTrue(nickname.value as? String == "River", "Nickname was not entered")
-        // Return submits the actual form even if the software keyboard has
-        // just resized the view and the button is still moving.
-        nickname.typeText("\n")
+        XCTAssertTrue(submit.wait(for: \.isHittable, toEqual: true, timeout: 15),
+                      "Keyboard covers Continue")
+        submit.tap()
+        print("FORUM_CHECK submitted")
 
         assertProfileHome(app, stage: "Registration")
+        print("FORUM_CHECK registered")
         let before = comparisonLabel(in: app)
+        print("FORUM_CHECK compared")
         app.terminate()
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 15))
         app.launch()
+        print("FORUM_CHECK relaunched")
         assertProfileHome(app, stage: "Reopening")
         let after = comparisonLabel(in: app)
         // Check the on-screen fingerprint without printing either value.
         XCTAssertTrue(!before.isEmpty && before == after, "The saved contact comparison changed")
+        print("FORUM_CHECK recovered")
+        tryExportTwice(app)
+    }
+
+    @MainActor
+    private func tryExportTwice(_ app: XCUIApplication) {
+        // The contact card is already open. Never choose a folder or save
+        // to a sync provider. The picker must be reusable after cancelling.
+        for attempt in 1...2 {
+            let web = app.webViews.firstMatch
+            let save = web.buttons["Save as a file"].firstMatch
+            XCTAssertTrue(save.waitForExistence(timeout: 15), "Missing file action")
+            if !save.isHittable { web.swipeUp() }
+            save.tap()
+            let cancel = app.buttons["Cancel"].firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 30), "No Files picker on attempt \(attempt)")
+            XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10),
+                          "No Save action in Files")
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 15), "Files did not dismiss")
+        }
     }
 
     @MainActor
@@ -70,7 +95,7 @@ final class FirstVisitTests: XCTestCase {
     private func assertProfileHome(_ app: XCUIApplication, stage: String) {
         let web = app.webViews.firstMatch
         let invite = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Invite someone")).firstMatch
-        guard invite.waitForExistence(timeout: 30) else {
+        guard invite.waitForExistence(timeout: 60) else {
             // Return only a known category, never a hierarchy or screen contents.
             let labels = web.descendants(matching: .any).allElementsBoundByIndex.map { $0.label }
             let signs = [

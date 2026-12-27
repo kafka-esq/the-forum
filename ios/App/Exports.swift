@@ -54,8 +54,12 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
                   suggestedFilename: String,
                   completionHandler: @escaping @MainActor @Sendable (URL?) -> Void) {
         guard download === current else { completionHandler(nil); return }
-        guard staged == nil, Self.allowedName(suggestedFilename),
-              response.expectedContentLength <= Self.maxBytes else {
+        guard response.expectedContentLength <= Self.maxBytes else {
+            completionHandler(nil)
+            fail(download, tooLarge: true)
+            return
+        }
+        guard staged == nil, Self.allowedName(suggestedFilename) else {
             completionHandler(nil)
             fail(download)
             return
@@ -81,8 +85,12 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
               presenter.presentedViewController == nil,
               let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
               info.isRegularFile == true, let count = info.fileSize,
-              count > 0, Int64(count) <= Self.maxBytes else {
+              count > 0 else {
             fail(download)
+            return
+        }
+        guard Int64(count) <= Self.maxBytes else {
+            fail(download, tooLarge: true)
             return
         }
         current = nil
@@ -106,10 +114,10 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
         if controller === picker { clear() }
     }
 
-    private func fail(_ download: WKDownload) {
+    private func fail(_ download: WKDownload, tooLarge: Bool = false) {
         guard download === current else { return }
         clear()
-        reportFailure()
+        reportFailure(tooLarge: tooLarge)
     }
 
     private func clear() {
@@ -121,11 +129,13 @@ final class Exports: NSObject, WKDownloadDelegate, UIDocumentPickerDelegate {
         }
     }
 
-    private func reportFailure() {
+    private func reportFailure(tooLarge: Bool = false) {
         guard let presenter, presenter.viewIfLoaded?.window != nil,
               presenter.presentedViewController == nil else { return }
+        let reason = tooLarge ? "This app can save a file up to 16 MiB. Keep your original profile."
+                              : "Check the space on this iPhone and try again."
         let notice = UIAlertController(title: "Couldn’t save the file",
-                                       message: "Check the space on this iPhone and try again.",
+                                       message: reason,
                                        preferredStyle: .alert)
         notice.addAction(UIAlertAction(title: "OK", style: .default))
         presenter.present(notice, animated: true)

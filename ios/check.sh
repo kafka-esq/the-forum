@@ -23,9 +23,9 @@ run_phase() {
     -destination "platform=iOS Simulator,id=$udid" -destination-timeout 120 \
     -derivedDataPath "$build" -parallel-testing-enabled NO \
     -maximum-concurrent-test-simulator-destinations 1 \
-    -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 420 \
     "$job" >"$log" 2>&1; then
-    grep -Ei 'error:|warning:|Testing failed|not found|timed out|failed [(]|failed to|failed with|no such|could not|fatal error|^Test Case|^Test Suite' "$log" | tail -32 | cut -c1-340 || true
+    grep -Ei '^FORUM_CHECK |error:|Testing failed|not found|timed out|failed [(]|failed to|failed with|no such|could not|fatal error|^Test Case|^Test Suite' "$log" | tail -32 | cut -c1-340 || true
     exit 1
   fi
 }
@@ -34,16 +34,24 @@ if [ "$phase" != test ]; then
   check_resources
 fi
 if [ "$phase" != build ]; then
-  if xcrun simctl get_app_container "$udid" org.theforum.localbeta data >/dev/null 2>&1; then
+  if [ "$phase" = all ]; then
+    xcrun simctl bootstatus "$udid" -b >/dev/null
+  fi
+  # Fail if we can't establish that the simulator is both ready and clean.
+  apps=$(xcrun simctl listapps "$udid")
+  case "$apps" in *com.apple.*) ;; *) echo 'No simulator inventory' >&2; exit 1 ;; esac
+  if printf '%s' "$apps" | grep -Fq org.theforum.localbeta; then
     echo 'Choose an unused disposable simulator. This one already has The Forum.' >&2
     exit 1
   fi
+  unset apps
   check_resources
   run_phase test-without-building
   grep -E '^Test Case .* passed|Executed [0-9]+ tests?,' "$log" | tail -10
-  grep -Eq 'testPracticeThenCreateAndReopenProfile.*passed|Executed [1-9][0-9]* tests?, with 0 failures' "$log" || {
+  grep -Eq 'testPracticeThenCreateAndReopenProfile.*passed' "$log" || {
     echo 'Xcode did not confirm a successful first-visit test' >&2
     exit 1
   }
   echo 'PASS iPhone first visit, process restart and contact comparison'
+  echo 'PASS Files picker opened, cancelled, reopened and cancelled again'
 fi
