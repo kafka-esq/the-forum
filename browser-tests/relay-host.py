@@ -64,11 +64,29 @@ def tab(page, selector):
     raise AssertionError('Could not reach the selected control by keyboard.')
 
 
+def check_frame(page):
+    # Both panes must stop at the outer curve, including the user footer.
+    before = page.viewport_size
+    try:
+        for width, height, rounded in [(1450, 840, True), (1449, 840, False), (1450, 839, False)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            corners = page.locator('#layout').evaluate("""frame => {
+                const {left, right, top, bottom} = frame.getBoundingClientRect();
+                const inside = (x, y) => frame.contains(document.elementFromPoint(x, y));
+                return [left+3, right-3].flatMap(x => [top+3, bottom-3].map(y => inside(x,y)));
+            }""")
+            assert corners == [not rounded] * 4, (width, height, corners)
+    finally:
+        page.set_viewport_size(before)
+    print('PASS both panes respect all four corners at the desktop breakpoint')
+
+
 def test(engine, root):
     with host() as (base, server):
         port = int(base.rstrip('/').split(':')[-1])
         with profiles(engine, root, base) as (a, b, seen):
             room, board, ids, _ = relay.start(a, b, seen, base)
+            check_frame(a)
             origin = base.rstrip('/')
             for page in (a,b):
                 assert page.evaluate('location.origin') == origin
