@@ -13,7 +13,15 @@ function slotOf(frame) {
 
 export function pairWindow({matcher,bridge,candidates,lease,write,retire,select,stop}) {
   const local=new Map(candidates.map(link=>[link,{}]));
-  const remote=new Set(), seen=new Set(), spent=new Set();
+  const remote=new Map(), seen=new Set(), spent=new Set();
+  function deadline() {
+    const wall=Date.now()+20000, mono=performance.now()+20000;
+    return ()=>Date.now()>=wall || performance.now()>=mono;
+  }
+  function activeRemote(slot) {
+    const expired=remote.get(slot);
+    return !!expired && !expired();
+  }
   let chosen, closed=false;
   function clear() {
     closed=true;
@@ -39,12 +47,15 @@ export function pairWindow({matcher,bridge,candidates,lease,write,retire,select,
     if (!matcher && entry.slot && !chosen) control('TWODROP',entry.slot);
   }
   function refresh() {
+    // A withdrawal can lag or disappear. A ticket from the other helper
+    // cannot be used or committed past its local receipt deadline either.
+    if (chosen && matcher && !activeRemote(local.get(chosen).slot)) return stop();
     for (const [link,entry] of local) {
       if (link.signal.aborted || entry.expired?.()) remove(link);
     }
   }
   function reserve(slot) {
-    if (chosen || closed) return;
+    if (chosen || closed || (matcher && !activeRemote(slot))) return;
     for (const [link,entry] of local) {
       if (entry.slot!==slot) continue;
       if (entry.expired() || link.signal.aborted) return stop();
@@ -56,7 +67,8 @@ export function pairWindow({matcher,bridge,candidates,lease,write,retire,select,
   }
   function commit(slot) {
     const entry=local.get(chosen);
-    if (!entry || entry.slot!==slot || entry.expired() || chosen.signal.aborted) return stop();
+    if (!entry || entry.slot!==slot || entry.expired() || chosen.signal.aborted ||
+        (matcher && !activeRemote(slot))) return stop();
     const winner=chosen;
     for (const link of local.keys()) if (link!==winner) remove(link);
     if (closed) return;
@@ -74,12 +86,11 @@ export function pairWindow({matcher,bridge,candidates,lease,write,retire,select,
     // Equal requests on the same side can never match one another.
     if (spent.has(slot)) return remove(link);
     spent.add(slot);
-    const wall=Date.now()+20000, mono=performance.now()+20000;
     entry.slot=slot;
-    entry.expired=()=>Date.now()>=wall || performance.now()>=mono;
+    entry.expired=deadline();
     entry.timer=setTimeout(()=>remove(link),20000);
     if (!matcher) control('TWOSEEK',slot);
-    else if (remote.has(slot)) reserve(slot);
+    else if (activeRemote(slot)) reserve(slot);
   }
   function receive(link,frame) {
     if (closed) return;
@@ -88,7 +99,7 @@ export function pairWindow({matcher,bridge,candidates,lease,write,retire,select,
     if (matcher && frame.type==='TWOSEEK') {
       if (seen.size>=4 || seen.has(slot)) return stop();
       seen.add(slot);
-      remote.add(slot);
+      remote.set(slot,deadline());
       reserve(slot);
     } else if (matcher && frame.type==='TWODROP') {
       if (!remote.delete(slot) || (chosen && local.get(chosen)?.slot===slot)) stop();

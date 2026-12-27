@@ -180,6 +180,47 @@ test('a stalled reservation expires even when timer callbacks have not run',asyn
   assert.equal(f.frames('TWO1').length,0);
 });
 
+test('a delayed withdrawal does not reserve an expired remote slot or displace a live pair',async t=>{
+  const clock=t.mock.method(Date,'now',()=>600000);
+  const f=pool(t);
+  await f.open();
+  f.blocked.add('TWODROP');
+  const expired=seek(f.choose(4),7,1);
+  await turn();
+  clock.mock.mockImplementation(()=>620000);
+  assert.equal(f.p.info().phase,'search');
+  assert.equal(await expired,false);
+  assert.equal(f.frames('TWODROP').length,1);
+  const stale=seek(f.choose(2),7,0);
+  await turn();
+  assert.equal(f.frames('TWOPICK').length,0);
+  f.release();
+  await turn();
+  assert.deepEqual(await Promise.all([stale,seek(f.choose(3),8,0),seek(f.choose(5),8,1)]),
+    [false,data(8,1),data(8,0)]);
+  f.m.stop();
+  await f.drained();
+});
+
+test('a confirmation cannot extend the earlier remote deadline even if the local request is fresh',async t=>{
+  const clock=t.mock.method(Date,'now',()=>600000);
+  const f=pool(t);
+  await f.open();
+  const first=seek(f.choose(4),7,1);
+  await turn();
+  f.blocked.add('TWOPICKED');
+  clock.mock.mockImplementation(()=>619000);
+  const last=seek(f.choose(2),7,0);
+  await turn();
+  assert.equal(f.frames('TWOPICKED').length,1);
+  clock.mock.mockImplementation(()=>620001);
+  f.release();
+  await f.drained();
+  assert.deepEqual(await Promise.all([first,last]),[false,false]);
+  assert.equal(f.frames('TWOCOMMIT').length,0);
+  assert.equal(f.frames('TWO1').length,0);
+});
+
 test('one malformed search, one dropped candidate and one stale offer leave the rest usable',async t=>{
   const f=pool(t);
   await f.open();

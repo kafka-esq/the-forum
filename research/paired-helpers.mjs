@@ -276,7 +276,7 @@ export function pairedHelper({contact, contacts, bridge, role}) {
       }
       return true;
     }
-    if (frame.lease!==lease || (source===contact && !offered)) return true;
+    if (frame.lease!==lease || (source!==bridge && !offered)) return true;
     try {
       if (phase==='search' && (source!==bridge || frame.type!=='TWOSTOP')) search.receive(source,frame);
       else if (frame.type==='TWOSTOP') stop(source);

@@ -17,7 +17,7 @@ Each person chooses a particular offer and saved contact. There is no background
 
 ## How the search ends
 
-The [search controller](pair-window.mjs) takes one request per selected connection. The existing [caller exchange](../src/site-link.mjs) derives the first slot using the saved contact, the shared period and the origin `https://two-match-<lease>.invalid`. This is a session label only. The caller sends just the slot and offer label with the request type. It holds the first encrypted packet locally for up to 20 seconds including confirmation. Only opposite sides can match.
+The [search controller](pair-window.mjs) takes one request per selected connection. The existing [caller exchange](../src/site-link.mjs) derives the first slot using the saved contact, the shared period and the origin `https://two-match-<lease>.invalid`. This is a session label only. The caller sends just the slot and offer label with the request type. It holds the first encrypted packet locally for up to 20 seconds including confirmation. Each volunteer independently limits the time a request can be used to 20 seconds from receipt, even if a withdrawal notice is delayed. Only opposite sides can match.
 
 - An unused caller can leave without cancelling another pair. A spent slot stays spent. Losing either volunteer ends the offer.
 - River reserves the first matching request. Jo confirms the same slot against a live caller. River then commits. Losing a selected caller during this exchange ends the offer. A late reply cannot choose a replacement.
