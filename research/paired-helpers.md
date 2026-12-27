@@ -24,6 +24,10 @@ The [search controller](pair-window.mjs) takes one request per selected connecti
 - Keep the original channels, lease, period and deadlines. Both helpers check that the first packet from each caller uses the selected slot and is a 72-byte opening packet. Existing forwarding limits apply.
 - Separate search frames use TWOFIND, TWOYES and TWOLIVE between volunteers, TWOWINDOW for local offers, TWOSEEK for requests and TWODROP for withdrawn requests on the middle link. TWOPICK, TWOPICKED and TWOCOMMIT carry the selected slot. TWOMATCH releases the caller’s first packet. TWOSTOP ends an offer without a reason.
 
+## When the two callers see different volunteers
+
+A [separate caller experiment](path-choice.md) tries up to three explicitly reviewed offers together. It checks that both people settle on the same encrypted connection before approval, even if the replies arrive in different orders. It requires the volunteers to have agreed to work together.
+
 ## A fixed path
 
 1. River chooses Ash and Jo locally and makes one request to Jo. The request contains a random, temporary label and the starting five-minute period. It contains no caller name. Jo must already have selected River and Mira locally.

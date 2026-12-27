@@ -1,4 +1,4 @@
-"""Research only. Three to five Chromium processes on one computer.
+"""Research only. Three to eight Chromium processes on one computer.
 
 Run CHROMIUM=/path/to/chromium python3 -Bu browser-tests/volunteer.py from
 a checkout with the locked dependencies and Playwright installed. Only local
@@ -22,7 +22,7 @@ from direct import launch_options, loopback_fixture
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = 'http://127.0.0.1'
 MODULES = ('src/meet.mjs','src/core.mjs', 'src/site-link.mjs', 'research/volunteer.mjs',
-           'research/volunteer-frames.mjs','research/helper-links.mjs','research/paired-helpers.mjs','research/pair-window.mjs')
+           'research/volunteer-frames.mjs','research/helper-links.mjs','research/paired-helpers.mjs','research/pair-window.mjs','research/path-choice.mjs')
 
 # Each process creates and keeps its own private signing and box keys.
 BOOT = r"""
@@ -40,7 +40,10 @@ async name => {
   const me = {id, name, box, proof};
   const check = ok => { if (!ok) throw Error('Unconfirmed connection'); };
   const legs = [], audit = [], received = [];
-  let gate, inner, room, paired, pathTaken;
+  let gate, inner, room, paired, pathTaken, offers, held=-1, resume;
+  // Exercise opposite arrival orders without sending a packet through the
+  // test driver. Delay one notification inside each disposable browser.
+  const release=()=>{held=-1;resume?.();resume=undefined;};
   async function prepare([role,discovery]) {
     const {pairedHelper,pairedCaller} = await import('/research/paired-helpers.mjs');
     const handles = legs.map((leg,n) => {
@@ -53,6 +56,10 @@ async name => {
         }});
     });
     const choices=discovery ? {contacts:handles.filter((_,n)=>n!==1)} : {contact:handles[0]};
+    if (role==='choices') {
+      offers=handles.map(pairedCaller);
+      return;
+    }
     paired = role==='caller' ? pairedCaller(handles[0]) :
       pairedHelper({...choices,bridge:handles[1],role});
   }
@@ -64,7 +71,7 @@ async name => {
       approve(link, expected) {
         const {status,binding} = link.info();
         check(!local && status==='connected' && binding && binding===expected);
-        check(link.send({type:'READY',binding,room:scope}));
+        check(link.send({type:'READY',binding,...(scope?{room:scope}:{})}));
         local = true;
       },
       control(link, frame) {
@@ -92,7 +99,12 @@ async name => {
         if (host!==null) return check(codec.read(frame));
         if (frame.type==='PARENTCHECK') { legs[n].tested=true; return; }
         audit.push({n,out:false,frame});
-        check(paired.receive(legs[n].handle,frame));
+        const deliver=()=>check((offers?.[n]||paired).receive(legs[n].handle,frame));
+        if (offers && held===n && frame.type==='TWOMATCH') {
+          check(!resume);
+          return new Promise(done=>{resume=done;}).then(deliver);
+        }
+        deliver();
       }
     });
     const codec = host===null ? null : volunteerFrames({signal, send:link.send, stop:() => stop.abort(),
@@ -143,12 +155,12 @@ async name => {
     } : {})});
   }
 
-  async function start({profile,scope,clock,introduce,allowed}) {
+  async function start({profile,scope,clock,introduce,allowed,order,delay}) {
     // Pin the already known contact, independently of the volunteer.
     const {profile:peer} = await directWire.checkProfile(profile);
     check(peer.id!==id && peer.id!==legs[0].link.info().remote.id);
     room = scope;
-    const grant = approval(room);
+    const grant = approval(offers?undefined:room);
     const path = {me,peer,room,nacl,secret:keys.secretKey,origin:location.origin,
       now:() => clock, exchange:legs[0].exchange, signal:legs[0].signal};
     if (paired) {
@@ -164,6 +176,16 @@ async name => {
       check(event.author===peer.id && event.room===room);
       received.push(event);
     };
+    if (offers) {
+      const {pathChoice}=await import('/research/path-choice.mjs');
+      held=delay;
+      const link=pathChoice({me,peer,room,nacl,secret:keys.secretKey,signal:new AbortController().signal,
+        callers:order.map(i=>offers[i]),onFrame});
+      const review=link.review();
+      check(review.helpers.every((helper,i)=>helper===legs[order[i]].handle.peer));
+      inner={link,grant,review};
+      return;
+    }
     const link = introduce ? createDirect({sign,onFrame}) : createSiteLink({...path,onFrame});
     inner = {link,grant};
     if (introduce) {
@@ -196,7 +218,8 @@ async name => {
     return addresses.length>0 && addresses.every(line => allowed.includes(line.split(' ')[4]));
   }
   window.trial = {makeLeg,legs,me,hostStart,audit,received,start,post,localOnly,
-                  prepare, get paired(){return paired;}, stopped:()=>pathTaken.signal.aborted,
+                  prepare, get paired(){return paired;}, get offers(){return offers;}, release,
+                  stopped:()=>offers?['closed','failed'].includes(inner.link.info().status):pathTaken.signal.aborted,
                   info:()=>paired?paired.info():gate.info(), get inner(){return inner;}};
   return me;
 }
@@ -223,7 +246,7 @@ def local_addresses():
     return allowed
 
 
-def check(pw, same_host=False, introduce=False, paired=False, discovery=False):
+def check(pw, same_host=False, introduce=False, paired=False, discovery=False, routes=0):
     allowed = local_addresses() if same_host else ['127.0.0.1']
     options = list(launch_options)
     if same_host:
@@ -245,6 +268,9 @@ def check(pw, same_host=False, introduce=False, paired=False, discovery=False):
     with ExitStack() as stack:
         pages, cards = [], []
         names = ('Ash Sample', 'Mira Sample', 'River', 'Jo') if paired else ('River', 'Robin', 'Volunteer')
+        if routes:
+            assert paired and not introduce and not discovery and routes in (2,3)
+            names = names[:2] + tuple(f'Volunteer {n}' for n in range(2*routes))
         if discovery:
             assert paired and not introduce
             names += ('Kiran Sample',)
@@ -267,6 +293,11 @@ def check(pw, same_host=False, introduce=False, paired=False, discovery=False):
         if discovery:
             # Kiran, the nonwinner, is Jo's first contact. Mira is the last.
             connections = [(0,0,2,0),(4,0,3,0),(2,1,3,1),(1,0,3,2)]
+        if routes:
+            connections = []
+            for i in range(routes):
+                left, right = 2+2*i, 3+2*i
+                connections.extend([(0,i,left,0),(1,i,right,0),(left,1,right,1)])
         for x,i,y,j in connections:
             left, right = pages[x], pages[y]
             left.evaluate('([n,h])=>trial.makeLeg(n,h)',[i,None if paired else False])
@@ -287,7 +318,18 @@ def check(pw, same_host=False, introduce=False, paired=False, discovery=False):
                 page.evaluate('([n,b])=>{const l=trial.legs[n];l.grant.approve(l.link,b)}',[n,binding])
             for page,n,_ in pairs:
                 page.wait_for_function('n=>trial.legs[n].grant.ready()',arg=n)
-        if paired:
+        if routes:
+            for end in (a,b):
+                end.evaluate("trial.prepare(['choices',true])")
+            for left,right in zip(pages[2::2],pages[3::2]):
+                left.evaluate("trial.prepare(['match',true])")
+                right.evaluate("trial.prepare(['pass',true])")
+                left.evaluate('trial.paired.offer()')
+                right.wait_for_function('!!trial.paired.review()')
+                right.evaluate('trial.paired.approve(trial.paired.review())')
+            for end in (a,b):
+                end.wait_for_function('trial.offers.every(c=>c.review()?.matching)')
+        elif paired:
             other = pages[3]
             callers = (a,b,pages[4]) if discovery else (a,b)
             for page, role in zip(pages, ('caller','caller','match','pass','caller')):
@@ -327,9 +369,39 @@ def check(pw, same_host=False, introduce=False, paired=False, discovery=False):
                     assert page.evaluate("""trial.audit.every(r=>!['TWO1','TWOMATCH'].includes(r.frame.type))
                         && (!trial.inner || !trial.inner.link.info().binding) && !trial.received.length""")
                 print('PASS unrelated caller asked first, no encrypted hello or message before a mutual request')
-            end.evaluate('p=>trial.start(p)',dict(profile=cards[1-i],scope=room,clock=clock,introduce=introduce,allowed=allowed))
+            order = ([0,1],[routes-1,0 if routes==2 else 1])[i] if routes else []
+            end.evaluate('p=>trial.start(p)',dict(profile=cards[1-i],scope=room,clock=clock,introduce=introduce,
+                                                   allowed=allowed,order=order,delay=1-i if routes==2 else -1))
+        if routes:
+            for end in (a,b):
+                assert end.evaluate("""trial.inner.link.info().status==='review' &&
+                    trial.audit.every(r=>!r.out) && trial.inner.review.helpers.length===2""")
+            for end in (a,b):
+                end.evaluate('''() => {trial.inner.link.start(trial.inner.review).catch(()=>{});}''')
+            if routes==2:
+                for i,end in enumerate((a,b)):
+                    end.wait_for_function("i=>trial.audit.some(r=>r.out && r.n===i && r.frame.type==='TWO1')",arg=i)
+                    assert end.evaluate("!trial.inner.link.info().binding && !trial.received.length")
+                for end in (a,b):
+                    end.evaluate("trial.release()")
         for end in a,b:
             end.wait_for_function("trial.inner.link.info().status==='connected'")
+        if routes:
+            indices = [end.evaluate('trial.legs.findIndex(l=>l.handle.peer===trial.inner.link.info().via)') for end in (a,b)]
+            chosen = indices[0]
+            assert chosen>=0 and indices[1]==chosen and (routes==2 or chosen==1)
+            host,other = pages[2+2*chosen:4+2*chosen]
+            unused = [page for page in pages[2:] if page not in (host,other)]
+            for page in unused:
+                page.wait_for_function("trial.info().phase==='closed' && trial.info().waiting===0")
+            before = [page.evaluate("trial.audit.filter(r=>r.out && r.frame.type==='TWO1').length") for page in unused]
+            for i,end in enumerate((a,b)):
+                if routes==3:
+                    assert end.evaluate("n=>!trial.audit.some(r=>r.n===n && r.out && r.frame.type==='TWOSEEK')",
+                                        2 if i==0 else 0)
+                assert not end.evaluate("trial.inner.link.info().approved")
+            print('PASS same chosen connection and all unused routes closed before comparison',
+                  'after opposite arrivals' if routes==2 else 'with one common choice')
         if discovery:
             kiran.wait_for_function('trial.stopped()')
             assert kiran.evaluate("""!trial.inner.link.info().binding && !trial.inner.grant.ready() &&
@@ -420,6 +492,11 @@ def check(pw, same_host=False, introduce=False, paired=False, discovery=False):
                                       *(v for card in cards[:2]+cards[4:] for v in card.values())):
                             assert value not in packet and value.encode() not in raw
             print('PASS two helpers, 22 signed posts including a reply and split batch, no sample content in either trace')
+            if routes:
+                assert before == [page.evaluate("trial.audit.filter(r=>r.out && r.frame.type==='TWO1').length") for page in unused]
+                assert all(page.evaluate('!trial.inner && !trial.received.length') for page in unused)
+                assert a.evaluate('trial.received.length===1') and b.evaluate('trial.received.length===21')
+                print('PASS no additional data packets on losing routes during approval and 22 signed posts')
             (host if discovery else other).evaluate('trial.paired.stop()')
             for helper in host,other:
                 helper.wait_for_function("trial.info().phase==='closed' && trial.info().waiting===0")
@@ -432,7 +509,10 @@ def check(pw, same_host=False, introduce=False, paired=False, discovery=False):
             for page in pages:
                 page.wait_for_function('trial.legs.every(l=>l.tested)')
             assert not blocked and not errors
-            if discovery:
+            if routes:
+                assert before == [page.evaluate("trial.audit.filter(r=>r.out && r.frame.type==='TWO1').length") for page in unused]
+                print('PASS winner stopped without fallback and',len(connections),'original links still worked both ways')
+            elif discovery:
                 assert kiran.evaluate('!trial.received.length && !trial.inner.grant.ready()')
                 print('PASS first volunteer stopped, four original private links survived, unmatched caller remained separate')
             else:
@@ -471,6 +551,8 @@ if __name__ == '__main__':
             check(playwright, same_host=bool(sys.argv[1:]))
             check(playwright, same_host=bool(sys.argv[1:]), paired=True)
             check(playwright, same_host=bool(sys.argv[1:]), paired=True, discovery=True)
+            for count in (2,3):
+                check(playwright, same_host=bool(sys.argv[1:]), paired=True, routes=count)
     except Exception as exc:
         # Never echo Playwright arguments, a card, a binding or a signed description.
         tb = exc.__traceback__
