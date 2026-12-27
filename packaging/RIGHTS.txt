@@ -1,0 +1,33 @@
+THE FORUM  /  PRIVATE BETA  /  SOFTWARE NOTICES
+
+The original project has no approved open-source licence yet. This preview
+does not grant new rights. Third-party software retains its own terms.
+
+PROTOCOL-FILES.json lists the source paths under consideration for a
+separate implementation kit. It is the same list as packaging/protocol-kit.json
+in this revision. It describes a proposal, not permission to redistribute.
+Other packages may include only some of those paths. The protocol kit
+adapts links in its Markdown guides for use outside the full repository.
+
+Where to find the third-party terms in each package
+
+  Protocol kit
+    No browser bundle, Python environment, Node.js runtime or npm
+    dependencies included. Install the optional tools separately.
+
+  Portable
+    docs/qr-notices.md covers qrcode-generator 2.0.4 and jsQR 1.4.0.
+    node_modules/jsqr/LICENSE also contains the jsQR licence.
+    node_modules/tweetnacl/LICENSE covers TweetNaCl.js 1.0.3.
+
+  Website and Linux x64
+    docs/qr-notices.md covers qrcode-generator 2.0.4 and jsQR 1.4.0.
+    TWEETNACL-LICENSE.txt covers TweetNaCl.js 1.0.3.
+    Linux x64 also includes NODE-LICENSE.txt for Node.js 26.15.1
+    and the notices supplied with that distribution.
+
+The browser client includes the QR and TweetNaCl.js notices in its source.
+SHA256SUMS covers this note and the list of proposed protocol paths.
+To identify the source revision, match the package name and digest to
+RELEASES.md in https://github.com/kafka-esq/the-forum. Read docs/rights.md
+at that revision for the draft proposal, exclusions and unresolved questions.

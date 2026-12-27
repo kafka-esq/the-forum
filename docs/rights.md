@@ -27,6 +27,19 @@ At the 2.11 baseline the GitHub connector returned 28 commits back to the initia
 | Terminal transport and test environment | [Playwright Python](https://github.com/microsoft/playwright-python/blob/main/LICENSE) and [Chromium](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) are installed independently. Review the exact builds and bundled third-party terms before redistributing either. |
 | Python cryptography and libsodium | External dependencies. See [cryptography terms](https://github.com/pyca/cryptography/blob/main/LICENSE) and [libsodium terms](https://github.com/jedisct1/libsodium/blob/master/LICENSE). Review again before redistribution. |
 
+## Verify a beta archive
+
+Each archive carries the same [status note](../packaging/RIGHTS.txt) and a copy of the proposed path list named `PROTOCOL-FILES.json`. Both are covered by its `SHA256SUMS`. Use the release record to match the archive to the tested build source. Start with a clean checkout of that revision and install the locked dependencies with `npm ci --ignore-scripts`. Verify the archive digest before extracting and checking its contents.
+
+For example, from the checkout, with `KIT` pointing to the extracted protocol kit folder, run
+
+```sh
+(cd "$KIT" && sha256sum --check SHA256SUMS)
+node packaging/check-notices.mjs protocol "$KIT"
+```
+
+The check compares the proposed list with the actual protocol kit, including its metadata files. It compares all non-Markdown implementation files to that checkout. Packaging rewrites some documentation links for readers outside the repository. For the other archives substitute `portable`, `website` or `linux` and use the matching folder. Those checks compare the shipped notices and the notices inside the browser source. The Linux comparison also requires the same official Node distribution used to compile it. These checks cannot establish ownership or grant permission.
+
 ## Before switching the licence on
 
 1. Record rights-holder authorization for the exact scope. Resolve uncertain contributions or exclude them. Confirm the treatment of artwork and documentation.

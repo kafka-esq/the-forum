@@ -73,6 +73,7 @@ Governance-Lab.html lets you explore the thresholds for changing leaders.
 See Live.md and System-Trial.md for measured trials.
 
 Run sha256sum -c SHA256SUMS to check the extracted files.
+See RIGHTS.txt for software notices and the pending licence decision.
 Optional phone or other browser access requires a private HTTPS address.
 See docs/linked-devices.md before enabling it.
 

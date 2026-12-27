@@ -24,7 +24,7 @@ BOARD = {"board/" + name for name in
 CLIENT = {"src/" + name for name in
           "client.html client.js client.css conversation.js screen.js pair.js desktop.js courier.mjs valley.svg launch.mjs direct.js pocket.js group-room.js group-wire.js group-view.js handoff.mjs handoff.js".split()}
 PACKAGING = {"packaging/" + name for name in
-             set("START-HERE.txt build-linux.sh build-portable.py protocol-kit.json build-web.mjs check-executable.mjs entry.mjs sea.json".split()) | LAUNCHERS}
+             set("START-HERE.txt RIGHTS.txt build-linux.sh build-portable.py protocol-kit.json build-web.mjs check-executable.mjs check-notices.mjs entry.mjs sea.json".split()) | LAUNCHERS}
 DEPENDENCIES = {
     "tweetnacl": ("1.0.3", "nacl-fast.js", "LICENSE"),
     "qrcode-generator": ("2.0.4", "dist/qrcode.js"),
@@ -265,6 +265,9 @@ await rights-holder confirmation. This preview grants no new rights.
 
 
 def archive_folder(files, folder):
+    files["RIGHTS.txt"] = read("packaging/RIGHTS.txt")
+    files["PROTOCOL-FILES.json"] = read("packaging/protocol-kit.json")
+    files["START-HERE.txt"] += b"\nSee RIGHTS.txt for software notices and the pending licence decision.\n"
     files["SHA256SUMS"] = "".join(
         f"{hashlib.sha256(files[name]).hexdigest()}  {name}\n" for name in sorted(files)
     ).encode()

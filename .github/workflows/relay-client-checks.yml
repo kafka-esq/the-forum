@@ -63,6 +63,9 @@ jobs:
           unzip -q dist/*-portable.zip -d "$RUNNER_TEMP/kit"
           portable=$(echo "$RUNNER_TEMP"/kit/*-portable)
           (cd "$portable" && sha256sum --quiet --check SHA256SUMS)
+          node packaging/check-notices.mjs protocol "$kit"
+          node packaging/check-notices.mjs website "$site"
+          node packaging/check-notices.mjs portable "$portable"
           (cd "$kit" && node --test && python -B -m unittest discover -s interop -p 'test_*.py')
           (cd "$site" && node --test)
           sha256sum Common-Room-Client.html docs/device-check.html
