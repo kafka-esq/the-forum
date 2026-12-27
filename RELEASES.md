@@ -1,5 +1,44 @@
 # Release record
 
+## The Forum 2.19.0 · Private beta · 2026-12-26 Winnipeg
+
+### Come back to a group invitation
+
+[Set up a group](docs/first-conversation.md#invite-people-at-different-times) from the same saved profiles, even if the three of you never open the app at the same time. In the browser, prepare each person's invitation separately. Keep your normal sharing method. Saving a file never sends it. If you close the app, look under **Group invitations** or **Members and updates** in the same browser profile.
+
+Guests still decide twice. First they choose whether to share a name and public keys. Then they see the full list and decide whether to join. If one guest replies before the other receives their list, the organizer can pass on that first join decision in the second list. The last guest still needs to send their own decision back. When that reply already includes all three approvals, the organizer sees one suggested final recipient. With parallel replies both guests can still need the final file. Anyone can ask for another copy. No delivery record is kept for these suggestions.
+
+The [terminal](interop/live.md#use-membership-files) can now manage several steps in one visit. Use `python3 -B interop/live.py groups DIR` with your existing profile directory. Press Enter at the main group menu to finish and close the unlocked profile. Version 2.18 membership files still work. Keep them private. Both public IDs and file sizes can be visible. There is no automatic forwarding or background connection. Posts travel separately.
+
+### Verification
+
+- [Full hosted run](https://github.com/kafka-esq/the-forum/actions/runs/52061172239) from [the tested build source](https://github.com/kafka-esq/the-forum/commit/1b5ae401762320df4cc4ace5e1ef3279a0d042b5). Seven jobs passed. The [browser and desktop pages](https://github.com/kafka-esq/the-forum/actions/runs/52058893460) reproduced across two builds. The upgrade trial interrupted an install over 2.18.0, recovered the old app offline and checked the completed upgrade.
+- [Five browser and host combinations](browser-tests/consent-restart.py) closed all three browser processes and stopped the test site after saving a pending offer. From that point only one browser was open at a time. Consent, an unsent join decision and a later board reply survived restarts. The hosted runners used Chromium on Windows Server 2025, macOS 15 Intel and Ubuntu 24.04, plus Firefox and WebKit on Ubuntu.
+- [A browser organizer and Python guest](browser-tests/guided-consent.py) completed setup in nine transfers with no live link. The [guided terminal path](browser-tests/consent-session.py) used nine launches and nine transfers. The [earlier terminal exercise](browser-tests/consent-terminal.py) used 25 launches and ten transfers. These are different scripts, including different cancellations and replays. People have yet to try them unaided.
+- The [signed consent simulation](bench/group-consent.py) used 1,000 groups with 3,000 profiles. The scenario included 100 refusals at each decision and 100 departures, leaving 700 groups. All finished within the 48-turn limit. The simulation used signed records. It did not measure network or file delivery.
+- Source passed 215 Node and 75 Python checks. The extracted protocol kit passed 35 Node and 75 Python checks, the website 47 Node checks and the compiled Linux executable 34 checks. These suites overlap.
+
+### Should the organizer wait?
+
+The [scheduling model](bench/group-schedules.mjs) tested 1,000 synthetic schedules with two visits per person per day over 14 days. It assumed willing participants and reliable delivery, with one inbox check per visit. The ten-file parallel path took a median 59 hours. The nine-file path took 68 or 70 hours depending on who went first. Waiting finished later on 640 or 710 of the same schedules. The guide keeps both options. Saving a file can still cost time.
+
+### Check the packages
+
+The three ZIPs matched on repeated builds. The Linux x64 archive was extracted, checked and exercised. Each package now includes `RIGHTS.txt` and `PROTOCOL-FILES.json` in its checksum list. The [notice checks](packaging/check-notices.mjs) compared the proposed 46 source paths with the extracted protocol kit and checked bundled dependency notices in the other packages. The [licensing proposal](docs/rights.md) awaits rights-holder confirmation. No new licence is granted.
+
+Use the [tested checkout](https://github.com/kafka-esq/the-forum/tree/1b5ae401762320df4cc4ace5e1ef3279a0d042b5) with Node 24. Run `npm ci --ignore-scripts`, `node build.mjs` and `python3 -B packaging/build-portable.py`. For Linux x64 use the official Node 26.15.1 distribution and `sh packaging/build-linux.sh`. These hashes come from the hosted builders. Generated archives are outside the source tree.
+
+```text
+83ca59f61d4eee9a92bcb6887112d935747dd1ddadff39fb1dec689898972895  Common-Room-Client.html
+c075a9833ef45d37da46146af1d08a310e66329d6e26888d92f3be41540362b9  docs/device-check.html
+9fdbea430099fab83679dec2b41f7137d0c90a0c04a84afcdc98fdd1fd073ecf  The-Forum-2.19.0-linux-x64.tar.xz
+b8eb2e39f47e2e0fc9f172273543217475187bae742a9b4a38c63a1d0da05e05  The-Forum-2.19.0-portable.zip
+67b21168c5692e39a4b1d5a70fea1f986cbd4c433b6eecfdffea119facbab71b  The-Forum-2.19.0-protocol-kit.zip
+e29e3389bb56ff52d25d8e0a12dc6c0a298dbe2a0b395755e1ee3c5795262fd0  The-Forum-2.19.0-website.zip
+```
+
+Still open are [physical installations and accessibility trials](docs/beta-checklist.md), voluntary return, [independent security and privacy review](docs/review.md) and full interoperability with desktop groups. Real devices can lose local state. New live connections require fresh approval. Use fictional conversations. No public service was deployed.
+
 ## The Forum 2.18.0 · Private beta · 2026-12-26 Winnipeg
 
 ### Start a group on different schedules
