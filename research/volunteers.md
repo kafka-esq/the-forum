@@ -45,7 +45,7 @@ Each contact sees River’s offer without a list of recipients. River can tell w
 
 ## What we tested in the interface
 
-Run with Python, Playwright and Chromium after building the web client above. Set CHROMIUM to the executable path when needed.
+Run with Python, Playwright, Chromium and Firefox after building the web client above. Set CHROMIUM to the executable path when needed.
 
 ~~~sh
 node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs
@@ -54,12 +54,13 @@ node research/match-load.mjs
 python3 -Bu browser-tests/peer-help.py
 python3 -Bu browser-tests/helper-match.py
 python3 -Bu browser-tests/bridge.py
+python3 -Bu browser-tests/bridge.py --mixed
 ~~~
 
 - [Three profiles](../browser-tests/peer-help.py) uses two real WebRTC channels with loopback candidates. It checks withdrawal before use, the point at which offline posts sync, unsent drafts, traffic observed by River and a direct chat after River closes the browser context. Looking for sample text is a regression check. Independent security review is still needed.
 - [Four profiles](../browser-tests/helper-match.py) uses three approved WebRTC links on one machine. An earlier unmatched request does not capture the route. Two people with clocks just either side of a five-minute boundary connect, compare, approve and exchange posts. The test also checks withdrawal and that the original links still work.
 - [Competing requests](match-load.mjs) simulates 600 independent offers to four contacts each, 3,000 peers in all. Forty offers run at a time using ordered in-memory links. In 150 circles nobody chose each other and no connection formed. In each of the other 450 offers a single pair connected despite other requests, competition between two pairs, or withdrawals and lost links. The pairs received 900 exact test payloads.
-- [Mixed connections](../browser-tests/bridge.py) uses a static installation for Ash and disables WebRTC for Mira. River has a direct link to Ash and an opted-in site link to Mira. The test checks cancellation while one person is waiting, then a fresh offer, two-way chat, a board topic and a reply. Ending the temporary link leaves the two original conversations available.
+- [Mixed connections](../browser-tests/bridge.py) uses a static installation for Ash and disables WebRTC for Mira. River has a direct link to Ash and an opted-in site link to Mira. The test checks cancellation while one person is waiting, then a fresh offer, two-way chat, a board topic and a reply. Ending the temporary link leaves the two original conversations available. The second run adds Kiran on a third link. Ash uses Chromium on a static site. Mira uses Firefox with direct connections disabled. Kiran asks first, but Ash and Mira choose each other. The test checks that neither the volunteer nor Kiran saved the conversation and that all three original links survived.
 - [Concurrent routes](helper-load.mjs) simulates 3,000 peers in 1,000 isolated trios in a single Node process. The outer links are ordered in-memory queues and start already approved. The two endpoints use the actual encrypted exchange with fresh disposable keys and a fixed clock for the first time window. A quarter of the trios lose one leg after a request arrives but before its match. The other 750 trios exchange one test payload each way, including some large enough to require two fragments. The run checks 1,500 exact deliveries, 250 explicit withdrawals and 500 dropped links after connection. Every stopped route must refuse new sends. This measures isolation and cleanup under the scripted schedule. It does not measure network throughput or the likelihood of connecting in the wild.
 - These tests run on one computer. Separate origins and browser contexts do not establish reach across real carriers, background reliability, battery cost or independent security. [Wire format and limits](helper-wire.md) describes the trial for other implementers.
 
