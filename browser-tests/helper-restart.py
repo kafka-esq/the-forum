@@ -5,7 +5,7 @@ With --silent, discard outbound traffic at the volunteer before either
 caller writes. Use disposable Chromium profiles and local WebRTC only.
 """
 from argparse import ArgumentParser
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from functools import partial
 from http.server import ThreadingHTTPServer
 from importlib import import_module
@@ -103,11 +103,11 @@ def trial(pw, root, silent):
                 jo_id = cold.public_ids(jo)
                 assert len(jo_id) == 1
 
-            with cold.pair(pw, root, False) as (ash, mira):
+            with cold.pair(pw, root, False) as (ash, mira), ExitStack() as timers:
                 with helper(pw, root/'river') as river:
                     observed += [observe(p, url) for p in (river, ash, mira)]
                     _, room = ui.setup(river, ash, mira, url)
-                    code = ui.connect(river, ash, mira, room)
+                    code = ui.connect(river, ash, mira, room, timers)
                     ui.exchange(ash, mira, ui.CARRY)
                     ids = [cold.public_ids(p) for p in (ash, mira)]
                     for p in ash, mira:

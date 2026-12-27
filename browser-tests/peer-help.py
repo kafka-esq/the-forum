@@ -5,7 +5,7 @@ browser-tests/peer-help.py. Uses real ordered channels over the loopback fixture
 No test group, external site, imported identities or preapproved connection.
 """
 from base64 import urlsafe_b64decode
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import json
 
 from playwright.sync_api import expect
@@ -156,7 +156,7 @@ def crossing(ash, mira):
             page.evaluate('window.restoreClock()')
 
 
-def connect(host, ash, mira, room, previous=None):
+def connect(host, ash, mira, room, timers, previous=None):
     carrying = previous is None
     before = [meet.saved_events(page, room) for page in (ash, mira)]
 
@@ -176,19 +176,21 @@ def connect(host, ash, mira, room, previous=None):
         return f.type === 'HELP1' && f.n === 1 && f.i === 0;
     }).length"""
     sent = host.evaluate(count)
-    with crossing(ash, mira) as edge:
-        first.enter(ash, SHEET % 'helper-use')
-        host.wait_for_function(f'before => ({count})() > before', arg=sent, timeout=5000)
-        assert ash.evaluate('Date.now()') < edge, 'First hello missed the test boundary'
-        expect(mira.locator(SHEET % 'helper-use')).to_be_visible()
-        separate()
-        mira.wait_for_function('edge => Date.now() >= edge', arg=edge)
-        first.enter(mira, SHEET % 'helper-use')
-        for page, name in ((ash, 'Mira'), (mira, 'Ash')):
-            expect(page.locator('#matching')).to_be_visible(timeout=12000)
-            expect(page.locator('#sheet-title')).to_contain_text(name)
-            expect(page.locator('#sheet')).to_contain_text('Via River' if carrying else 'Introduced by River')
-            expect(page.locator('#relay-membership')).to_have_count(0)
+    # Keep clocks continuous while the encrypted link has pending reads.
+    # Restoring wall time here could simulate minutes of sleep mid-call.
+    edge = timers.enter_context(crossing(ash, mira))
+    first.enter(ash, SHEET % 'helper-use')
+    host.wait_for_function(f'before => ({count})() > before', arg=sent, timeout=5000)
+    assert ash.evaluate('Date.now()') < edge, 'First hello missed the test boundary'
+    expect(mira.locator(SHEET % 'helper-use')).to_be_visible()
+    separate()
+    mira.wait_for_function('edge => Date.now() >= edge', arg=edge)
+    first.enter(mira, SHEET % 'helper-use')
+    for page, name in ((ash, 'Mira'), (mira, 'Ash')):
+        expect(page.locator('#matching')).to_be_visible(timeout=12000)
+        expect(page.locator('#sheet-title')).to_contain_text(name)
+        expect(page.locator('#sheet')).to_contain_text('Via River' if carrying else 'Introduced by River')
+        expect(page.locator('#relay-membership')).to_have_count(0)
     print('PASS named', 'carry' if carrying else 'introduction', 'across a five-minute boundary')
     # Compare all five groups. Check the journal and the visible chat
     # before either approval and once again after only one approval.
@@ -245,16 +247,17 @@ def check(host, ash, mira, base):
     legs, room = setup(host, ash, mira, base)
     baseline = meet.saved_events(host, room)
     withdraw(host, ash, mira, room)
-    code = connect(host, ash, mira, room)
-    exchange(ash, mira, CARRY)
-    inspect(host, room, baseline)
-    print('PASS both approvals before sync, drafts stayed local, two-way forwarding without visible plaintext')
+    with ExitStack() as timers:
+        code = connect(host, ash, mira, room, timers)
+        exchange(ash, mira, CARRY)
+        inspect(host, room, baseline)
+        print('PASS both approvals before sync, drafts stayed local, two-way forwarding without visible plaintext')
 
-    manage(host)
-    first.enter(host, SHEET % 'helper-stop')
-    for page in ash, mira:
-        expect(page.locator(OFF)).to_be_visible(timeout=12000)
-        expect(page.locator(ROUTE)).to_be_hidden()
+        manage(host)
+        first.enter(host, SHEET % 'helper-stop')
+        for page in ash, mira:
+            expect(page.locator(OFF)).to_be_visible(timeout=12000)
+            expect(page.locator(ROUTE)).to_be_hidden()
     post(ash, LATER)
     # Stopping a route must leave both independent channels usable.
     if host.locator('#sheet').is_visible():
@@ -271,7 +274,8 @@ def check(host, ash, mira, base):
     print('PASS volunteer stopped forwarding, both original private links still carried messages')
 
     baseline = meet.saved_events(host, room)
-    connect(host, ash, mira, room, code)
+    with ExitStack() as timers:
+        connect(host, ash, mira, room, timers, code)
     inspect(host, room, baseline, direct=True)
     host.context.close()
     exchange(ash, mira, DIRECT)

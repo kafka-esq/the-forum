@@ -155,20 +155,20 @@ def trial(host, ash, mira, kiran, base):
     # Deliberately place the two callers on opposite sides of a five-minute
     # boundary during the hello. Both must use the selected offer period.
     waiting = offer(host, callers)
+    edge = ash.evaluate('Math.round(Date.now()/300000)*300000')
     for page, offset in ((ash, -1), (mira, 1)):
-        page.evaluate('''offset => {
-            const saved = window.realClock = Date.now;
-            const now = saved(), edge = Math.round(now/300000)*300000;
-            Date.now = () => edge + offset * 1000;
-        }''', offset)
+        page.evaluate('''start => {
+            const saved = window.realClock = Date.now, delta = start - saved();
+            Date.now = () => saved() + delta;
+        }''', edge + offset * 5000)
     pending(host, kiran, 2, waiting)
     pending(host, ash, 0, waiting)
+    assert ash.evaluate('Date.now()') < edge < mira.evaluate('Date.now()')
     expect(mira.locator(USE)).to_be_enabled()
     separate()
     first.enter(mira, USE)
     for page, name in ((ash, 'Mira'), (mira, 'Ash')):
         expect(page.locator('#matching')).to_be_visible(timeout=12000)
-        page.evaluate('Date.now = window.realClock')
         expect(page.locator('#sheet-title')).to_contain_text(name)
         expect(page.locator('#sheet')).not_to_contain_text('Kiran')
     # The original management panel must follow the result without reopening.
@@ -213,6 +213,9 @@ def trial(host, ash, mira, kiran, base):
     first.enter(host, STOP)
     for page in callers:
         idle(page)
+    # Restoring the original wall clock is safe after the link has closed.
+    for page in ash, mira:
+        page.evaluate('Date.now = window.realClock')
     post(ash, ui.LATER)
     for page, leg, text in zip(callers, legs, ('First link', 'Second link', 'Third link')):
         first.open_room(host, leg)
