@@ -1,0 +1,36 @@
+name: iPhone simulator
+on:
+  push:
+    branches:
+      - trial/iphone-v2222
+permissions:
+  contents: read
+jobs:
+  first-visit:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check bundled resources
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          plutil -lint ios/App/Info.plist
+          shasum -a 256 Common-Room-Client.html
+      - name: Select a disposable iPhone
+        timeout-minutes: 3
+        run: |
+          set -eu
+          udid=$(sh ios/probe-sim.sh)
+          echo "FORUM_SIM=$udid" >> "$GITHUB_ENV"
+      - name: Compile the app and UI tests
+        timeout-minutes: 6
+        run: sh ios/check.sh "$FORUM_SIM" "$RUNNER_TEMP/forum-ios" build
+      - name: Boot the simulator
+        timeout-minutes: 7
+        run: xcrun simctl bootstatus "$FORUM_SIM" -b
+      - name: Create a profile, reopen it and retry a cancelled export
+        timeout-minutes: 14
+        run: sh ios/check.sh "$FORUM_SIM" "$RUNNER_TEMP/forum-ios" test
