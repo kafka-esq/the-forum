@@ -70,6 +70,80 @@ The experimental path halved the request count each time. It was quicker in both
 
 Keep the regular exchange in the beta. This experiment assumes the very thing a real protocol must establish. Each receiver would need to grant, limit and withdraw permission on one approved connection. It must be able to decline when busy or short on storage. A reconnect, a change of contact or a different room must never inherit that permission. Older clients must continue to work unchanged.
 
+## How can friends find a route without sharing contact lists?
+
+Two friends may see the same route under different names. Suppose Ash can reach River and Pat. Mira can reach Jo and Tao. River and Jo have already agreed to help friends on their respective sides. So have Pat and Tao. Each route has a temporary six-digit number. In this example, Ash and Mira compare one number on their existing private call.
+
+```mermaid
+flowchart LR
+    A[Ash] --- R[River]
+    R ---|"Route 372 160"| J[Jo]
+    J --- M[Mira]
+    A --- P[Pat]
+    P ---|"Route 113 743"| T[Tao]
+    T --- M
+```
+
+Ash can ask, “Do you see 372 160?” If Mira does, they can choose River and Jo respectively. Neither has to read out the names in their list. Each person still decides whether to use their local volunteer. The two friends compare a fresh connection code before either approves the conversation.
+
+These screenshots show fictional profiles on the trial build. Both lists start with nothing selected. The numbers have expired.
+
+| Ash’s screen | Mira’s screen |
+| --- | --- |
+| <img src="route-ash.png" width="310" alt="Ash sees 372 160 beside River and 113 743 beside Pat."> | <img src="route-mira.png" width="310" alt="Mira sees 372 160 beside Jo and 113 743 beside Tao."> |
+
+If the same number appears twice on one device, skip it. Numbers can repeat across unrelated routes too. A match never proves identity or tells you whether the other person is online. No route is selected automatically. A volunteer can see attempts on their own connection. A request for a specific route may disclose a relationship if volunteers compare notes.
+
+### What the simulation measures
+
+[Run the seeded comparison](https://github.com/kafka-esq/the-forum/blob/b56cd93cc7467c44c240cd4f19ed6d634fac121b/research/team-overlap.mjs) in a separate checkout with Node.js 24.
+
+~~~sh
+git fetch origin trial/peer-help
+git worktree add --detach ../forum-routes b56cd93cc7467c44c240cd4f19ed6d634fac121b
+(cd ../forum-routes && npm ci --ignore-scripts && node research/team-overlap.mjs)
+~~~
+
+Each case uses 1,500 pairs of fictional callers. Each caller sees two to six offers in a shuffled order. The test gives each strategy the same lists. Success here means both callers selected at least one shared live route. All the measurements stop before sending a request.
+
+| Scenario | First row each | First three if available | Compare then choose one |
+| --- | ---: | ---: | ---: |
+| No shared route | 0 | 0 | 0 |
+| One shared route | 118 | 873 | 1,500 |
+| Two shared routes | 247 | 1,230 | 1,500 |
+| Shared route withdrawn before sending | 0 | 0 | 0 |
+| Duplicate label on the shorter list | 118 | 873 | 0 |
+| Same label on unrelated routes | 0 | 0 | 0 |
+
+With one shared route, choosing up to three would expose 8,404 local requests to volunteers. Comparing first reduced the count to 3,000. That required reading 3,218 numbers aloud across the 1,500 pairs. The simulation assumes both friends can talk privately at the same time and compare numbers correctly. It gives that strategy more information than the others.
+
+The two final cases deliberately create ambiguity. In one, skipping duplicate labels misses an available route. In the other, the friends would make 3,000 requests to unrelated routes with no possible match. These cases test the consequence of a repeated number. They do not estimate how frequently this happens.
+
+### What crossed the connections?
+
+The [browser exercise](compare-routes.py) uses nine fictional profiles. Ash and Mira have no mutual contact. Each has one local offer. The other ends of those two offers both reach Kai. Kai never asks to use either offer. When Ash and Mira compare their separate lists, they find no common number and cancel. No requests reach any volunteer.
+
+River and Jo then make a third offer. Each friend now sees two choices and only one shared number. At 320 pixels wide with text at 200%, the script reads the labels and uses the keyboard to choose that number. It never selects by name or position. Reviewing and selecting still sends no request.
+
+After the two friends confirm their choices, River receives one request from Ash. Jo receives one from Mira and forwards it to River for matching. That makes two requests from friends and one forwarded request. The four unselected volunteers receive zero requests. This count covers attempts to use a route. Existing direct links also carry ordinary traffic.
+
+Both friends compare the full connection code and approve before offline posts arrive. They keep their private drafts and exchange replies. Jo stops the route. Nobody tries another volunteer automatically. The other seven profiles retain no additional entries for this conversation.
+
+Run this from the main checkout after creating `../forum-routes` above. Install Python Playwright with Chromium. The script imports the trial’s browser fixtures and runs everything on one machine.
+
+~~~sh
+(cd ../forum-routes && npm run build:web)
+python3 -Bu bench/trials/compare-routes.py ../forum-routes
+~~~
+
+The two screenshots show a different exercise with two shared routes. The nine-profile check measures the case with one shared route. Both use isolated test profiles. Neither establishes whether friends can do this unaided across the internet.
+
+### What to try with people
+
+With consent, give two friends different lists of fictional volunteer names and one shared route. Tell them that they can talk privately on a call. Ask them to arrange a time to meet by exchanging a message in The Forum. Let them decide which volunteer to use. In a separate exercise, have a volunteer withdraw during review.
+
+Check whether both friends can explain who sees a request, which code verifies the connection and when their messages can move. Stop at any uncertainty about identity or consent. Record only where people needed help. Leave names, contact codes, route numbers, recordings and message content out of the notes. This exercise needs volunteers. A second scripted attempt cannot establish voluntary return.
+
 ## Returning to a conversation when a helper changes
 
 These checks exercise two volunteer experiments. The regular downloads do not include the volunteer controls. Use fresh test profiles, sample messages and trusted source code. The scripts import software from the checkouts you supply.
@@ -80,15 +154,15 @@ From the root of the main repository, make two clean worktrees in unused sibling
 
 ~~~sh
 git fetch origin trial/peer-help
-git worktree add --detach ../forum-prior 5776bb0ceb9d27d7b1ab8815ff03caddbdb0ee90
-git worktree add --detach ../forum-next ac08494f7b5e0f3130127df57701bbd25d64d389
+git worktree add --detach ../forum-prior ac08494f7b5e0f3130127df57701bbd25d64d389
+git worktree add --detach ../forum-next b56cd93cc7467c44c240cd4f19ed6d634fac121b
 (cd ../forum-prior && npm ci --ignore-scripts && npm run build:web)
 (cd ../forum-next && npm ci --ignore-scripts && npm run build:web)
 node bench/trials/volunteer-offers.mjs ../forum-next
 python3 -Bu bench/trials/volunteer-return.py ../forum-prior ../forum-next
 ~~~
 
-The first script exercises the [offer list](https://github.com/kafka-esq/the-forum/blob/ac08494f7b5e0f3130127df57701bbd25d64d389/research/helper-links.mjs) in memory. For each of 1,500 pairs, one person sees two offers and the other sees six. Exactly one offer is shared. The script assigns 375 pairs to each outcome.
+The first script exercises the [offer list](https://github.com/kafka-esq/the-forum/blob/b56cd93cc7467c44c240cd4f19ed6d634fac121b/research/helper-links.mjs) in memory. For each of 1,500 pairs, one person sees two offers and the other sees six. Exactly one offer is shared. The script assigns 375 pairs to each outcome.
 
 | What happens during review | Expected result |
 | --- | --- |
@@ -104,7 +178,7 @@ The second script exercises two scenarios with real Chromium profiles and script
 1. Two people save a post. One also saves a draft. A missing icon interrupts the upgrade. The previous app works offline. After a successful retry both browser processes and the site close. Both people reopen offline with their identities and one copy of the post each. Only the author has the draft.
 2. Two friends run different builds on separate local sites. One starts in a conversation with someone else who has the same name as the friend. The test uses the contact code to select the intended person. Both guests check their separate codes with the helper and compare a new code with one another. Messages reach the intended chat. The namesake’s post and draft stay separate.
 
-For the [live offer screen](https://github.com/kafka-esq/the-forum/blob/ac08494f7b5e0f3130127df57701bbd25d64d389/research/volunteers.md#waiting-for-someone-to-help), run the following from the newer checkout.
+For the [live offer screen](https://github.com/kafka-esq/the-forum/blob/b56cd93cc7467c44c240cd4f19ed6d634fac121b/research/volunteers.md#waiting-for-someone-to-help), run the following from the newer checkout.
 
 ~~~sh
 python3 -Bu browser-tests/helper-wake.py
@@ -115,10 +189,10 @@ The tests exercise decisions on a single machine. A real device might suspend it
 
 ## Can the board open faster without losing your place?
 
-Use the newer checkout from the steps above.
+Use the earlier checkout from the steps above to reproduce the original measurements.
 
 ~~~sh
-python3 -Bu bench/trials/board-scroll.py ../forum-next
+python3 -Bu bench/trials/board-scroll.py ../forum-prior
 ~~~
 
 The [board check](board-scroll.py) compares the existing renderer with an in-memory CSS experiment. It uses Chromium in offline practice mode. The harness supplies 2,000 fictional posts across 400 topics. It bypasses storage, signature checks and networking. In the experiment only, each topic uses `content-visibility: auto` and `contain-intrinsic-block-size: auto 33rem`. The browser can defer work on offscreen topics and estimate their height.

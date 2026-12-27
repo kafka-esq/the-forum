@@ -18,6 +18,22 @@ The [volunteer trial](https://github.com/kafka-esq/the-forum/blob/ac08494f7b5e0f
 
 The [Linux trial job](https://github.com/kafka-esq/the-forum/actions/runs/52150728744/job/161260795467) checked this path with three browser profiles, plus mixed-browser runs using the saved chat. Its three experimental ZIPs matched a local rebuild. In a separate local run, two versions of the experiment connected through a guest volunteer and kept an unrelated post and a private draft separate. The [return and withdrawal checks](bench/trials/README.md#returning-to-a-conversation-when-a-helper-changes) rejected 2,250 stale choices across 3,000 simulated callers. The regular 2.22.4 downloads do not include volunteer routing.
 
+### Comparing two-volunteer routes · Separate browser trial
+
+When two friends need different volunteers, each sees a local name and a temporary route number. For example, Ash can choose River while Mira chooses Jo. They can compare one number on a private call before deciding which volunteers to ask. Looking through the offers sends no request. Comparing the full connection code and approving it is still required. [Try the four-person exercise](https://github.com/kafka-esq/the-forum/blob/b56cd93cc7467c44c240cd4f19ed6d634fac121b/research/volunteers.md#when-there-is-no-common-helper).
+
+**Review help request** now opens the request itself. Starting a separate offer takes another choice. An expired request cannot leave a stale decline button on screen even when the volunteer has nobody else connected. The [browser checks](https://github.com/kafka-esq/the-forum/blob/b56cd93cc7467c44c240cd4f19ed6d634fac121b/browser-tests/helper-search.py) cover menu changes, expiry, late offers, withdrawals, keyboard focus and eight profiles choosing among several routes.
+
+In one [simulation with 1,500 pairs](bench/trials/README.md#how-can-friends-find-a-route-without-sharing-contact-lists), each pair had one route in common. Choosing up to three offers from each list found it for 873 pairs. Comparing numbers accurately before choosing one found it for all 1,500. These are choices made before connection attempts. A deliberately repeated number also led people to unrelated routes in the simulation. A number alone grants no access.
+
+[Trial source](https://github.com/kafka-esq/the-forum/tree/b56cd93cc7467c44c240cd4f19ed6d634fac121b) · [Hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52155140544) · [Browser client](https://github.com/kafka-esq/the-forum/blob/b56cd93cc7467c44c240cd4f19ed6d634fac121b/Common-Room-Client.html)
+
+In a separate [local browser run](bench/trials/README.md#what-crossed-the-connections), nine profiles started with no common route between the callers. When one became available, the friends chose it by number. The other four volunteers received no connection requests. Stopping the route triggered no further attempts. The [side-by-side screenshots](bench/trials/README.md#how-can-friends-find-a-route-without-sharing-contact-lists) show the choices when two routes are available.
+
+The portable archive, protocol kit and website matched the [Linux job](https://github.com/kafka-esq/the-forum/actions/runs/52155140544/job/161274966402) byte for byte. Rebuilding from the extracted portable archive produced the same three files. The portable archive for `b56cd93` has SHA-256 `197fe05971ee2b5f918186dd55b3b48c076eaa85b872710b8d30081aaca72550`.
+
+This experiment uses the separate 2.22.3 trial branch. The regular beta is unchanged. Use fresh profiles and sample conversations. Each side still needs an existing live connection to its volunteer, and those two volunteers need a connection to each other. Real devices and unaided use need testing.
+
 ### Regular beta verification
 
 - [Tested source](https://github.com/kafka-esq/the-forum/tree/8911c95347ce91111a9da34ccf270f2cd4f5a007) · [All seven hosted jobs](https://github.com/kafka-esq/the-forum/actions/runs/52150478434)
