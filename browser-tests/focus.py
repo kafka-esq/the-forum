@@ -15,13 +15,20 @@ CLIENT = Path(__file__).resolve().parents[1] / 'Common-Room-Client.html'
 def activate(page, target, reverse=False):
     # Locator.press() would silently move focus to an unreachable target.
     expect(target).to_be_visible()
+    visited = []
     for _ in range(24):
-        if target.evaluate('el => document.activeElement === el'):
+        # Only structural control names, never profile names or post text.
+        focused, kind = target.evaluate('''el => {
+            const active = document.activeElement;
+            return [active === el, active?.dataset?.act || active?.tagName || 'none'];
+        }''')
+        visited.append(kind)
+        if focused:
             expect(target).to_be_in_viewport()
             page.keyboard.press('Enter')
             return
         page.keyboard.press('Shift+Tab' if reverse else 'Tab')
-    raise AssertionError(f'Could not reach {target} by keyboard')
+    raise AssertionError(f'Could not reach {target} by keyboard via {visited}')
 
 
 def returned(page, target):
@@ -58,6 +65,9 @@ def welcome(page):
 def practice(page, narrow):
     if narrow:
         activate(page, page.locator('#title [data-act=back]'))
+        current = page.locator('#list [data-act=open][aria-current=true]')
+        expect(current).to_be_focused()
+        expect(current).to_be_in_viewport()
     settings = page.get_by_role('button', name='Settings', exact=True)
     activate(page, settings)
     expect(page.get_by_role('dialog', name='Settings')).to_be_visible()

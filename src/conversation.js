@@ -173,6 +173,16 @@ function renderList(){
     }
   }
 }
+function returnToList(){
+  inside=false;paint();
+  if(!narrow.matches||dialog.open)return;
+  // The Back button just became hidden. Give keyboard navigation a stable
+  // starting point, even when the current thread was filtered out.
+  const currentRow=$('list').querySelector('[data-act="open"][aria-current="true"]');
+  const target=currentRow||$('layout').querySelector('aside [data-act="new"]');
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:'nearest'});
+}
 function showThread(id,jump='',fromHistory=false){
   const room=spaces.find(r=>r.id===id);
   if(!room)return;
@@ -193,7 +203,7 @@ function showThread(id,jump='',fromHistory=false){
 window.addEventListener('popstate',e=>{
   if(!$('layout')||location.hash.startsWith('#join='))return;
   if(e.state?.room&&spaces.some(r=>r.id===e.state.room))showThread(e.state.room,'',true);
-  else{inside=false;paint();}
+  else returnToList();
 });
 narrow.addEventListener('change',()=>{if($('layout'))paint();});
 function authorName(e){

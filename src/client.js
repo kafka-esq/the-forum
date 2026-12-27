@@ -42,7 +42,7 @@ async function dispatch(action,key,review){
     case 'end-demo':return endDemo();
     case 'open':return showThread(key);
     case 'jump':{const m=all.find(e=>e.id===key);if(m)showThread(m.room,m.id);return;}
-    case 'back':inside=false;paint();return;
+    case 'back':return returnToList();
     case 'new':
       if(mode==='web')return connections();
       if(mode==='preview')return sheet('Practice room','<p>Try replying in the chat or on the board. Leave this practice room to connect with someone you know.</p>'+button('end-demo','Leave example','primary'));
