@@ -16,6 +16,20 @@ The [research trials](research/volunteers.md) use three Chromium processes on on
 
 A [separate local study](https://github.com/kafka-esq/the-forum/blob/2f259f59219527e47acbf1c95f5e4d9783a00ed4/research/volunteers.md) assigned each endpoint a different relay site. A single program reached both. Losing either relay stopped the conversation. The public client has no way to discover a willing volunteer. For live chats across networks, use the same trusted site with forwarding enabled.
 
+### Experiments outside the 2.22.2 downloads
+
+These trials ran on separate branches with fictional profiles. The 2.22.2 downloads are unchanged. Independent review and voluntary trials with real groups remain open.
+
+**When the person helping you leaves.** In the [browser trial](https://github.com/kafka-esq/the-forum/blob/a04d00ae0aa4d7a659caffaf4fe66c968ebbdb2a/research/volunteers.md), someone with existing private connections can offer to help two contacts, or let the first pair who choose each other use a single connection. A helper can see who connects, when and how much data moves. Both people need an open connection to the helper. They also save each other’s contact cards and approve a fresh comparison. Opening the app never volunteers your device.
+
+In the [restart test](https://github.com/kafka-esq/the-forum/blob/a04d00ae0aa4d7a659caffaf4fe66c968ebbdb2a/browser-tests/helper-restart.py), the first volunteer closed their browser, both people quit and the website went down. They each reopened offline, wrote a message and quit again. When local connectivity returned, they reached another volunteer with a cached copy of the app. Both chose to reconnect. After one more offline restart they had the same eight messages with matching IDs, each appearing exactly once. The website stayed down.
+
+A second run discarded outbound traffic while the volunteer stayed open. Both people posted before the app detected the interruption. Each saw **Saved here** until a second device reported a copy through the new connection. All browsers ran on one computer.
+
+[Interoperability tests](https://github.com/kafka-esq/the-forum/actions/runs/52103585368) paired Chromium with Firefox and then with WebKit at phone width. Chromium reached the volunteer directly. Firefox and WebKit used a local relay. Both combinations exchanged chat messages and board replies. A [Python example](https://github.com/kafka-esq/the-forum/blob/a04d00ae0aa4d7a659caffaf4fe66c968ebbdb2a/research/helper-wire.md#independent-client-check) checked the packet format over a pipe with simulated approvals. The regular terminal has no volunteer controls.
+
+**iPhone preview.** The [native project](https://github.com/kafka-esq/the-forum/tree/9eff4c7bc9b49a8d10b28728376d461437a02d11/ios) bundles the regular browser client separately from the volunteer trial. On an [iPhone 16 simulator running iOS 18.5](https://github.com/kafka-esq/the-forum/actions/runs/52102462215), a new profile retained the same contact comparison through a full process restart. The test opened the Files picker for a contact card, swiped down to cancel and repeated the export. Each time iOS confirmed cancellation, the temporary folder was gone and the original card returned. Saving to a provider, offline file import on a phone, a signed installation and an upgrade on physical hardware remain open.
+
 ### Release checks
 
 - [Tested source](https://github.com/kafka-esq/the-forum/tree/c63f6072e48eb0c074d36f027355988ab9cde961) · [Hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52089928037)
