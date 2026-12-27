@@ -16176,6 +16176,227 @@ async function exchangeMeeting({me,peer,room='',secret,nacl,origin,signal,
   else if(!nacl.verify(last,padding))throw invalid();
 }
 
+// Optional, explicitly selected relay for already verified contacts. No
+// presence service, persistent mailbox, remote URL or background reconnect.
+
+
+function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,signal,
+    onFrame,onStatus,now=Date.now}){
+  const api=relayCrypto(),utf8=new TextEncoder(),control=new AbortController();
+  const domain='common-room.site-link.v1', salt=utf8.encode(domain);
+  const own=me.id,other=peer.id,side=own<other?0:1;
+  const context=[origin,room,...[own,other].sort()];
+  const maxFrame=49152,maxBatch=65536,maxQueued=1048576;
+  let status='idle',binding=null,session=null,queued=0,wake=null;
+  const queue=[];
+  const invalid=()=>Error('The site connection ended. Reconnect or use an encrypted file.');
+  function check(ok=true){
+    if(!ok||control.signal.aborted)throw invalid();
+  }
+  const info=()=>({status,local:me,remote:peer,binding,interrupted:false});
+  function finish(value){
+    if(control.signal.aborted)return;
+    status=value;
+    signal.removeEventListener('abort',close);
+    control.abort();
+    wake?.();
+    queue.length=queued=0;
+    session=null;
+    onStatus?.(value);
+  }
+  const close=()=>finish('closed');
+  const fail=()=>finish('failed');
+
+  // NaCl supplies the two key agreements. Authenticate ephemeral public keys
+  // with existing pins. Use the ephemeral result only for this connection.
+  async function agree(privateKey,publicKey){
+    const bytes=nacl.scalarMult(privateKey,publicKey);
+    try{
+      check(bytes.some(x=>x));
+      return await api.importKey('raw',bytes,'HKDF',false,['deriveBits']);
+    }finally{bytes.fill(0);}
+  }
+  function encode(bytes){
+    let value='';
+    for(let i=0;i<bytes.length;i+=8192)value+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    return btoa(value).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  }
+  // One slot per direction and batch number. The two participants always
+  // use distinct keys, including for the request waiting on that slot.
+  async function round(key,parameters,plain,allowTimeout=false){
+    check();
+    const info=utf8.encode(JSON.stringify([...context,...parameters]));
+    const bytes=new Uint8Array(await api.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,768));
+    let timer;
+    try{
+      check();
+      const slot=relayEncode(bytes.subarray(0,32));
+      const outgoing=bytes.subarray(32+side*32,64+side*32);
+      const incoming=bytes.subarray(64-side*32,96-side*32);
+      const nonce=nacl.randomBytes(24), packet=new Uint8Array(plain.length+40);
+      packet.set(nonce);packet.set(nacl.secretbox(plain,nonce,outgoing),24);
+      // Abort an unresponsive HTTP connection as well as an unmatched slot.
+      timer=setTimeout(fail,26000);
+      const data=await exchange({slot,side,data:encode(packet)},control.signal);
+      check();
+      if(allowTimeout&&data===null)return null;
+      check(typeof data==='string'&&data.length>=96&&data.length<=87435&&/^[\w-]+$/.test(data));
+      const raw=Uint8Array.from(atob(data.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+      check(raw.length<=maxBatch+40&&encode(raw)===data);
+      const opened=nacl.secretbox.open(raw.subarray(24),raw.subarray(0,24),incoming);
+      check(opened);
+      return opened;
+    }finally{clearTimeout(timer);bytes.fill(0);}
+  }
+  async function handshake(){
+    const site=new URL(origin);
+    check(site.origin===origin&&(site.protocol==='https:'||
+      site.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(site.hostname)));
+    relayDecode(own,32);relayDecode(other,32);
+    if(room!=='')relayDecode(room,32);
+    check(own!==other&&me.box!==peer.box);
+    const pinned=await agree(secret,relayDecode(peer.box,32));
+    for(let i=0;i<3;i++){
+      const ephemeral=nacl.box.keyPair();
+      try{
+        const windowId=Math.floor(now()/300000);
+        const remote=await round(pinned,['hello',windowId],ephemeral.publicKey,true);
+        if(!remote)continue;
+        check(remote.length===32&&!nacl.verify(remote,ephemeral.publicKey));
+        const keys=(side?[remote,ephemeral.publicKey]:[ephemeral.publicKey,remote]).map(relayEncode);
+        const transcript=utf8.encode(JSON.stringify([domain,...context,windowId,...keys]));
+        const hash=new Uint8Array(await api.digest('SHA-256',transcript));
+        check();
+        binding=relayEncode(hash);
+        const key=await agree(ephemeral.secretKey,remote);
+        const confirmation=await round(key,['open',binding],hash);
+        check(nacl.verify(hash,confirmation));
+        session=key;
+        return;
+      }finally{ephemeral.secretKey.fill(0);}
+    }
+    throw invalid();
+  }
+  function send(frame){
+    if(status!=='connected'||!frame||typeof frame!=='object'||Array.isArray(frame))return false;
+    // A file import or another tab can commit a burst of live announcements.
+    // Combine only adjacent single-ID announcements for that exact room.
+    const live=frame.type==='HAVE'&&typeof frame.room==='string'&&Array.isArray(frame.ids)&&
+      frame.ids.length===1&&typeof frame.ids[0]==='string'&&Object.keys(frame).length===3;
+    const last=queue.at(-1);
+    const merge=live&&last?.live?.room===frame.room&&last.live.ids.length<128;
+    const item=live?{type:'HAVE',room:frame.room,ids:merge?[...last.live.ids,...frame.ids]:[...frame.ids]}:frame;
+    let text;
+    try{text=JSON.stringify(item);}catch{return false;}
+    if(!text||text.length>maxFrame)return false;
+    const size=utf8.encode(text).length;
+    if(size>maxFrame)return false;
+    if(merge){queue.pop();queued-=last.size;}
+    if(queue.length>=256||queued+size>maxQueued){fail();return false;}
+    queue.push({text,size,live:live?item:null});queued+=size;
+    wake?.();
+    return true;
+  }
+  async function transmit(){
+    for(let n=0;;n++){
+      if(!queue.length)await new Promise(resolve=>{
+        const timer=setTimeout(()=>wake?.(),10000);
+        wake=()=>{clearTimeout(timer);wake=null;resolve();};
+      });
+      check(Number.isSafeInteger(n));
+      const parts=[];
+      let length=2;
+      while(queue.length&&parts.length<32){
+        const next=queue[0],extra=next.size+(parts.length?1:0);
+        if(length+extra>maxBatch)break;
+        length+=extra;parts.push(next.text);queue.shift();queued-=next.size;
+      }
+      // An empty array is an idle heartbeat. It keeps one long read per
+      // direction without publishing presence or storing an offline queue.
+      const padded=new Uint8Array(256*Math.ceil(length/256));
+      padded.set(utf8.encode('['+parts.join(',')+']'));
+      const receipt=await round(session,['data',binding,side,n],padded);
+      check(receipt.length===32&&receipt.every(x=>x===0));
+    }
+  }
+  async function receive(){
+    const empty=new Uint8Array(32);
+    for(let n=0;;n++){
+      check(Number.isSafeInteger(n));
+      const padded=await round(session,['data',binding,1-side,n],empty);
+      check(padded.length>0&&padded.length%256===0);
+      let end=padded.length;
+      while(end>0&&padded[end-1]===0)end--;
+      check(padded.length-end<256);
+      const text=new TextDecoder('utf-8',{fatal:true}).decode(padded.subarray(0,end));
+      const frames=JSON.parse(text);
+      check(Array.isArray(frames)&&frames.length<=32&&JSON.stringify(frames)===text);
+      for(const frame of frames){
+        check(frame&&typeof frame==='object'&&!Array.isArray(frame)&&
+          utf8.encode(JSON.stringify(frame)).length<=maxFrame);
+        await onFrame(frame);
+      }
+    }
+  }
+  async function start(){
+    check(status==='idle'&&!signal.aborted);
+    status='connecting';
+    signal.addEventListener('abort',close,{once:true});
+    try{
+      await handshake();
+      check();
+      status='connected';
+      onStatus?.(status);
+      if(status==='connected'){
+        receive().catch(fail);
+        transmit().catch(fail);
+      }
+    }catch{
+      fail();
+      throw invalid();
+    }
+  }
+  return {start,close,send,info};
+}
+
+// Only the live relay uses this extension. Walk a snapshot one page at a
+// time so neither the transport nor the remote journal needs an unbounded
+// queue. Keep newly written posts on the ordinary live HAVE path.
+function relayInventory(send){
+  let current=null,again=null,stopped=false,page=0;
+  function advance(){
+    const {room,ids,offset}=current;
+    if(!Number.isSafeInteger(++page))throw Error('Reconnect to resume this inventory.');
+    const batch=ids.slice(offset,offset+128);
+    current.offset+=batch.length;
+    send({type:'HAVE',room,ids:batch,page});
+  }
+  function start(engine,rooms){
+    if(stopped||!rooms.length)return;
+    if(current){again={engine,rooms};return;}
+    const [room,...rest]=rooms;
+    current={engine,room,rest,ids:engine.events(room).map(e=>e.id),offset:0};
+    advance();
+  }
+  function next(frame){
+    if(!current||frame.type!=='NEXT'||frame.room!==current.room||frame.page!==page)return false;
+    const {engine,rest,ids,offset}=current;
+    if(offset<ids.length)advance();
+    else{
+      current=null;
+      if(rest.length)start(engine,rest);
+      else if(again){
+        const later=again;
+        again=null;
+        start(later.engine,later.rooms);
+      }
+    }
+    return true;
+  }
+  function stop(){current=again=null;stopped=true;}
+  return {start,next,stop};
+}
+
 // One browser pair. Signed, expiring descriptions are exchanged out of band.
 // Private identity keys never leave the caller. This file has no imports so
 // it can also run from a downloaded client on a supported browser.
@@ -16798,7 +17019,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     const link=delivery(frame=>{
       if(!closed&&entries.get(room)===entry&&entry.direct.get(id)===link&&frame.room===room)
         return send(frame);
-    },(_,key)=>entry.engine.get(key));
+    },(_,key)=>entry.engine.get(key),r=>r===room&&entries.get(room)===entry,send.paged);
     entry.direct.get(id)?.stop();
     entry.direct.set(id,link);
     const detach=()=>{
@@ -16816,10 +17037,13 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     if(!link||closed)return false;
     if(frame===undefined){
       if(reset)link.resume();
-      await over(entry,link,()=>entry.engine.sync(id));
+      if(link.inventory)link.inventory.start(entry.engine,[room]);
+      else await over(entry,link,()=>entry.engine.sync(id));
       return true;
     }
-    if(frame?.room!==room||!['HAVE','WANT','EVENT'].includes(frame.type))return false;
+    if(frame?.room!==room)return false;
+    if(frame.type==='NEXT')return link.inventory?.next(frame)??false;
+    if(!['HAVE','WANT','EVENT'].includes(frame.type))return false;
     return receivePost(entry,id,frame,link);
   }
   // Keep each introduction between its author and the organizer until all
@@ -17027,7 +17251,10 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
   async function receivePost(entry,from,frame,link,contact){
     if(frame.type!=='EVENT'){
       const valid=await over(entry,link,()=>entry.engine.receive(from,frame));
-      if(valid&&frame.type==='HAVE')await report(entry.engine,entry.state.id,frame.ids,contact,entry.revision);
+      if(valid&&frame.type==='HAVE'){
+        await report(entry.engine,entry.state.id,frame.ids,contact,entry.revision);
+        link.received(frame);
+      }
       return valid;
     }
     if(frame.event?.room!==frame.room||!participant(entry.state,frame.event.author))return false;
@@ -17859,13 +18086,18 @@ async function openPocket({onChange=()=>{}}={}) {
     return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
       origin:location.origin,signal,exchange,offer,answer,accept});
   }
+  async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus}){
+    const peer=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
+    return createSiteLink({me:requireMe(),peer,room,secret:boxSecret,nacl,
+      origin:location.origin,signal,exchange,onFrame,onStatus});
+  }
   async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');
     const {id}=await resolveContact();
     links.get(id)?.stop();
     const connection=delivery(send,(room,key)=>hasRoom(peer(id),room)?
       peer(id).engine.get(key):shared.hasEvent(room,key),
-      room=>hasRoom(peer(id),room)||shared.canSync(room,id));
+      room=>hasRoom(peer(id),room)||(groups===true&&shared.canSync(room,id)),send.paged);
     connection.groups=groups===true;
     links.set(id,connection);
     const detach=()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
@@ -17911,12 +18143,20 @@ async function openPocket({onChange=()=>{}}={}) {
   // An inventory can describe thousands of posts faster than a phone can
   // verify and commit them. Keep the usual HAVE/WANT/EVENT wire format but
   // request the next records only as the preceding writes complete.
-  function delivery(send,hasEvent,allowed=()=>true){
+  function delivery(send,hasEvent,allowed=()=>true,paged=false){
     const waiting=new Map(),outstanding=new Map();
-    let timer,paused=false;
+    const inventory=paged?relayInventory(send):null;
+    let timer,paused=false,credit=null,lastPage=0;
+    function advance(){
+      if(!credit||waiting.size||outstanding.size||paused)return;
+      const frame=credit;
+      credit=null;
+      if(allowed(frame.room))send(frame);
+    }
     function pump(){
       clearTimeout(timer);
-      if(paused||(!waiting.size&&!outstanding.size))return;
+      if(paused)return;
+      if(!waiting.size&&!outstanding.size)return advance();
       const now=Date.now(),batches=new Map();
       // A peer may go away or lose a copy. One missing response must not
       // stall the conversation. The next inventory can request it again.
@@ -17931,8 +18171,18 @@ async function openPocket({onChange=()=>{}}={}) {
       }
       if(outstanding.size)timer=setTimeout(pump,Math.max(0,Math.min(...Array.from(outstanding.values(),item=>item.deadline))-now));
       for(const [room,ids] of batches)send({type:'WANT',room,ids});
+      advance();
     }
     return {
+      inventory,
+      received(frame){
+        if(!inventory||frame.page===undefined)return;
+        if(credit||frame.page!==lastPage+1||!Number.isSafeInteger(frame.page))
+          throw Error('Reconnect to resume this inventory.');
+        lastPage=frame.page;
+        credit={type:'NEXT',room:frame.room,page:lastPage};
+        advance();
+      },
       emit(frame){
         if(frame.type!=='WANT')return send(frame);
         for(const key of frame.ids){
@@ -17952,16 +18202,21 @@ async function openPocket({onChange=()=>{}}={}) {
         outstanding.clear();
         pump();
       },
-      stop(){clearTimeout(timer);waiting.clear();outstanding.clear();}
+      stop(){paused=true;credit=null;inventory?.stop();clearTimeout(timer);waiting.clear();outstanding.clear();}
     };
   }
   async function receive(id,frame){
     const entry=peer(id);
     if(!links.has(id)||!frame)return false;
     if(frame.type==='GROUP'||!hasRoom(entry,frame.room))return shared.receive(id,frame);
+    const link=links.get(id);
+    if(frame.type==='NEXT')return link.inventory?.next(frame)??false;
     if(frame.type!=='EVENT'){
       const valid=await entry.engine.receive(id,frame);
-      if(valid&&frame.type==='HAVE')await report(entry.engine,frame.room,frame.ids,entry.profile);
+      if(valid&&frame.type==='HAVE'){
+        await report(entry.engine,frame.room,frame.ids,entry.profile);
+        link.received(frame);
+      }
       return valid;
     }
     if(frame.event?.room!==frame.room||!rooms.get(frame.room).members.includes(frame.event.author))return false;
@@ -18086,7 +18341,7 @@ async function openPocket({onChange=()=>{}}={}) {
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
-    meet,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
+    meet,siteLink,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
     attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
     attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
@@ -18094,6 +18349,11 @@ async function openPocket({onChange=()=>{}}={}) {
     sync:(id,reset=false)=>run(async()=>{
       await refresh();
       if(reset)links.get(id)?.resume();
+      const pages=links.get(id)?.inventory;
+      if(pages){
+        const {engine,pair}=peer(id);
+        return pages.start(engine,[pair.chat.id,pair.board.id]);
+      }
       await peer(id).engine.sync(id);await shared.sync(id);
     }),
     post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),
@@ -18417,16 +18677,19 @@ function openShell(){
   paint(true);loadDraft();
 }
 function emptyInvite(){
-  return '<div class="empty"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2><p>Start with one person on your Wi-Fi. You’ll each have a chat and a shared board.</p>'+button('invite','Invite someone','primary','share')+button('paste-invite','Use an invitation','secondary','arrive')+button('exchange','Connect without Wi-Fi','link','folder')+'</div>';
+  const site=mode==='web'&&relayAvailable();
+  const intro=site?'Invite someone on your Wi-Fi, or exchange contact cards to talk via this site.':'Start with one person on your Wi-Fi.';
+  return '<div class="empty"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2><p>'+intro+' You’ll each have a chat and a shared board.</p>'+button('invite','Invite someone','primary','share')+button('paste-invite','Use an invitation','secondary','arrive')+button('exchange',site?'Exchange contact cards':'Connect without Wi-Fi','link','folder')+'</div>';
 }
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
-  if(r.group)return 'All 3 group members can read this';
+  if(r.group)return ([...links.values()].some(p=>p.scope===r.id&&p.relay)?'Via this site · ':'')+'All 3 group members can read this';
   if(r.peer&&links.get(r.peer)?.paused)return 'Reconnecting…';
   if(r.peer){
     const link=links.get(r.peer);
     if(!link)return 'No link here · Other tabs may sync';
+    if(link.relay)return 'Via this site · Encrypted chat and board only';
     return link.groups?'Connected · Encrypted between your devices':'Connected · Encrypted chat and board only';
   }
   if(localOnly)return 'Saved group copy · Drafts stay here';
@@ -19422,7 +19685,7 @@ function info(){
   if(!r)return settings();
   if(mode==='web'&&r.group)return groupReview(r.id);
   sheet(r.name,'<p>'+esc(blurb(r))+'.</p>'+
-    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. Shared group invitations and posts can travel over this connection too. A live connection encrypts traffic between browsers. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
+    (r.peer?'<p class="sub">Only your two profiles share this chat and board. Other tabs with this profile can sync what you post here. '+(links.get(r.peer)?.relay?'This site passes encrypted chat and board messages. It can see both addresses, timing and traffic volume. Disconnect to stop using the site for this chat.':links.get(r.peer)?.groups?'Shared group invitations and posts can travel over this connection too.':'This link does not carry group posts.')+' A live connection encrypts traffic between devices. Update files encrypt the messages but show both public IDs. Anyone using either browser profile can read its history.</p>'+(links.has(r.peer)?button('disconnect','Disconnect','secondary','refresh'):button('together','Connect together','primary','qr',r.peer)+button('reconnect','Send invitation','secondary','share'))+
     button('pack','Send encrypted update','secondary','lock',r.peer)+button('receive','Open their update','secondary','folder')+
     button('group-new','Start a group','secondary','people',r.peer)+
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(r.peer)+'</div></details>':
@@ -19561,7 +19824,8 @@ function pasteSheet(){
   listenReceive();
 }
 function exchange(){
-  sheet('Exchange without Wi-Fi','<p>Share your contact card once in each direction. After that you can send encrypted files, even when you’re never online at the same time.</p>'+
+  const site=mode==='web'&&relayAvailable();
+  sheet(site?'Exchange contact cards':'Exchange without Wi-Fi','<p>Share your contact card once in each direction. '+(site?'Compare each card’s code directly. Then open your chat and choose <b>Connect together → Connect via this site</b>. You can also share encrypted files.':'After that you can send encrypted files, even when you’re never online at the same time.')+'</p>'+
    tab('card','Share my card','Name and public keys','share')+tab('receive','Open a card or update','From a person you know','folder')+
    withContactLabels(book.contacts()).map(c=>tab('pack','Send to '+c.name,'Their chat and board','lock',c.id)).join(''));
 }
@@ -19589,7 +19853,7 @@ function linkToPeer(){
 }
 function connections(){
   sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
-    tab('exchange','Exchange without Wi-Fi','Use contact cards and files','folder')+
+    tab('exchange',mode==='web'&&relayAvailable()?'Exchange contact cards':'Exchange without Wi-Fi','Use contact cards and files','folder')+
     tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
@@ -19731,7 +19995,7 @@ function dropPair(p,quiet=false){
 function startPair(expected='',scope=''){
   if(pairing)dropPair(pairing);
   const p={expected,scope,local:false,other:false,returnTo:current()?.peer?here:''};
-  const host=createDirect({sign:book.sign,scope,onInterrupted:paused=>{
+  p.handlers={sign:book.sign,scope,onInterrupted:paused=>{
     if(p.cancelled)return;
     p.paused=paused;
     if(paused)p.detach?.pause();
@@ -19745,20 +20009,20 @@ function startPair(expected='',scope=''){
   },onFrame:async frame=>{
     if(p.cancelled)return;
     if(frame?.type==='READY'){
-      if(frame.binding!==host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
+      if(frame.binding!==p.host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
         throw Error('Connection does not match.');
-      if(!p.other){p.groups=!scope&&frame.groups===1;p.resume=frame.resume===1;}
+      if(!p.other){p.groups=!scope&&!p.relay&&frame.groups===1;p.resume=frame.resume===1;}
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
     if(frame?.type==='RESYNC'){
-      if(!p.resume||frame.binding!==host.info().binding||frame.room!==(scope||undefined))return;
+      if(!p.resume||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined))return;
       // A request elicits only the ordinary inventory, never another request.
       return scheduleCatchUp(p,false);
     }
     if(scope)await book.receiveGroup(scope,p.expected,frame);
-    else await book.receive(host.info().remote.id,frame);
+    else await book.receive(p.host.info().remote.id,frame);
   },onStatus:status=>{
     if(p.cancelled)return;
     if(status==='connected'){
@@ -19767,14 +20031,14 @@ function startPair(expected='',scope=''){
       pairSheet(p);
     }
     if(status==='closed'||status==='failed'){
-      const was=links.get(linkKey(host.info().remote?.id,scope))===p;
+      const was=links.get(linkKey(p.host.info().remote?.id,scope))===p;
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
       else if(p.together){if(dialog.open)meetingFailed(p);}
       else if(mode==='web')pairFailed();
     }
-  }});
-  p.host=host;pairing=p;return p;
+  }};
+  p.host=createDirect(p.handlers);pairing=p;return p;
 }
 function pairFailed(){
   sheet('Couldn’t connect','<p>Keep both apps open on the same Wi-Fi. Some networks prevent devices from talking to each other.</p>'+button('invite','Try a new invitation','primary','refresh')+button('exchange','Use contact cards instead','secondary','folder'));
@@ -19810,8 +20074,10 @@ function pairSheet(p){
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
-    sheet('Compare with '+label,intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+    const route=p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
+    sheet('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
+        p.relay?'<p class="sub">Only your chat and board will sync, including posts written offline.</p>':
         '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
@@ -19835,6 +20101,7 @@ async function attachPair(p){
     const key=linkKey(other.id,p.scope);
     const old=links.get(key);if(old)dropPair(old);
     const send=frame=>p.host.send(frame);
+    send.paged=p.relay===true;
     p.detach=p.scope?await book.attachGroup(p.scope,p.expected,other,send):
       p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}
@@ -19882,11 +20149,20 @@ function cancelMeeting(){
 dialog.addEventListener('close',()=>{if(!dialog.open)cancelMeeting();});
 window.addEventListener('pagehide',()=>{
   if(pairing?.together){cancelMeeting();closeSheet();}
+  for(const p of links.values())if(p.relay)dropPair(p);
+});
+window.addEventListener('offline',()=>{
+  if(pairing?.relay){
+    const p=pairing;
+    dropPair(p);
+    if(dialog.open)meetingFailed(p);
+  }
+  for(const p of links.values())if(p.relay)dropPair(p);
 });
 function checkMeetingMember(p,peer){
   return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
 }
-async function together(expected,scope='',manual=false){
+async function together(expected,scope='',manual=false,viaSite=false){
   if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
   const g=scope?groupById(scope):null;
   if(scope?(here!==scope||g?.status!=='active'):expected!==current()?.peer)return;
@@ -19916,7 +20192,7 @@ async function together(expected,scope='',manual=false){
         window.isSecureContext&&['http:','https:'].includes(location.protocol)&&
         ['/','/index.html'].includes(location.pathname)){
       p.pinned=pinned;
-      return meetingChoice(p);
+      return viaSite&&relayAvailable()?startRelay(p):meetingChoice(p);
     }
     if(p.first)p.code=await p.host.offer(profile);
     if(activeMeeting(p))meetingSheet(p);
@@ -19930,14 +20206,29 @@ function focusMeeting(){
   title.tabIndex=-1;title.focus({preventScroll:true});
 }
 const manualChoice=()=>button('meet-manual','Use QR or text','secondary','qr');
+function relayAvailable(){
+  return !!document.querySelector('meta[name="forum-relay"][content="1"]');
+}
+function siteChoice(p){
+  return '<p class="sub">On different networks? This site can pass encrypted '+(p.scope?'posts from this group only':'messages from your chat and board only')+'. It sees both network addresses, timing and traffic volume.</p>'+
+    button('via-relay','Connect via this site','secondary','lock');
+}
 function meetingChoice(p){
-  sheet('Connect with '+p.member,
+  if(relayAvailable()){
+    sheet('Connect with '+p.member,
+      (p.scope?'<p>Only <b>'+groupName(p.title)+'</b> will sync.</p>':'')+
+      '<p>Both choose the same option, then compare a code before messages sync.</p>'+
+      '<p class="sub">On the same Wi-Fi, connect directly. This site sees addresses and timing while it passes encrypted connection details.</p>'+
+      button('meet','Connect without scanning','primary')+
+      siteChoice(p)+'<p class="sub">To skip the site, exchange codes directly on your Wi-Fi.</p>'+
+      manualChoice()+meetingStop());
+  }else sheet('Connect with '+p.member,
     '<p>On the same Wi-Fi, both choose <b>Connect without scanning</b>. Then compare a short code.</p>'+
     (p.scope?'<p class="break">Only <b>'+groupName(p.title)+'</b> will sync after you both confirm.</p>':
       '<p>Your chat, board and shared groups sync after you both confirm.</p>')+
     '<p class="sub">This site passes encrypted connection details between you. It sees both network addresses and when you connect. Use QR or text to skip the site.</p>'+
     button('meet','Connect without scanning','primary')+manualChoice()+meetingStop());
-  for(const el of dialog.querySelectorAll('[data-act=meet],[data-act=meet-manual]'))reviews.set(el,p);
+  for(const el of dialog.querySelectorAll('[data-act=meet],[data-act=meet-manual],[data-act=via-relay]'))reviews.set(el,p);
   focusMeeting();
 }
 function manualMeeting(p){
@@ -19948,13 +20239,13 @@ function manualMeeting(p){
   }else if(!p.cancelled||!p.assisted)return;
   return together(p.expected,p.scope,true);
 }
-async function meetingRequest(row,signal){
-  const res=await fetch('/meet',{method:'POST',body:JSON.stringify(row),signal,
+async function meetingRequest(row,signal,relay=false){
+  const res=await fetch(relay?'/relay':'/meet',{method:'POST',body:JSON.stringify(row),signal,
     headers:{'Content-Type':'application/json'},mode:'same-origin',credentials:'omit',
     referrerPolicy:'strict-origin',cache:'no-store',redirect:'error'});
   if(res.status===204)return null;
   if(res.status!==200||res.headers.get('Content-Type')?.split(';')[0]!=='application/json')throw Error();
-  const reader=res.body.getReader(),bytes=new Uint8Array(45000);
+  const reader=res.body.getReader(),bytes=new Uint8Array(relay?90000:45000);
   let size=0;
   for(;;){
     const {value,done}=await reader.read();
@@ -19965,6 +20256,40 @@ async function meetingRequest(row,signal){
   const reply=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)));
   if(Object.keys(reply).length!==1||typeof reply.data!=='string')throw Error();
   return reply.data;
+}
+function relayMeeting(p){
+  if(!p||!dialog.open||!relayAvailable()||reviews.get(dialog.querySelector('[data-act=via-relay]'))!==p)return;
+  if(p.cancelled&&!pairing&&p.assisted&&!p.relay)return together(p.expected,p.scope,false,true);
+  if(activeMeeting(p)&&!p.assisted)return startRelay(p);
+}
+async function startRelay(p){
+  if(!activeMeeting(p)||p.assisted||!p.pinned)return;
+  p.assisted=true;p.relay=true;
+  p.controller=new AbortController();
+  const {signal}=p.controller;
+  const stop=()=>{
+    if(!activeMeeting(p))return;
+    dropPair(p);meetingFailed(p);
+  };
+  p.meetDeadline=setTimeout(stop,85000);
+  sheet('Connect with '+p.member,
+    '<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open.</p>'+
+    '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
+  focusMeeting();
+  try{
+    const host=await book.siteLink(p.expected,p.scope,p.pinned,{
+      signal,exchange:(row,s)=>meetingRequest(row,s,true),
+      onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
+    });
+    if(!activeMeeting(p)||signal.aborted){host.close();return;}
+    // The direct transport is still idle. No ICE gathering or offer on this path.
+    p.host=host;
+    await host.start();
+    await checkMeetingMember(p,p.pinned);
+    if(!activeMeeting(p)||signal.aborted)return;
+    p.signalled=true;
+    pairSheet(p);
+  }catch{stop();}
 }
 async function startMeeting(p){
   if(!activeMeeting(p)||p.assisted||p!==reviews.get(dialog.querySelector('[data-act=meet]')))return;
@@ -20002,12 +20327,15 @@ async function startMeeting(p){
 }
 function meetingFailed(p,reason){
   if(p.assisted){
-    sheet('Couldn’t connect','<p id="meet-problem" role="alert">Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.</p>'+
+    const problem=p.relay?
+      '<p id="relay-problem" role="alert">Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.</p>':
+      '<p id="meet-problem" role="alert">Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.</p>';
+    sheet('Couldn’t connect',problem+(!p.relay&&relayAvailable()?siteChoice(p):'')+
       manualChoice()+(p.scope?button('group-connect','Try again','secondary','refresh',p.scope)+
         button('group-review','Share a group update','secondary','folder',p.scope):
         button('together','Try again','secondary','refresh',p.expected)+
         button('pack','Send an encrypted file','secondary','folder',p.expected))+meetingStop());
-    reviews.set(dialog.querySelector('[data-act=meet-manual]'),p);
+    for(const el of dialog.querySelectorAll('[data-act=meet-manual],[data-act=via-relay]'))reviews.set(el,p);
     focusMeeting();
     return;
   }
@@ -20268,7 +20596,7 @@ function groupRoutes(g){
   const contacts=book.contacts();
   const routes=groupProfiles(g).filter(p=>p.id!==profile.id&&contacts.some(c=>c.id===p.id));
   if(!routes.length)return '';
-  return '<div class="stack tight"><p class="sub">To reconnect, open a private chat and choose <b>Connect together</b>. Both apps need group support.</p>'+
+  return '<div class="stack tight"><p class="sub">For this group alone, choose <b>Connect together</b> here. A direct private chat on the same Wi-Fi can also carry shared groups.</p>'+
     routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
 }
 function groupChoices(g,connect){
@@ -20276,7 +20604,7 @@ function groupChoices(g,connect){
     const live=specificLink(g,p.id);
     const viaPair=pairRoute(g.profiles.find(person=>person.id===p.id));
     if(live)return tab('group-disconnect','Disconnect '+p.name,
-      live.paused?'Reconnecting…':viaPair?'Private chat will stay connected':'End this group connection','refresh',p.id);
+      live.paused?'Reconnecting…':live.relay?'Via this site · Group only':viaPair?'Private chat will stay connected':'End this group connection','refresh',p.id);
     if(!connect)return '';
     if(viaPair)return '<p class="sub">'+groupName(p.name)+' is connected through your private chat.</p>';
     return tab('group-together',p.name,'Group only','qr',p.id);
@@ -20286,7 +20614,7 @@ function groupConnect(id){
   const g=groupById(id);
   if(g?.status!=='active'||here!==id)return;
   sheet('Connect together','<div id="group-panel" class="stack">'+
-    '<p>On the same Wi-Fi, open <b>'+groupName(g.name)+'</b> on both devices and choose each other.</p>'+
+    '<p>'+(relayAvailable()?'Open <b>':'On the same Wi-Fi, open <b>')+groupName(g.name)+'</b> on both devices and choose each other.</p>'+
     '<div id="group-live" class="stack tight"></div>'+
     '<p class="sub">Only this group syncs here. All three members can read its posts. Other connections or tabs may sync separately.</p>'+
     '<p class="sub">Using an older app or different Wi-Fi? Share an encrypted update.</p>'+
@@ -20995,6 +21323,7 @@ async function dispatch(action,key,review){
     case 'more-ways':return moreWays();
     case 'together':return together(key||current()?.peer);
     case 'meet':return startMeeting(review);
+    case 'via-relay':return relayMeeting(review);
     case 'meet-manual':return manualMeeting(review);
     case 'together-scan':return scanMeeting(pairing);
     case 'together-copy':return copyMeeting(pairing);
@@ -21025,7 +21354,7 @@ async function dispatch(action,key,review){
         await checkMeetingMember(p,p.host.info().remote);
         if(!current()||!activeMeeting(p))return;
       }
-      const ready=p.scope?{room:p.scope}:{groups:1};
+      const ready=p.scope?{room:p.scope}:p.relay?{}:{groups:1};
       if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
@@ -21037,7 +21366,7 @@ async function dispatch(action,key,review){
     }
     case 'add-card':{
       const c=await book.add(review.peer);showBook();showThread(book.room(c.id,'chat').id);
-      sheet('Connected with '+person(c.id),'<p>They’ll need your card too. After that, share an encrypted update whenever you want to send your messages.</p>'+button('card','Share my card','primary','share')+button('close','Done','link'));return;
+      sheet('Connected with '+person(c.id),'<p>They’ll need your card too. '+(relayAvailable()?'Once you both have cards, open the chat and choose <b>Connect together</b>. You can talk via this site or exchange encrypted files.':'After that, share an encrypted update whenever you want to send your messages.')+'</p>'+button('card','Share my card','primary','share')+button('close','Done','link'));return;
     }
     case 'pack':{
       let code;

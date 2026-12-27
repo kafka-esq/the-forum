@@ -91,16 +91,19 @@ function openShell(){
   paint(true);loadDraft();
 }
 function emptyInvite(){
-  return '<div class="empty"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2><p>Start with one person on your Wi-Fi. You’ll each have a chat and a shared board.</p>'+button('invite','Invite someone','primary','share')+button('paste-invite','Use an invitation','secondary','arrive')+button('exchange','Connect without Wi-Fi','link','folder')+'</div>';
+  const site=mode==='web'&&relayAvailable();
+  const intro=site?'Invite someone on your Wi-Fi, or exchange contact cards to talk via this site.':'Start with one person on your Wi-Fi.';
+  return '<div class="empty"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2><p>'+intro+' You’ll each have a chat and a shared board.</p>'+button('invite','Invite someone','primary','share')+button('paste-invite','Use an invitation','secondary','arrive')+button('exchange',site?'Exchange contact cards':'Connect without Wi-Fi','link','folder')+'</div>';
 }
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';
   if(r.dm)return data?.private?.paused?.includes(r.dm)?'Private · Incoming mail paused':'Private · End-to-end encrypted';
-  if(r.group)return 'All 3 group members can read this';
+  if(r.group)return ([...links.values()].some(p=>p.scope===r.id&&p.relay)?'Via this site · ':'')+'All 3 group members can read this';
   if(r.peer&&links.get(r.peer)?.paused)return 'Reconnecting…';
   if(r.peer){
     const link=links.get(r.peer);
     if(!link)return 'No link here · Other tabs may sync';
+    if(link.relay)return 'Via this site · Encrypted chat and board only';
     return link.groups?'Connected · Encrypted between your devices':'Connected · Encrypted chat and board only';
   }
   if(localOnly)return 'Saved group copy · Drafts stay here';

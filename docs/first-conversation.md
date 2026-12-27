@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.15 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.16 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -38,6 +38,16 @@ Reopen the same installation in the same browser profile. Messages you posted wh
 *Optional on a private site. If you don’t see this choice, the QR and text instructions still work.*
 
 **No link here** describes this tab. Another tab in this browser can still send what you post. You can close the other tabs to keep working disconnected. An earlier connection may already have sent changes.
+
+### If you are on different networks
+
+On a private installation that offers it, you can both choose **Connect together → Connect via this site**. If you’re new here, choose **Exchange contact cards → Share my card** first. Send your cards privately in both directions and check each code with the person you know before accepting. Open the saved conversation together.
+
+The [site](meet.md#optional-live-relay) sees your network addresses, timing and traffic volume while it passes encrypted messages. Compare all five groups of the new code by a trusted call. Stop on any difference. Both have to confirm. Keep both screens open. In a private chat this shares the chat and board with that one person. To sync one existing group instead, start from inside that group and select a member. All members can read group posts.
+
+<img src="images/relay.png" width="320" alt="The conversation heading says Via this site and limits the connection to encrypted chat and board. A post has another copy reported.">
+
+Choose **Disconnect** in conversation details to stop this link. After closing the app you need a fresh connection. The other side can take up to half a minute to notice. If either of you can’t use the site or doesn’t want to, send a file instead.
 
 ### Other ways to catch up
 

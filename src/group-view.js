@@ -175,7 +175,7 @@ function groupRoutes(g){
   const contacts=book.contacts();
   const routes=groupProfiles(g).filter(p=>p.id!==profile.id&&contacts.some(c=>c.id===p.id));
   if(!routes.length)return '';
-  return '<div class="stack tight"><p class="sub">To reconnect, open a private chat and choose <b>Connect together</b>. Both apps need group support.</p>'+
+  return '<div class="stack tight"><p class="sub">For this group alone, choose <b>Connect together</b> here. A direct private chat on the same Wi-Fi can also carry shared groups.</p>'+
     routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
 }
 function groupChoices(g,connect){
@@ -183,7 +183,7 @@ function groupChoices(g,connect){
     const live=specificLink(g,p.id);
     const viaPair=pairRoute(g.profiles.find(person=>person.id===p.id));
     if(live)return tab('group-disconnect','Disconnect '+p.name,
-      live.paused?'Reconnecting…':viaPair?'Private chat will stay connected':'End this group connection','refresh',p.id);
+      live.paused?'Reconnecting…':live.relay?'Via this site · Group only':viaPair?'Private chat will stay connected':'End this group connection','refresh',p.id);
     if(!connect)return '';
     if(viaPair)return '<p class="sub">'+groupName(p.name)+' is connected through your private chat.</p>';
     return tab('group-together',p.name,'Group only','qr',p.id);
@@ -193,7 +193,7 @@ function groupConnect(id){
   const g=groupById(id);
   if(g?.status!=='active'||here!==id)return;
   sheet('Connect together','<div id="group-panel" class="stack">'+
-    '<p>On the same Wi-Fi, open <b>'+groupName(g.name)+'</b> on both devices and choose each other.</p>'+
+    '<p>'+(relayAvailable()?'Open <b>':'On the same Wi-Fi, open <b>')+groupName(g.name)+'</b> on both devices and choose each other.</p>'+
     '<div id="group-live" class="stack tight"></div>'+
     '<p class="sub">Only this group syncs here. All three members can read its posts. Other connections or tabs may sync separately.</p>'+
     '<p class="sub">Using an older app or different Wi-Fi? Share an encrypted update.</p>'+

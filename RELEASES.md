@@ -1,5 +1,43 @@
 # Release record
 
+## The Forum 2.16.0 · Private beta · 2026-12-26 Winnipeg
+
+### When a direct connection fails
+
+Two people can now choose **Connect together → Connect via this site** on a [private installation that offers forwarding](docs/meet.md#optional-live-relay). For a first introduction exchange signed contact cards and check them directly. For a return visit reopen the same profile, compare all five groups of the new code and both approve. Both browsers have to be open. A private connection carries the chat and board. From inside an existing group, two members can forward that group’s posts alone, even while the organizer is away. See [the screens and steps](docs/first-conversation.md#if-you-are-on-different-networks).
+
+Forwarding is off by default. It never starts automatically, including when direct setup fails. The host can associate network addresses, timing and traffic volume. It passes encrypted packets and keeps unmatched requests in memory briefly. It provides no offline inbox. The operator also supplies the client code. The [new session design](docs/browser-protocol.md#optional-live-relay) has not undergone independent security or privacy review. Use fictional conversations only.
+
+The standalone HTML, static website, Python terminal and linked desktop do not offer the relay. Direct links and file transfers retain their existing formats. Closing the browser ends a live link. Reopening restores local history if the profile and site data survive. Returning participants explicitly reconnect.
+
+### Verification on one Linux x64 host
+
+| Check | Result |
+| --- | --- |
+| [Two browsers](browser-tests/relay.py) | Saved both cards with WebRTC disabled. Cancellation, service refusal and a failed direct attempt triggered no automatic forwarding. One approval exchanged no posts. Live chat, replies, full exits, separate offline edits and a new comparison yielded all eight expected posts once. |
+| [Group](browser-tests/group-relay.py) | Two guests reconnected with the organizer closed. Only the chosen board synchronized. Private histories and another board bearing the same title remained separate. Initial direct setup used the loopback candidate fixture. The relay used no WebRTC. The test shortened one failed setup wait. |
+| [Backlog](browser-tests/relay-pages.py) | Submitted 260 posts through the offline composer. After reload, all 261 chat messages arrived once in order, followed by a live reverse reply and a separate board topic. |
+| [Inventory](test/relay-inventory.test.mjs) | The original relay queue failed on 176 back-to-back full inventory frames. Limited synchronization to one page of at most 128 IDs outstanding per direction. Encrypted test links exchanged 25,000 IDs each in 196 pages each, with simulated acknowledgments. This exercise covered message IDs only. The direct transport still needs equivalent large-history testing. |
+| [Load](bench/relay.mjs) | 1,000 simulated pairs in waves of ten with real signed records, encryption and local HTTP. All pairs converged, including 200 reconnects, with 3,200 signed posts, 1,200 sessions and no waiting slots at the end. Fixed hello clock, automated approvals and in-memory journals. No internet throughput claim. |
+| Independent client | The extracted Python client exchanged live posts with the 2.14, 2.15 and 2.16 browser builds via direct WebRTC with loopback assistance. Repeated group and owner-file transfers, 37 Python tests, and three Python and JavaScript private mail round trips. |
+| Regression and distribution | 215 tests each on Node 24 and 26, 46 browser scripts, 34 executable checks, 215 extracted portable tests, 35 protocol kit tests and 47 website kit tests. Linux and web profile upgrades from 2.15 passed. Clean staged rebuilds matched all three ZIPs, the Linux binary and its archive byte for byte. |
+| Rights preparation | The extracted kit contained exactly the proposed 36 paths plus generated instructions and checksums. Checked bundled notices against the QR, TweetNaCl, jsQR and Node distribution inputs. The [proposed licence split](docs/rights.md) awaits authorization. No project licence was granted. |
+
+Additional local checks used the extracted website kit and disposable profiles. A pinned test certificate and loopback HTTPS reverse proxy passed the two-browser trial. Enabling and then disabling forwarding at the same origin updated the cached choice offline while preserving both identities, contacts and saved messages. Terminating the helper during live use cleared connection indicators. Both browsers kept working locally. Restarting the service sent nothing until a new attempt and approvals. At 320 CSS pixels Tab and Enter reached the choice and both approvals, the dialog title received focus and browser accessibility data contained the privacy text.
+
+For a real trial use the [device worksheet](docs/device-check.html) with consent. Separate physical networks, Android, iOS, Linux, macOS, Windows, assistive technology, new users, voluntary return visits, full cross-client compatibility and [independent review](docs/review.md) remain open. No public service was deployed.
+
+### SHA-256
+
+```text
+682985eb6d76670ea1434469f7a77f42d63893e6a9b5c395de1f358121a8c541  The-Forum-2.16.0-linux-x64.tar.xz
+0a48d9cc5c0ed6e4a1b95666c108934d35fb4d2ce922f343a2713110d753b053  The-Forum-2.16.0-portable.zip
+2b625ee5ed7b9ee6038c656b2e2b6cfd01e152f44069f4fda2d2a55fff308983  The-Forum-2.16.0-protocol-kit.zip
+a0c00d5cc0c59d478f95e9fe2e4213bbbea0d19639fc697ba59e96ca51a69d55  The-Forum-2.16.0-website.zip
+518bd8d577b7fecde43784e81596d2ac927e1401c90f4de5b6838380c4767891  The-Forum-Client-2.16.0.html
+bc53af2cb3f4a9a0b39afda47c32d76f308af49c9abcc4c1371bc750ca2aa218  The-Forum-Device-Check-2.16.0.html
+```
+
 ## The Forum 2.15.0 · Private beta · 2026-12-26 Winnipeg
 
 ### One conversation across two programs

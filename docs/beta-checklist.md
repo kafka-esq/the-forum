@@ -1,6 +1,6 @@
 # What can a new member actually do?
 
-**The Forum 2.15 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
+**The Forum 2.16 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
 
 | Task | Available in this build | What still needs work |
 | --- | --- | --- |
@@ -8,6 +8,7 @@
 | [Return to one group](first-conversation.md#come-back-without-the-organizer) | Two active members can exchange posts without the organizer or a new personal connection | Test choosing the same group, network permissions and recognizing when another tab is connected |
 | [Use another client live](../interop/live.md) | Python terminal and browser can meet, chat, reply, reconnect and exchange posts inside one active group | Both tested with Chromium WebRTC. Terminal access needs POSIX and manual codes. Group decisions, desktop peers and website accounts remain separate |
 | Start or join a desktop community | Signed invitations, private LAN setup, explicit roster approval | Easier setup across networks, public discovery by community choice and safe membership changes |
+| [Connect through a trusted private site](meet.md#optional-live-relay) | Optional encrypted live forwarding between two approved browser contacts or two active members of one group, with explicit approval on every connection | Real separate networks and proxies, phone suspension, independent review, accessible disclosure and independent client implementations |
 | Return to a browser conversation | Automatic catch-up on surviving links, saved room per contact, [optional same-site exchange](meet.md), QR or text and renewed approval after closure | Physical cameras, independent review, private network access and easier catch-up across networks |
 | Know where a post went | [Local save and another profile’s report](privacy.md#what-changed-in-210) with no read tracking | Check whether people mistake one report for everyone receiving or keeping a post |
 | Use a second screen | [Approved QR link](linked-devices.md) to a running peer, same group, inbox and vote | Remove manual certificate setup, support independent offline devices and safe revocation across replicas |

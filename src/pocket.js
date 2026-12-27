@@ -352,13 +352,18 @@ async function openPocket({onChange=()=>{}}={}) {
     return exchangeMeeting({me:requireMe(),peer:approved,room,secret:boxSecret,nacl,
       origin:location.origin,signal,exchange,offer,answer,accept});
   }
+  async function siteLink(id,room,pin,{signal,exchange,onFrame,onStatus}){
+    const peer=room?await shared.api.checkGroupMember(room,id,pin):await run(()=>checkSaved(id,pin));
+    return createSiteLink({me:requireMe(),peer,room,secret:boxSecret,nacl,
+      origin:location.origin,signal,exchange,onFrame,onStatus});
+  }
   async function attach(resolveContact,send,groups){
     if(typeof send!=='function')throw Error('A connection is required.');
     const {id}=await resolveContact();
     links.get(id)?.stop();
     const connection=delivery(send,(room,key)=>hasRoom(peer(id),room)?
       peer(id).engine.get(key):shared.hasEvent(room,key),
-      room=>hasRoom(peer(id),room)||shared.canSync(room,id));
+      room=>hasRoom(peer(id),room)||(groups===true&&shared.canSync(room,id)),send.paged);
     connection.groups=groups===true;
     links.set(id,connection);
     const detach=()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
@@ -404,12 +409,20 @@ async function openPocket({onChange=()=>{}}={}) {
   // An inventory can describe thousands of posts faster than a phone can
   // verify and commit them. Keep the usual HAVE/WANT/EVENT wire format but
   // request the next records only as the preceding writes complete.
-  function delivery(send,hasEvent,allowed=()=>true){
+  function delivery(send,hasEvent,allowed=()=>true,paged=false){
     const waiting=new Map(),outstanding=new Map();
-    let timer,paused=false;
+    const inventory=paged?relayInventory(send):null;
+    let timer,paused=false,credit=null,lastPage=0;
+    function advance(){
+      if(!credit||waiting.size||outstanding.size||paused)return;
+      const frame=credit;
+      credit=null;
+      if(allowed(frame.room))send(frame);
+    }
     function pump(){
       clearTimeout(timer);
-      if(paused||(!waiting.size&&!outstanding.size))return;
+      if(paused)return;
+      if(!waiting.size&&!outstanding.size)return advance();
       const now=Date.now(),batches=new Map();
       // A peer may go away or lose a copy. One missing response must not
       // stall the conversation. The next inventory can request it again.
@@ -424,8 +437,18 @@ async function openPocket({onChange=()=>{}}={}) {
       }
       if(outstanding.size)timer=setTimeout(pump,Math.max(0,Math.min(...Array.from(outstanding.values(),item=>item.deadline))-now));
       for(const [room,ids] of batches)send({type:'WANT',room,ids});
+      advance();
     }
     return {
+      inventory,
+      received(frame){
+        if(!inventory||frame.page===undefined)return;
+        if(credit||frame.page!==lastPage+1||!Number.isSafeInteger(frame.page))
+          throw Error('Reconnect to resume this inventory.');
+        lastPage=frame.page;
+        credit={type:'NEXT',room:frame.room,page:lastPage};
+        advance();
+      },
       emit(frame){
         if(frame.type!=='WANT')return send(frame);
         for(const key of frame.ids){
@@ -445,16 +468,21 @@ async function openPocket({onChange=()=>{}}={}) {
         outstanding.clear();
         pump();
       },
-      stop(){clearTimeout(timer);waiting.clear();outstanding.clear();}
+      stop(){paused=true;credit=null;inventory?.stop();clearTimeout(timer);waiting.clear();outstanding.clear();}
     };
   }
   async function receive(id,frame){
     const entry=peer(id);
     if(!links.has(id)||!frame)return false;
     if(frame.type==='GROUP'||!hasRoom(entry,frame.room))return shared.receive(id,frame);
+    const link=links.get(id);
+    if(frame.type==='NEXT')return link.inventory?.next(frame)??false;
     if(frame.type!=='EVENT'){
       const valid=await entry.engine.receive(id,frame);
-      if(valid&&frame.type==='HAVE')await report(entry.engine,frame.room,frame.ids,entry.profile);
+      if(valid&&frame.type==='HAVE'){
+        await report(entry.engine,frame.room,frame.ids,entry.profile);
+        link.received(frame);
+      }
       return valid;
     }
     if(frame.event?.room!==frame.room||!rooms.get(frame.room).members.includes(frame.event.author))return false;
@@ -579,7 +607,7 @@ async function openPocket({onChange=()=>{}}={}) {
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),
     add:p=>run(()=>add(p)),
-    meet,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
+    meet,siteLink,checkSaved:(id,profile)=>run(()=>checkSaved(id,profile)),
     attach:(profile,send,groups=false)=>run(()=>attach(()=>add(profile),send,groups)),
     attachSaved:(id,profile,send,groups=false)=>run(()=>attach(()=>checkSaved(id,profile),send,groups)),
     receive:(id,frame)=>run(()=>receive(id,frame)),
@@ -587,6 +615,11 @@ async function openPocket({onChange=()=>{}}={}) {
     sync:(id,reset=false)=>run(async()=>{
       await refresh();
       if(reset)links.get(id)?.resume();
+      const pages=links.get(id)?.inventory;
+      if(pages){
+        const {engine,pair}=peer(id);
+        return pages.start(engine,[pair.chat.id,pair.board.id]);
+      }
       await peer(id).engine.sync(id);await shared.sync(id);
     }),
     post:(id,format,text,parent=null)=>run(()=>post(id,format,text,parent)),

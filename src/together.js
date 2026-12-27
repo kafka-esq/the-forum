@@ -20,11 +20,20 @@ function cancelMeeting(){
 dialog.addEventListener('close',()=>{if(!dialog.open)cancelMeeting();});
 window.addEventListener('pagehide',()=>{
   if(pairing?.together){cancelMeeting();closeSheet();}
+  for(const p of links.values())if(p.relay)dropPair(p);
+});
+window.addEventListener('offline',()=>{
+  if(pairing?.relay){
+    const p=pairing;
+    dropPair(p);
+    if(dialog.open)meetingFailed(p);
+  }
+  for(const p of links.values())if(p.relay)dropPair(p);
 });
 function checkMeetingMember(p,peer){
   return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
 }
-async function together(expected,scope='',manual=false){
+async function together(expected,scope='',manual=false,viaSite=false){
   if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
   const g=scope?groupById(scope):null;
   if(scope?(here!==scope||g?.status!=='active'):expected!==current()?.peer)return;
@@ -54,7 +63,7 @@ async function together(expected,scope='',manual=false){
         window.isSecureContext&&['http:','https:'].includes(location.protocol)&&
         ['/','/index.html'].includes(location.pathname)){
       p.pinned=pinned;
-      return meetingChoice(p);
+      return viaSite&&relayAvailable()?startRelay(p):meetingChoice(p);
     }
     if(p.first)p.code=await p.host.offer(profile);
     if(activeMeeting(p))meetingSheet(p);
@@ -68,14 +77,29 @@ function focusMeeting(){
   title.tabIndex=-1;title.focus({preventScroll:true});
 }
 const manualChoice=()=>button('meet-manual','Use QR or text','secondary','qr');
+function relayAvailable(){
+  return !!document.querySelector('meta[name="forum-relay"][content="1"]');
+}
+function siteChoice(p){
+  return '<p class="sub">On different networks? This site can pass encrypted '+(p.scope?'posts from this group only':'messages from your chat and board only')+'. It sees both network addresses, timing and traffic volume.</p>'+
+    button('via-relay','Connect via this site','secondary','lock');
+}
 function meetingChoice(p){
-  sheet('Connect with '+p.member,
+  if(relayAvailable()){
+    sheet('Connect with '+p.member,
+      (p.scope?'<p>Only <b>'+groupName(p.title)+'</b> will sync.</p>':'')+
+      '<p>Both choose the same option, then compare a code before messages sync.</p>'+
+      '<p class="sub">On the same Wi-Fi, connect directly. This site sees addresses and timing while it passes encrypted connection details.</p>'+
+      button('meet','Connect without scanning','primary')+
+      siteChoice(p)+'<p class="sub">To skip the site, exchange codes directly on your Wi-Fi.</p>'+
+      manualChoice()+meetingStop());
+  }else sheet('Connect with '+p.member,
     '<p>On the same Wi-Fi, both choose <b>Connect without scanning</b>. Then compare a short code.</p>'+
     (p.scope?'<p class="break">Only <b>'+groupName(p.title)+'</b> will sync after you both confirm.</p>':
       '<p>Your chat, board and shared groups sync after you both confirm.</p>')+
     '<p class="sub">This site passes encrypted connection details between you. It sees both network addresses and when you connect. Use QR or text to skip the site.</p>'+
     button('meet','Connect without scanning','primary')+manualChoice()+meetingStop());
-  for(const el of dialog.querySelectorAll('[data-act=meet],[data-act=meet-manual]'))reviews.set(el,p);
+  for(const el of dialog.querySelectorAll('[data-act=meet],[data-act=meet-manual],[data-act=via-relay]'))reviews.set(el,p);
   focusMeeting();
 }
 function manualMeeting(p){
@@ -86,13 +110,13 @@ function manualMeeting(p){
   }else if(!p.cancelled||!p.assisted)return;
   return together(p.expected,p.scope,true);
 }
-async function meetingRequest(row,signal){
-  const res=await fetch('/meet',{method:'POST',body:JSON.stringify(row),signal,
+async function meetingRequest(row,signal,relay=false){
+  const res=await fetch(relay?'/relay':'/meet',{method:'POST',body:JSON.stringify(row),signal,
     headers:{'Content-Type':'application/json'},mode:'same-origin',credentials:'omit',
     referrerPolicy:'strict-origin',cache:'no-store',redirect:'error'});
   if(res.status===204)return null;
   if(res.status!==200||res.headers.get('Content-Type')?.split(';')[0]!=='application/json')throw Error();
-  const reader=res.body.getReader(),bytes=new Uint8Array(45000);
+  const reader=res.body.getReader(),bytes=new Uint8Array(relay?90000:45000);
   let size=0;
   for(;;){
     const {value,done}=await reader.read();
@@ -103,6 +127,40 @@ async function meetingRequest(row,signal){
   const reply=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,size)));
   if(Object.keys(reply).length!==1||typeof reply.data!=='string')throw Error();
   return reply.data;
+}
+function relayMeeting(p){
+  if(!p||!dialog.open||!relayAvailable()||reviews.get(dialog.querySelector('[data-act=via-relay]'))!==p)return;
+  if(p.cancelled&&!pairing&&p.assisted&&!p.relay)return together(p.expected,p.scope,false,true);
+  if(activeMeeting(p)&&!p.assisted)return startRelay(p);
+}
+async function startRelay(p){
+  if(!activeMeeting(p)||p.assisted||!p.pinned)return;
+  p.assisted=true;p.relay=true;
+  p.controller=new AbortController();
+  const {signal}=p.controller;
+  const stop=()=>{
+    if(!activeMeeting(p))return;
+    dropPair(p);meetingFailed(p);
+  };
+  p.meetDeadline=setTimeout(stop,85000);
+  sheet('Connect with '+p.member,
+    '<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open.</p>'+
+    '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
+  focusMeeting();
+  try{
+    const host=await book.siteLink(p.expected,p.scope,p.pinned,{
+      signal,exchange:(row,s)=>meetingRequest(row,s,true),
+      onFrame:p.handlers.onFrame,onStatus:p.handlers.onStatus
+    });
+    if(!activeMeeting(p)||signal.aborted){host.close();return;}
+    // The direct transport is still idle. No ICE gathering or offer on this path.
+    p.host=host;
+    await host.start();
+    await checkMeetingMember(p,p.pinned);
+    if(!activeMeeting(p)||signal.aborted)return;
+    p.signalled=true;
+    pairSheet(p);
+  }catch{stop();}
 }
 async function startMeeting(p){
   if(!activeMeeting(p)||p.assisted||p!==reviews.get(dialog.querySelector('[data-act=meet]')))return;
@@ -140,12 +198,15 @@ async function startMeeting(p){
 }
 function meetingFailed(p,reason){
   if(p.assisted){
-    sheet('Couldn’t connect','<p id="meet-problem" role="alert">Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.</p>'+
+    const problem=p.relay?
+      '<p id="relay-problem" role="alert">Keep both screens open on the same site, check the clocks and try again. You can also exchange an encrypted file.</p>':
+      '<p id="meet-problem" role="alert">Check that both devices are on the same Wi-Fi, have the correct time and opened the same site. Or use QR or text together.</p>';
+    sheet('Couldn’t connect',problem+(!p.relay&&relayAvailable()?siteChoice(p):'')+
       manualChoice()+(p.scope?button('group-connect','Try again','secondary','refresh',p.scope)+
         button('group-review','Share a group update','secondary','folder',p.scope):
         button('together','Try again','secondary','refresh',p.expected)+
         button('pack','Send an encrypted file','secondary','folder',p.expected))+meetingStop());
-    reviews.set(dialog.querySelector('[data-act=meet-manual]'),p);
+    for(const el of dialog.querySelectorAll('[data-act=meet-manual],[data-act=via-relay]'))reviews.set(el,p);
     focusMeeting();
     return;
   }

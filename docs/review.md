@@ -1,6 +1,6 @@
 # Independent review and field trials
 
-**Status for 2.15.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+**Status for 2.16.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
 
 ## Review materials
 
@@ -15,6 +15,7 @@ An independent reviewer should be able to read and run the code, choose addition
 | Area | Required evidence | Example checks in the source distribution |
 | --- | --- | --- |
 | Identity and recovery | Verify ownership and contact pins, explicit approval, fresh destination, interrupted writes, duplicate attempts, backup scope, post-commit recovery, cloned-key risk and inability to revoke old copies | `browser-tests/travel-storage.py`, `browser-tests/travel.py`, `test/backup.test.mjs` |
+| [Live forwarding](browser-protocol.md#optional-live-relay) | Independently assess the complete session design, key lifetime and confirmation, traffic analysis, loss of scope, operator trust, resource limits, long-poll timeouts, inventory credits, interruption and the separate direct route. Verify the actual proxy policy and retained data. | `test/site-link.test.mjs`, `test/relay-inventory.test.mjs`, `browser-tests/relay.py`, `browser-tests/group-relay.py`, `browser-tests/relay-pages.py`, `bench/relay.mjs` |
 | Optional [reconnection](meet.md) | Review origin isolation, address and timing disclosure, long-term box key use, fresh attempts, direction and group separation, bounded request lifetimes and the two approvals. Verify the proxy and cached shell independently. | `test/meet.test.mjs`, `test/meet-server.test.mjs`, `browser-tests/meet.py`, `bench/meet.mjs` |
 | Reopening and consent | Check that restarting restores only the right local context. Verify no posting without user action, stale-tab behavior and opt-out. Separate intentional disconnection from a short outage. | `browser-tests/cold-start.py`, `browser-tests/web-drafts.py`, `browser-tests/resume.py` |
 | Independent live client | Compare role, contact, reply and room binding. Check premature frames, duplicate inventories, declined approval, changed profile during unlock, simultaneous use, interrupted replacement and terminal exposure. Confirm the browser transport receives no private key. | `interop/test_live.py`, `interop/test_live_store.py`, `interop/test_direct_wire.py`, `interop/test_live_sync.py`, `browser-tests/live-interop.py`, `browser-tests/live-terminal.py` |

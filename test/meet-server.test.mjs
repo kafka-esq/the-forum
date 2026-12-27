@@ -1,12 +1,15 @@
 // Local HTTP and disposable public shell fixtures. No private client keys.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { openMeeting } from '../src/meet-server.mjs';
 
 const random = count => randomBytes(count).toString('base64url');
@@ -30,11 +33,13 @@ async function setup(t,options={}) {
   return app;
 }
 
-function send(app,body,headers={},signal) {
-  return fetch(app.address+'/meet',{method:'POST',signal:signal??AbortSignal.timeout(5000),
+function send(app,body,headers={},signal,route='/meet') {
+  return fetch(app.address+route,{method:'POST',signal:signal??AbortSignal.timeout(5000),
     headers:{'content-type':'application/json',origin:app.address,...headers},
     body:typeof body==='string'?body:JSON.stringify(body)});
 }
+
+const forward=(app,body,headers,signal)=>send(app,body,headers,signal,'/relay');
 
 function raw(app,body,headers={},path='/meet') {
   return new Promise((ok,fail)=>{
@@ -67,17 +72,124 @@ test('meeting host serves only the browser shell and gives the optional variant 
   };
   const page=await get(app,'');
   assert.match(page,/<meta name="forum-meet" content="1">/);
+  assert.doesNotMatch(page,/forum-relay/);
+  assert.equal((await forward(app,row())).status,404);
   assert.equal(await get(app,'index.html'),page);
   assert.equal(await get(app,'Common-Room.html'),'<head></head>Common-Room.html');
   const worker=await get(app,'sw.js');
   assert(!worker.includes('0'.repeat(64)));
   assert.equal(await get(await setup(t,{root}),'sw.js'),worker);
+  const enabled=await setup(t,{root,relay:true});
+  const annotated=await get(enabled,'');
+  assert.match(annotated,/<meta name="forum-meet" content="1">/);
+  assert.match(annotated,/<meta name="forum-relay" content="1">/);
+  assert.equal(await get(enabled,'index.html'),annotated);
+  const relayWorker=await get(enabled,'sw.js');
+  assert.notEqual(relayWorker,worker);
+  assert.equal(await get(await setup(t,{root,relay:true}),'sw.js'),relayWorker);
   writeFileSync(join(root,'index.html'),'<head></head>Next build');
   assert.notEqual(await get(await setup(t,{root}),'sw.js'),worker);
   for (const path of ['/meet','/src/meet-server.mjs','/private.txt','/../private.txt','/index.html?other','//index.html'])
     assert.equal(await raw(app,null,{},path),404);
   assert.equal(await raw(app,null,{host:'wrong.example'},'/'),403);
   assert.equal((await fetch(app.address+'/meet',{method:'OPTIONS'})).status,404);
+});
+
+test('the CLI requires explicit relay activation and refuses ambiguous settings',async t=>{
+  const root=shell(t);
+  await assert.rejects(openMeeting({root,port:0,relay:'1'}),/boolean/);
+  const script=fileURLToPath(new URL('../src/meet-server.mjs',import.meta.url));
+  const env={...process.env,PORT:'0',FORUM_ORIGIN:'',FORUM_WEB:root,FORUM_RELAY:'invalid'};
+  const bad=spawnSync(process.execPath,[script],{env,encoding:'utf8',timeout:5000});
+  assert.equal(bad.status,1);
+  assert.match(bad.stderr,/Set FORUM_RELAY to 0 or 1/);
+  for (const option of ['0','1']) {
+    const child=spawn(process.execPath,[script],{env:{...env,FORUM_RELAY:option},timeout:8000});
+    const exited=once(child,'exit');
+    try {
+      const [chunk]=await once(child.stdout,'data',{signal:AbortSignal.timeout(5000)});
+      const address=chunk.toString().trim().match(/^Open (http:\/\/127\.0\.0\.1:\d+)\/$/)?.[1];
+      assert.ok(address);
+      const page=await (await fetch(address+'/')).text();
+      assert.equal(page.includes('<meta name="forum-relay" content="1">'),option==='1');
+      if (option==='0') assert.equal((await forward({address},row())).status,404);
+      else {
+        const a=row();
+        const [left,right]=await Promise.all([forward({address},a),forward({address},row(a.slot,1))]);
+        assert.equal(left.status,200);
+        assert.deepEqual(await right.json(),{data:a.data});
+      }
+    } finally {
+      child.kill();
+      await exited;
+    }
+  }
+});
+
+test('both routes can use the same slot independently and share one bounded waiting pool',async t=>{
+  for (const limits of [{maxWaiting:2},{maxPerIp:2}]) {
+    const app=await setup(t,{relay:true,...limits});
+    const a=row(), b=row(a.slot,1);
+    const c={...row(a.slot,1),data:random(65576)}, d=row(a.slot,0);
+    const left=send(app,a),right=forward(app,JSON.stringify(c).padEnd(90000));
+    await waiting(app,2);
+    assert.equal((await send(app,a)).status,409);
+    assert.equal((await forward(app,c)).status,409);
+    assert.equal((await forward(app,row(),{'x-forwarded-for':'192.0.2.9'})).status,429);
+    assert.equal((await send(app,row())).status,429);
+    const results=await Promise.all([left,send(app,b),right,forward(app,d)]);
+    for(const [index,other] of [b,a,d,c].entries()) {
+      const res=results[index];
+      assert.equal(res.status,200);
+      assert.equal(res.headers.get('cache-control'),'no-store');
+      assert(!res.headers.has('set-cookie')&&!res.headers.has('access-control-allow-origin'));
+      assert.deepEqual(await res.json(),{data:other.data});
+    }
+    assert.equal(app.pending(),0);
+  }
+});
+
+test('relay permits only a bounded JSON exchange from the exact uncredentialed origin',async t=>{
+  const app=await setup(t,{relay:true,waitMs:30});
+  const a=row(), body=JSON.stringify(a);
+  assert.equal(await raw(app,null,{},'/relay'),404);
+  assert.equal(await raw(app,body,{origin:app.address},'/relay?slot=other'),404);
+  assert.equal((await fetch(app.address+'/relay',{method:'OPTIONS'})).status,404);
+  assert.equal(await raw(app,body,{},'/relay'),403);
+  assert.equal(await raw(app,body,{origin:app.address,host:'other.example'},'/relay'),403);
+  for (const headers of [{origin:'null'},{origin:'https://wrong.example'},{cookie:'name=sample'},
+                         {authorization:'Bearer sample'},{'proxy-authorization':'Bearer sample'}])
+    assert.equal((await forward(app,a,headers)).status,403);
+  for(const headers of [{'content-type':'text/plain'},{'content-encoding':'gzip'}])
+    assert.equal((await forward(app,a,headers)).status,415);
+  for (const n of [71,65577]) assert.equal((await forward(app,{...a,data:random(n)})).status,400);
+  assert.equal((await send(app,{...a,data:random(32809)})).status,400);
+  assert.equal((await send(app,body.padEnd(45001))).status,413);
+  assert.equal((await forward(app,body.padEnd(90001))).status,413);
+  assert.equal(await raw(app,body.padEnd(90001),{origin:app.address},'/relay'),413);
+  assert.equal(app.pending(),0);
+});
+
+test('relay expiry, cancellation and shutdown release both namespaces without delayed delivery',async t=>{
+  const brief=await setup(t,{relay:true,waitMs:30}), a=row();
+  for(const packet of [a,row(a.slot,1)]) {
+    const res=await forward(brief,packet);
+    assert.equal(res.status,204);
+    assert.equal(await res.text(),'');
+    assert.equal(brief.pending(),0);
+  }
+  const app=await setup(t,{relay:true}), cancel=new AbortController();
+  const dropped=forward(app,a,{},cancel.signal);
+  await waiting(app);
+  cancel.abort();
+  await assert.rejects(dropped,{name:'AbortError'});
+  await waiting(app,0);
+  const pending=[forward(app,row(a.slot,1)),send(app,a)];
+  await waiting(app,2);
+  await app.close();
+  for (const response of await Promise.all(pending)) assert.equal(response.status,503);
+  assert.equal(app.pending(),0);
+  assert.equal(app.server.listening,false);
 });
 
 test('opposite sides exchange only the other message once, including the maximum packet',async t=>{

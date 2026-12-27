@@ -35,7 +35,7 @@ for(const desktop of [true,false]){
     file('src/core.mjs').replace(/^export\s+/gm,''),
     file('src/post-request.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),
     file('src/record.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),
-    ...(desktop?[]:[file('src/follow.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),file('src/meet.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),file('src/direct.js'),file('src/group-wire.js'),file('src/group-room.js'),file('src/travel.js'),file('src/web-drafts.js'),file('src/pocket.js'),file('src/courier.mjs').replace(/^export\s+/gm,'')]),
+    ...(desktop?[]:[file('src/follow.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),file('src/meet.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),file('src/site-link.mjs').replace(/^import .*from '\.\/core\.mjs';$/m,'').replace(/^export\s+/gm,''),file('src/direct.js'),file('src/group-wire.js'),file('src/group-room.js'),file('src/travel.js'),file('src/web-drafts.js'),file('src/pocket.js'),file('src/courier.mjs').replace(/^export\s+/gm,'')]),
     ...['screen','conversation','record-view','find-post','ask-member','desktop','pair',...(desktop?['link-view']:['together','group-view','travel-view','follow-view']),'client'].map(name=>file('src/'+name+'.js').replace('/*arcade*/',arcade))].join('\n');
   if(/<\/script/i.test(logic+nacl))throw Error('Unexpected script delimiter');
   const page=client.replace('/*nacl*/',()=>nacl).replace('/*logic*/',()=>logic);

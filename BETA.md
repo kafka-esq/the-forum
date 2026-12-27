@@ -1,4 +1,4 @@
-# The Forum 2.15.0 · Private beta
+# The Forum 2.16.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -19,13 +19,15 @@ For a real-device session, open the [offline worksheet](docs/device-check.html) 
 
    On a [private site with optional reconnection](docs/meet.md), quit both browsers fully and reopen them. Check that neither asks the site to connect until you choose **Connect without scanning**. Cancel on one screen, try again on both and compare codes. Repeat from inside one group. Verify no private conversation travels on that link. Try with the helper stopped, using the cached app and QR or text.
 
+   If your private operator has enabled the [optional relay](docs/meet.md#optional-live-relay), start on two separate networks with permission. Choose **Exchange contact cards** and check them in both directions. Try canceling one request. Then both choose **Connect together → Connect via this site**. Check that approving on only one device shares no conversation. After both approve, verify one chat, a board reply and the displayed audience. Try one existing group alone. Stop if anything else crosses. Record failures separately from a successful direct connection.
+
 5. **Pause and return.** On a live link, briefly interrupt Wi-Fi and post something different on each device. Restore the same Wi-Fi. Check that posts arrive once if the link survives. If it closes, try **Connect together**. Record which happened. Ask each person what **Saved here** and **Another copy reported** tell them, and whether they can tell who read a message. Disconnect deliberately and check that returning to the app leaves that link closed.
 
 Each browser profile and origin has a separate identity. Do not clear site data if you want to keep it. If the browser blocks local file access or storage, try the [installed web client](CLI.md#install-the-web-client). Direct connections depend on local network access. Guest Wi-Fi may keep devices apart. A standalone pair has its own history.
 
 ## Optional third person in the browser
 
-Use three 2.15 browser profiles. Keep the two private histories easy to recognize with different sample messages.
+Use three 2.16 browser profiles. Keep the two private histories easy to recognize with different sample messages.
 
 1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
 2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.

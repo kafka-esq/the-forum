@@ -1,4 +1,4 @@
-// Optional, single-process WebRTC rendezvous. Only unmatched requests wait.
+// Optional, single-process WebRTC rendezvous and opt-in encrypted relay.
 // Nothing is written to disk and this service never dials a peer.
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
@@ -9,12 +9,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const site = fileURLToPath(new URL('../web/', import.meta.url));
 const built = fileURLToPath(new URL('../dist/web/', import.meta.url));
 const feature = '<meta name="forum-meet" content="1">';
+const relayFeature = '<meta name="forum-relay" content="1">';
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const limit = 45000;
 
 // Serve an immutable snapshot of the browser shell, never the kit directory.
 // Keep the manifest order and release calculation in sync with build.mjs.
-function assets(root) {
+function assets(root,relay) {
   const read = name => {
     const path = join(root,name);
     if (!lstatSync(path).isFile()) throw Error('Use regular files in the browser build.');
@@ -31,8 +31,9 @@ function assets(root) {
     let bytes = read(name);
     if (name==='index.html') {
       const html = bytes.toString();
-      if (!html.includes('<head>') || html.includes(feature)) throw Error('Use the original browser build.');
-      bytes = Buffer.from(html.replace('<head>', '<head>'+feature));
+      if (!html.includes('<head>') || html.includes(feature) || html.includes(relayFeature))
+        throw Error('Use the original browser build.');
+      bytes = Buffer.from(html.replace('<head>', '<head>'+feature+(relay?relayFeature:'')));
     }
     add(name, bytes);
     return [name,digest(bytes)];
@@ -54,29 +55,32 @@ function canonical(value,min,max=min) {
   return bytes.length>=min && bytes.length<=max && bytes.toString('base64url')===value;
 }
 
-function parse(bytes) {
+function parse(bytes,maxPacket) {
   const text = bytes.toString();
   // These three scalar values contain no quotes, escapes or nested objects.
   if (text.split('"',12).length!==11 || text.includes('\\') || !/"side"\s*:\s*[01]\s*[,}]/.test(text)) return;
   const row = JSON.parse(text);
   if (row && Object.keys(row).length===3 && canonical(row.slot,32) &&
-      (row.side===0 || row.side===1) && canonical(row.data,72,32808)) return row;
+      (row.side===0 || row.side===1) && canonical(row.data,72,maxPacket)) return row;
 }
 
-export async function openMeeting({port=8092,base='',root=existsSync(site)?site:built,
+export async function openMeeting({port=8092,base='',root=existsSync(site)?site:built,relay=false,
                                    waitMs=20000,maxWaiting=256,maxPerIp=64}={}) {
   if (!Number.isInteger(port)||port<0||port>65535) throw Error('Choose a valid port.');
+  if (typeof relay!=='boolean') throw Error('Use a boolean relay option.');
   if (base) {
     const url = new URL(base);
     if (base!==url.origin || url.protocol!=='https:') throw Error('Use an exact HTTPS origin without a trailing slash.');
   }
   if (![waitMs,maxWaiting,maxPerIp].every(n=>Number.isSafeInteger(n)&&n>0) || waitMs>20000)
     throw Error('Choose positive limits and a wait of at most 20 seconds.');
-  const pages = assets(root), slots = new Map(), counts = new Map();
+  const pages = assets(root,relay), slots = new Map(), counts = new Map();
   let address,host,stopping;
-  function meet({slot,side,data},ip,res) {
+  function meet(route,{slot,side,data},ip,res) {
     if (res.destroyed) return;
-    let peer = slots.get(slot);
+    // Both routes share the same capacity limits but can never match each other.
+    const key=route+':'+slot;
+    let peer = slots.get(key);
     if (peer && (peer.res.destroyed || performance.now()>=peer.expires)) {
       peer.end(204);
       peer = null;
@@ -94,7 +98,7 @@ export async function openMeeting({port=8092,base='',root=existsSync(site)?site:
     function end(status,other) {
       clearTimeout(timer);
       res.off('close',cancel);
-      slots.delete(slot);
+      slots.delete(key);
       const remaining = counts.get(ip)-1;
       if (remaining) counts.set(ip,remaining);
       else counts.delete(ip);
@@ -102,7 +106,7 @@ export async function openMeeting({port=8092,base='',root=existsSync(site)?site:
     }
     const cancel = ()=>end(204);
     res.once('close',cancel);
-    slots.set(slot,{side,data,res,end,expires:performance.now()+waitMs});
+    slots.set(key,{side,data,res,end,expires:performance.now()+waitMs});
   }
   const server = createServer({requestTimeout:10000,headersTimeout:8000,connectionsCheckingInterval:1000,
     joinDuplicateHeaders:true},(req,res)=>{
@@ -120,10 +124,12 @@ export async function openMeeting({port=8092,base='',root=existsSync(site)?site:
       res.writeHead(200,{'Content-Type':type});
       return res.end(bytes);
     }
-    if (method!=='POST'||url!=='/meet') return deny(404);
+    const forwarding=relay && url==='/relay';
+    if (method!=='POST'||(url!=='/meet'&&!forwarding)) return deny(404);
     if (headers.origin!==address || ['cookie','authorization','proxy-authorization'].some(k=>k in headers))
       return deny(403);
     if (headers['content-type']!=='application/json' || 'content-encoding' in headers) return deny(415);
+    const limit=forwarding?90000:45000;
     if (Number(headers['content-length'])>limit) return deny(413);
     res.setHeader('Content-Type','application/json');
     // Bound allocations even if a sender writes one byte per HTTP chunk.
@@ -138,9 +144,9 @@ export async function openMeeting({port=8092,base='',root=existsSync(site)?site:
       if (res.writableEnded || res.destroyed) return;
       if (stopping) return deny(503);
       let row;
-      try { row=parse(body.subarray(0,length)); } catch {}
+      try { row=parse(body.subarray(0,length),forwarding?65576:32808); } catch {}
       if (!row) return deny(400);
-      meet(row,req.socket.remoteAddress,res);
+      meet(url,row,req.socket.remoteAddress,res);
     });
   });
   server.maxConnections=maxWaiting+64;
@@ -162,8 +168,9 @@ export async function openMeeting({port=8092,base='',root=existsSync(site)?site:
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
-  const {PORT='8092',FORUM_ORIGIN:base,FORUM_WEB:root} = process.env;
-  const app = await openMeeting({port:Number(PORT),base,root});
+  const {PORT='8092',FORUM_ORIGIN:base,FORUM_WEB:root,FORUM_RELAY='0'} = process.env;
+  if (!['0','1'].includes(FORUM_RELAY)) throw Error('Set FORUM_RELAY to 0 or 1.');
+  const app = await openMeeting({port:Number(PORT),base,root,relay:FORUM_RELAY==='1'});
   console.log('Open '+app.address+'/');
   for (const signal of ['SIGINT','SIGTERM']) process.once(signal,app.close);
 }

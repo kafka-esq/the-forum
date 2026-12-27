@@ -6,7 +6,7 @@ Two people who already know each other can reopen their conversation, choose **C
 
 ## Decide whether to use the site
 
-Both people need the same trusted installation and a working direct network route. The helper passes encrypted details for a fresh connection. It sees network addresses, who connects at the same time, sizes and timing. First requests for the same pair and conversation can be linked within five minutes. The other person learns local network details before approval. Compare the five groups of characters directly with them and cancel if any differ.
+For **Connect without scanning** both people need the same trusted installation and a working direct network route. If that route fails, see [Optional live relay](#optional-live-relay). The Connect without scanning option passes encrypted details for a fresh connection. It sees network addresses, who connects at the same time, sizes and timing. First requests for the same pair and conversation can be linked within five minutes. The other person learns local network details before approval. Compare the five groups of characters directly with them and cancel if any differ.
 
 Use **Use QR or text** to avoid this exchange. If the other device has no such choice, use the manual route on both. If the network prevents direct connections or you are never online together, [pass an encrypted file](first-conversation.md#other-ways-to-catch-up). Keep the original installation and browser profile. Moving to a new address can make your conversations appear missing.
 
@@ -37,4 +37,28 @@ Use a dedicated private HTTPS origin, restricted to consenting testers, with a b
 4. With both users’ permission, check that opening the conversation makes no meeting request. Cancel a waiting request, confirm neither device received posts, then try together and compare the code. Verify the other device sees a new reply once. Repeat inside a group. Stop the helper and verify the cached client can use QR or text.
 5. To remove the option, serve the original static web build at the same origin. Reopen the app online to receive the changed worker. Verify local history and offline use before discarding any previous installation.
 
-The helper neither stores posts nor opens peer connections. It holds pending requests in memory. A proxy or modified operator can still retain traffic. Recorded signaling lacks forward secrecy if a long-term box key is lost. It cannot wake a closed browser, traverse arbitrary networks or replace a lost profile. Read the [exchange specification](browser-protocol.md#optional-same-site-exchange) before making a compatible client.
+The /meet endpoint exchanges connection details only. It holds pending requests in memory. A proxy or modified operator can still retain traffic. Recorded signaling lacks forward secrecy if a long-term box key is lost. It cannot wake a closed browser, traverse arbitrary networks or replace a lost profile. Read the [exchange specification](browser-protocol.md#optional-same-site-exchange) before making a compatible client.
+
+## Optional live relay
+
+**Off by default.** If a direct route is unavailable, a community operator can offer forwarding between two open browsers. It uses the same trusted private site and does not require WebRTC. There is no directory, offline inbox, notification or background connection. A saved contact on another origin cannot use this relay. Keep the original profile and origin. The terminal, linked desktop and static file do not provide this option.
+
+For a local trial stop the helper, then run the following from the website kit.
+
+```sh
+FORUM_RELAY=1 node src/meet-server.mjs
+```
+
+For a private proxy as described above, use your own existing private origin.
+
+```sh
+FORUM_RELAY=1 FORUM_ORIGIN=https://forum.example.test PORT=8092 node src/meet-server.mjs
+```
+
+In step 3 also allow same-origin JSON POSTs to `/relay` of up to 90,000 bytes. Preserve disconnects and allow the 20-second wait. Never retry or cache POSTs. Both endpoints share the same waiting limits. Each live pair normally leaves two reads waiting. Headroom is also needed for setup, simultaneous sends and /meet. A proxy can hit the shared per-address cap, and connection limits can affect multiple active tabs. Expect more bandwidth than for direct setup. No shared service is required. To disable forwarding, remove the variable and the proxy route and restart at the same origin. Reopen online to refresh the cached choice. Disabling the service terminates active links.
+
+1. Start with a saved contact. For a first introduction, both choose **Exchange contact cards** and verify each card independently. Use [the first conversation guide](first-conversation.md#if-you-are-on-different-networks).
+2. Both choose **Connect together → Connect via this site**. The first selection starts an encrypted request. No automatic fallback occurs. Compare all five groups of characters directly and approve only if they match. In a chat, check for **Via this site** and send sample posts in both directions. To sync one existing group alone, start inside the group and choose the same member on the other side.
+3. Disconnect on one side. The other side may still show connected until the next timeout. Quit, reopen offline, post separately, reopen online and reconnect. Check for one copy of each change. Try declining, canceling or switching to a file. Stop if any unexpected posts, groups or contacts appear.
+
+The host matches simultaneous requests in memory. It forwards encrypted packets, including conversation traffic. Even without logs it can observe network addresses, timing, approximate sizes and repeated attempts. A proxy could record them. A compromised client or operator serving modified code could expose content. Session keys and the [relay protocol](browser-protocol.md#optional-live-relay) need independent review. This beta is for fictional data. Leave forwarding off unless the operator and both participants accept the trade-off.

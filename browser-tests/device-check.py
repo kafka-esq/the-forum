@@ -53,6 +53,8 @@ def exercise(browser):
             expect(page.locator('#switch0')).to_be_disabled()
             expect(page.locator('#meet0')).to_have_value('untested')
             page.select_option('#meet0', 'failed')
+            expect(page.locator('#relay0')).to_have_value('untested')
+            page.select_option('#relay0', 'skipped')
             expect(page.locator('#reconnect0')).to_have_value('untested')
             page.select_option('#reconnect0', 'pass')
             expect(page.locator('#totals')).to_contain_text('5 tested')
@@ -71,6 +73,7 @@ def exercise(browser):
     report = json.loads(data)
     assert set(report) == {'format', 'build', 'mode', 'devices', 'checks', 'elapsed', 'returning'}
     assert report['mode'] == 'simulated' and report['returning'] == 'unknown'
+    assert report['checks']['relay'] == ['skipped']
     assert report['checks']['meet'] == ['failed'] and report['checks']['reconnect'] == ['pass']
     assert report['checks']['board'] == ['skipped', 'blocked']
     assert report['checks']['install'] == ['pass', 'help']
@@ -117,6 +120,7 @@ def exercise(browser):
     load(data, True)
     expect(page.locator('#install1')).to_have_value('help')
     page.get_by_role('button', name='Return', exact=True).click()
+    expect(page.locator('#relay0')).to_have_value('skipped')
     expect(page.locator('#meet0')).to_have_value('failed')
     expect(page.locator('#reconnect0')).to_have_value('pass')
     expect(page.locator('#kind')).to_contain_text('Simulation')
@@ -143,7 +147,7 @@ def exercise(browser):
         fits(page)
         page.get_by_role('button', name='Return', exact=True).click()
         assert page.locator('#switch0').is_enabled() == (first == 'Android')
-        for field in ['#meet0', '#reconnect0']:
+        for field in ['#meet0', '#relay0', '#reconnect0']:
             expect(page.locator(field)).to_have_value('untested')
         fits(page)
         page.click('#review')

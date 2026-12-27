@@ -92,7 +92,7 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     const link=delivery(frame=>{
       if(!closed&&entries.get(room)===entry&&entry.direct.get(id)===link&&frame.room===room)
         return send(frame);
-    },(_,key)=>entry.engine.get(key));
+    },(_,key)=>entry.engine.get(key),r=>r===room&&entries.get(room)===entry,send.paged);
     entry.direct.get(id)?.stop();
     entry.direct.set(id,link);
     const detach=()=>{
@@ -110,10 +110,13 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
     if(!link||closed)return false;
     if(frame===undefined){
       if(reset)link.resume();
-      await over(entry,link,()=>entry.engine.sync(id));
+      if(link.inventory)link.inventory.start(entry.engine,[room]);
+      else await over(entry,link,()=>entry.engine.sync(id));
       return true;
     }
-    if(frame?.room!==room||!['HAVE','WANT','EVENT'].includes(frame.type))return false;
+    if(frame?.room!==room)return false;
+    if(frame.type==='NEXT')return link.inventory?.next(frame)??false;
+    if(!['HAVE','WANT','EVENT'].includes(frame.type))return false;
     return receivePost(entry,id,frame,link);
   }
   // Keep each introduction between its author and the organizer until all
@@ -321,7 +324,10 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
   async function receivePost(entry,from,frame,link,contact){
     if(frame.type!=='EVENT'){
       const valid=await over(entry,link,()=>entry.engine.receive(from,frame));
-      if(valid&&frame.type==='HAVE')await report(entry.engine,entry.state.id,frame.ids,contact,entry.revision);
+      if(valid&&frame.type==='HAVE'){
+        await report(entry.engine,entry.state.id,frame.ids,contact,entry.revision);
+        link.received(frame);
+      }
       return valid;
     }
     if(frame.event?.room!==frame.room||!participant(entry.state,frame.event.author))return false;

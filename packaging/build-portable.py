@@ -146,7 +146,7 @@ https://github.com/kafka-esq/the-forum
         "docs/website-boards.md", "docs/images/website-boards.png", "docs/device-check.html",
         "src/follow.mjs", "test/follow.test.mjs",
         "docs/meet.md", "docs/images/meet.png", "src/meet-server.mjs", "test/meet-server.test.mjs",
-        "src/meet.mjs",
+        "src/meet.mjs", "src/site-link.mjs", "docs/images/relay.png",
         "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "test/threads.test.mjs", "browser-tests/board.py", "docs/carriers.md",
         "docs/browser-protocol.md", "test/courier.test.mjs", "docs/qr-notices.md"
@@ -201,6 +201,9 @@ See docs/carriers.md for transfers over a text link.
 For optional reconnection without scanning on the same private site,
 read docs/meet.md before trying node src/meet-server.mjs on loopback.
 The host can see which addresses meet and when. Use only sample data.
+Optional encrypted message forwarding is off by default. The operator
+can opt in with FORUM_RELAY=1. Both people must choose Connect via this
+site. Read docs/meet.md for the privacy implications, limits and setup.
 
 TweetNaCl.js is bundled in the browser client. See TWEETNACL-LICENSE.txt.
 See docs/qr-notices.md for QR library credits and licences.

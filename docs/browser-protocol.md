@@ -175,7 +175,7 @@ The codes are signed, readable session information. They include names, keys, lo
 
 ### Returning to a saved contact
 
-**Connect together** is an optional user interface over the same two signed descriptions. It requires two already saved profiles, two explicit starts and a working direct route. Use the existing invitation workflow with earlier versions. The manual path requires no additional services. Starting in 2.14 an operator may also offer the encrypted exchange below. It changes neither WebRTC messages nor group membership.
+The direct path under **Connect together** is an optional user interface over the same two signed descriptions. It requires two already saved profiles, two explicit starts and a working direct route. Use the existing invitation workflow with earlier versions. The manual path requires no additional services. Starting in 2.14 an operator may also offer the encrypted exchange below. It changes neither WebRTC messages nor group membership.
 
 1. Locally select the other profile. Whichever signing ID sorts first sends the offer. Compare the canonical unpadded base64url strings in ascending ASCII order, case-sensitive, without locale sorting. The other side waits for the offer. This ordering only decides who shows a code first.
 2. Keep the pending exchange tied to that selection. Accept only the expected kind of signed description and compare the remote signing ID, name, box key and proof against the saved profile before applying it. An unexpected link or reply in another tab must never switch this contact. QR and pasted codes follow the same checks. The sender verifies the reply belongs to the pending offer.
@@ -196,6 +196,19 @@ Use canonical unpadded base64url for binary fields. Compare the two signing IDs 
 6. Stop on cancellation, loss of scope or request failure. The client bounds signaling and initial connection together at 90 seconds. Only offer comparison after completing all three exchanges and opening the direct channel. Require both approvals before reconciling any posts. A retry or manual fallback starts over.
 
 The operator can correlate addresses, timing, sizes and identical first slots in a five-minute interval. Key compromise can expose recorded descriptions. Operator-supplied client code must itself be trustworthy. A meeting never establishes presence elsewhere, grants membership or authorizes sending posts. There is no offline queue. The original manual path works across sites and versions.
+
+### Optional live relay
+
+**Experimental, browser 2.16.** A site may opt in with `<meta name="forum-relay" content="1">` at the root. Each person must choose this route explicitly, including after a direct connection fails. Start with a saved, verified peer or two members of the same active group. Use the origin, room, IDs, side order and binary encoding above. A direct link and a relayed link are separate attempts. Never silently switch. There is no WebRTC description on this path.
+
+1. For each round use HKDF-SHA-256 as above, but salt it with the UTF-8 domain `common-room.site-link.v1`. Use compact UTF-8 JSON `[origin,room,lowerId,higherId,...parameters]` as info. Split the 96 bytes into slot, side 0 key and side 1 key. Send the same three fields as above to `POST /relay` with the same HTTP and credential rules, an independent random nonce per request, at most 90,000 bytes of JSON and a packet of 72 to 65,576 bytes before encoding. Use opposite keys to send and open. Match only within this path. Require a 200 and a valid authenticated response except for the initial 204 retry below. A request times out on the host at 20 seconds and the client at 26.
+2. **Hello.** The initial HKDF input is the same long-term box key agreement as for meeting. Parameters are `["hello",window]`, where `window=floor(UnixMilliseconds/300000)`. Exchange a fresh raw 32-byte NaCl box public key on each side. Only on 204 repeat this round up to two more times with a new key pair and recalculated window. Reject identical ephemeral keys and all-zero agreement results. Hash the compact UTF-8 JSON `[domain,origin,room,lowerId,higherId,window,lowerEphemeral,higherEphemeral]` with SHA-256. Ephemeral keys use base64url in signing ID order. Encode the digest as the session `binding`.
+3. **Open.** For all subsequent rounds use the raw ephemeral X25519 agreement result as HKDF input. Parameters `["open",binding]` carry the raw 32-byte digest in each direction. Require equality. Discard the ephemeral secret. Bound initial connection to 85 seconds. Compare the first ten digest bytes as five hexadecimal groups of four characters through another trusted channel. Require local confirmation and matching `READY` with `binding` before exchanging history. Include `resume:1` and, for a group only, the chosen `room`. Never negotiate `groups:1` on this route. A personal link can carry the pair’s chat and board only. A group link can carry that one group’s posts only. Recheck the saved keys and membership before attachment.
+4. **Transfer.** Open two independent streams. For each sending side start a counter at zero. Use parameters `["data",binding,sendingSide,counter]` and increment after each successful round, stopping before unsafe integers. The sender submits a compact UTF-8 JSON array of zero to 32 frame objects. Each frame fits 49,152 bytes. Pad the array with zero bytes to the smallest multiple of 256 that fits, up to 65,536 bytes. Send an empty array after ten idle seconds. The receiver submits 32 zero bytes on this slot, processes frames in order and then waits on the next slot. Reject unexpected contents, padding or order. A match proves only that a request waited. It gives no evidence the post reached storage. Limit the outgoing queue to 256 frames and 1 MiB.
+5. **History.** Send `HAVE` inventories in pages of at most 128 IDs with an additional positive safe integer `page` starting at 1 and increasing across rooms and fresh inventories on this connection. Include a page for an empty room. Allow one page outstanding per direction. After processing the inventory and draining the missing-post requests, reply `{type:"NEXT",room,page}`. Advance only on the exact outstanding pair of room and page. A timed-out request can be retried at the next reconciliation. NEXT grants flow control only. Keep live announcements unnumbered and group adjacent announcements only within the same room. A new synchronization request during paging schedules one further pass. Direct transports retain their existing frames.
+6. **Stop.** Cancel all pending requests and discard the session on failure, disconnect, shutdown or loss of scope. Never reuse a slot after an interrupted transfer. Reconnect with a fresh exchange and both approvals. A previously connected peer may take a timeout to notice the loss.
+
+The helper forwards ciphertext, without durable storage. It can observe both addresses, correlate first slots for a five-minute window, estimate sizes and traffic direction, and interrupt traffic. A site able to replace the client could read its data. There is no independent review of this composition. Treat this as an experimental extension. Python and desktop clients do not implement it.
 
 ### Description handling
 
@@ -384,7 +397,7 @@ python3 -B browser-tests/travel.py
 python3 -B browser-tests/group-travel.py
 python3 -B browser-tests/one-post.py
 # Use two extracted website builds for the interrupted-upgrade check.
-# python3 -B browser-tests/profile-upgrade.py /path/to/2.14/web /path/to/2.15/web
+# python3 -B browser-tests/profile-upgrade.py /path/to/2.15/web /path/to/2.16/web
 python3 -B browser-tests/resume.py
 python3 -B browser-tests/cold-start.py
 python3 -B browser-tests/web-drafts.py
@@ -394,6 +407,10 @@ python3 -B browser-tests/together.py
 node packaging/build-web.mjs
 python3 -B browser-tests/meet.py
 node bench/meet.mjs
+python3 -B browser-tests/relay.py
+python3 -B browser-tests/group-relay.py
+python3 -B browser-tests/relay-pages.py
+node bench/relay.mjs
 python3 -B browser-tests/groups.py
 python3 -B browser-tests/group-chat.py
 python3 -B browser-tests/group-sync.py

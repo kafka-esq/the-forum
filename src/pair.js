@@ -91,7 +91,8 @@ function pasteSheet(){
   listenReceive();
 }
 function exchange(){
-  sheet('Exchange without Wi-Fi','<p>Share your contact card once in each direction. After that you can send encrypted files, even when you’re never online at the same time.</p>'+
+  const site=mode==='web'&&relayAvailable();
+  sheet(site?'Exchange contact cards':'Exchange without Wi-Fi','<p>Share your contact card once in each direction. '+(site?'Compare each card’s code directly. Then open your chat and choose <b>Connect together → Connect via this site</b>. You can also share encrypted files.':'After that you can send encrypted files, even when you’re never online at the same time.')+'</p>'+
    tab('card','Share my card','Name and public keys','share')+tab('receive','Open a card or update','From a person you know','folder')+
    withContactLabels(book.contacts()).map(c=>tab('pack','Send to '+c.name,'Their chat and board','lock',c.id)).join(''));
 }
@@ -119,7 +120,7 @@ function linkToPeer(){
 }
 function connections(){
   sheet('Connect with someone',(book.contacts().length?tab('group-new','Start a group','A new chat or board for three people','people'):'')+tab('invite','Invite someone','On the same Wi-Fi','share')+tab('receive','Use an invitation','Scan a QR code or open a link or file','arrive')+
-    tab('exchange','Exchange without Wi-Fi','Use contact cards and files','folder')+
+    tab('exchange',mode==='web'&&relayAvailable()?'Exchange contact cards':'Exchange without Wi-Fi','Use contact cards and files','folder')+
     tab('link-peer','Link to my computer','Use the same group and inbox','qr')+
     (pairing?button('resume','Resume current invitation','secondary','refresh'):''));
 }
@@ -261,7 +262,7 @@ function dropPair(p,quiet=false){
 function startPair(expected='',scope=''){
   if(pairing)dropPair(pairing);
   const p={expected,scope,local:false,other:false,returnTo:current()?.peer?here:''};
-  const host=createDirect({sign:book.sign,scope,onInterrupted:paused=>{
+  p.handlers={sign:book.sign,scope,onInterrupted:paused=>{
     if(p.cancelled)return;
     p.paused=paused;
     if(paused)p.detach?.pause();
@@ -275,20 +276,20 @@ function startPair(expected='',scope=''){
   },onFrame:async frame=>{
     if(p.cancelled)return;
     if(frame?.type==='READY'){
-      if(frame.binding!==host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
+      if(frame.binding!==p.host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
         throw Error('Connection does not match.');
-      if(!p.other){p.groups=!scope&&frame.groups===1;p.resume=frame.resume===1;}
+      if(!p.other){p.groups=!scope&&!p.relay&&frame.groups===1;p.resume=frame.resume===1;}
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
     if(frame?.type==='RESYNC'){
-      if(!p.resume||frame.binding!==host.info().binding||frame.room!==(scope||undefined))return;
+      if(!p.resume||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined))return;
       // A request elicits only the ordinary inventory, never another request.
       return scheduleCatchUp(p,false);
     }
     if(scope)await book.receiveGroup(scope,p.expected,frame);
-    else await book.receive(host.info().remote.id,frame);
+    else await book.receive(p.host.info().remote.id,frame);
   },onStatus:status=>{
     if(p.cancelled)return;
     if(status==='connected'){
@@ -297,14 +298,14 @@ function startPair(expected='',scope=''){
       pairSheet(p);
     }
     if(status==='closed'||status==='failed'){
-      const was=links.get(linkKey(host.info().remote?.id,scope))===p;
+      const was=links.get(linkKey(p.host.info().remote?.id,scope))===p;
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
       else if(p.together){if(dialog.open)meetingFailed(p);}
       else if(mode==='web')pairFailed();
     }
-  }});
-  p.host=host;pairing=p;return p;
+  }};
+  p.host=createDirect(p.handlers);pairing=p;return p;
 }
 function pairFailed(){
   sheet('Couldn’t connect','<p>Keep both apps open on the same Wi-Fi. Some networks prevent devices from talking to each other.</p>'+button('invite','Try a new invitation','primary','refresh')+button('exchange','Use contact cards instead','secondary','folder'));
@@ -340,8 +341,10 @@ function pairSheet(p){
     }
     const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
     const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
-    sheet('Compare with '+label,intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+    const route=p.relay?'<p>Via this site · Encrypted. The site can see both addresses, timing and traffic volume.</p>':'';
+    sheet('Compare with '+label,route+intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
       (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
+        p.relay?'<p class="sub">Only your chat and board will sync, including posts written offline.</p>':
         '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
@@ -365,6 +368,7 @@ async function attachPair(p){
     const key=linkKey(other.id,p.scope);
     const old=links.get(key);if(old)dropPair(old);
     const send=frame=>p.host.send(frame);
+    send.paged=p.relay===true;
     p.detach=p.scope?await book.attachGroup(p.scope,p.expected,other,send):
       p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}

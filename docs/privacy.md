@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.15.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.16.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -22,6 +22,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## Optional live forwarding in 2.16
+
+**Connect via this site** lets an operator forward encrypted conversation traffic between two open browsers. The operator can see both network addresses, approximate packet sizes, direction, intervals and when you stop. Repeated initial requests can be linked within a five-minute window. The first choice sends a request even if the other person never joins. The app will never switch to this route on its own. Both people must check the new code and approve before posts are exchanged.
+
+A personal connection covers only that pair’s chat and board. Connecting inside one group covers posts in that group alone. Other authorized members can still receive copies later. Other open tabs can hold separate connections. Disconnect each one to stop sending. The helper has no offline inbox. An operator can retain traffic, deny service or replace the served app. Use fictional messages until the [experimental design](browser-protocol.md#optional-live-relay) and deployment have been independently assessed. To avoid forwarding, use a direct connection or pass encrypted files.
 
 ## Using another client in 2.15
 

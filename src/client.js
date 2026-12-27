@@ -104,6 +104,7 @@ async function dispatch(action,key,review){
     case 'more-ways':return moreWays();
     case 'together':return together(key||current()?.peer);
     case 'meet':return startMeeting(review);
+    case 'via-relay':return relayMeeting(review);
     case 'meet-manual':return manualMeeting(review);
     case 'together-scan':return scanMeeting(pairing);
     case 'together-copy':return copyMeeting(pairing);
@@ -134,7 +135,7 @@ async function dispatch(action,key,review){
         await checkMeetingMember(p,p.host.info().remote);
         if(!current()||!activeMeeting(p))return;
       }
-      const ready=p.scope?{room:p.scope}:{groups:1};
+      const ready=p.scope?{room:p.scope}:p.relay?{}:{groups:1};
       if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
@@ -146,7 +147,7 @@ async function dispatch(action,key,review){
     }
     case 'add-card':{
       const c=await book.add(review.peer);showBook();showThread(book.room(c.id,'chat').id);
-      sheet('Connected with '+person(c.id),'<p>They’ll need your card too. After that, share an encrypted update whenever you want to send your messages.</p>'+button('card','Share my card','primary','share')+button('close','Done','link'));return;
+      sheet('Connected with '+person(c.id),'<p>They’ll need your card too. '+(relayAvailable()?'Once you both have cards, open the chat and choose <b>Connect together</b>. You can talk via this site or exchange encrypted files.':'After that, share an encrypted update whenever you want to send your messages.')+'</p>'+button('card','Share my card','primary','share')+button('close','Done','link'));return;
     }
     case 'pack':{
       let code;
