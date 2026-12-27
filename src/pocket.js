@@ -160,12 +160,17 @@ async function openPocket({onChange=()=>{}}={}) {
       throw Error('This saved contact changed. Reopen the app and compare contact cards before continuing.');
   }
   async function verifyDevice(d){
-    const {profile}=await directWire.checkProfile(d.profile);
+    const {profile,key}=await directWire.checkProfile(d.profile);
     if(d.identity.id!==profile.id)throw Error('The saved signing identity has changed.');
     const privateSigner=await api.importKey('pkcs8',relayDecode(d.identity.secret),'Ed25519',false,['sign']);
-    const proof=await api.sign('Ed25519',privateSigner,encode(['common-room.box.v1',profile.id,profile.box]));
+    // checkProfile verified the saved proof. Independently verify that
+    // this device can still sign for that public identity. Do not require
+    // two valid signatures to have identical bytes or replace its proof.
+    const check=encode(['common-room.device-check.v1',profile.id,relayEncode(nacl.randomBytes(32))]);
+    const signed=await api.sign('Ed25519',privateSigner,check);
     const secret=relayDecode(d.secret,32);
-    if(relayEncode(proof)!==profile.proof||relayEncode(nacl.box.keyPair.fromSecretKey(secret).publicKey)!==profile.box)
+    if(!await api.verify('Ed25519',key,signed,check)||
+       relayEncode(nacl.box.keyPair.fromSecretKey(secret).publicKey)!==profile.box)
       throw Error('The saved identity is damaged. Keep your original browser data.');
     return {profile,secret,privateSigner};
   }
