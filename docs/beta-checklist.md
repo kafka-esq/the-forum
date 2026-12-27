@@ -1,10 +1,11 @@
 # What can a new member actually do?
 
-**The Forum 2.8 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
+**The Forum 2.9 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
 
 | Task | Available in this build | What still needs work |
 | --- | --- | --- |
 | Start a [browser conversation for three](first-conversation.md#bring-one-more-person) | Fixed chat or board, optional introductions, separate approval to join, encrypted group updates | Understandable consent and catch-up without help, membership changes and revocation. Leaving affects only the local browser |
+| [Return to one group](first-conversation.md#come-back-without-the-organizer) | Two active members can exchange posts without the organizer or a new personal connection | Test choosing the same group, network permissions and recognizing when another tab is connected |
 | Start or join a desktop community | Signed invitations, private LAN setup, explicit roster approval | Easier setup across networks, public discovery by community choice and safe membership changes |
 | Return to a browser conversation | Saved room per contact, two-way QR or text exchange and fresh approvals | Physical cameras, private network access and easier catch-up across networks |
 | Use a second screen | [Approved QR link](linked-devices.md) to a running peer, same group, inbox and vote | Remove manual certificate setup, support independent offline devices and safe revocation across replicas |

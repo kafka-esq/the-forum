@@ -1,5 +1,48 @@
 # Release record
 
+## The Forum 2.9.0 · Private beta · 2026-12-27 UTC
+
+### Meet again in one group
+
+Two members can [return to their shared board or chat](docs/first-conversation.md#come-back-without-the-organizer) without the organizer or a personal contact. On the same private Wi-Fi, open the group on both devices, choose **Connect together** and select each other. Scan the codes or paste them as text. Compare the group name and all five blocks before confirming on each device. The app stays in the group with your unfinished reply intact.
+
+Only that group’s posts travel over the new connection. The third member can catch up later through either person. The count above the posts shows directly connected members in this tab. Select it to see the connections or disconnect. Another tab or separately approved private chat may still carry posts. The count cannot confirm that a message reached anyone. [Read the privacy limits](docs/privacy.md#what-changed-in-29).
+
+The [wire format](docs/browser-protocol.md#connect-inside-a-group) checks both the approved membership and the selected group. No group ID or title appears in the shared code. Codes still reveal a public profile and connection details. Keep them private. The separate group channel cannot add a personal contact, accept a new membership or carry an unrelated conversation.
+
+**Upgrading from 2.8.** Keep the same browser profile and site. Complete the app update online and check your board after reopening offline. Keep your original downloaded file until you can see your existing identity and messages. To use the new group connection, both people need 2.9. People on 2.8 can still exchange group files and use previously approved personal connections. Stop and [back up](docs/backup.md) desktop peers before upgrading in place.
+
+### A tour of the working client
+
+The [illustrated guide](docs/visual-guide.md) now follows an editorial team preparing an issue for print. Screenshots of the running client replace the opening concept illustration. The desktop, phone-sized, group, recovery and moderation examples use fictional accounts and sample material.
+
+### Evidence from one Linux x64 host
+
+| Check | Result |
+| --- | --- |
+| Source on Node 24.24.0 and 26.15.1, portable kit on Node 24.24.0 | 161 tests passed in each run. The Linux executable passed 34 and the website kit passed 15. None skipped. |
+| [Return to one group](browser-tests/group-return.py) | Three Chromium profiles shared two boards with identical names. The wrong board refused a code. After the organizer went away, two guests used QR images to reconnect without saving a personal contact. A new reply arrived. Their other board and private messages stayed separate. A draft retained its reply target. The test also exercised text codes and disconnect. |
+| [Direct descriptions](browser-tests/direct.py) and [group delivery](browser-tests/group-sync.py) | Checked the group and personal formats separately over WebRTC. With deterministic frame delivery and browser storage, two groups and a pair could run concurrently. After interruption 151 posts synchronized without a new contact. Leaving in a second tab stopped just the affected group. |
+| [Web upgrade](browser-tests/web-upgrade.py) and mixed versions | Interrupted installs kept 2.8 working offline. An existing pair and an existing group upgraded to 2.9. With the organizer closed, the guests exchanged edits and reopened their board offline. In a mixed group a 2.8 topic received a live 2.9 reply and both versions exchanged encrypted group files. Both standalone versions initiated a two-way chat. |
+| Packaging and wider checks | 30 Chromium scripts plus the web and [Linux](browser-tests/upgrade.py) upgrades. Verified extracted file manifests and local documentation links. A clean build with the same dependencies and toolchain reproduced all four downloads byte for byte. |
+
+A parallel test run hit a local port conflict when one of six desktop peers started. The extracted portable kit completed all 161 checks. We also ran the source tests serially so two suites would not compete for the same loopback port.
+
+### Remaining limits
+
+Browser groups still have three fixed members. Starting one requires live introductions through the organizer. Returning requires both people to start a fresh exchange or pass a file. A personal connection still synchronizes the pair’s conversations and shared groups. The standalone browser profile remains separate from desktop communities and website boards.
+
+These scripted checks used local browser profiles, loopback WebRTC and QR screen captures. Physical cameras, real networks, accessibility with assistive technology and voluntary use remain unverified. The [field trial](docs/adoption.md) should ask people which conversations will travel before they connect. Independent security and privacy review, licensing and full cross-client work remain open. Use sample data only.
+
+### SHA-256
+
+```text
+217c00daa57efbc4650722b6170f6ea79c0c05d1f0e9ed4a96267f40f85d1213  The-Forum-2.9.0-linux-x64.tar.xz
+55c1d6171cdb9bbaf19e4b17368f508c35bbd738137c986107aafaa31c8489be  The-Forum-2.9.0-portable.zip
+8f97db493f7cc9e3dbbe3bf9fb9524d10557a0a7b62cf7a21393f3744bf15a30  The-Forum-2.9.0-website.zip
+2e93d09fd329d36810ae57d269adb4c53fdbed0709456e4b8457f40a9daab071  The-Forum-Client-2.9.0.html
+```
+
 ## The Forum 2.8.0 · Private beta · 2026-12-27
 
 ### Bring one more friend
@@ -229,7 +272,7 @@ d110927fa8e0851bd0122886fe8407ef7daeff3ded1d7e6af087a0ef9913037e  The-Forum-2.3.
 
 ## The Forum 2.2.0 · Private beta · 2026-12-26
 
-[Walk through repair night](docs/visual-guide.md) · [Read the stress-test results](bench/Review-22.md) · [Check remaining work](docs/beta-checklist.md)
+[Take the illustrated tour](docs/visual-guide.md) · [Read the stress-test results](bench/Review-22.md) · [Check remaining work](docs/beta-checklist.md)
 
 Upgrade group members together. Stop the peer and [back up its data](docs/backup.md) first. Keep the same profile, browser origin and desktop data directory. A different standalone file can have separate browser storage.
 

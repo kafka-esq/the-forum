@@ -11,7 +11,8 @@ function moreWays(){
     button('pack','Send encrypted file','secondary','lock',id)+button('receive','Open their file','secondary','folder'));
 }
 function activeMeeting(p){
-  return p?.together&&p===pairing&&!p.cancelled&&dialog.open&&mode==='web';
+  return p?.together&&p===pairing&&!p.cancelled&&dialog.open&&mode==='web'&&
+    (!p.scope||(here===p.scope&&groupById(p.scope)?.status==='active'));
 }
 function cancelMeeting(){
   if(pairing?.together)dropPair(pairing);
@@ -20,23 +21,34 @@ dialog.addEventListener('close',()=>{if(!dialog.open)cancelMeeting();});
 window.addEventListener('pagehide',()=>{
   if(pairing?.together){cancelMeeting();closeSheet();}
 });
-async function together(expected){
-  if(mode!=='web'||!expected||expected!==current()?.peer||links.has(expected))return;
+function checkMeetingMember(p,peer){
+  return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
+}
+async function together(expected,scope=''){
+  if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
+  const g=scope?groupById(scope):null;
+  if(scope?(here!==scope||g?.status!=='active'):expected!==current()?.peer)return;
   if(pairing?.together&&!dialog.open)cancelMeeting();
-  if(pairing)return choosePair(expected,true);
-  const pinned=book.contacts().find(c=>c.id===expected);
-  if(!pinned)throw Error('Open a saved contact first.');
-  const p=startPair(expected);
+  if(pairing){
+    if(!scope&&!pairing.scope)return choosePair(expected,true);
+    return sheet('One connection at a time','<p>Finish or cancel the invitation already open on this device.</p>'+
+      button('resume','Continue invitation','primary')+button('cancel-pair','Cancel invitation','link'));
+  }
+  const pinned=(g?g.profiles:book.contacts()).find(c=>c.id===expected&&c.id!==profile.id);
+  if(!pinned)throw Error('Choose someone in this conversation.');
+  const p=startPair(expected,scope);
   p.together=true;
+  p.member=g?groupPerson(g,expected):person(expected);
+  p.title=g?.name;
   p.first=profile.id<expected;
-  sheet('Connect with '+person(expected),'<p>Preparing this device…</p>'+meetingStop());
+  sheet('Connect with '+p.member,'<p>Preparing this device…</p>'+meetingStop());
   p.deadline=setTimeout(()=>{
     if(p!==pairing)return;
     dropPair(p);
     if(dialog.open)meetingFailed(p);
   },15*60*1000);
   try{
-    await book.checkSaved(expected,pinned);
+    await checkMeetingMember(p,pinned);
     if(!activeMeeting(p))return;
     if(p.first)p.code=await p.host.offer(profile);
     if(activeMeeting(p))meetingSheet(p);
@@ -47,11 +59,13 @@ async function together(expected){
 const meetingStop=()=>button('cancel-pair','Cancel','link');
 function meetingFailed(p,reason){
   sheet('Connection ended','<p>'+esc(reason||'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.')+'</p>'+
-    button('together','Try again','primary','refresh',p.expected)+
-    button('pack','Send an encrypted file','secondary','folder',p.expected));
+    (p.scope?button('group-connect','Try again','primary','refresh',p.scope)+
+      button('group-review','Share a group update','secondary','folder',p.scope):
+      button('together','Try again','primary','refresh',p.expected)+
+      button('pack','Send an encrypted file','secondary','folder',p.expected)));
 }
 function meetingSheet(p){
-  const name='<bdi>'+esc(person(p.expected))+'</bdi>';
+  const name='<bdi>'+esc(p.member)+'</bdi>';
   const send=!!p.code,receive=!p.answer;
   const intro=p.answer?'Show your reply to '+name+'. Keep this screen open until you both see a code to compare.':
     'On the same Wi-Fi, both choose <b>Connect together</b>. '+(p.first?
@@ -62,7 +76,8 @@ function meetingSheet(p){
     (receive?'<form id="paste" class="stack tight"><label>Paste their '+(p.first?'reply':'code')+
       '<textarea class="code" rows="2" id="input-code" autocapitalize="off" spellcheck="false" autocomplete="off" required></textarea></label><button class="primary">Continue</button></form>':'')+
     '</div></details>';
-  sheet('Connect with '+person(p.expected),'<p class="break">'+intro+'</p>'+
+  sheet('Connect with '+p.member,(p.scope?'<p class="sub">Only <b>'+groupName(p.title)+'</b> will sync on this connection.</p>':'')+
+    '<p class="break">'+intro+'</p>'+
     (send?'<div id="together-qr">'+window.handoff.panel('together')+'</div>':'')+
     '<p class="sub">Codes share your name and local network details. This link syncs only after you both confirm.</p>'+
     (receive?button('together-scan',p.first?'Scan their reply':'Scan their code','primary','qr'):'')+
@@ -104,11 +119,11 @@ async function meetingInput(p,input){
   try{
     const code=extract(input);
     if(!code.startsWith('CR2.'))throw Error('Ask your contact to open Connect together.');
-    const remote=await readDirect(code);
+    const remote=await readDirect(code,p.scope);
     if(!ready())return;
     if(remote.type!==(p.first?'answer':'offer'))
       throw Error(p.first?'Scan the reply on their screen.':'Scan the first code on their screen.');
-    await book.checkSaved(p.expected,remote.profile);
+    await checkMeetingMember(p,remote.profile);
     if(!ready())return;
     if(p.first){
       await p.host.accept(code);

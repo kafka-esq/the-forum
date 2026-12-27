@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.8.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.9.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -22,6 +22,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.9
+
+**Where you start matters.** From an active browser group, [Connect together](first-conversation.md#come-back-without-the-organizer) shares that group's posts with one other member. Both people must approve. The app creates no private contact. All three members can still read the posts and pass them along. A connection started in a private chat syncs that pair's chat, board, shared group invitations and shared group posts.
+
+The connection count shows other members directly linked to this group in this tab. It cannot tell you whether a post arrived or who is reading it. Disconnecting a group link leaves separately approved connections and other tabs alone. A code contains the sender's public profile and local connection information. It omits the group name and ID. Someone who knows the group ID can check whether the code belongs to it. Keep codes private.
 
 ## What changed in 2.8
 

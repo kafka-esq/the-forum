@@ -1,9 +1,10 @@
-// A group is a new, fixed conversation. It shares the approved transport
-// with a pair but never the pair's engine, roster, file or post journal.
+// A group is a fixed conversation with its own engine, roster, file and
+// journal. It can use a pair connection or a link limited to this room.
 // Array keys in the existing device store keep older clients compatible.
 function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,sign,verify,
-  peers,links,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime}){
+  peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime}){
   const wire=createGroupWire({sign}),entries=new Map();
+  let closed=false;
   const stateKey=id=>['forum.group',id];
   const historyKey=(id,n)=>['forum.group.history',id,n];
   const indexKey=(id,event)=>['forum.group.index',id,event];
@@ -45,8 +46,8 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     const self=me(),roster=targets||state.introductions.map(x=>x.profile);
     for(const p of roster){
       // A fellow guest may later be saved as a separate contact under a
-      // different name. Reopen the signed roster as it was. Routes and
-      // incoming traffic still require an exact match to a saved contact.
+      // different name. Reopen the signed roster as it was. Pair links
+      // require matching saved contacts. A room link uses the roster.
       if(restoring&&!targets&&p.id!==self.id&&p.id!==state.creator)continue;
       const expected=p.id===self.id?self:personal(p.id);
       if((expected&&!same(p,expected))||(!expected&&(targets||p.id===state.creator)))
@@ -55,9 +56,62 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     if(targets&&self.id!==state.creator)throw Error('Unexpected invitation list.');
     if(full(state)&&!same(self,participant(state,self.id)))throw Error('This group belongs to another profile.');
   }
+  function pairLink(p){
+    const link=links.get(p?.id);
+    return link?.groups&&same(personal(p.id),p)?link:null;
+  }
   function routes(entry){
     if(!participant(entry.state,me().id))return [];
-    return list(entry).filter(p=>p.id!==me().id&&links.get(p.id)?.groups&&same(personal(p.id),p)).map(p=>p.id);
+    return list(entry).filter(p=>p.id!==me().id&&pairLink(p)).map(p=>p.id);
+  }
+  // Pocket serializes operations. Keep a request and its replies on the
+  // same link. New commits announce to all approved links for this room.
+  async function over(entry,link,fn){
+    entry.reply=link;
+    try{return await fn();}finally{entry.reply=null;}
+  }
+  function syncPair(entry,to){
+    const link=pairLink(inRoom(entry,to));
+    if(link)return over(entry,link,()=>entry.engine.sync(to));
+  }
+  function stopDirect(entry){
+    if(!entry?.direct)return;
+    for(const link of entry.direct.values())link.stop();
+    entry.direct.clear();
+  }
+  async function checkMember(room,id,profile){
+    await refresh();
+    const entry=known(room),member=inRoom(entry,id);
+    if(closed||id===me().id||!same(member,profile))
+      throw Error('Choose the same group and member on both devices.');
+    return {entry,member};
+  }
+  async function attachGroup(room,id,profile,send){
+    if(typeof send!=='function')throw Error('A connection is required.');
+    const {entry}=await checkMember(room,id,profile);
+    const link=delivery(frame=>{
+      if(!closed&&entries.get(room)===entry&&entry.direct.get(id)===link&&frame.room===room)
+        return send(frame);
+    },(_,key)=>entry.engine.get(key));
+    entry.direct.get(id)?.stop();
+    entry.direct.set(id,link);
+    return ()=>{
+      link.stop();
+      if(entry.direct.get(id)===link)entry.direct.delete(id);
+    };
+  }
+  async function scoped(room,id,frame){
+    // Refresh before serving even read-only requests. A different tab may
+    // have left the group while this connection was asleep.
+    await refresh();
+    const entry=entries.get(room),link=entry?.direct?.get(id);
+    if(!link||closed)return false;
+    if(frame===undefined){
+      await over(entry,link,()=>entry.engine.sync(id));
+      return true;
+    }
+    if(frame?.room!==room||!['HAVE','WANT','EVENT'].includes(frame.type))return false;
+    return receivePost(entry,id,frame,link);
   }
   // Keep each introduction between its author and the organizer until all
   // three signatures exist. Never send a draft list or its private nonce.
@@ -72,7 +126,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     for(const entry of entries.values()){
       if(!entry.state||!routes(entry).includes(to))continue;
       announce(entry,to);
-      if(entry.engine)await entry.engine.sync(to);
+      if(entry.engine)await syncPair(entry,to);
     }
   }
   async function install(row,revision){
@@ -86,11 +140,14 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     const entry={revision,state,targets,count:0};
     if(active(state)){
       const room={id,members:Object.freeze(introIDs(state))};
+      entry.direct=new Map();
       entry.engine=await createPeer({identity:identity(),rooms:[room],
-        neighbours:()=>routes(entry),
+        neighbours:()=>new Set([...routes(entry),...entry.direct.keys()]),
         send:(to,frame)=>{
-          const link=links.get(to);
-          if(entry===entries.get(id)&&link?.groups&&same(personal(to),inRoom(entry,to)))link.emit(frame);
+          if(closed||entry!==entries.get(id)||frame.room!==id)return;
+          const pair=pairLink(inRoom(entry,to)),direct=entry.direct.get(to);
+          if(pair&&(!entry.reply||entry.reply===pair))pair.emit(frame);
+          if(direct&&(!entry.reply||entry.reply===direct))direct.emit(frame);
         }});
     }
     return entry;
@@ -103,7 +160,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
       const {id,count}=row,revision=relayEncode(row.nonce);
       let entry=entries.get(id);
       const updated=entry?.revision!==revision;
-      if(updated)entry=await install(row,revision);
+      if(updated){stopDirect(entry);entry=await install(row,revision);}
       if(!Number.isSafeInteger(count)||count<entry.count||(!entry.engine&&count))throw stale();
       if(!updated&&entry.count===count)continue;
       if(count>entry.count){
@@ -122,7 +179,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
       entries.set(id,entry);changed=true;
       if(updated&&entry.state)for(const to of routes(entry)){
         announce(entry,to);
-        if(entry.engine)await entry.engine.sync(to);
+        if(entry.engine)await syncPair(entry,to);
       }
     }
     return changed;
@@ -250,12 +307,15 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     }
     const entry=entries.get(frame.room);
     if(!inRoom(entry,from)||!same(personal(from),participant(entry.state,from)))return false;
-    if(frame.type!=='EVENT')return entry.engine.receive(from,frame);
+    return receivePost(entry,from,frame,links.get(from),personal(from));
+  }
+  async function receivePost(entry,from,frame,link,contact){
+    if(frame.type!=='EVENT')return over(entry,link,()=>entry.engine.receive(from,frame));
     if(frame.event?.room!==frame.room||!participant(entry.state,frame.event.author))return false;
     let event;
     try{event=await verifyPost(frame.event);}catch{return false;}
-    if(!entry.engine.get(event.id))await saveEvents(entry,[event],personal(from));
-    links.get(from)?.done(event.id,frame.room);
+    if(!entry.engine.get(event.id))await saveEvents(entry,[event],contact);
+    link.done(event.id,event.room);
     return true;
   }
   async function post(id,content,parent=null){
@@ -317,9 +377,17 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
   }
   return {
     stateRange,load,sync,receive,
+    close(){closed=true;for(const entry of entries.values())stopDirect(entry);},
     hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),
     api:{
       groups:()=>[...entries.values()].filter(e=>e.state).map(describe),
+      checkGroupMember:(room,id,profile)=>run(async()=>{
+        const {member}=await checkMember(room,id,profile);
+        return Object.freeze({...member});
+      }),
+      attachGroup:(room,id,profile,send)=>run(()=>attachGroup(room,id,profile,send)),
+      syncGroup:(room,id)=>run(()=>scoped(room,id)),
+      receiveGroup:(room,id,frame)=>run(()=>scoped(room,id,frame??null)),
       groupEvents:id=>known(id).engine?.events()||[],
       newGroup:(ids,name,format)=>run(()=>create(ids,name,format)),
       introduceGroup:id=>run(()=>decide(id,'introduce')),

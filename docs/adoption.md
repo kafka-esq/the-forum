@@ -1,6 +1,6 @@
-# Would people come back for the next repair night?
+# Would people choose The Forum again?
 
-**Field trial plan · No participant results yet.** The first audience is a small group of people who already organize something together, such as a neighbourhood workshop. A chat handles “who has the pump?” A board keeps the next meeting’s plan easy to find. The two people who try it first should get something useful even before a larger group joins.
+**Field trial plan · No participant results yet.** Start with a small group that already makes decisions together. Choose a recurring task they actually care about. A chat can settle a quick question. A board can preserve a decision and the replies that explain it. The two people who try it first should get something useful even before a larger group joins.
 
 Run the browser trial first with two friends. If everyone wants to, try starting a separate conversation with a third friend. Record this step and the desktop community trial separately.
 
@@ -17,9 +17,9 @@ Run the browser trial first with two friends. If everyone wants to, try starting
 
 ## How to run it
 
-Use willing testers, test material and a trusted private network. Explain the current limits and let people stop or decline without explanation. Ask “Could the two of you arrange a repair night and keep the plan somewhere you can find next time?” Give no button names. Observe where each person hesitates. Offer the [short guide](first-conversation.md) only after recording that help was needed. Distinguish an inaccessible control from a misunderstanding or a network failure.
+Use willing testers, test material and a trusted private network. Explain the current limits and let people stop or decline without explanation. Ask “Could you make a plan together and keep it somewhere you can both find next time?” Give no button names. Observe where each person hesitates. Offer the [short guide](first-conversation.md) only after recording that help was needed. Distinguish an inaccessible control from a misunderstanding or a network failure.
 
-For the optional step, ask “Can you plan the repair night with a third friend while keeping your earlier exchange private?” Ask all three for consent before connecting. Explain that others can recognize the same public keys later. Give the guests room to decline privately. At the agreed check-in, ask each person separately about the next occasion. Count a voluntary return by all three only if each confirms choosing it again without a reminder.
+For the optional step, ask “Can you bring a third person into the planning while keeping your earlier exchange private?” Ask all three for consent before connecting. Explain that others can recognize the same public keys later. Give the guests room to decline privately. At the agreed check-in, ask each person separately about the next occasion. Count a voluntary return by all three only if each confirms choosing it again without a reminder.
 
 Include a keyboard user, a screen reader user, people who use larger text and people who have never installed a web app. Capture the platform and browser family, build, path, completion without help, type of help, approximate time and reason for stopping. Keep aggregate notes locally. Avoid names, messages, membership lists, images of screens, IP addresses, contact codes, invitations, keys and device identifiers. Do not ask people to pass real reports or sensitive files. No background tracking or unsolicited follow-up.
 
@@ -32,5 +32,7 @@ The 2.7 checks exercise both people starting together, the older send-and-reply 
 In a consented trial, observe whether two people can resume from their own saved conversations without being told who goes first. Separately ask whether each would expect a message to leave a tab when a second tab is connected. Stop and document confusion about the audience or delivery before asking for another post.
 
 The 2.8 scripted browser checks cover creating a new three-person chat or board, allowing an introduction before deciding to join, keeping earlier messages separate and exchanging group files with the organizer offline. Whether people understand these choices and would repeat the exchange unaided remains open.
+
+The 2.9 browser check gave the same people two boards with the same title. The guests could reconnect in one board, leaving the other board and a personal chat separate. In a voluntary trial, ask “Can the two of you finish the plan while the organizer is away?” Before the exchange, ask which messages each expects to travel and whether this will make them private contacts. Afterward, check that their expectations matched. A prompted exercise answers a usability question. Only a later, voluntary return provides evidence of adoption.
 
 No public rollout, outreach or participant observation has taken place as part of this plan.

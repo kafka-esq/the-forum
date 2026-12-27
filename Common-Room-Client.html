@@ -176,6 +176,11 @@ details summary{font-weight:560;font-size:.94rem;padding:.58rem 0;cursor:pointer
 .group-roster summary small{display:block;font-weight:480;font-size:.77rem;letter-spacing:.02em;margin-top:.2rem}
 .group-roster .code{font-size:.8rem;padding:.25rem 0 .6rem}
 #group-panel,#group-preview{overflow-wrap:anywhere}
+#group-live:empty{display:none}
+@media(max-width:510px){
+ .ways:has([data-act=group-connect]){column-gap:.5rem}
+ .ways [data-act=group-review] svg{display:none}
+}
 </style></head>
 <body>
 <template id="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A footbridge across a river leading to a lit cottage between the pines">
@@ -15930,16 +15935,26 @@ const directWire = (() => {
     if(t<=Date.now())throw Error('This code expired. Ask for a fresh invitation and check both clocks.');
   }
   const hash=async data=>encode(await crypto.subtle.digest('SHA-256',data));
-  async function issue(type,p,sdp,sign,offer){
+  const pairDomain='common-room.direct.v2',groupDomain='common-room.direct.group.v1';
+  function domainFor(scope){
+    if(scope==='')return pairDomain;
+    decode(scope,32);
+    return groupDomain;
+  }
+  // Both members already have the group ID. Sign it as local context
+  // without putting it into the code. Pair signatures remain unchanged.
+  const signedBytes=(payload,scope)=>bytes(scope===''?payload:[...payload,scope]);
+  async function issue(type,p,sdp,sign,offer,scope=''){
     const expires=offer?.expires??Date.now()+ttl;
     checkExpiry(expires);
-    const payload=['common-room.direct.v2',type,expires,offer?.digest??'',p.id,p.name,p.box,p.proof,cleanDescription(sdp)];
-    const signature=await sign(bytes(payload));
+    const payload=[domainFor(scope),type,expires,offer?.digest??'',p.id,p.name,p.box,p.proof,cleanDescription(sdp)];
+    const signature=await sign(signedBytes(payload,scope));
     decode(signature,64);
     const data=bytes([payload,signature]);
     return {code:await pack(data),digest:await hash(data),expires};
   }
-  async function unpack(code){
+  async function unpack(code,scope=''){
+    const expected=domainFor(scope);
     if(typeof code!=='string'||code.length>limit*2)throw invalid();
     code=code.replace(/\s/g,'');
     if(!/^CR2\.[gp]/.test(code))throw invalid();
@@ -15955,24 +15970,31 @@ const directWire = (() => {
     if(!Array.isArray(tuple)||tuple.length!==2||!Array.isArray(tuple[0])||tuple[0].length!==9)throw invalid();
     const [payload,signature]=tuple;
     const [domain,type,expires,previous,id,name,box,proof,sdp]=payload;
-    if(domain!=='common-room.direct.v2'||!['offer','answer'].includes(type))throw invalid();
+    if(domain!==expected){
+      if(domain===groupDomain)throw Error('Open this code from the group you share.');
+      if(domain===pairDomain)throw Error('Ask the other person to connect from the same group.');
+      throw invalid();
+    }
+    if(!['offer','answer'].includes(type))throw invalid();
     if(type==='answer')decode(previous,32);else if(previous!=='')throw invalid();
     checkExpiry(expires);
     const {profile,key}=await checkProfile({id,name,box,proof});
-    if(!await crypto.subtle.verify('Ed25519',key,decode(signature,64),bytes(payload)))
-      throw Error('This code changed in transit. Ask for a new copy.');
+    if(!await crypto.subtle.verify('Ed25519',key,decode(signature,64),signedBytes(payload,scope)))
+      throw Error(scope?'Check that you both opened the same group and try a fresh code.':
+        'This code changed in transit. Ask for a new copy.');
     if(cleanDescription(sdp)!==sdp)throw invalid();
     return {type,profile,expires,previous,sdp,digest:await hash(bytes(tuple))};
   }
-  return {issue,unpack,checkProfile,checkExpiry};
+  return {issue,unpack,checkProfile,checkExpiry,domainFor};
 })();
 
-async function readDirect(code){
-  const {type,profile,expires}=await directWire.unpack(code);
+async function readDirect(code,scope=''){
+  const {type,profile,expires}=await directWire.unpack(code,scope);
   return {type,profile,expires};
 }
 
-function createDirect({onFrame,onStatus,sign}){
+function createDirect({onFrame,onStatus,sign,scope=''}){
+  directWire.domainFor(scope);
   const label='common-room.v2', maxFrame=48*1024, high=1024*1024, low=high/2;
   const utf8=new TextEncoder();
   let pc,channel,output,local=null,remote=null,pending=null,binding=null,status='idle';
@@ -16099,7 +16121,7 @@ function createDirect({onFrame,onStatus,sign}){
     const id=reset();
     try{
       const checked=await directWire.checkProfile(profile);
-      const offer=code==null?null:await directWire.unpack(code);
+      const offer=code==null?null:await directWire.unpack(code,scope);
       current(id);
       local=checked.profile;
       if(offer){
@@ -16110,7 +16132,7 @@ function createDirect({onFrame,onStatus,sign}){
       const conn=start(id);
       if(offer)await conn.setRemoteDescription({type:'offer',sdp:offer.sdp});
       const sdp=await gather(conn,id);
-      const packet=await directWire.issue(offer?'answer':'offer',local,sdp,sign,offer);
+      const packet=await directWire.issue(offer?'answer':'offer',local,sdp,sign,offer,scope);
       current(id);
       pending=packet;
       if(offer)binding=packet.digest;
@@ -16122,7 +16144,7 @@ function createDirect({onFrame,onStatus,sign}){
   async function checkReply(code){
     const id=generation;
     if(!pc||status!=='waiting'||accepting)throw Error('Open the device that created this invitation.');
-    const answer=await directWire.unpack(code);
+    const answer=await directWire.unpack(code,scope);
     current(id);
     if(accepting||status!=='waiting')throw Error('This invitation already has a reply.');
     directWire.checkExpiry(pending.expires);
@@ -16312,12 +16334,13 @@ function createGroupWire({sign}){
   return Object.freeze({create,inspect,introduce,join});
 }
 
-// A group is a new, fixed conversation. It shares the approved transport
-// with a pair but never the pair's engine, roster, file or post journal.
+// A group is a fixed conversation with its own engine, roster, file and
+// journal. It can use a pair connection or a link limited to this room.
 // Array keys in the existing device store keep older clients compatible.
 function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,sign,verify,
-  peers,links,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime}){
+  peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime}){
   const wire=createGroupWire({sign}),entries=new Map();
+  let closed=false;
   const stateKey=id=>['forum.group',id];
   const historyKey=(id,n)=>['forum.group.history',id,n];
   const indexKey=(id,event)=>['forum.group.index',id,event];
@@ -16359,8 +16382,8 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     const self=me(),roster=targets||state.introductions.map(x=>x.profile);
     for(const p of roster){
       // A fellow guest may later be saved as a separate contact under a
-      // different name. Reopen the signed roster as it was. Routes and
-      // incoming traffic still require an exact match to a saved contact.
+      // different name. Reopen the signed roster as it was. Pair links
+      // require matching saved contacts. A room link uses the roster.
       if(restoring&&!targets&&p.id!==self.id&&p.id!==state.creator)continue;
       const expected=p.id===self.id?self:personal(p.id);
       if((expected&&!same(p,expected))||(!expected&&(targets||p.id===state.creator)))
@@ -16369,9 +16392,62 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     if(targets&&self.id!==state.creator)throw Error('Unexpected invitation list.');
     if(full(state)&&!same(self,participant(state,self.id)))throw Error('This group belongs to another profile.');
   }
+  function pairLink(p){
+    const link=links.get(p?.id);
+    return link?.groups&&same(personal(p.id),p)?link:null;
+  }
   function routes(entry){
     if(!participant(entry.state,me().id))return [];
-    return list(entry).filter(p=>p.id!==me().id&&links.get(p.id)?.groups&&same(personal(p.id),p)).map(p=>p.id);
+    return list(entry).filter(p=>p.id!==me().id&&pairLink(p)).map(p=>p.id);
+  }
+  // Pocket serializes operations. Keep a request and its replies on the
+  // same link. New commits announce to all approved links for this room.
+  async function over(entry,link,fn){
+    entry.reply=link;
+    try{return await fn();}finally{entry.reply=null;}
+  }
+  function syncPair(entry,to){
+    const link=pairLink(inRoom(entry,to));
+    if(link)return over(entry,link,()=>entry.engine.sync(to));
+  }
+  function stopDirect(entry){
+    if(!entry?.direct)return;
+    for(const link of entry.direct.values())link.stop();
+    entry.direct.clear();
+  }
+  async function checkMember(room,id,profile){
+    await refresh();
+    const entry=known(room),member=inRoom(entry,id);
+    if(closed||id===me().id||!same(member,profile))
+      throw Error('Choose the same group and member on both devices.');
+    return {entry,member};
+  }
+  async function attachGroup(room,id,profile,send){
+    if(typeof send!=='function')throw Error('A connection is required.');
+    const {entry}=await checkMember(room,id,profile);
+    const link=delivery(frame=>{
+      if(!closed&&entries.get(room)===entry&&entry.direct.get(id)===link&&frame.room===room)
+        return send(frame);
+    },(_,key)=>entry.engine.get(key));
+    entry.direct.get(id)?.stop();
+    entry.direct.set(id,link);
+    return ()=>{
+      link.stop();
+      if(entry.direct.get(id)===link)entry.direct.delete(id);
+    };
+  }
+  async function scoped(room,id,frame){
+    // Refresh before serving even read-only requests. A different tab may
+    // have left the group while this connection was asleep.
+    await refresh();
+    const entry=entries.get(room),link=entry?.direct?.get(id);
+    if(!link||closed)return false;
+    if(frame===undefined){
+      await over(entry,link,()=>entry.engine.sync(id));
+      return true;
+    }
+    if(frame?.room!==room||!['HAVE','WANT','EVENT'].includes(frame.type))return false;
+    return receivePost(entry,id,frame,link);
   }
   // Keep each introduction between its author and the organizer until all
   // three signatures exist. Never send a draft list or its private nonce.
@@ -16386,7 +16462,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     for(const entry of entries.values()){
       if(!entry.state||!routes(entry).includes(to))continue;
       announce(entry,to);
-      if(entry.engine)await entry.engine.sync(to);
+      if(entry.engine)await syncPair(entry,to);
     }
   }
   async function install(row,revision){
@@ -16400,11 +16476,14 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     const entry={revision,state,targets,count:0};
     if(active(state)){
       const room={id,members:Object.freeze(introIDs(state))};
+      entry.direct=new Map();
       entry.engine=await createPeer({identity:identity(),rooms:[room],
-        neighbours:()=>routes(entry),
+        neighbours:()=>new Set([...routes(entry),...entry.direct.keys()]),
         send:(to,frame)=>{
-          const link=links.get(to);
-          if(entry===entries.get(id)&&link?.groups&&same(personal(to),inRoom(entry,to)))link.emit(frame);
+          if(closed||entry!==entries.get(id)||frame.room!==id)return;
+          const pair=pairLink(inRoom(entry,to)),direct=entry.direct.get(to);
+          if(pair&&(!entry.reply||entry.reply===pair))pair.emit(frame);
+          if(direct&&(!entry.reply||entry.reply===direct))direct.emit(frame);
         }});
     }
     return entry;
@@ -16417,7 +16496,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
       const {id,count}=row,revision=relayEncode(row.nonce);
       let entry=entries.get(id);
       const updated=entry?.revision!==revision;
-      if(updated)entry=await install(row,revision);
+      if(updated){stopDirect(entry);entry=await install(row,revision);}
       if(!Number.isSafeInteger(count)||count<entry.count||(!entry.engine&&count))throw stale();
       if(!updated&&entry.count===count)continue;
       if(count>entry.count){
@@ -16436,7 +16515,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
       entries.set(id,entry);changed=true;
       if(updated&&entry.state)for(const to of routes(entry)){
         announce(entry,to);
-        if(entry.engine)await entry.engine.sync(to);
+        if(entry.engine)await syncPair(entry,to);
       }
     }
     return changed;
@@ -16564,12 +16643,15 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     }
     const entry=entries.get(frame.room);
     if(!inRoom(entry,from)||!same(personal(from),participant(entry.state,from)))return false;
-    if(frame.type!=='EVENT')return entry.engine.receive(from,frame);
+    return receivePost(entry,from,frame,links.get(from),personal(from));
+  }
+  async function receivePost(entry,from,frame,link,contact){
+    if(frame.type!=='EVENT')return over(entry,link,()=>entry.engine.receive(from,frame));
     if(frame.event?.room!==frame.room||!participant(entry.state,frame.event.author))return false;
     let event;
     try{event=await verifyPost(frame.event);}catch{return false;}
-    if(!entry.engine.get(event.id))await saveEvents(entry,[event],personal(from));
-    links.get(from)?.done(event.id,frame.room);
+    if(!entry.engine.get(event.id))await saveEvents(entry,[event],contact);
+    link.done(event.id,event.room);
     return true;
   }
   async function post(id,content,parent=null){
@@ -16631,9 +16713,17 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
   }
   return {
     stateRange,load,sync,receive,
+    close(){closed=true;for(const entry of entries.values())stopDirect(entry);},
     hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),
     api:{
       groups:()=>[...entries.values()].filter(e=>e.state).map(describe),
+      checkGroupMember:(room,id,profile)=>run(async()=>{
+        const {member}=await checkMember(room,id,profile);
+        return Object.freeze({...member});
+      }),
+      attachGroup:(room,id,profile,send)=>run(()=>attachGroup(room,id,profile,send)),
+      syncGroup:(room,id)=>run(()=>scoped(room,id)),
+      receiveGroup:(room,id,frame)=>run(()=>scoped(room,id,frame??null)),
       groupEvents:id=>known(id).engine?.events()||[],
       newGroup:(ids,name,format)=>run(()=>create(ids,name,format)),
       introduceGroup:id=>run(()=>decide(id,'introduce')),
@@ -16913,7 +17003,8 @@ async function openPocket({onChange=()=>{}}={}) {
     if(typeof send!=='function')throw Error('A connection is required.');
     const {id}=await resolveContact();
     links.get(id)?.stop();
-    const connection=delivery(id,send);
+    const connection=delivery(send,(room,key)=>hasRoom(peer(id),room)?
+      peer(id).engine.get(key):shared.hasEvent(room,key));
     connection.groups=groups===true;
     links.set(id,connection);
     return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
@@ -16956,7 +17047,7 @@ async function openPocket({onChange=()=>{}}={}) {
   // An inventory can describe thousands of posts faster than a phone can
   // verify and commit them. Keep the usual HAVE/WANT/EVENT wire format but
   // request the next records only as the preceding writes complete.
-  function delivery(id,send){
+  function delivery(send,hasEvent){
     const waiting=new Map(),outstanding=new Map();
     let timer;
     function pump(){
@@ -16969,7 +17060,7 @@ async function openPocket({onChange=()=>{}}={}) {
       for(const [token,{key,room}] of waiting){
         if(outstanding.size>=16)break;
         waiting.delete(token);
-        if(hasRoom(peer(id),room)?peer(id).engine.get(key):shared.hasEvent(room,key))continue;
+        if(hasEvent(room,key))continue;
         outstanding.set(token,now+20000);
         if(!batches.has(room))batches.set(room,[]);
         batches.get(room).push(key);
@@ -17080,11 +17171,11 @@ async function openPocket({onChange=()=>{}}={}) {
   function close(){
     closed=true;db.close();channel?.close();
     for(const link of links.values())link.stop();
-    links.clear();
+    links.clear();shared.close();
     document.removeEventListener('visibilitychange',onVisible);
   }
   const shared=createGroupRooms({run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
-    boxSecret:()=>boxSecret,sign,verify,peers,links,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime});
+    boxSecret:()=>boxSecret,sign,verify,peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime});
   db.onversionchange=close;
   if(channel)channel.onmessage=refreshFromDisk;
   document.addEventListener('visibilitychange',onVisible);
@@ -17377,6 +17468,7 @@ function showBook(){
     spaces.push({id:group.id,name:group.name,format:group.format,group});
     all.push(...book.groupEvents(group.id));
   }
+  closeDepartedGroups();
   for(const id of drafts.keys())if(!spaces.some(r=>r.id===id))drafts.delete(id);
   if(!current()){
     // A different tab may have left the current group. Never carry the
@@ -18582,27 +18674,33 @@ async function inspectCode(input,fromTab=false){
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(other.id)+'</div></details>'+
     button('accept-direct',type==='offer'?'Prepare my reply':'Check connection','primary','check')+button('close','Cancel','link'));
 }
-function dropPair(p){
+// A group connection has no authority over a personal conversation,
+// even when both are open to the same person in this tab.
+const linkKey=(id,scope)=>scope?scope+'.'+id:id;
+function dropPair(p,quiet=false){
   if(!p)return;
   if(pairing===p)pairing=null;
   const id=p.host.info().remote?.id;
-  if(links.get(id)===p)links.delete(id);
+  const key=linkKey(id,p.scope);
+  if(links.get(key)===p)links.delete(key);
   p.cancelled=true;clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
-  if(mode==='web'&&$('layout'))paint();
+  if(!quiet&&mode==='web'&&$('layout'))paint();
 }
-function startPair(expected=''){
+function startPair(expected='',scope=''){
   if(pairing)dropPair(pairing);
-  const p={expected,local:false,other:false,returnTo:current()?.peer?here:''};
-  const host=createDirect({sign:book.sign,onFrame:async frame=>{
+  const p={expected,scope,local:false,other:false,returnTo:current()?.peer?here:''};
+  const host=createDirect({sign:book.sign,scope,onFrame:async frame=>{
     if(p.cancelled)return;
     if(frame?.type==='READY'){
-      if(frame.binding!==host.info().binding)throw Error('Connection does not match.');
-      if(!p.other)p.groups=frame.groups===1;
+      if(frame.binding!==host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
+        throw Error('Connection does not match.');
+      if(!p.other)p.groups=!scope&&frame.groups===1;
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
-    await book.receive(host.info().remote.id,frame);
+    if(scope)await book.receiveGroup(scope,p.expected,frame);
+    else await book.receive(host.info().remote.id,frame);
   },onStatus:status=>{
     if(p.cancelled)return;
     if(status==='connected'){
@@ -18610,7 +18708,7 @@ function startPair(expected=''){
       p.stopScan?.();pairSheet(p);
     }
     if(status==='closed'||status==='failed'){
-      const was=links.get(host.info().remote?.id)===p;
+      const was=links.get(linkKey(host.info().remote?.id,scope))===p;
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
       else if(p.together){if(dialog.open)meetingFailed(p);}
@@ -18643,9 +18741,16 @@ function pairSheet(p){
   const {status,binding,remote}=p.host.info();
   const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
-    if(p.local){sheet('Waiting for '+remote.name,'<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);return;}
-    sheet('Compare with '+(p.expected?person(p.expected):remote.name),describeCard(remote)+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
-      '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>'+
+    if(p.local){
+      sheet('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
+        '<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);
+      return;
+    }
+    const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
+    const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
+    sheet('Compare with '+label,intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+      (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
+        '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
   }else if(p.together)sheet('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
@@ -18665,13 +18770,22 @@ async function attachPair(p){
   if(p.together&&!activeMeeting(p)){dropPair(p);return;}
   p.attaching=(async()=>{
     const other=p.host.info().remote;
-    const old=links.get(other.id);if(old)dropPair(old);
+    const key=linkKey(other.id,p.scope);
+    const old=links.get(key);if(old)dropPair(old);
     const send=frame=>p.host.send(frame);
-    p.detach=p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
+    p.detach=p.scope?await book.attachGroup(p.scope,p.expected,other,send):
+      p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}
     if(p.together&&!activeMeeting(p)){dropPair(p);return;}
     clearTimeout(p.deadline);p.code='';p.stopScan=null;
-    links.set(other.id,p);pairing=null;closeSheet();
+    links.set(key,p);pairing=null;closeSheet();
+    if(p.scope){
+      // Keep the selected group, scroll position, reply target and draft.
+      showBook();
+      $('ribbon')?.querySelector('[data-act=group-connect]')?.focus({preventScroll:true});
+      await book.syncGroup(p.scope,other.id);
+      return;
+    }
     const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
     showBook();showThread(resume||savedRoom(other.id));
     await book.sync(other.id);
@@ -18696,7 +18810,8 @@ function moreWays(){
     button('pack','Send encrypted file','secondary','lock',id)+button('receive','Open their file','secondary','folder'));
 }
 function activeMeeting(p){
-  return p?.together&&p===pairing&&!p.cancelled&&dialog.open&&mode==='web';
+  return p?.together&&p===pairing&&!p.cancelled&&dialog.open&&mode==='web'&&
+    (!p.scope||(here===p.scope&&groupById(p.scope)?.status==='active'));
 }
 function cancelMeeting(){
   if(pairing?.together)dropPair(pairing);
@@ -18705,23 +18820,34 @@ dialog.addEventListener('close',()=>{if(!dialog.open)cancelMeeting();});
 window.addEventListener('pagehide',()=>{
   if(pairing?.together){cancelMeeting();closeSheet();}
 });
-async function together(expected){
-  if(mode!=='web'||!expected||expected!==current()?.peer||links.has(expected))return;
+function checkMeetingMember(p,peer){
+  return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
+}
+async function together(expected,scope=''){
+  if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
+  const g=scope?groupById(scope):null;
+  if(scope?(here!==scope||g?.status!=='active'):expected!==current()?.peer)return;
   if(pairing?.together&&!dialog.open)cancelMeeting();
-  if(pairing)return choosePair(expected,true);
-  const pinned=book.contacts().find(c=>c.id===expected);
-  if(!pinned)throw Error('Open a saved contact first.');
-  const p=startPair(expected);
+  if(pairing){
+    if(!scope&&!pairing.scope)return choosePair(expected,true);
+    return sheet('One connection at a time','<p>Finish or cancel the invitation already open on this device.</p>'+
+      button('resume','Continue invitation','primary')+button('cancel-pair','Cancel invitation','link'));
+  }
+  const pinned=(g?g.profiles:book.contacts()).find(c=>c.id===expected&&c.id!==profile.id);
+  if(!pinned)throw Error('Choose someone in this conversation.');
+  const p=startPair(expected,scope);
   p.together=true;
+  p.member=g?groupPerson(g,expected):person(expected);
+  p.title=g?.name;
   p.first=profile.id<expected;
-  sheet('Connect with '+person(expected),'<p>Preparing this device…</p>'+meetingStop());
+  sheet('Connect with '+p.member,'<p>Preparing this device…</p>'+meetingStop());
   p.deadline=setTimeout(()=>{
     if(p!==pairing)return;
     dropPair(p);
     if(dialog.open)meetingFailed(p);
   },15*60*1000);
   try{
-    await book.checkSaved(expected,pinned);
+    await checkMeetingMember(p,pinned);
     if(!activeMeeting(p))return;
     if(p.first)p.code=await p.host.offer(profile);
     if(activeMeeting(p))meetingSheet(p);
@@ -18732,11 +18858,13 @@ async function together(expected){
 const meetingStop=()=>button('cancel-pair','Cancel','link');
 function meetingFailed(p,reason){
   sheet('Connection ended','<p>'+esc(reason||'Try again with both screens open on the same Wi-Fi. Some networks block direct connections.')+'</p>'+
-    button('together','Try again','primary','refresh',p.expected)+
-    button('pack','Send an encrypted file','secondary','folder',p.expected));
+    (p.scope?button('group-connect','Try again','primary','refresh',p.scope)+
+      button('group-review','Share a group update','secondary','folder',p.scope):
+      button('together','Try again','primary','refresh',p.expected)+
+      button('pack','Send an encrypted file','secondary','folder',p.expected)));
 }
 function meetingSheet(p){
-  const name='<bdi>'+esc(person(p.expected))+'</bdi>';
+  const name='<bdi>'+esc(p.member)+'</bdi>';
   const send=!!p.code,receive=!p.answer;
   const intro=p.answer?'Show your reply to '+name+'. Keep this screen open until you both see a code to compare.':
     'On the same Wi-Fi, both choose <b>Connect together</b>. '+(p.first?
@@ -18747,7 +18875,8 @@ function meetingSheet(p){
     (receive?'<form id="paste" class="stack tight"><label>Paste their '+(p.first?'reply':'code')+
       '<textarea class="code" rows="2" id="input-code" autocapitalize="off" spellcheck="false" autocomplete="off" required></textarea></label><button class="primary">Continue</button></form>':'')+
     '</div></details>';
-  sheet('Connect with '+person(p.expected),'<p class="break">'+intro+'</p>'+
+  sheet('Connect with '+p.member,(p.scope?'<p class="sub">Only <b>'+groupName(p.title)+'</b> will sync on this connection.</p>':'')+
+    '<p class="break">'+intro+'</p>'+
     (send?'<div id="together-qr">'+window.handoff.panel('together')+'</div>':'')+
     '<p class="sub">Codes share your name and local network details. This link syncs only after you both confirm.</p>'+
     (receive?button('together-scan',p.first?'Scan their reply':'Scan their code','primary','qr'):'')+
@@ -18789,11 +18918,11 @@ async function meetingInput(p,input){
   try{
     const code=extract(input);
     if(!code.startsWith('CR2.'))throw Error('Ask your contact to open Connect together.');
-    const remote=await readDirect(code);
+    const remote=await readDirect(code,p.scope);
     if(!ready())return;
     if(remote.type!==(p.first?'answer':'offer'))
       throw Error(p.first?'Scan the reply on their screen.':'Scan the first code on their screen.');
-    await book.checkSaved(p.expected,remote.profile);
+    await checkMeetingMember(p,remote.profile);
     if(!ready())return;
     if(p.first){
       await p.host.accept(code);
@@ -18825,7 +18954,17 @@ const groupFormat=g=>g.format==='board'?'Board':'Chat';
 const groupProfiles=g=>withContactLabels(g.profiles).map(p=>
   p.id!==profile.id&&nameKey(p.name)==='you'?{...p,name:shortKey(p.id).slice(0,9)+' · '+p.name}:p);
 const groupPerson=(g,id)=>groupProfiles(g).find(p=>p.id===id)?.name||'Unknown';
-const groupLink=id=>!!links.get(id)?.groups;
+function closeDepartedGroups(){
+  const gone=p=>p?.scope&&!spaces.some(r=>r.group&&r.id===p.scope);
+  for(const p of links.values())if(gone(p))dropPair(p,true);
+  if(gone(pairing)){dropPair(pairing,true);closeSheet();toast('This group is no longer available.');}
+}
+function pairRoute(person){
+  const remote=links.get(person.id);
+  const live=remote?.groups&&remote.host.info().remote;
+  return live&&live.name===person.name&&live.box===person.box&&live.proof===person.proof;
+}
+const specificLink=(g,id)=>links.get(linkKey(id,g.id));
 const groupName=name=>'<bdi class="break">'+esc(name)+'</bdi>';
 function groupRows(){
   const pending=labelledGroups().filter(g=>g.status!=='active');
@@ -18836,8 +18975,9 @@ function groupRows(){
   }).join('');
 }
 function groupRibbon(g){
-  const connected=g.profiles.filter(p=>p.id!==profile.id&&groupLink(p.id)).length;
-  return '<div class="ways"><span role="status">'+(connected?connected+' group link'+(connected===1?'':'s')+' here':'No group link here · Other tabs may sync')+'</span>'+
+  const connected=g.profiles.filter(p=>p.id!==profile.id&&(specificLink(g,p.id)||pairRoute(p))).length;
+  return '<div class="ways">'+button('group-connect',connected?connected+' connected':'Connect together',
+    connected?'':'primary',connected?'lock':'qr',g.id)+
     button('group-review','Members and updates','','people',g.id)+'</div>';
 }
 function groupFocus(){
@@ -18905,7 +19045,7 @@ function groupRoster(g){
   }).join('')+'</div>';
 }
 function groupRouteHint(id){
-  return groupLink(id)?'Private chat · Group link open here':
+  return links.get(id)?.groups?'Private chat · Group link open here':
     links.has(id)?'Private chat · Group link unavailable':'Open private chat';
 }
 function groupRoutes(g){
@@ -18914,6 +19054,31 @@ function groupRoutes(g){
   if(!routes.length)return '';
   return '<div class="stack tight"><p class="sub">To reconnect, open a private chat and choose <b>Connect together</b>. Both apps need group support.</p>'+
     routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
+}
+function groupChoices(g,connect){
+  return groupProfiles(g).filter(p=>p.id!==profile.id).map(p=>{
+    const live=specificLink(g,p.id);
+    const viaPair=pairRoute(g.profiles.find(person=>person.id===p.id));
+    if(live)return tab('group-disconnect','Disconnect '+p.name,
+      viaPair?'Private chat will stay connected':'End this group connection','refresh',p.id);
+    if(!connect)return '';
+    if(viaPair)return '<p class="sub">'+groupName(p.name)+' is connected through your private chat.</p>';
+    return tab('group-together',p.name,'Group only','qr',p.id);
+  }).join('');
+}
+function groupConnect(id){
+  const g=groupById(id);
+  if(g?.status!=='active'||here!==id)return;
+  sheet('Connect together','<div id="group-panel" class="stack">'+
+    '<p>On the same Wi-Fi, open <b>'+groupName(g.name)+'</b> on both devices and choose each other.</p>'+
+    '<div id="group-live" class="stack tight"></div>'+
+    '<p class="sub">Only this group syncs here. All three members can read its posts. Other connections or tabs may sync separately.</p>'+
+    '<p class="sub">Using an older app or different Wi-Fi? Share an encrypted update.</p>'+
+    button('group-review','Members and updates','secondary','people',id)+
+    button('close','Done','link')+'</div>');
+  replaceIfChanged('group-live',groupChoices(g,true));
+  groupPanels.set($('group-panel'),{me:profile.id,id,stage:groupStage(g),connect:true});
+  groupFocus();
 }
 function groupStage(g){
   // Another guest joining must not close the keys someone is reviewing.
@@ -18936,8 +19101,9 @@ function groupReview(id){
       button('group-join','Join group','primary','check',id);
   }else if(active){
     html+=(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
-      '<p>All three members can read and share posts. This group syncs over live links with saved contacts.</p>'+
-      groupRoster(g)+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
+      '<p>All three members can read and share posts. Connect directly in this group or through a private chat you both approve.</p>'+
+      groupRoster(g)+'<div id="group-live" class="stack tight"></div>'+
+      (here===id?button('group-connect','Connect together','secondary','qr',id):'')+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
       groupProfiles(g).filter(p=>p.id!==profile.id).map(p=>button('group-pack','Send to '+p.name,'secondary break','lock',p.id)).join('')+
       button('receive','Open update','secondary','folder');
   }else{
@@ -18947,9 +19113,10 @@ function groupReview(id){
       (g.profiles.length===3?groupRoster(g):'')+
       '<p class="sub">Stay connected '+(mine?'to both invitees':'to the person who started the group')+' or reconnect later. You can return under Group invitations.</p>';
   }
-  html+=button('close',active?'Done':'Close','secondary')+groupRoutes(g)+
+  html+=button('close',active?'Done':'Close','secondary')+(active?'':groupRoutes(g))+
     button('group-leave',active?'Leave group':mine?'Stop waiting':'Decline invitation','danger','',id);
   sheet(g.name,'<div id="group-panel" class="stack">'+html+'</div>');
+  if(active)replaceIfChanged('group-live',groupChoices(g,false));
   groupPanels.set($('group-panel'),{id,stage:groupStage(g),me:profile.id});
   groupFocus();
 }
@@ -18962,6 +19129,11 @@ function refreshGroupReview(){
     closeSheet();if(!state.leaving)toast('This group is no longer available.');return;
   }
   if(groupStage(g)!==state.stage)return groupReview(g.id);
+  if(g.status==='active'){
+    const live=$('group-live');
+    if(live)replaceIfChanged('group-live',groupChoices(g,state.connect));
+    return;
+  }
   for(const route of panel.querySelectorAll('[data-act=group-contact]')){
     const hint=route.querySelector('.sub'),next=groupRouteHint(route.dataset.key);
     if(hint.textContent!==next)hint.textContent=next;
@@ -18976,6 +19148,7 @@ async function groupAction(action,key){
     return offer('',key);
   }
   if(action==='group-review')return groupReview(key);
+  if(action==='group-connect')return groupConnect(key);
   if(!dialog.open)return;
   if(action==='group-create'||action==='group-edit'){
     const preview=$('group-preview'),settings=groupPanels.get(preview);
@@ -18991,11 +19164,22 @@ async function groupAction(action,key){
   if(!state||state.me!==profile.id)return;
   const {id}=state,g=groupById(id);
   if(!g||state.stage!==groupStage(g))return refreshGroupReview();
+  if(action==='group-together'||action==='group-disconnect'){
+    if(g.status!=='active'||key===profile.id||!g.profiles.some(p=>p.id===key))return;
+    if(action==='group-together'){
+      if(state.connect)return together(key,id);
+      return;
+    }
+    dropPair(specificLink(g,key));
+    if(state.connect)groupConnect(id);else groupReview(id);
+    return;
+  }
   if(action==='group-contact'||action==='group-pack'){
     const recipient=g.profiles.find(p=>p.id===key&&p.id!==profile.id);
     if(!recipient)return;
     if(action==='group-contact'){
-      if(!book.contacts().some(c=>c.id===key))throw Error('Open a saved contact first.');
+      if(!book.contacts().some(c=>c.id===key&&c.name===recipient.name&&c.box===recipient.box&&c.proof===recipient.proof))
+        throw Error('The saved contact looks different. Confirm their details separately.');
       return showThread(book.room(key,'chat').id);
     }
     if(g.status!=='active')return;
@@ -19145,8 +19329,17 @@ async function dispatch(action,key,review){
     }
     case 'approve':{
       const p=pairing;
-      if(!p||!dialog.open||p.host.info().status!=='connected'||!$('matching')||!p.host.send({type:'READY',groups:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
-      p.local=true;pairSheet(p);await attachPair(p);return;
+      const approved=$('matching');
+      const current=()=>p&&p===pairing&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
+      if(!current())throw Error('Connection lost. Try a new invitation.');
+      if(p.scope){
+        await book.checkGroupMember(p.scope,p.expected,p.host.info().remote);
+        if(!current()||!activeMeeting(p))return;
+      }
+      const ready=p.scope?{room:p.scope}:{groups:1};
+      if(!p.host.send({type:'READY',...ready,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      p.local=true;pairSheet(p);
+      try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
     }
     case 'exchange':return exchange();
     case 'card':{

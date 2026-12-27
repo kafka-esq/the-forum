@@ -145,7 +145,7 @@ test('malformed states fail closed and async verification snapshots every input'
 
 test('creation rejects ambiguous or unusable keys and invalid titles and formats', async () => {
   const [a, b, c] = await people();
-  const create = (peer, name = 'Repair night', format = 'chat') =>
+  const create = (peer, name = 'Field Notes', format = 'chat') =>
     a.wire.create(a.profile, [b.profile, peer], name, format);
   for (const key of [new Uint8Array(32), new Uint8Array(32).fill(255), relayDecode(b.profile.box, 32)]) {
     const other = await person('Other', key);

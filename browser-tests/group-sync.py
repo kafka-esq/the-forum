@@ -14,7 +14,7 @@ def exercise(browser, origin):
     profiles = {}
 
     def start(name):
-        page = browser.new_page()
+        page = browser.new_context().new_page()
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(origin)
         page.wait_for_function('window.ready')
@@ -63,6 +63,53 @@ def exercise(browser, origin):
         for page in (x, y):
             page.evaluate('end()')
 
+    # Keep each approved room link separate even when a pair is also live.
+    def scoped(x, y, room):
+        for page, other in ((x, y), (y, x)):
+            assert page.evaluate("""async ([room,person])=>{
+                window.scoped ??= {};
+                const token=room+'.'+person.id, sent=[];
+                const end=await p.attachGroup(room,person.id,person,f=>{
+                    sent.push(structuredClone(f));return true;
+                });
+                scoped[token]?.end(); // A delayed detach must leave the replacement intact.
+                scoped[token]={sent,end};
+                return p.syncGroup(room,person.id);
+            }""", [room, profiles[other]])
+
+    def drain(page, other, room):
+        frames = page.evaluate('token=>scoped[token].sent.splice(0)', room+'.'+key(other))
+        for frame in frames:
+            assert frame['room'] == room and frame['type'] in ('HAVE', 'WANT', 'EVENT')
+            if frame['type'] == 'EVENT':
+                assert frame['event']['room'] == room
+            else:
+                assert len(frame['ids']) <= (16 if frame['type'] == 'WANT' else 128)
+        return frames
+
+    def deliver(page, other, room, frames):
+        assert page.evaluate("""async ([room,id,frames])=>{
+            for(const frame of frames)if(!await p.receiveGroup(room,id,frame))return false;
+            return true;
+        }""", [room, key(other), frames])
+
+    def catch_up(x, y, room):
+        for _ in range(80):
+            sent = False
+            for page, other in ((x, y), (y, x)):
+                frames = drain(page, other, room)
+                if frames:
+                    sent = True
+                    deliver(other, page, room, frames)
+            if not sent:
+                return
+        raise AssertionError('Repeated room frames after catching up')
+
+    def disconnect(x, y, room):
+        for page, other in ((x, y), (y, x)):
+            page.evaluate('token=>scoped[token].end()', room+'.'+key(other))
+            assert not page.evaluate('a=>p.syncGroup(...a)', [room, key(other)])
+
     def status(page, room):
         return page.evaluate('r=>p.groups().find(g=>g.id===r)?.status', room)
 
@@ -74,6 +121,8 @@ def exercise(browser, origin):
         assert status(one, room) == 'offer'
         rejected(one, 'p.postGroup(arg,"too early")', room)
         rejected(one, 'p.joinGroup(arg)', room)
+        rejected(one, 'p.checkGroupMember(...arg)', [room, key(host), profiles[host]])
+        rejected(one, 'p.attachGroup(...arg,()=>true)', [room, key(host), profiles[host]])
         one.evaluate('id=>p.introduceGroup(id)', room)
         flush(host, one)
         close(host, one)
@@ -143,6 +192,46 @@ def exercise(browser, origin):
     assert not d.evaluate("a=>p.receive(...a)", [key(c), offer])
     d.evaluate('end()')
     print('PASS an old group reopens despite a different personal name, with no group sync on the mismatched link')
+    for participant, card in ((c, alias), (c, profiles[b]), (b, profiles[b]), (d, profiles[d])):
+        rejected(b, 'p.attachGroup(...arg,()=>true)', [room, key(participant), card])
+    rejected(d, 'p.checkGroupMember(...arg)', [extra, key(c), alias])
+    assert d.evaluate('a=>p.checkGroupMember(...a)', [extra, key(c), profiles[c]]) == profiles[c]
+    connect(a, c)
+    scoped(a, c, room)
+    scoped(a, c, extra)
+    scoped(c, d, extra)
+    catch_up(a, c, room)
+    catch_up(a, c, extra)
+    catch_up(c, d, extra)
+    personal = a.evaluate("id=>p.post(id,'chat','Private for Mira')", key(c))
+    flush(a, c)
+    assert not drain(a, c, room) and not drain(a, c, extra)
+    assert c.evaluate("id=>p.events(id,'chat')", key(a)) == [personal]
+    for frame in (offer, dict(type='GROUP', room=room, state=offer['state']),
+                  dict(type='WANT', room=extra, ids=[post['id']]),
+                  dict(type='HAVE', room=personal['room'], ids=[personal['id']]),
+                  dict(type='EVENT', room=room, event=personal),
+                  dict(type='EVENT', room=room, event=dict(post, content='Edited'))):
+        assert not c.evaluate('a=>p.receiveGroup(...a)', [room, key(a), frame])
+    want = dict(type='WANT', room=room, ids=[post['id']])
+    assert not c.evaluate('a=>p.receiveGroup(...a)', [room, key(b), want])
+    assert not drain(c, a, room)
+    deliver(c, a, room, [want])
+    assert drain(c, a, room) == [dict(type='EVENT', room=room, event=post)]
+    assert not drain(c, a, extra) and not c.evaluate('sent.length')
+    assert c.evaluate('a=>p.receive(...a)', [key(a), want])
+    assert c.evaluate('sent.splice(0)') == [dict(type='EVENT', room=room, event=post)]
+    assert not drain(c, a, room)
+    other_post = d.evaluate("id=>p.postGroup(id,'Pick fruit')", extra)
+    catch_up(c, d, extra)
+    catch_up(a, c, extra)
+    assert a.evaluate("id=>p.groupEvents(id)", extra) == [other_post]
+    assert not drain(c, a, room)
+    disconnect(a, c, extra)
+    disconnect(a, c, room)
+    flush(a, c)
+    close(a, c)
+    print('PASS two groups and a personal link in parallel, requests stay on their own channel, shared posts relay to a third member')
     declined = a.evaluate("ids=>p.newGroup(ids,'Tomorrow','chat')", [key(b), key(d)])
     connect(a, b)
     b.evaluate('id=>p.leaveGroup(id)', declined)
@@ -152,16 +241,43 @@ def exercise(browser, origin):
     close(a, b)
     assert status(b, declined) is None
     a.close()
-    save(b, c)
     b.evaluate("""async id=>{
         for(let i=0;i<150;i++)await p.postGroup(id,'Plan '+i);
     }""", room)
     reopen(b)
-    connect(b, c)
+    scoped(b, c, room)
+    first_batch = drain(b, c, room)
+    assert [len(f['ids']) for f in first_batch] == [128, 23]
+    deliver(c, b, room, first_batch)
+    assert sum(len(f['ids']) for f in drain(c, b, room) if f['type'] == 'WANT') == 16
+    scoped(b, c, room)  # Missed requests recovered on an independent connection.
+    catch_up(b, c, room)
+    deliver(c, b, room, [dict(type='EVENT', room=room, event=post)])
     left, right = [p.evaluate('r=>p.groupEvents(r)', room) for p in (b, c)]
     assert left == right and len(left) == 151 and post in left
+    for page in b, c:
+        assert page.evaluate("p.contacts().map(x=>x.id)") == [key(a)]
+    print('PASS 151 posts on a room-only link after organizer exits, interrupted inventory, bounded requests, no personal contacts added')
+    save(b, c)
+    connect(b, c)
     assert not c.evaluate('id=>p.events(id)', key(b))
-    c.evaluate('id=>p.leaveGroup(id)', room)
+    tab = c.context.new_page()
+    tab.goto(origin)
+    tab.wait_for_function('window.ready')
+    tab.evaluate('id=>p.leaveGroup(id)', room)
+    assert not c.evaluate('a=>p.receiveGroup(...a)', [room, key(b), want])
+    assert not c.evaluate('a=>p.syncGroup(...a)', [room, key(b)])
+    rejected(c, 'p.attachGroup(...arg,()=>true)', [room, key(b), profiles[b]])
+    assert not drain(c, b, room)
+    tab.close()
+    private = b.evaluate("id=>p.post(id,'chat','Still private')", key(c))
+    flush(b, c)
+    assert c.evaluate("id=>p.events(id)", key(b)) == [private]
+    still_live = d.evaluate("id=>p.postGroup(id,'Tomorrow?')", extra)
+    catch_up(c, d, extra)
+    assert still_live in c.evaluate('id=>p.groupEvents(id)', extra)
+    disconnect(c, d, extra)
+    disconnect(b, c, room)
     close(b, c)
     reopen(c)
     connect(b, c)
@@ -169,7 +285,7 @@ def exercise(browser, origin):
     rejected(c, 'p.importGroup(arg)', code)
     close(b, c)
     assert not errors, errors
-    print('PASS 151 posts after organizer exits, declined and left groups stay closed after reconnect and file replay')
+    print('PASS cross-tab leave stops one group while other conversations continue, replay and reconnection keep dismissed groups closed')
 
 
 if __name__ == '__main__':

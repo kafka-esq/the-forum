@@ -2,11 +2,11 @@
 
 **The Forum 2.6 · Desktop groups and approved linked screens**
 
-A member shared Thursday’s bike repair plans. The text has expired on your computer. The author is away. Another member may still have a copy.
+Alice shared Thursday’s print deadline for the next issue of Field Notes. The text has expired on your computer. The author is away. Another member may still have a copy.
 
 Go to **Saved posts → Missing posts**. Choose the post or reply by person, space, date or the short code beside it. Search accepts a name, space or part of the post ID. Expand **Post ID** to compare the complete code. The date and time came from the author’s device.
 
-<img src="images/find-post.png" width="375" alt="Find this post shows Alice’s post in Repair night. You can ask for a copy or select a signed post file.">
+<img src="images/find-post.png" width="375" alt="Find this post shows Alice’s post in Field Notes. You can ask for a copy or select a signed post file.">
 
 *The working client at a simulated phone width, using a test group.*
 

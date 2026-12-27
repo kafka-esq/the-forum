@@ -6,7 +6,7 @@ In The Forum 2.2 an account in a group consists of a signing identity, encryptio
 
 ![Maya’s linked phone and computer share one membership. Ravi and Jules have their own peers and votes.](images/screens-and-peers.svg)
 
-[See both screens in the illustrated tour](visual-guide.md#at-the-workshop)
+[See both screens in the illustrated tour](visual-guide.md#on-a-phone)
 
 ## Link a phone
 

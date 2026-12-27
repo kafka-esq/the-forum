@@ -16,9 +16,9 @@ from direct import launch_options, loopback_fixture
 
 
 HOST, GUEST = 'River', 'Robin'
-HELLO, REPLY = 'Ready to ride?', 'See you Saturday.'
+HELLO, REPLY = 'Still free this weekend?', 'See you Saturday.'
 TOPIC = 'Meet at the footbridge'
-LATER, NOTE = 'Pack a raincoat', 'I can bring a pump.'
+LATER, NOTE = 'Pack a raincoat', 'See you on the west side.'
 ROOMS = '#list [data-act=open]'
 
 

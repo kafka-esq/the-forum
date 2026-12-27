@@ -11,6 +11,7 @@ The browser peer implementation is called **Pocket** in the source. It shares th
 | Both people have a private network and can leave the app open | Signed invitation, then a signed reply | Live WebRTC exchange plus missing chat and board posts |
 | People can transfer files at different times | Each person approves the other’s signed contact card, then exchanges encrypted updates | Signed events, including replies. Each person exports an update to send their own changes. |
 | Two saved contacts want to meet | Exchange introductions and approvals on live links with the organizer, together or at different times | Once all three join, share group posts on approved links or by encrypted file. |
+| Two members return to the same active group | Both choose Connect together from inside the group on 2.9 | Only that group’s posts, without creating a personal contact |
 | Neither person can reach the other | Write locally | The device keeps its own changes until the next successful exchange. |
 
 **Check the first contact independently.** A signature ties a record to a key. People may share a name or have several keys. Compare the signing key directly with its owner in person or through a separate trusted channel. Anyone can create a new identity. Treat a new key as a new contact. Share codes privately, especially when using a third-party messaging app or shared clipboard.
@@ -165,7 +166,7 @@ Each client sends the following control message over the channel only when its o
 {type:"READY", binding}
 ```
 
-Clients supporting three-person conversations send `{type:"READY", binding, groups:1}`. Enable group frames on this connection only if both sides advertise the numeric value `1`. Use the first matching confirmation from the peer. A missing or unknown value keeps the connection pair-only. Ignore extra fields.
+Clients supporting three-person conversations send `{type:"READY", binding, groups:1}`. Enable group frames on this connection only if both sides advertise the numeric value `1`. Use the first matching confirmation from the peer. A missing or unknown value keeps the connection pair-only. Reject a `room` field on a personal connection.
 
 Require local approval **and** a matching incoming `READY` before attaching the remote contact or synchronizing any history. A remote confirmation can arrive first. Close on a mismatched binding or premature conversation frames. This control step belongs to [the client](https://github.com/kafka-esq/the-forum/blob/main/src/client.js) above the WebRTC transport and storage modules. An alternate client must implement it to work with the supplied interface.
 
@@ -209,7 +210,7 @@ join = {id:p.id, signature:S_p(["common-room.pocket.join.v1", id, p.id])}
 
 ### Group delivery and departure
 
-Send the consent state before the group inventory. Use the group ID as `room` in the ordinary signed events and inventory frames. Keep group history separate from each pair’s two rooms. Send to approved connected members only. Require both the immediate sender and the event author to belong to the group. Any member can forward another’s verified event. After activation the guests can continue without the organizer through a separately approved connection or encrypted files.
+Send the consent state before the group inventory. Use the group ID as `room` in the ordinary signed events and inventory frames. Keep group history separate from each pair’s two rooms. Send to approved connected members only. Require both the immediate sender and the event author to belong to the group. Any member can forward another’s verified event. After activation the guests can continue without the organizer through a separately approved single-group link, an approved personal connection or encrypted files.
 
 For a file, use the encrypted message envelope above with these substitutions. Generate a fresh box nonce for every file.
 
@@ -222,6 +223,23 @@ file = "CRG2." + B(J([payload, S(payload)]))
 Include the available history of this group only. Apply the same size limits, signature checks and privacy cautions as for `CRP2.`. Require distinct sender and recipient profiles in this active group. Use their roster keys even if they have no personal link. Verify the inner identifiers and every author, room and event before approval and merge. A file cannot convey membership. Pair files never contain group posts.
 
 Leaving or declining deletes local group state and history and keeps a dismissal marker to ignore replays. It sends no notice, revokes no signatures and cannot erase other copies. To change membership, start a new group.
+
+### Connect inside a group
+
+In 2.9 two members who already hold the complete, active group can connect without a personal contact. Each selects the same group and the other member locally. Verify the active roster and exact public profile, including the name, ID, box key and proof. Use the order of signing IDs from [returning to a saved contact](#returning-to-a-saved-contact). This path never sends an invitation to join a group.
+
+Use the same WebRTC data channel, description checks, expiry, compression, code prefixes and offer/answer sequence as [live pairing](#live-pairing). Both offer and answer change as follows. Here `id` is the signer's ID and `room` is the canonical 32-byte group ID encoded as base64url.
+
+```js
+payload = ["common-room.direct.group.v1", type, expires, previous, id, name, box, proof, sdp]
+pair = [payload, S([...payload, room])]
+```
+
+Only the nine payload fields and the signature travel in the code. Append the locally selected group ID as the tenth field **only** when signing or verifying. Compute `previous = H(offerPair)` on the answer and `binding = H(answerPair)` on the session using the transmitted pairs. Reject a different domain, group or signer before applying a description. Never retry a failed group code as a personal connection. The code exposes the sender's profile and connection details. A party who knows a candidate group ID can check whether the signature matches it.
+
+Show both the chosen member and group at comparison. After local confirmation send `{type:"READY",binding,room}` over the channel. Require the same room and binding from the other party. Recheck the active roster before attaching. Carry only `HAVE`, `WANT` and `EVENT` for this room. Exclude consent records, personal data and other rooms. Use separate request queues per group and remote member. Reply on the requesting link. Newly stored group posts may travel over any other independently approved link to that group's members.
+
+A disconnect ends this link only. A local group departure must also end this group’s links in other tabs. Verify persisted membership on refresh and before serving requests. Existing personal connections remain separate.
 
 ## Building another client
 
@@ -242,6 +260,9 @@ The reference browser modules share a scope with [core.mjs](https://github.com/k
 | `await book.receive(peerId, frame)`, `await book.sync(peerId)` | Deliver each frame with the authenticated peer ID and start inventory exchange. Never derive the peer ID from an incoming frame. |
 | `groups()`, `await newGroup([id1, id2], name, format)` | List proposals and active groups, or create a proposal and return its ID. |
 | `await introduceGroup(id)`, `await joinGroup(id)`, `await leaveGroup(id)` | Authorize introduction, accept the reviewed roster, or dismiss locally. |
+| `createDirect({sign, onFrame, onStatus, scope:room})`, `await readDirect(code, room)` | Produce and verify group descriptions. Omitting the scope selects the personal format. |
+| `await checkGroupMember(room, id, profile)`, `await attachGroup(room, id, profile, send)` | Check the active member and attach only after both confirmations. Retain the returned detach function. |
+| `await syncGroup(room, id)`, `await receiveGroup(room, id, frame)` | Exchange inventory for this room with the authenticated member. Derive both IDs from the approved session. |
 | `groupEvents(id)`, `await postGroup(id, text, parent)` | Read or write within an active group. |
 | `await packGroup(id, to)`, `await unpackGroup(code)`, `await importGroup(code)` | Export to one member, preview, then merge on approval. |
 
@@ -272,6 +293,7 @@ python3 -B browser-tests/together.py
 python3 -B browser-tests/groups.py
 python3 -B browser-tests/group-chat.py
 python3 -B browser-tests/group-sync.py
+python3 -B browser-tests/group-return.py
 python3 -B browser-tests/last-room.py
 python3 -B browser-tests/qr-grid.py
 ```
@@ -280,4 +302,4 @@ The tests create disposable browser contexts. The default fixture supplies an ac
 
 The direct and Pocket module tests bypass the user interface and its manual READY confirmation. The direct test checks signed pairing, a mismatched reply, tampering, expiration, ordered messages, closure and a new session. The Pocket test uses three identities and a second tab for one identity. It checks encrypted file import, all three small handoff sizes, replay, later arrival of a missing parent, rejection of foreign records, storage across reload and simultaneous writes. A 310-message backlog spans three inventory pages, followed by live posts in both directions.
 
-The UI tests use the normal comparison controls. They cover simultaneous starts, cancellation, a stale reply, a different identity with the same name, fallback invitations, cross-tab posting and returning to a board. The group checks exercise the two consent steps, separate pair histories, group chat replies, a shared board, departure and encrypted updates with the organizer offline. The grid check reads screen captures through the actual photo input at four viewport widths and three pixel ratios. It cannot reproduce glare, movement, lens focus or a physical phone’s camera permissions.
+The UI tests use the normal comparison controls. They cover simultaneous starts, cancellation, a stale reply, a different identity with the same name, fallback invitations, cross-tab posting and returning to a board. The group checks exercise the two consent steps, separate pair histories, group chat replies, a shared board, departure and encrypted updates with the organizer offline. Returning members also try codes from two boards with identical names. The tests check that a personal chat, another board and a draft stay separate. The grid check reads screen captures through the actual photo input at four viewport widths and three pixel ratios. It cannot reproduce glare, movement, lens focus or a physical phone’s camera permissions.

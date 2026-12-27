@@ -1,4 +1,4 @@
-# Run The Forum 2.8.0
+# Run The Forum 2.9.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -83,7 +83,7 @@ To start with one friend, open `Common-Room-Client.html` in a recent browser wit
 3. Compare the complete safety code together in person or by a trusted call. Both people approve only after it matches. Keep the pages open. Each pair has a chat and a board. For a return visit, open the saved conversation and select **Connect together** on both screens. Follow the prompts to send and return codes, then compare both screens again. Older versions can still exchange invitations.
 4. If local networking is blocked or you cannot be online together, use **Connect without Wi-Fi** and exchange contact cards. Verify the contact independently, then exchange encrypted updates manually. Each person must send their own updates. [Browser exchange format](docs/browser-protocol.md)
 
-For a [three-person conversation](docs/first-conversation.md#bring-one-more-person), open **Conversation details → Start a group**. Choose two saved contacts. Each guest must receive the invitation over an approved live link with the organizer. Reconnect until both introductions and all three approvals have arrived. Existing pair files contain no group history. Once active, **Members and updates** lets you pass an encrypted copy of the group posts to one member.
+For a [three-person conversation](docs/first-conversation.md#bring-one-more-person), open **Conversation details → Start a group**. Choose two saved contacts. Each guest must receive the invitation over an approved live link with the organizer. Reconnect until both introductions and all three approvals have arrived. Existing pair files contain no group history. Once the group opens, two members on 2.9 can choose **Connect together** inside the group to [sync only that conversation](docs/first-conversation.md#come-back-without-the-organizer). The organizer can be offline. **Members and updates** also lets you pass an encrypted copy of the group posts to one member.
 
 In **Appearance**, select Match device, Light or Dark, choose one of five accent colours, adjust text size and spacing, or hide the illustrations. Browser contacts are separate from the desktop roster and mailboxes. The classic `Common-Room.html` is an isolated simulation.
 
@@ -122,7 +122,9 @@ The recipient can choose any positive target copy count, initially three. Each e
 
 ## Data, privacy and upgrades
 
-From 2.7, keep the same browser origin and profile. Let an installed app finish the update online, then reopen it and check your existing chat and board offline. Keep the original downloaded file until you have checked the new copy. Each browser needs 2.8 to participate in a three-person conversation. Older contacts can continue using the pair chat and board. On desktop, stop and back up the peer, start 2.8 with the same data directory and refresh linked screens. No conversion is required.
+From 2.8, keep your existing browser profile and origin. Complete the app update online. Check your group and earlier posts after reopening offline. Preserve the original standalone file until you can see your existing identity. Both participants need 2.9 for a live connection limited to one group. A person using 2.8 can still use a personal connection or a group update file. The data format stays the same. Stop and back up your desktop peer before reopening the same data directory with 2.9.
+
+From 2.7, keep the same browser origin and profile. Let an installed app finish the update online, then reopen it and check your existing chat and board offline. Keep the original downloaded file until you have checked the new copy. Each browser needs 2.8 or later to participate in a three-person conversation. Older contacts can continue using the pair chat and board. On desktop, stop and back up the peer, start 2.8 with the same data directory and refresh linked screens. No conversion is required.
 
 From 2.6, back up the stopped desktop peer, reopen the same data directory with 2.7 and refresh installed and linked clients. Browser pairs keep the same origin and browser profile. Keep the original standalone file until you can see your contacts and history. A different file path can open a separate storage area. For installed web clients, complete the new installation and reopen the app online before testing it offline. No key or post conversion is required.
 

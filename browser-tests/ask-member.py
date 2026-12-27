@@ -19,11 +19,11 @@ from linked import fits, peer
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ['Sam', 'Alice', 'Bob']
-FIRST = 'We need spare tubes for Thursday.'
-SECOND = 'The toolbox is at the north door.'
+FIRST = 'We need the final captions by Thursday.'
+SECOND = 'The photo essay opens the next issue.'
 # The signed file for this post cannot fit into one private message.
 TARGET = (FIRST + '\n').ljust(2000, 'é')
-GROUP_DRAFT = 'Unsent note to the workshop'
+GROUP_DRAFT = 'Unsent note to the Field Notes editors'
 DM_DRAFT = 'Unfinished private question for Bob'
 
 

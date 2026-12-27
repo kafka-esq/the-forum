@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.8 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.9 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -12,7 +12,7 @@
 2. One person chooses a nickname and selects **Invite someone**. Share the invitation privately. In person you can choose **Show QR code**. Leave the invitation open.
 3. The other person opens the link, or chooses **I have an invitation** and scans, pastes or opens the file. Check who sent it. The name shown is the name they chose. If you were expecting them, enter a nickname, choose **Review invitation** and prepare your reply. **Decline** leaves a new browser without a profile. An invitation includes local connection information. Keep it private.
 4. Send the reply back. The person who started selects **I have their reply** and opens it. Compare all five groups of the code in person or by a trusted call. If any differ, cancel. If they agree, both choose **The codes match**. An invitation expires in 15 minutes.
-5. Try a chat message like “Are you still coming on Thursday?” Open the other conversation marked **Board** and post “Thursday repair night” on the first line. Put the plan below it. The other person can reply under that topic.
+5. Try a chat message like “Are you still coming on Thursday?” Open the other conversation marked **Board** and post “Thursday agenda” on the first line. Put the plan below it. The other person can reply under that topic.
 
 ## Come back later
 
@@ -37,18 +37,31 @@ Reopen the same installation in the same browser profile. Messages you posted wh
 
 ## Bring one more person
 
-The three of you get a new, empty chat or board. Your earlier conversations stay between the original two people. Everyone needs the 2.8 browser app.
+The three of you get a new, empty chat or board. Your earlier conversations stay between the original two people. Everyone needs browser version 2.8 or later.
 
 1. In your private chat, open **Conversation details → Start a group**. If you have one contact, choose **Connect with one more person** and complete the invitation and safety check with them.
-2. Pick a name like “Repair night”. Both guests see it in the invitation, so leave their names out. Choose **Chat** or **Board** and check the two names under **Review invitations**. The people and format are fixed. Select **Create and invite**. Invitations travel over your current or next live connections.
+2. Pick a name like “Field Notes”. Both guests see it in the invitation, so leave their names out. Choose **Chat** or **Board** and check the two names under **Review invitations**. The people and format are fixed. Select **Create and invite**. Invitations travel over your current or next live connections.
 3. Each guest opens the request under **Group invitations**. Ask the organizer who else is invited. **Allow introduction** lets the organizer share your nickname and public keys with that person. They may recognize you elsewhere. You can decline.
 4. Once both agree, review all three names. Open a name to check its keys. Choose **Join group** if you want to take part. The conversation opens when everyone joins. If you’re waiting, reconnect with the organizer through your private chat using **Connect together**.
 
-<img src="images/group-board.png" width="330" alt="The Repair night board says all three members can read this. Ash asks who can bring tools and Mira replies that she has a pump.">
+<img src="images/group-board.png" width="330" alt="The Field Notes board tells Ash and Mira that all three members can read their discussion of the next issue.">
 
 *An example with fictional names. Check the audience under the title before posting.*
 
-**When the organizer is away**, you can still exchange posts. Open **Members and updates**, choose the other member under **Share a group update** and pass the encrypted file privately. It contains this group’s history and shows both public IDs. They select **Open update**, review it and choose **Add group posts**. Send a file back for replies. For live updates, connect as private contacts first. Joining a group doesn’t add contacts.
+## Come back without the organizer
+
+Once the group is open, any two members with version 2.9 can meet directly. You can do this without adding each other as personal contacts.
+
+1. Open the **same group** on both devices. Choose **Connect together** above the posts. If you see a connection count there, select it to see who is connected.
+2. On the same private Wi-Fi, choose each other by name. Look for **Group only**. If two groups have the same name, check the short code beside it.
+3. Show and scan the codes or choose **Use text instead**. Compare all five blocks and the group name together. Both choose **The codes match**. Any posts you each wrote while apart can now catch up.
+4. To end that connection, select the connection count and **Disconnect** beside the person’s name. Messages you already shared stay on their device.
+
+<img src="images/group-connect.png" width="300" alt="Connect together in Field Notes. Ash can choose Mira or River to sync just the group.">
+
+Only posts from that group travel over this connection. The third member can catch up later through either of you. **Connect together** inside a private chat works more broadly. It syncs your private conversations and shared groups with that contact. Other tabs can still be connected.
+
+**Using different networks or version 2.8?** Open **Members and updates**, choose the other member under **Share a group update** and pass the encrypted file privately. It contains this group’s history and shows both public IDs. They select **Open update**, review it and choose **Add group posts**. Send a file back for replies. Joining a group doesn’t add contacts.
 
 **Leave group** permanently hides the group in this browser. Others keep their copies and receive no notice. Start a fresh group if you need a different audience.
 

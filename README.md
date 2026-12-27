@@ -4,17 +4,13 @@
 
 The Forum is a peer-to-peer social protocol and client for conversations that can outlive their host. Members share the work of keeping a group available. Each person chooses whom to trust. Formerly Common Room.
 
-![Concept art of neighbours at a community bike repair night](docs/images/repair-night.jpg)
-
-*Repair night · Concept art.* Three neighbours arrange a workshop, find a missing wrench and keep their group going when one of them logs off. **[Take the illustrated tour →](docs/visual-guide.md)**
-
 **Private beta.** Use sample conversations. [Who can read what](docs/privacy.md) · [Technology choices and checks](docs/components.md) · [Independent mail exchange](interop/README.md)
 
 ![The Forum desktop client showing a group bulletin board, threaded replies and a private inbox](docs/images/desktop-board.png)
 
-*The desktop client running with three test members.* [See the phone screens](docs/visual-guide.md#at-the-workshop) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
+[Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.8.0
+## Start with The Forum 2.9.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -66,7 +62,9 @@ In **Appearance**, match your device or choose Light or Dark. Pick Forest, Lake,
 
 ### Invite one more friend
 
-Open **Conversation details → Start a group**. Choose a new chat or board and two contacts. Each guest decides whether to share their profile with the other guest. After seeing the three names, each decides whether to join. Everyone needs the 2.8 browser app. The organizer can meet the guests one at a time. Once the group opens, the guests can [exchange updates directly](docs/first-conversation.md#bring-one-more-person) without the organizer. To change membership, start a fresh conversation.
+Open **Conversation details → Start a group**. Choose a new chat or board and two contacts. Each guest decides whether to share their profile with the other guest. After seeing the three names, each decides whether to join. Everyone needs browser version 2.8 or later. The organizer can meet the guests one at a time. To change membership, start a fresh conversation.
+
+**Coming back without the organizer?** Open the same group on both devices. Choose **Connect together**, select each other by name and follow the prompts. In 2.9, [this connection syncs just that group](docs/first-conversation.md#come-back-without-the-organizer). Neither guest needs to add the other as a private contact. Use **Members and updates** to exchange encrypted files instead.
 
 ### Start a private desktop group
 

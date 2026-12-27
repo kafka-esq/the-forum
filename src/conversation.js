@@ -49,6 +49,7 @@ function showBook(){
     spaces.push({id:group.id,name:group.name,format:group.format,group});
     all.push(...book.groupEvents(group.id));
   }
+  closeDepartedGroups();
   for(const id of drafts.keys())if(!spaces.some(r=>r.id===id))drafts.delete(id);
   if(!current()){
     // A different tab may have left the current group. Never carry the

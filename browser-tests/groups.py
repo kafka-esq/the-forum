@@ -22,11 +22,11 @@ PENDING = '#list [data-act=group-review]'
 INTRO = '#sheet [data-act=group-introduce]'
 JOIN = '#sheet [data-act=group-join]'
 IMPORT = '#sheet [data-act=group-import]'
-TITLE = 'Repair night'
+TITLE = 'Field Notes'
 PRIVATE = 'Only for Ash and River'
 OTHER = 'Only for Mira and River'
 DRAFT = 'Unfinished private draft'
-TOPIC, NOTE = 'Who can bring tools?', 'I have a pump.'
+TOPIC, NOTE = 'Can we move the print deadline to Friday?', 'Yes. I’ll send the final proofs Thursday.'
 LATER, REPLY = 'What about next week?', 'Wednesday works.'
 
 
@@ -355,12 +355,12 @@ def after_organizer_leaves(host, ash, mira, base):
     earlier, other = setup(host, ash, mira, base)
     group = create(host)
     join(host, ash, mira, group)
-    post(host, 'What tools?')
+    post(host, 'Photo credits')
     for page in ash, mira:
-        expect(page.locator('.topic h3')).to_have_text('What tools?', timeout=12000)
+        expect(page.locator('.topic h3')).to_have_text('Photo credits', timeout=12000)
     host.context.close()
-    post(ash, 'Spare chain?')
-    reply(mira, 'What tools?', 'A mallet.')
+    post(ash, 'Print deadline')
+    reply(mira, 'Photo credits', 'Checked.')
     show_list(ash)
     new = pair(ash, mira, base)
     assert len({earlier, other, group, new}) == 4
@@ -368,14 +368,14 @@ def after_organizer_leaves(host, ash, mira, base):
         expect(page.locator('#messages .bubble')).to_have_count(0)
         first.open_room(page, group)
         expect(page.locator('.topic h3')).to_have_count(2, timeout=12000)
-        assert_reply(page, 'What tools?', 'A mallet.')
+        assert_reply(page, 'Photo credits', 'Checked.')
         isolated(page)
-    reply(mira, 'Spare chain?', 'I have one.')
+    reply(mira, 'Print deadline', 'Friday.')
     for page in ash, mira:
-        assert_reply(page, 'Spare chain?', 'I have one.')
+        assert_reply(page, 'Print deadline', 'Friday.')
         page.reload()
         first.open_room(page, group)
-        assert_reply(page, 'Spare chain?', 'I have one.')
+        assert_reply(page, 'Print deadline', 'Friday.')
     print('PASS separate consent to a new live link after organizer closed, independent edits merged, live reply and reopen')
 
 

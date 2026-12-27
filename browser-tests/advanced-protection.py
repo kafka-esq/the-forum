@@ -7,10 +7,10 @@ from playwright.sync_api import expect, sync_playwright
 from desktop import demo, local_ports, open_tab, room, send
 
 
-TOPIC = 'Meet at the old workshop'
-DRAFT = 'Is this still happening?'
+TOPIC = 'Field Notes cover ideas'
+DRAFT = 'Can we use the river photo?'
 PERSONAL = 'Our private plans'
-ANOTHER = 'The north gate is open'
+ANOTHER = 'The proofs are ready'
 
 
 def view(context, url, errors):

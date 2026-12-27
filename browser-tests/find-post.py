@@ -14,11 +14,11 @@ from playwright.sync_api import expect, sync_playwright
 from desktop import demo, local_ports, open_tab, room, send
 
 
-BOARD = 'Repair night'
-TOPIC = 'Tools for Thursday\nBring your bike. We’ll have spare tubes and a pump.'
-CHAT = 'I left the red toolbox by the door.'
-DRAFT = 'Do we have enough patches?'
-REPLY = 'I can bring a patch kit.'
+BOARD = 'Field Notes'
+TOPIC = 'Thursday’s print deadline\nPlease check your byline and photo credits before noon.'
+CHAT = 'The proofs are ready to read.'
+DRAFT = 'Did we check the captions?'
+REPLY = 'I can proofread the interviews.'
 
 
 def download(page, message):
@@ -231,7 +231,7 @@ def run(browser, home):
         expect(sam.locator('#sheet-body')).to_contain_text('earlier posts')
         sam.press('#sheet [data-act=confirm-recover]', 'Enter')
         recovered(sam, reply)
-        expect(sam.locator('.topic .response')).to_have_text(re.compile('.*patch kit.*', re.S))
+        expect(sam.locator('.topic .response')).to_contain_text(REPLY)
         assert writes == ['recover-post', 'recover-post']
         print('PASS identified and restored a missing reply separately under the original topic')
         sam.click('[data-act=back]')

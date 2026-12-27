@@ -26,7 +26,7 @@ from mail import decode, digest, encode, sodium, verify, wire
 spec = importlib.util.spec_from_file_location('file_client', interop / 'pocket.py')
 client = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(client)
-TITLE = 'Réparation 🚲'
+TITLE = 'Édition 📰'
 DOMAIN = 'common-room.pocket.group-update.v1'
 
 
@@ -99,7 +99,7 @@ def exercise(page, root):
     assert page.evaluate("p.groups()[0].status") == 'active'
     print('PASS two Python guests independently verified the browser roster and joined a board')
 
-    expected = [page.evaluate("id=>p.postGroup(id,'Qui apporte une pompe ?')", room)]
+    expected = [page.evaluate("id=>p.postGroup(id,'Qui peut vérifier les crédits ?')", room)]
     public = decode(host['box'], 32)
     for guest, text in zip(guests, ('Je peux.', 'Merci !')):
         data = page.evaluate('a=>p.packGroup(...a)', [room, guest.me]).encode()

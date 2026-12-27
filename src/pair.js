@@ -195,27 +195,33 @@ async function inspectCode(input,fromTab=false){
     '<details><summary>Contact fingerprint</summary><div class="pair-code">'+shortKey(other.id)+'</div></details>'+
     button('accept-direct',type==='offer'?'Prepare my reply':'Check connection','primary','check')+button('close','Cancel','link'));
 }
-function dropPair(p){
+// A group connection has no authority over a personal conversation,
+// even when both are open to the same person in this tab.
+const linkKey=(id,scope)=>scope?scope+'.'+id:id;
+function dropPair(p,quiet=false){
   if(!p)return;
   if(pairing===p)pairing=null;
   const id=p.host.info().remote?.id;
-  if(links.get(id)===p)links.delete(id);
+  const key=linkKey(id,p.scope);
+  if(links.get(key)===p)links.delete(key);
   p.cancelled=true;clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
-  if(mode==='web'&&$('layout'))paint();
+  if(!quiet&&mode==='web'&&$('layout'))paint();
 }
-function startPair(expected=''){
+function startPair(expected='',scope=''){
   if(pairing)dropPair(pairing);
-  const p={expected,local:false,other:false,returnTo:current()?.peer?here:''};
-  const host=createDirect({sign:book.sign,onFrame:async frame=>{
+  const p={expected,scope,local:false,other:false,returnTo:current()?.peer?here:''};
+  const host=createDirect({sign:book.sign,scope,onFrame:async frame=>{
     if(p.cancelled)return;
     if(frame?.type==='READY'){
-      if(frame.binding!==host.info().binding)throw Error('Connection does not match.');
-      if(!p.other)p.groups=frame.groups===1;
+      if(frame.binding!==host.info().binding||(scope?frame.room!==scope:frame.room!==undefined))
+        throw Error('Connection does not match.');
+      if(!p.other)p.groups=!scope&&frame.groups===1;
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
-    await book.receive(host.info().remote.id,frame);
+    if(scope)await book.receiveGroup(scope,p.expected,frame);
+    else await book.receive(host.info().remote.id,frame);
   },onStatus:status=>{
     if(p.cancelled)return;
     if(status==='connected'){
@@ -223,7 +229,7 @@ function startPair(expected=''){
       p.stopScan?.();pairSheet(p);
     }
     if(status==='closed'||status==='failed'){
-      const was=links.get(host.info().remote?.id)===p;
+      const was=links.get(linkKey(host.info().remote?.id,scope))===p;
       dropPair(p);
       if(was)toast('Disconnected. Your messages stay on this device.');
       else if(p.together){if(dialog.open)meetingFailed(p);}
@@ -256,9 +262,16 @@ function pairSheet(p){
   const {status,binding,remote}=p.host.info();
   const stop=p.together?meetingStop():button('cancel-pair','Cancel invitation','link');
   if(status==='connected'){
-    if(p.local){sheet('Waiting for '+remote.name,'<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);return;}
-    sheet('Compare with '+(p.expected?person(p.expected):remote.name),describeCard(remote)+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
-      '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>'+
+    if(p.local){
+      sheet('Waiting for '+(p.scope?p.member:remote.name),(p.scope?'<p>Only '+groupName(p.title)+' will sync here.</p>':'')+
+        '<p>Ask them to confirm the same code. Keep both apps open.</p><div class="pair-code">'+keyCode(relayDecode(binding,32))+'</div>'+stop);
+      return;
+    }
+    const label=p.scope?p.member:p.expected?person(p.expected):remote.name;
+    const intro=p.scope?'<p>Sync only <b>'+groupName(p.title)+'</b> with '+groupName(label)+'?</p>':describeCard(remote);
+    sheet('Compare with '+label,intro+'<p>Read this code to each other in person or on a call. Confirm only if all five groups match.</p>'+
+      (p.scope?'<p class="sub">All three members can read and pass along group posts. This connection keeps private chats and other groups separate.</p>':
+        '<p class="sub">Both devices will sync your chat and board, including posts written offline. Compatible versions also exchange group invitations and posts from groups you share.</p>')+
       '<div class="pair-code" id="matching">'+keyCode(relayDecode(binding,32))+'</div>'+button('approve','The codes match','primary','check')+stop);
     if(p.together)$('sheet-title').focus({preventScroll:true});
   }else if(p.together)sheet('Connecting','<p>Keep both screens open to compare codes.</p>'+stop);
@@ -278,13 +291,22 @@ async function attachPair(p){
   if(p.together&&!activeMeeting(p)){dropPair(p);return;}
   p.attaching=(async()=>{
     const other=p.host.info().remote;
-    const old=links.get(other.id);if(old)dropPair(old);
+    const key=linkKey(other.id,p.scope);
+    const old=links.get(key);if(old)dropPair(old);
     const send=frame=>p.host.send(frame);
-    p.detach=p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
+    p.detach=p.scope?await book.attachGroup(p.scope,p.expected,other,send):
+      p.expected?await book.attachSaved(p.expected,other,send,p.groups):await book.attach(other,send,p.groups);
     if(p.cancelled){p.detach();return;}
     if(p.together&&!activeMeeting(p)){dropPair(p);return;}
     clearTimeout(p.deadline);p.code='';p.stopScan=null;
-    links.set(other.id,p);pairing=null;closeSheet();
+    links.set(key,p);pairing=null;closeSheet();
+    if(p.scope){
+      // Keep the selected group, scroll position, reply target and draft.
+      showBook();
+      $('ribbon')?.querySelector('[data-act=group-connect]')?.focus({preventScroll:true});
+      await book.syncGroup(p.scope,other.id);
+      return;
+    }
     const resume=current()?.peer===other.id&&p.returnTo&&here===p.returnTo?p.returnTo:null;
     showBook();showThread(resume||savedRoom(other.id));
     await book.sync(other.id);

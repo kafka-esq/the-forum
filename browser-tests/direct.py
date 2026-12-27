@@ -1,4 +1,8 @@
 """Tests for direct.js. In a checkout run CHROMIUM=/path/to/chromium python browser-tests/direct.py."""
+import base64
+import gzip
+import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -64,7 +68,11 @@ async name=>{
     delete sender.bufferedAmount;
     sender.dispatchEvent(new Event('bufferedamountlow'));
   };
-  window.link=createDirect({sign,onFrame:f=>frames.push(f),onStatus:s=>states.push(s)});
+  window.newDirect=scope=>createDirect({scope,sign:b=>{
+    window.signedFields=JSON.parse(new TextDecoder().decode(b));
+    return sign(b);
+  },onFrame:f=>frames.push(f),onStatus:s=>states.push(s)});
+  window.link=newDirect();
 }
 """
 
@@ -74,6 +82,66 @@ def rejected(t,expr,arg,contains=''):
       catch(e){return String(e.message);}
     }""",[expr,arg])
     assert result and contains in result,(expr,result)
+
+def check_code(page,code,scope=''):
+    """Check the transmitted bytes separately from the fields signed locally."""
+    raw=base64.urlsafe_b64decode(code[5:]+'===')
+    if code.startswith('CR2.g'):
+        raw=gzip.decompress(raw)
+    payload,signature=json.loads(raw)
+    assert len(payload)==9 and signature
+    if scope:
+        assert payload[0]=='common-room.direct.group.v1'
+        assert scope.encode() not in raw
+    else:
+        assert payload[0]=='common-room.direct.v2'
+    assert page.evaluate('signedFields')==payload+([scope] if scope else [])
+    digest=base64.urlsafe_b64encode(hashlib.sha256(raw).digest()).decode().rstrip('=')
+    return payload,digest
+
+def group_direct(a,b,c,pair_offer,pair_reply):
+    room=base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
+    other=base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
+    for bad in (None,False,0,'x',room+'='):
+        rejected(c,'newDirect(arg)',bad)
+    # Count actual connection attempts in the negative cases.
+    c.evaluate("""()=>{
+      window.started=0;
+      window.RTCPeerConnection=class extends RTCPeerConnection {
+        constructor(...args){super(...args);window.started++;}
+      };
+    }""")
+    for page in a,b:
+        page.evaluate('id=>{window.group=newDirect(id);window.frames=[]}',room)
+    invite=a.evaluate('group.offer(profile)')
+    payload,offer_digest=check_code(a,invite,room)
+    assert payload[1]=='offer' and payload[3]==''
+    for scope,code in (('',invite),(other,invite),(room,pair_offer)):
+        rejected(c,'readDirect(arg[1],arg[0])',[scope,code])
+        rejected(c,'newDirect(arg[0]).answer(arg[1],profile)',[scope,code])
+    assert c.evaluate('started')==0
+    assert b.evaluate('a=>readDirect(...a)',[invite,room])['type']=='offer'
+    answer=b.evaluate('s=>group.answer(s,profile)',invite)
+    payload,binding=check_code(b,answer,room)
+    assert payload[1]=='answer' and payload[3]==offer_digest
+    for scope,code in (('',answer),(other,answer),(room,pair_reply)):
+        rejected(c,'readDirect(arg[1],arg[0])',[scope,code])
+        c.evaluate('async id=>{window.tryLink=newDirect(id);await tryLink.offer(profile)}',scope)
+        rejected(c,'tryLink.accept(arg)',code,'group')
+        assert c.evaluate("tryLink.info().status==='waiting' && !tryLink.info().remote")
+        c.evaluate('tryLink.close()')
+    rejected(a,'group.accept(arg)',pair_reply,'group')
+    a.evaluate('s=>group.accept(s)',answer)
+    for page in a,b:
+        page.wait_for_function("group.info().status==='connected'")
+        assert page.evaluate('group.info().binding')==binding
+    assert a.evaluate("group.send({topic:'Meet at noon'})")
+    b.wait_for_function("frames[0]?.topic==='Meet at noon'")
+    assert b.evaluate("group.send({reply:'Yes'})")
+    a.wait_for_function("frames[0]?.reply==='Yes'")
+    for page in a,b:
+        page.evaluate('group.close()')
+    print('PASS group-only WebRTC both ways, signed local scope, matching wire digests, pair and wrong-group code rejection')
 
 def test_direct():
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
@@ -98,6 +166,7 @@ def test_direct():
             assert not a.evaluate('link.send({hello:1})')
             invite=a.evaluate('link.offer(profile)')
             assert invite.startswith('CR2.g')
+            check_code(a,invite)
             view=b.evaluate('s=>readDirect(s)',invite)
             assert view['type']=='offer' and view['profile']['name']=='Sam'
             assert sorted(view['profile'])==['box','id','name','proof']
@@ -105,6 +174,7 @@ def test_direct():
             rejected(b,'readDirect(arg)','CR2.p'+'x'*65536)
             rejected(c,'link.answer(arg,profile)','garbled')
             reply=b.evaluate('s=>link.answer(s,profile)',invite)
+            check_code(b,reply)
             assert a.evaluate('s=>readDirect(s)',reply)['profile']['name']=='Élise Зоря'
             c.evaluate('link.offer(profile)')
             rejected(c,'link.accept(arg)',reply,'different invitation')
@@ -191,6 +261,7 @@ def test_direct():
             }""")
             print('PASS disconnect while stalled, stale drain isolation, bounded UTF-8 and frame-count overflow, fresh link')
             for t in pages:t.evaluate('link.close()')
+            group_direct(a,b,c,invite,reply)
             assert not errors,errors
         finally:
             browser.close()

@@ -20,7 +20,7 @@ for (const [name, version] of Object.entries(pins)) {
 }
 NODE
 
-name=The-Forum-2.8.0-linux-x64
+name=The-Forum-2.9.0-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -38,7 +38,7 @@ sed 's|(src/post-request.mjs)|(https://github.com/kafka-esq/the-forum/blob/main/
 mkdir "$out/docs"
 cp docs/*.md "$out/docs/"
 mkdir "$out/docs/images"
-cp docs/images/*.png docs/images/*.svg docs/images/*.jpg "$out/docs/images/"
+cp docs/images/*.png docs/images/*.svg "$out/docs/images/"
 sed -i 's|(../bench/|(https://github.com/kafka-esq/the-forum/blob/main/bench/|g; s|(../interop/|(https://github.com/kafka-esq/the-forum/blob/main/interop/|g' "$out/docs/beta-checklist.md"
 # These two guides reference the full checkout, including non-shipped tests.
 sed -i 's|(../|(https://github.com/kafka-esq/the-forum/blob/main/|g' "$out/docs/components.md" "$out/docs/privacy.md"

@@ -89,16 +89,26 @@ const directWire = (() => {
     if(t<=Date.now())throw Error('This code expired. Ask for a fresh invitation and check both clocks.');
   }
   const hash=async data=>encode(await crypto.subtle.digest('SHA-256',data));
-  async function issue(type,p,sdp,sign,offer){
+  const pairDomain='common-room.direct.v2',groupDomain='common-room.direct.group.v1';
+  function domainFor(scope){
+    if(scope==='')return pairDomain;
+    decode(scope,32);
+    return groupDomain;
+  }
+  // Both members already have the group ID. Sign it as local context
+  // without putting it into the code. Pair signatures remain unchanged.
+  const signedBytes=(payload,scope)=>bytes(scope===''?payload:[...payload,scope]);
+  async function issue(type,p,sdp,sign,offer,scope=''){
     const expires=offer?.expires??Date.now()+ttl;
     checkExpiry(expires);
-    const payload=['common-room.direct.v2',type,expires,offer?.digest??'',p.id,p.name,p.box,p.proof,cleanDescription(sdp)];
-    const signature=await sign(bytes(payload));
+    const payload=[domainFor(scope),type,expires,offer?.digest??'',p.id,p.name,p.box,p.proof,cleanDescription(sdp)];
+    const signature=await sign(signedBytes(payload,scope));
     decode(signature,64);
     const data=bytes([payload,signature]);
     return {code:await pack(data),digest:await hash(data),expires};
   }
-  async function unpack(code){
+  async function unpack(code,scope=''){
+    const expected=domainFor(scope);
     if(typeof code!=='string'||code.length>limit*2)throw invalid();
     code=code.replace(/\s/g,'');
     if(!/^CR2\.[gp]/.test(code))throw invalid();
@@ -114,24 +124,31 @@ const directWire = (() => {
     if(!Array.isArray(tuple)||tuple.length!==2||!Array.isArray(tuple[0])||tuple[0].length!==9)throw invalid();
     const [payload,signature]=tuple;
     const [domain,type,expires,previous,id,name,box,proof,sdp]=payload;
-    if(domain!=='common-room.direct.v2'||!['offer','answer'].includes(type))throw invalid();
+    if(domain!==expected){
+      if(domain===groupDomain)throw Error('Open this code from the group you share.');
+      if(domain===pairDomain)throw Error('Ask the other person to connect from the same group.');
+      throw invalid();
+    }
+    if(!['offer','answer'].includes(type))throw invalid();
     if(type==='answer')decode(previous,32);else if(previous!=='')throw invalid();
     checkExpiry(expires);
     const {profile,key}=await checkProfile({id,name,box,proof});
-    if(!await crypto.subtle.verify('Ed25519',key,decode(signature,64),bytes(payload)))
-      throw Error('This code changed in transit. Ask for a new copy.');
+    if(!await crypto.subtle.verify('Ed25519',key,decode(signature,64),signedBytes(payload,scope)))
+      throw Error(scope?'Check that you both opened the same group and try a fresh code.':
+        'This code changed in transit. Ask for a new copy.');
     if(cleanDescription(sdp)!==sdp)throw invalid();
     return {type,profile,expires,previous,sdp,digest:await hash(bytes(tuple))};
   }
-  return {issue,unpack,checkProfile,checkExpiry};
+  return {issue,unpack,checkProfile,checkExpiry,domainFor};
 })();
 
-async function readDirect(code){
-  const {type,profile,expires}=await directWire.unpack(code);
+async function readDirect(code,scope=''){
+  const {type,profile,expires}=await directWire.unpack(code,scope);
   return {type,profile,expires};
 }
 
-function createDirect({onFrame,onStatus,sign}){
+function createDirect({onFrame,onStatus,sign,scope=''}){
+  directWire.domainFor(scope);
   const label='common-room.v2', maxFrame=48*1024, high=1024*1024, low=high/2;
   const utf8=new TextEncoder();
   let pc,channel,output,local=null,remote=null,pending=null,binding=null,status='idle';
@@ -258,7 +275,7 @@ function createDirect({onFrame,onStatus,sign}){
     const id=reset();
     try{
       const checked=await directWire.checkProfile(profile);
-      const offer=code==null?null:await directWire.unpack(code);
+      const offer=code==null?null:await directWire.unpack(code,scope);
       current(id);
       local=checked.profile;
       if(offer){
@@ -269,7 +286,7 @@ function createDirect({onFrame,onStatus,sign}){
       const conn=start(id);
       if(offer)await conn.setRemoteDescription({type:'offer',sdp:offer.sdp});
       const sdp=await gather(conn,id);
-      const packet=await directWire.issue(offer?'answer':'offer',local,sdp,sign,offer);
+      const packet=await directWire.issue(offer?'answer':'offer',local,sdp,sign,offer,scope);
       current(id);
       pending=packet;
       if(offer)binding=packet.digest;
@@ -281,7 +298,7 @@ function createDirect({onFrame,onStatus,sign}){
   async function checkReply(code){
     const id=generation;
     if(!pc||status!=='waiting'||accepting)throw Error('Open the device that created this invitation.');
-    const answer=await directWire.unpack(code);
+    const answer=await directWire.unpack(code,scope);
     current(id);
     if(accepting||status!=='waiting')throw Error('This invitation already has a reply.');
     directWire.checkExpiry(pending.expires);

@@ -128,7 +128,7 @@ def install(page, requests, phrase, folder, target, *, drop_reply=False):
 def run(browser, folder):
     cmd, ivy, ash, signer = fixture(folder)
     errors = []
-    shared, private = 'Meet us at the workshop.', 'A note for Ash before the move.'
+    shared, private = 'The next issue of Field Notes is ready.', 'A note for Ash before the move.'
     phrase = '  café ' + secrets.token_urlsafe(24) + '  '
     with app(cmd, folder, ivy, live=True) as (url, proc):
         owner = open_tab(browser, url, errors)

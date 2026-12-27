@@ -264,7 +264,8 @@ async function openPocket({onChange=()=>{}}={}) {
     if(typeof send!=='function')throw Error('A connection is required.');
     const {id}=await resolveContact();
     links.get(id)?.stop();
-    const connection=delivery(id,send);
+    const connection=delivery(send,(room,key)=>hasRoom(peer(id),room)?
+      peer(id).engine.get(key):shared.hasEvent(room,key));
     connection.groups=groups===true;
     links.set(id,connection);
     return ()=>{connection.stop();if(links.get(id)===connection)links.delete(id);};
@@ -307,7 +308,7 @@ async function openPocket({onChange=()=>{}}={}) {
   // An inventory can describe thousands of posts faster than a phone can
   // verify and commit them. Keep the usual HAVE/WANT/EVENT wire format but
   // request the next records only as the preceding writes complete.
-  function delivery(id,send){
+  function delivery(send,hasEvent){
     const waiting=new Map(),outstanding=new Map();
     let timer;
     function pump(){
@@ -320,7 +321,7 @@ async function openPocket({onChange=()=>{}}={}) {
       for(const [token,{key,room}] of waiting){
         if(outstanding.size>=16)break;
         waiting.delete(token);
-        if(hasRoom(peer(id),room)?peer(id).engine.get(key):shared.hasEvent(room,key))continue;
+        if(hasEvent(room,key))continue;
         outstanding.set(token,now+20000);
         if(!batches.has(room))batches.set(room,[]);
         batches.get(room).push(key);
@@ -431,11 +432,11 @@ async function openPocket({onChange=()=>{}}={}) {
   function close(){
     closed=true;db.close();channel?.close();
     for(const link of links.values())link.stop();
-    links.clear();
+    links.clear();shared.close();
     document.removeEventListener('visibilitychange',onVisible);
   }
   const shared=createGroupRooms({run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
-    boxSecret:()=>boxSecret,sign,verify,peers,links,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime});
+    boxSecret:()=>boxSecret,sign,verify,peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime});
   db.onversionchange=close;
   if(channel)channel.onmessage=refreshFromDisk;
   document.addEventListener('visibilitychange',onVisible);

@@ -14,7 +14,17 @@ const groupFormat=g=>g.format==='board'?'Board':'Chat';
 const groupProfiles=g=>withContactLabels(g.profiles).map(p=>
   p.id!==profile.id&&nameKey(p.name)==='you'?{...p,name:shortKey(p.id).slice(0,9)+' · '+p.name}:p);
 const groupPerson=(g,id)=>groupProfiles(g).find(p=>p.id===id)?.name||'Unknown';
-const groupLink=id=>!!links.get(id)?.groups;
+function closeDepartedGroups(){
+  const gone=p=>p?.scope&&!spaces.some(r=>r.group&&r.id===p.scope);
+  for(const p of links.values())if(gone(p))dropPair(p,true);
+  if(gone(pairing)){dropPair(pairing,true);closeSheet();toast('This group is no longer available.');}
+}
+function pairRoute(person){
+  const remote=links.get(person.id);
+  const live=remote?.groups&&remote.host.info().remote;
+  return live&&live.name===person.name&&live.box===person.box&&live.proof===person.proof;
+}
+const specificLink=(g,id)=>links.get(linkKey(id,g.id));
 const groupName=name=>'<bdi class="break">'+esc(name)+'</bdi>';
 function groupRows(){
   const pending=labelledGroups().filter(g=>g.status!=='active');
@@ -25,8 +35,9 @@ function groupRows(){
   }).join('');
 }
 function groupRibbon(g){
-  const connected=g.profiles.filter(p=>p.id!==profile.id&&groupLink(p.id)).length;
-  return '<div class="ways"><span role="status">'+(connected?connected+' group link'+(connected===1?'':'s')+' here':'No group link here · Other tabs may sync')+'</span>'+
+  const connected=g.profiles.filter(p=>p.id!==profile.id&&(specificLink(g,p.id)||pairRoute(p))).length;
+  return '<div class="ways">'+button('group-connect',connected?connected+' connected':'Connect together',
+    connected?'':'primary',connected?'lock':'qr',g.id)+
     button('group-review','Members and updates','','people',g.id)+'</div>';
 }
 function groupFocus(){
@@ -94,7 +105,7 @@ function groupRoster(g){
   }).join('')+'</div>';
 }
 function groupRouteHint(id){
-  return groupLink(id)?'Private chat · Group link open here':
+  return links.get(id)?.groups?'Private chat · Group link open here':
     links.has(id)?'Private chat · Group link unavailable':'Open private chat';
 }
 function groupRoutes(g){
@@ -103,6 +114,31 @@ function groupRoutes(g){
   if(!routes.length)return '';
   return '<div class="stack tight"><p class="sub">To reconnect, open a private chat and choose <b>Connect together</b>. Both apps need group support.</p>'+
     routes.map(p=>tab('group-contact',p.name,groupRouteHint(p.id),'chat',p.id)).join('')+'</div>';
+}
+function groupChoices(g,connect){
+  return groupProfiles(g).filter(p=>p.id!==profile.id).map(p=>{
+    const live=specificLink(g,p.id);
+    const viaPair=pairRoute(g.profiles.find(person=>person.id===p.id));
+    if(live)return tab('group-disconnect','Disconnect '+p.name,
+      viaPair?'Private chat will stay connected':'End this group connection','refresh',p.id);
+    if(!connect)return '';
+    if(viaPair)return '<p class="sub">'+groupName(p.name)+' is connected through your private chat.</p>';
+    return tab('group-together',p.name,'Group only','qr',p.id);
+  }).join('');
+}
+function groupConnect(id){
+  const g=groupById(id);
+  if(g?.status!=='active'||here!==id)return;
+  sheet('Connect together','<div id="group-panel" class="stack">'+
+    '<p>On the same Wi-Fi, open <b>'+groupName(g.name)+'</b> on both devices and choose each other.</p>'+
+    '<div id="group-live" class="stack tight"></div>'+
+    '<p class="sub">Only this group syncs here. All three members can read its posts. Other connections or tabs may sync separately.</p>'+
+    '<p class="sub">Using an older app or different Wi-Fi? Share an encrypted update.</p>'+
+    button('group-review','Members and updates','secondary','people',id)+
+    button('close','Done','link')+'</div>');
+  replaceIfChanged('group-live',groupChoices(g,true));
+  groupPanels.set($('group-panel'),{me:profile.id,id,stage:groupStage(g),connect:true});
+  groupFocus();
 }
 function groupStage(g){
   // Another guest joining must not close the keys someone is reviewing.
@@ -125,8 +161,9 @@ function groupReview(id){
       button('group-join','Join group','primary','check',id);
   }else if(active){
     html+=(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
-      '<p>All three members can read and share posts. This group syncs over live links with saved contacts.</p>'+
-      groupRoster(g)+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
+      '<p>All three members can read and share posts. Connect directly in this group or through a private chat you both approve.</p>'+
+      groupRoster(g)+'<div id="group-live" class="stack tight"></div>'+
+      (here===id?button('group-connect','Connect together','secondary','qr',id):'')+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
       groupProfiles(g).filter(p=>p.id!==profile.id).map(p=>button('group-pack','Send to '+p.name,'secondary break','lock',p.id)).join('')+
       button('receive','Open update','secondary','folder');
   }else{
@@ -136,9 +173,10 @@ function groupReview(id){
       (g.profiles.length===3?groupRoster(g):'')+
       '<p class="sub">Stay connected '+(mine?'to both invitees':'to the person who started the group')+' or reconnect later. You can return under Group invitations.</p>';
   }
-  html+=button('close',active?'Done':'Close','secondary')+groupRoutes(g)+
+  html+=button('close',active?'Done':'Close','secondary')+(active?'':groupRoutes(g))+
     button('group-leave',active?'Leave group':mine?'Stop waiting':'Decline invitation','danger','',id);
   sheet(g.name,'<div id="group-panel" class="stack">'+html+'</div>');
+  if(active)replaceIfChanged('group-live',groupChoices(g,false));
   groupPanels.set($('group-panel'),{id,stage:groupStage(g),me:profile.id});
   groupFocus();
 }
@@ -151,6 +189,11 @@ function refreshGroupReview(){
     closeSheet();if(!state.leaving)toast('This group is no longer available.');return;
   }
   if(groupStage(g)!==state.stage)return groupReview(g.id);
+  if(g.status==='active'){
+    const live=$('group-live');
+    if(live)replaceIfChanged('group-live',groupChoices(g,state.connect));
+    return;
+  }
   for(const route of panel.querySelectorAll('[data-act=group-contact]')){
     const hint=route.querySelector('.sub'),next=groupRouteHint(route.dataset.key);
     if(hint.textContent!==next)hint.textContent=next;
@@ -165,6 +208,7 @@ async function groupAction(action,key){
     return offer('',key);
   }
   if(action==='group-review')return groupReview(key);
+  if(action==='group-connect')return groupConnect(key);
   if(!dialog.open)return;
   if(action==='group-create'||action==='group-edit'){
     const preview=$('group-preview'),settings=groupPanels.get(preview);
@@ -180,11 +224,22 @@ async function groupAction(action,key){
   if(!state||state.me!==profile.id)return;
   const {id}=state,g=groupById(id);
   if(!g||state.stage!==groupStage(g))return refreshGroupReview();
+  if(action==='group-together'||action==='group-disconnect'){
+    if(g.status!=='active'||key===profile.id||!g.profiles.some(p=>p.id===key))return;
+    if(action==='group-together'){
+      if(state.connect)return together(key,id);
+      return;
+    }
+    dropPair(specificLink(g,key));
+    if(state.connect)groupConnect(id);else groupReview(id);
+    return;
+  }
   if(action==='group-contact'||action==='group-pack'){
     const recipient=g.profiles.find(p=>p.id===key&&p.id!==profile.id);
     if(!recipient)return;
     if(action==='group-contact'){
-      if(!book.contacts().some(c=>c.id===key))throw Error('Open a saved contact first.');
+      if(!book.contacts().some(c=>c.id===key&&c.name===recipient.name&&c.box===recipient.box&&c.proof===recipient.proof))
+        throw Error('The saved contact looks different. Confirm their details separately.');
       return showThread(book.room(key,'chat').id);
     }
     if(g.status!=='active')return;

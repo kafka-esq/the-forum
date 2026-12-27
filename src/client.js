@@ -116,8 +116,17 @@ async function dispatch(action,key,review){
     }
     case 'approve':{
       const p=pairing;
-      if(!p||!dialog.open||p.host.info().status!=='connected'||!$('matching')||!p.host.send({type:'READY',groups:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
-      p.local=true;pairSheet(p);await attachPair(p);return;
+      const approved=$('matching');
+      const current=()=>p&&p===pairing&&dialog.open&&approved&&approved===$('matching')&&p.host.info().status==='connected';
+      if(!current())throw Error('Connection lost. Try a new invitation.');
+      if(p.scope){
+        await book.checkGroupMember(p.scope,p.expected,p.host.info().remote);
+        if(!current()||!activeMeeting(p))return;
+      }
+      const ready=p.scope?{room:p.scope}:{groups:1};
+      if(!p.host.send({type:'READY',...ready,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
+      p.local=true;pairSheet(p);
+      try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
     }
     case 'exchange':return exchange();
     case 'card':{

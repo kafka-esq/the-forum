@@ -10,9 +10,9 @@ You can take a break from someone even when no moderator is online. In a desktop
 | Reverse a choice | **Settings → Muted and paused** | Choose the person and space or the paused inbox, then confirm. |
 | Check a signed file privately | **Settings → Check a signed post** | Reads the file in your browser. It adds nothing to a group, contact list or voting record. |
 
-<img src="images/personal-controls.png" width="375" alt="Muted and paused on a narrow screen. Alice is muted in Repair night. Mail from Bob is paused. Each choice has a separate undo button.">
+<img src="images/personal-controls.png" width="375" alt="Muted and paused on a narrow screen. Alice is muted in Field Notes. Mail from Bob is paused. Each choice has a separate undo button.">
 
-*The working 2.4 client with sample names in Chromium at a simulated phone width.*
+*The working client with sample names in Chromium at a simulated phone width.*
 
 ## What other people see
 
