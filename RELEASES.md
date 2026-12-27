@@ -48,6 +48,12 @@ The [five hosted jobs](https://github.com/kafka-esq/the-forum/actions/runs/52164
 
 These changes are confined to the 2.22.3 volunteer trial. The 2.22.4 private beta is unchanged.
 
+### Helping across two sites · Separate browser trial
+
+A volunteer can [use two browser tabs](https://github.com/kafka-esq/the-forum/blob/18c95383efb3b0821a1b35ae4a37da088e04fed9/research/volunteers.md#help-from-two-browser-tabs) instead of installing a separate program. Each tab needs its own approved personal connection to one friend through a trusted trial site. The tabs need a direct connection to each other. The volunteer sees who connects and can stop the offer. The friends compare a fresh code privately before sharing messages. **Continue helper setup** takes a volunteer back from a chat without sending an offer.
+
+The [Linux browser check](https://github.com/kafka-esq/the-forum/actions/runs/52168725844/job/161318524484) covered cancellation, one-sided approval, live replies and all three original conversations after either tab stopped helping. The [setup guide and voluntary exercise](bench/trials/README.md#can-a-volunteer-help-from-a-browser-alone) explain when a shared site is simpler. These controls are confined to the trial branch. The regular 2.22.4 downloads are unchanged.
+
 ### Regular beta verification
 
 - [Tested source](https://github.com/kafka-esq/the-forum/tree/8911c95347ce91111a9da34ccf270f2cd4f5a007) · [All seven hosted jobs](https://github.com/kafka-esq/the-forum/actions/runs/52150478434)

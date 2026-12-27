@@ -70,6 +70,61 @@ The experimental path halved the request count each time. It was quicker in both
 
 Keep the regular exchange in the beta. This experiment assumes the very thing a real protocol must establish. Each receiver would need to grant, limit and withdraw permission on one approved connection. It must be able to decline when busy or short on storage. A reconnect, a change of contact or a different room must never inherit that permission. Older clients must continue to work unchanged.
 
+## Can a volunteer help from a browser alone?
+
+Ash and Mira can each reach a different private Forum site. River has both sites open. Each tab can make a normal personal connection to one friend, and the two tabs can connect directly to each other. River needs no extra software on that computer. Both sites still need forwarding enabled, and both friends need to verify each other’s cards and approve the final connection.
+
+Choose the shortest route everyone already trusts.
+
+| Circumstances | Try first | Who needs to stay online |
+| --- | --- | --- |
+| Both friends use the same trusted site with forwarding | **Connect via this site** in the regular beta | Both friends and the site |
+| A volunteer already has both friends connected in the same trial tab | **Help two people connect → Carry messages** | Both friends, the volunteer and any sites in use |
+| Each friend knows a volunteer profile on their own trial site | [Two tabs on one computer](https://github.com/kafka-esq/the-forum/blob/18c95383efb3b0821a1b35ae4a37da088e04fed9/research/volunteers.md#help-from-two-browser-tabs) or two helpers with a direct connection | Both friends, both volunteer profiles and both sites |
+| Neither friend wants to add the volunteer as a contact | [Guest invitations](https://github.com/kafka-esq/the-forum/blob/18c95383efb3b0821a1b35ae4a37da088e04fed9/research/guest.md) | Both friends, two sites and a volunteer running the separate Node.js 24 window |
+| The friends cannot be online together | Exchange encrypted files over a private channel | Each person can take a turn |
+
+The volunteer can see both relationships if they run both tabs. Tell the friends before they decide. A regular link to a volunteer syncs the chat and board with that volunteer, including earlier posts for that relationship. Keep real conversations out of the experiment. The sites can see network addresses, timing and traffic sizes.
+
+### What the browser test establishes
+
+The [two-site test](https://github.com/kafka-esq/the-forum/blob/18c95383efb3b0821a1b35ae4a37da088e04fed9/browser-tests/team-sites.py) uses separate local forwarding servers, two tabs in one Chromium profile and a separate profile for each friend at 320 and 390 pixels. The friends have direct connections disabled. Both write a post and leave an unsent draft. The test checks that opening the guide contacts neither relay.
+
+- **Withdraw during setup.** Only Ash chooses the route. River stops helping in the first tab. Neither post crosses, and both drafts remain local.
+- **Finish a conversation.** One approval still holds both posts back. After both approvals, the friends see each other’s posts and exchange live replies. The route cannot become a new forwarding link. River stops in the second tab.
+- **Check the original chats.** After each scenario, all three original links carry a new message. Each browser sends its forwarding requests only to its own site. The volunteer journals contain no posts from the friends’ conversation.
+
+The [hosted Linux run](https://github.com/kafka-esq/the-forum/actions/runs/52168725844/job/161318524484) passed both scenarios twice. The first run supplied loopback addresses to the two tabs. The second used Chromium’s own WebRTC discovery. All four profiles ran on one test machine. The [separate simulation](https://github.com/kafka-esq/the-forum/blob/18c95383efb3b0821a1b35ae4a37da088e04fed9/research/window-check.mjs) varied the types of connections available to 3,000 fictional participants. Of 300 offers, 100 matched one pair, 100 had no mutual request and 100 lost the link between helpers during confirmation. Only the matching pairs exchanged payloads. These tests do not establish internet reachability, mobile reliability or voluntary adoption.
+
+The same Linux job rebuilt all three trial archives twice and checked the extracted files. SHA-256 values for this revision follow.
+
+~~~text
+3d0aeca3fec15cd25d5b5ec72bcd88050b997cc5c553fbefb854a1518a85cab6  The-Forum-2.22.3-portable.zip
+33b171663a10457c2ccb08e2317a4a7ad6c57f723b52fe9439d8bac64cfd65e7  The-Forum-2.22.3-protocol-kit.zip
+cd35cd221ffcb6142a111ea4ca948135bd29814dd241b0a807ef092125f146ec  The-Forum-2.22.3-website.zip
+~~~
+
+Run from a clean checkout with Node.js 24, Python 3.12, Playwright and its Chromium browser installed. These commands serve only local test sites. The second browser run requires usable local network interfaces.
+
+~~~sh
+git worktree add --detach ../forum-two-tabs 18c95383efb3b0821a1b35ae4a37da088e04fed9
+cd ../forum-two-tabs
+npm ci --ignore-scripts
+npm run build:web
+node --test research/paired-check.mjs research/window-check.mjs
+python3 -Bu browser-tests/helper-setup.py
+python3 -Bu browser-tests/team-sites.py
+NATIVE_LAN=1 python3 -Bu browser-tests/team-sites.py
+~~~
+
+### Try it with three people who agree to take part
+
+Arrange two trusted private test sites with fictional profiles. Start with the friends’ cards already verified. Give the volunteer a profile on each site and a verified contact for the friend on that site. Leave all three links disconnected. Tell everyone that the volunteer runs both profiles, can observe timing and traffic volume, and can stop at any point. Use a separate trusted call to check codes. Stop if any code differs.
+
+Ask the friends to agree on a meeting time and then change it. Ask the volunteer to help them across sites using only the app and stop once both friends know the change. Leave the written guide closed. Afterward ask each person privately which conversations they thought would still work. Check the answer by sending a fictional follow-up in an original chat. A person can opt out of any step.
+
+Record only the step where help was needed, any mistaken expectations and whether the three people could explain what stopping did. Do not record identities, site names, codes, message text, network traces or screenshots. This exercise measures setup after card exchange. It cannot establish unaided onboarding from scratch or [voluntary return](../../docs/adoption.md).
+
 ## What if the invitation arrives before the first contact?
 
 A guest invitation gives a friend a way to reach a volunteer. A contact card identifies the friend you want to reach. The helper does not need a copy of either friend’s card. This [browser trial](https://github.com/kafka-esq/the-forum/blob/16f12bde895129f2d3e33908bd5d563dabc6e6b3/research/guest.md#if-the-invitation-arrives-first) lets someone start with either item. The regular 2.22.4 downloads do not include these controls.
