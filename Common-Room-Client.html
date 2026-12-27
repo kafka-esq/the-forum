@@ -23032,8 +23032,20 @@ function helperChanged(){
       // Keep focus on the stop control when the match arrives.
       $('help-waiting').innerHTML=helperStatus(hosted);
     }
+    // Keep the original rows in place. An offer can end under a finger or
+    // keyboard focus. Never substitute another helper for the same action.
+    const picks=[...dialog.querySelectorAll('[data-act=helper-pick]')];
+    const live=(use||picks.length)?helpers.offers():[];
+    for(const pick of picks){
+      if(pick.disabled||live.includes(reviews.get(pick)?.offer))continue;
+      if(pick===document.activeElement)dialog.querySelector('[data-act=close]').focus();
+      pick.disabled=true;
+      pick.querySelector('.sub').textContent='Offer ended';
+      $('help-choices').textContent='An offer ended. Choose another helper or cancel.';
+    }
     if(stop&&reviews.get(stop)!==hosted||
-       use&&!helpers.offers().includes(reviews.get(use)?.offer)){
+       use&&!live.includes(reviews.get(use)?.offer)||
+       picks.length&&picks.every(pick=>pick.disabled)){
       sheet('Offer ended','<p role="status">This offer is no longer available.</p>'+button('close','Done','primary'));
     }
   });
@@ -23172,7 +23184,7 @@ function helperAction(action,review){
     if(!target||links.has(target))return;
     const offers=helpers.offers();
     if(offers.length===1)return helperChoice(offers[0],target);
-    sheet('Choose a helper','<p>Confirm the offer with your helper first.</p>'+offers.map(o=>
+    sheet('Choose a helper','<p id="help-choices" role="status">Confirm the offer with your helper first.</p>'+offers.map(o=>
       tab('helper-pick',person(o.link.peer),o.matching?'Help the first pair':o.mode==='carry'?'Carry messages':'Introduce only','people')).join('')+
       button('close','Cancel','link'));
     dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target}));
