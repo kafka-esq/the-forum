@@ -30,6 +30,8 @@ jobs:
       - name: Verify Python and JavaScript clients
         run: |
           node --test
+          node bench/group-schedules.mjs
+          python -Bu bench/group-consent.py --groups 1000 --workers 2
           python -B -m unittest discover -s interop -p 'test_*.py'
           node --test test/site-link.test.mjs test/relay-inventory.test.mjs test/meet-server.test.mjs
       - name: Exercise the installed website and Python kits on loopback
