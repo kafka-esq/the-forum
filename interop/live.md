@@ -61,7 +61,7 @@ python3 -B interop/live.py open "$HOME/forum-trial"
 
 Card exchange works offline. The terminal checks the signed `CRC2.` card inside an HTTPS [contact link](../docs/browser-protocol.md#contact-links) without visiting the site. The signature covers the card only. Choose a trusted site separately if you want to connect.
 
-1. Choose **Exchange contact cards**. Send only the `CRC2.` line privately. Never send your profile or recovery key. In the browser, **Share my card → Make a contact link** also shares the site address.
+1. In the terminal, choose **Exchange contact cards**. Send only the `CRC2.` line privately. Never send your profile or recovery key. After choosing a nickname on HTTPS, the browser user can select **Make a contact link** to include the site address or **Other ways to connect → Share my card** for a plain card.
 2. Paste their card or link. For a new contact, check the name and enter all five groups they read to you in person or on a trusted call. Each person saves the other’s card. For an exact match with a saved contact, type `open` to see your options. Press Enter to cancel. Neither action starts a connection or joins a group.
 3. Choose **Connect via this site**. Existing contacts can select their chat and board or one current group and member. In the browser start from **Connect together** in that conversation. In the terminal type only the private site origin, for example `https://forum.example.test`. HTTP is limited to local testing on one computer. Do not paste a link from an invitation.
 4. Check the site. It sees both network addresses, timing and traffic volume. It can retain packets and serve modified browser code. Type `connect` only if you accept that. This starts a request even if the other person never turns up. Prefer direct or offline exchange if you do not want forwarding.
@@ -76,7 +76,7 @@ python3 -B interop/live.py open "$HOME/forum-trial"
 ```
 
 1. Enter the recovery key at its hidden prompt. Choose **Meet a new person** or the saved conversation by name and key label. In a group, select one other active member.
-2. For a first meeting, one person sends an invitation and the other returns a reply. In the browser choose **Invite someone** or **I have an invitation**. For a return, both choose **Connect together**. In the browser choose **Use QR or text** if offered, then **Use text instead**. Follow the prompts for who goes first.
+2. For a first meeting, one person sends an invitation and the other returns a reply. In the browser choose **Invite someone** to start. To receive, choose **I have an invitation** before setting a nickname or **Use an invitation** afterwards. For a return, both choose **Connect together**. In the browser choose **Use QR or text** if offered, then **Use text instead**. Follow the prompts for who goes first.
 3. Paste only the requested code or HTTPS invitation link. The terminal reads the link fragment locally. For a long code, type `file` at the paste prompt and give the local path to the connection file. Check the name and key label before typing `connect`. Keep the original connection open.
 4. Compare all five groups of characters in person or on a trusted call. Enter the groups your contact reads back, with spaces. The browser user chooses **The codes match**. Cancel on any difference. Each new connection needs fresh approval.
 5. Send a message using the command for that room. The number beside a post is local to this conversation. A reply keeps the signed parent reference even if the number changes in another client.

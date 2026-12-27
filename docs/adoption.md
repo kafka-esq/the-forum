@@ -26,6 +26,12 @@ For the optional step, ask “Can you bring a third person into the planning whi
 
 Include a keyboard user, a screen reader user, people who use larger text and people who have never installed a web app. Capture the platform and browser family, build, path, completion without help, type of help, approximate time and reason for stopping. Keep aggregate notes locally. Avoid names, messages, membership lists, images of screens, IP addresses, contact codes, invitations, keys and device identifiers. Do not ask people to pass real reports or sensitive files. No background tracking or unsolicited follow-up.
 
+## Return with a contact link
+
+With consent, start two friends in fresh browser profiles on a trusted private HTTPS site. Ask “Can you send each other a link you can keep, check who it belongs to and make a sample plan together?” Give no button names. After both browsers close, ask them to find the plan again using the same links while offline.
+
+Can they tell who can read a link and whether opening it shares messages? Record only where help was needed and whether each person found the right conversation. Never collect the links or codes. This prompted return tests usability. Count voluntary reuse separately.
+
 ## Test different schedules
 
 In a separate trial with consent, let the organizer and both guests choose when to open the app. Give them the same private way to exchange files. Use disposable profiles they have already paired, an empty board and fictional text. Keep all three people free to stop, especially after seeing the roster.

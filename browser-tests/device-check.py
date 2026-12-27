@@ -23,6 +23,9 @@ def exercise(browser):
     page.on('pageerror', lambda e: errors.append(str(e)))
     ctx.on('request', lambda r: network.append(r.url) if r.url.startswith(('http:', 'https:')) else None)
     page.goto(SHEET.as_uri())
+    version = json.loads((SHEET.parents[1]/'package.json').read_text())['version']
+    expect(page).to_have_title('Device check · The Forum '+version)
+    expect(page.locator('header small')).to_contain_text(version)
     # Exercise a connectivity change before starting. Chromium 143 can
     # retain an initial "online" flag on file URLs until a transition.
     # The listener above must see no HTTP requests in any of these states.
@@ -57,6 +60,8 @@ def exercise(browser):
         expect(page.locator('#heading')).to_be_focused()
         if name == 'Return':
             expect(page.locator('#switch0')).to_be_disabled()
+            expect(page.locator('#returnlink0')).to_have_value('untested')
+            page.select_option('#returnlink1', 'skipped')
             expect(page.locator('#meet0')).to_have_value('untested')
             page.select_option('#meet0', 'failed')
             expect(page.locator('#relay0')).to_have_value('untested')
@@ -79,6 +84,8 @@ def exercise(browser):
     report = json.loads(data)
     assert set(report) == {'format', 'build', 'mode', 'devices', 'checks', 'elapsed', 'returning'}
     assert report['mode'] == 'simulated' and report['returning'] == 'unknown'
+    assert report['build'] == version
+    assert report['checks']['returnlink'] == ['untested', 'skipped']
     assert report['checks']['relay'] == ['skipped']
     assert report['checks']['meet'] == ['failed'] and report['checks']['reconnect'] == ['pass']
     assert report['checks']['board'] == ['skipped', 'blocked']

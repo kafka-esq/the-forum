@@ -19,13 +19,19 @@
 Already use the same trusted HTTPS site? If your friend is elsewhere, you can exchange cards without having to be online together.
 
 1. Choose **Make a contact link** after entering a nickname. In an existing conversation, look under **More ways**. Send it privately. Anyone who gets the link can see the site, your chosen name and public keys. It contains no messages.
-2. Your friend opens the link in their usual browser, or pastes it into **Use an invitation** in the app they trust. On a first visit they choose a nickname and **Review contact card**. Compare all five groups of your code in person or over a trusted call before they choose **The codes match**.
+2. Your friend opens the link on the trusted site. On a first visit they choose a nickname and **Review contact card**. To paste the link instead, choose **I have an invitation** before creating a profile or **Use an invitation** afterwards. Compare all five groups of your code in person or over a trusted call before they choose **The codes match**.
 3. Ask them to send their own link back and check their code the same way. **Contact saved** means this device knows who to look for. To exchange posts, use **Connect together** on both devices or pass encrypted files. A live connection across different networks needs a route such as [forwarding via your site](meet.md#optional-live-relay).
 4. Keep their link if it helps. Next time you use it on this profile, choose **Open conversation** to return to your last chat or board with them. If it asks to add them again, check the site and browser profile before going any further.
 
 <img src="images/contact-link.png" width="275" alt="The first screen offers Make a contact link between Invite someone and Use an invitation."> <img src="images/contact-return.png" width="275" alt="A matching saved card offers Open conversation or Cancel.">
 
-*The running browser client with fictional names at phone width.* The link is reusable. It cannot admit anyone to a group or recover a lost account. If you prefer to leave the site address out, share a plain contact card by QR code or file.
+*The running browser client with fictional names at phone width.* The link is reusable. It cannot admit anyone to a group or recover a lost account. To leave the site address out, share a plain card by QR code or file.
+
+**For a plain card**, choose **Share my card** from the menu that matches your screen.
+
+- After choosing a nickname on HTTPS, select **Other ways to connect**.
+- In the downloaded app or on HTTP, select **Connect without Wi-Fi**. An HTTP site with forwarding shows **Exchange contact cards** instead.
+- From your conversation list, select **+ (Connect with someone)**, then **Exchange contact cards** on a site with forwarding or **Exchange without Wi-Fi** elsewhere.
 
 ## If the connection drops
 
@@ -56,7 +62,7 @@ Reopen the same installation in the same browser profile. Messages you posted wh
 
 ### If you are on different networks
 
-On a private installation that offers it, you can both choose **Connect together → Connect via this site**. If you’re new here, choose **Exchange contact cards → Share my card** first. Send your cards privately in both directions and check each code with the person you know before accepting. Open the saved conversation together.
+If you’re new here, [exchange contact links or cards](#share-a-contact-link) privately and check each code before accepting. Open the saved conversation together. On a site offering forwarding, both choose **Connect together → Connect via this site**.
 
 The [site](meet.md#optional-live-relay) sees your network addresses, timing and traffic volume while it passes encrypted messages. Compare all five groups of the new code by a trusted call. Stop on any difference. Both have to confirm. Keep both screens open. In a private chat this shares the chat and board with that one person. To sync one existing group instead, start from inside that group and select a member. All members can read group posts.
 

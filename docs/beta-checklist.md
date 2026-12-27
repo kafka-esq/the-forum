@@ -1,9 +1,10 @@
 # What can a new member actually do?
 
-**The Forum 2.16 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
+**The Forum 2.20.0 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
 
 | Task | Available in this build | What still needs work |
 | --- | --- | --- |
+| [Exchange contact links](first-conversation.md#share-a-contact-link) | On HTTPS, share a reusable card and choose whether to reopen a matching chat or board. Pasting a link also works offline in the terminal. | [Try returning unaided](adoption.md#return-with-a-contact-link). Can people tell saving a contact from starting a live connection? |
 | Start a [browser conversation for three](first-conversation.md#bring-one-more-person) | Fixed chat or board, introduction then separate approval to join, encrypted [membership files](first-conversation.md#invite-people-at-different-times) and separate post updates | Understandable consent and catch-up without help, membership changes and revocation. Leaving affects only the local browser |
 | [Return to one group](first-conversation.md#come-back-without-the-organizer) | Two active members can exchange posts without the organizer or a new personal connection | Test choosing the same group, network permissions and recognizing when another tab is connected |
 | [Use another client live](../interop/live.md) | Python terminal and browser can meet, chat, reply, reconnect and exchange posts inside one active group | Direct links use Chromium WebRTC. The POSIX terminal can instead use contact cards and an optional private relay. Both clients can organize a three-person group over a direct link or using encrypted files. Desktop peers and website accounts remain separate |

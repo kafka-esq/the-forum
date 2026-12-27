@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { randomInt } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -24,16 +25,32 @@ async function wait(label,check) {
   throw Error('Timed out waiting for '+label+'.');
 }
 
-// Keep the TCP and web ports reserved until the wizard is ready to bind them.
-// All three setup servers choose their own additional ephemeral ports.
+// Three-port blocks outside the usual ephemeral range and the other
+// integration fixtures. As in link-runtime.test.mjs, keep the first port
+// bound so another copy cannot take the block during a simulated outage.
+const close=server=>new Promise(resolve=>server.close(resolve));
 async function reserve(t) {
-  const server=createServer(s=>s.destroy());
-  server.listen(0,loopback);
-  await once(server,'listening');
-  const release=()=>server.listening?new Promise(resolve=>server.close(resolve)):undefined;
-  t.after(release);
-  return {port:server.address().port,release};
+  for(let attempt=0;attempt<30;attempt++){
+    const base=20100+3*randomInt(300);
+    const held=[];
+    try{
+      for(let i=0;i<3;i++){
+        const server=createServer(socket=>socket.destroy());
+        server.listen(base+i,loopback);
+        await once(server,'listening');
+        held.push(server);
+      }
+      t.after(()=>Promise.all(held.filter(s=>s.listening).map(close)));
+      return held.slice(1).map(s=>({port:s.address().port,release:()=>s.listening?close(s):undefined}));
+    }catch(e){
+      await Promise.all(held.map(close));
+      if(e.code!=='EADDRINUSE')throw e;
+    }
+  }
+  throw Error('No free setup test ports.');
 }
+
+const portBusy='Port already in use. Close another running peer and try again.';
 
 async function request(origin,path,key,body,status=200,overrides={}) {
   const res=await fetch(origin+path,{
@@ -42,6 +59,13 @@ async function request(origin,path,key,body,status=200,overrides={}) {
     body:body?JSON.stringify(body):undefined
   });
   // Never include CLI output, server response bodies or capabilities in errors.
+  if(res.status!==status&&res.status===400&&body?.action==='open'){
+    const failure=await res.json().catch(()=>null);
+    const reason=failure?.error===portBusy?'port in use':
+      failure?.error==='Cannot verify saved mail.'?'mail restore':
+      failure?.error==='The device identity does not match its public card.'?'identity mismatch':'other startup error';
+    assert.fail('Opening the group failed ('+reason+').');
+  }
   assert.equal(res.status,status,path+' '+(body?.action??''));
   assert.equal(res.headers.get('cache-control'),'no-store');
   return res.json();
@@ -50,7 +74,7 @@ async function request(origin,path,key,body,status=200,overrides={}) {
 async function device(t,root,name) {
   const cwd=join(root,name);
   mkdirSync(cwd);
-  const tcp=await reserve(t),web=await reserve(t);
+  const [tcp,web]=await reserve(t);
   const home=join(cwd,'private');
   const env={...process.env,RELAY_HOME:home,RELAY_WEB_PORT:String(web.port),RELAY_PEER_PORT:String(tcp.port)};
   const pinned=()=>readFileSync(join(home,'device','contacts.json'),'utf8');
@@ -106,7 +130,7 @@ async function device(t,root,name) {
       assert(response.locked===true&&Object.keys(response).length===1);
     }
   }
-  return {name,tcp:tcp.port,launch,stop,wizard,pinned,api,open,checkSession};
+  return {name,tcp:tcp.port,web:web.port,launch,stop,wizard,pinned,api,open,checkSession};
 }
 
 test('three setup wizards verify, pin and reopen an independent group after founder loss',
@@ -191,6 +215,15 @@ test('three setup wizards verify, pin and reopen an independent group after foun
     await host.launch();
     const saved=await host.wizard('status');
     assert(saved.self.id===organizer&&saved.contacts.length===2);
+    // A genuine bind conflict must be reported. Once the competing local
+    // service stops, a second explicit attempt in that wizard must work.
+    const competing=createServer(s=>s.destroy());
+    competing.listen(host.web,loopback);
+    await once(competing,'listening');
+    try{
+      assert((await host.wizard('open',{},400)).error===portBusy);
+      assert(host.pinned()===pins[0]);
+    }finally{await close(competing);}
     await host.open();
     await host.checkSession();
     await connected(devices);
@@ -218,7 +251,7 @@ test('a returning member can move, exchange a newer signed card and reconnect wi
     for(const d of [a,b])await d.wizard('join',joinGroup);
     const pins=[a.pinned(),b.pinned()];
     await Promise.all([a.stop(),b.stop()]);
-    const next=await reserve(t);
+    const [next]=await reserve(t);
     await Promise.all([a.launch('setup',next.port),b.launch()]);
     const move={host:loopback,revision:original.revision,confirm:true};
     await a.wizard('move',move,403,{authorization:''});

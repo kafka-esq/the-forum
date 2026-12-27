@@ -172,6 +172,24 @@ def exchange(sender, recipient, text):
     fits(recipient)
 
 
+def enlarged(page, selector):
+    # A visible DOM element can still sit behind a sticky header.
+    page.evaluate("document.documentElement.style.fontSize='200%'")
+    assert page.evaluate("getComputedStyle(document.documentElement).fontSize === '32px'")
+    fits(page)
+    target = page.locator(selector)
+    expect(target).to_be_visible()
+    assert target.evaluate("""button => {
+        button.scrollIntoView({block: 'center'});
+        const r = button.getBoundingClientRect();
+        return button.scrollWidth <= button.clientWidth + 1 && r.left >= 0 && r.right <= innerWidth &&
+            [r.top + 5, r.bottom - 5].every(y => button.contains(document.elementFromPoint(r.x+r.width/2, y)));
+    }"""), selector
+    if page.locator('#sheet').is_visible():
+        assert page.locator('#sheet-title').evaluate(
+            'h => h.clientHeight < h.closest("dialog").clientHeight / 2')
+
+
 def reopen(page, url, link, ids, selected, text):
     response = page.goto(link)
     assert response and response.ok and response.from_service_worker
@@ -186,13 +204,45 @@ def reopen(page, url, link, ids, selected, text):
     page.goto(link)
     expect(page.locator(OPEN)).to_be_visible()
     expect(page.locator(ADD)).to_have_count(0)
-    first.enter(page, OPEN)
+    if page.viewport_size['width'] == 320:
+        enlarged(page, OPEN)
+        expect(page.locator('#sheet-title')).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(page.locator('#dismiss')).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(page.locator(OPEN)).to_be_focused()
+        page.keyboard.press('Enter')
+        print('PASS 320px and 200% text, confirmation visible and keyboard reachable')
+    else:
+        first.enter(page, OPEN)
     expect(page.locator('#sheet')).to_be_hidden()
     expect(page.locator(cold.CURRENT)).to_have_attribute('data-key', selected)
     expect(page.locator('#write')).to_be_visible()
     expect(page.locator('#messages')).to_contain_text(text)
     assert page.url == url and cold.public_ids(page) == ids and first.counts(page) == [1, 1]
     fits(page)
+
+
+def short_window(page):
+    draft = 'Would Thursday evening work instead? Call me!'
+    page.locator('#write').tap()
+    page.keyboard.type(draft)
+    page.set_viewport_size({'width': 320, 'height': 500})
+    page.wait_for_function("innerHeight === 500")
+    # A tap or click can scroll an obscured button into view. Check the
+    # actual bounds in the reduced window before attempting any action.
+    send = page.locator('#deliver')
+    expect(send).to_be_enabled()
+    assert send.evaluate("""button => {
+        const r = button.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
+            [r.top + 6, r.bottom - 6].every(y => button.contains(document.elementFromPoint(r.x+r.width/2, y)));
+    }""")
+    assert page.locator('#log').evaluate('log => log.clientHeight >= 90')
+    send.tap()
+    expect(page.locator('#messages')).to_contain_text(draft)
+    expect(page.locator('#write')).to_have_value('')
+    print('PASS reduced height after typing, Send stayed reachable and the post was saved offline')
 
 
 def test(engine, root, web):
@@ -208,8 +258,12 @@ def test(engine, root, web):
         invitation, code = contact(a, url, root)
         assert direct == invitation
         first.welcome(b, url, invitation.split('#join=')[1])
+        enlarged(b, '#register button')
         first.register(b, first.GUEST)
+        enlarged(b, ADD)
         approve(b, code)
+        enlarged(b, '#sheet [data-act=card-link]')
+        b.evaluate("document.documentElement.style.removeProperty('font-size')")
         reply, other = contact(b, url, root)
         paste(a, reply)
         a.goto(reply)
@@ -233,6 +287,7 @@ def test(engine, root, web):
     with profiles(engine, root) as (a, b):
         reopen(a, url, reply, ids, chat, first.HELLO)
         reopen(b, url, invitation, ids[::-1], board, first.TOPIC)
+        short_window(b)
         print('PASS server stopped, fresh browser processes, cancel and reopen last chat or board')
 
 
