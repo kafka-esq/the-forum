@@ -73,7 +73,7 @@ Each contact sees River’s offer without a list of recipients. River can tell w
 
 ## When more than one person can help
 
-You and your friend may see different offers. On your existing call, one person can read the six digits beside a helper they are comfortable using. For example, if Ash sees River and Jo but Mira sees only River, Mira can read River’s offer number to Ash.
+You and your friend may see different offers. On your existing call, one person can read the six digits beside a helper they are comfortable using. If one person has a shorter list, try their number first. Each person can keep the rest of their list to themselves. For example, if Ash sees River and Jo but Mira sees only River, Mira can read River’s offer number to Ash.
 
 1. Open **Try a helper** in your chat with each other. If you see several offers, type the six digits into **Find an offer by number**. The space in the middle is optional. Only the rows on this device change. Nothing is submitted when you press Enter.
 2. If the number is missing, choose **Clear** and try another. **Show new offers** updates the list when someone has made a new offer. A replacement cannot take over an earlier choice.
@@ -94,6 +94,7 @@ node --test research/helper-check.mjs research/volunteer-check.mjs research/matc
 node research/helper-load.mjs
 node research/match-load.mjs
 node research/discovery-load.mjs
+node research/offer-overlap.mjs
 # Both checks need the Python dependencies in interop/live.md.
 node research/match-client.mjs
 node research/match-client.mjs --named
@@ -126,6 +127,19 @@ For the compatibility check, put the `research/` directory from [the previous tr
 - [Concurrent routes](helper-load.mjs) simulates 3,000 peers in 1,000 isolated trios in a single Node process. The outer links are ordered in-memory queues and start already approved. The two endpoints use the actual encrypted exchange with fresh disposable keys and a fixed clock for the first time window. A quarter of the trios lose one leg after a request arrives but before its match. The other 750 trios exchange one test payload each way, including some large enough to require two fragments. The run checks 1,500 exact deliveries, 250 explicit withdrawals and 500 dropped links after connection. Every stopped route must refuse new sends. This measures isolation and cleanup under the scripted schedule. It does not measure network throughput or the likelihood of connecting in the wild.
 - [Two implementations](match-client.mjs) connects the browser’s JavaScript transport to a [small Python peer](../browser-tests/match-peer.py) using the [terminal exchange](../interop/live_relay.py). The programs use a local pipe and simulated approvals. They check that a third search stays out, both ends see the same session, and each receives a 39,000-byte test payload in a split packet. This is a check of the wire format. A person using the ordinary terminal cannot yet offer or select a volunteer.
 - These tests run on one computer. Separate origins and browser contexts do not establish reach across real carriers, background reliability, battery cost or independent security. [Wire format and limits](helper-wire.md) describes the trial for other implementers.
+
+## Which friend should read a number first?
+
+The [overlap simulation](offer-overlap.mjs) reuses the client’s offer ordering and local lookup. For each case, 1,500 pairs compared the same lists twice, changing who read first. The model assumes correct reading and a check of the helper’s identity and offer type. It counts a common row on the first try, before any requests or approvals.
+
+| Offers on each side | Shared | Left reads first | Right reads first |
+| --- | ---: | ---: | ---: |
+| 2 and 6 | 2 | 1,500 | 515 |
+| 2 and 6 | 1 | 737 | 257 |
+| 4 and 4 | 1 | 359 | 368 |
+| 2 and 6 | 0 | 0 | 0 |
+
+Reading from the shorter list gives fewer unrelated offers to try. The first two cases share one or both of the shorter list’s entries. No software learns which list is shorter. No lookup sent a request. Taking the only common helper off the listener’s live list left zero usable matches, even when the speaker still saw the old number. People choosing to reveal a number may disclose part of their activity to the listener. No one has to share the rest of their list.
 
 ## When there is no common helper
 

@@ -74,16 +74,24 @@ def unequal(river, ash, mira, jo, room):
         expect(rows).to_have_count(0)
         first.enter(ash, '#offer-refresh')
         expect(visible).to_have_count(2)
+        expect(ash.locator('#sheet-body')).to_contain_text('shorter list')
         expect(field).to_have_attribute('inputmode', 'numeric')
         expect(ash.locator('#help-choices')).to_have_attribute('role', 'status')
         if not retry:
-            for partial in ('12345', '12x456'):
+            ash.evaluate("document.documentElement.style.fontSize = '150%'")
+            unavailable = next(f'{n:06d}' for n in range(3)
+                               if f'Offer 000 00{n}' not in (ticket, number(jo)))
+            for partial in ('12345', '12x456', unavailable):
                 field.fill(partial)
                 field.press('Enter')
                 expect(visible).to_have_count(0)
                 expect(rows).to_have_count(2)
+                if partial == unavailable:
+                    expect(ash.locator('#help-choices')).to_contain_text('No offer here')
                 no_request(ash)
+                fits(ash)
                 first.enter(ash, '#offer-clear')
+                expect(field).to_be_focused()
                 expect(field).to_have_value('')
                 expect(visible).to_have_count(2)
         else:
@@ -113,6 +121,7 @@ def unequal(river, ash, mira, jo, room):
             no_request(user)
             fits(user)
         if not retry:
+            ash.evaluate("document.documentElement.style.removeProperty('font-size')")
             first.enter(river, STOP)
             for user in users:
                 expect(user.locator('#sheet-title')).to_have_text('Offer ended')

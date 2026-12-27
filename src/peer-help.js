@@ -23,9 +23,9 @@ function watchOffers(target,offers){
   const messages={
     partial:'Enter all six digits.',
     invalid:'Use six digits, like 123 456.',
-    missing:'This number isn’t on this list. Ask for another offer.',
+    missing:'No offer here with that number. Try a different one or ask a mutual contact for help.',
     ended:'That offer ended. Clear the number to see other choices.',
-    multiple:'This number repeats. Check the helper’s full code before connecting.',
+    multiple:'More than one offer used this number. Check the helper’s code before connecting.',
     one:'One offer here. Check the helper and the type of help with your friend.'
   };
   let active=new Set(offers);
@@ -68,13 +68,13 @@ function helperList(target){
   const offers=helpers.offers(target);
   if(!offers.length)return teamEnded();
   if(offers.length===1)return helperChoice(offers[0],target);
-  sheet('Choose a helper','<p>Ask '+groupName(person(target))+' which offer they see. Your lists may be different.</p>'+
+  sheet('Choose a helper','<p>Compare offers with '+groupName(person(target))+'. If one of you has a shorter list, start with a number from that list.</p>'+
     '<div class="stack tight"><label for="offer-number">Find an offer by number</label>'+
     '<div class="row"><input id="offer-number" class="fill" dir="ltr" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="help-choices" placeholder="123 456">'+
     '<button type="button" id="offer-clear" class="link" hidden>Clear</button></div>'+
     '<p id="help-choices" class="sub" role="status">Choose the same helper and offer number. Checking a number stays on this device.</p></div>'+
     offers.map(offerRow).join('')+refreshOffers+button('close','Cancel','link'));
-  dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target}));
+  dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target,offers}));
   watchOffers(target,offers);focusMeeting();
 }
 dialog.addEventListener('close',()=>{
@@ -324,17 +324,18 @@ function helperRoute(){
   return (offers.length?button('helper-route','Try a helper','','people'):'')+
     (count?button('helper-search','Find a connection · '+count+(count===1?' offer':' offers'),'','people'):'');
 }
-function helperChoice(offer,target){
+function helperChoice(offer,target,original=[]){
   const via=person(offer.link.peer);
   const carry=offer.mode==='carry';
   const currentOffers=helpers.offers(target);
-  const duplicate=currentOffers.some(o=>o!==offer&&o.number===offer.number);
+  const sameNumber=o=>o!==offer&&o.number===offer.number;
+  const duplicate=original.some(sameNumber)||currentOffers.some(sameNumber);
   sheet('Connect with '+person(target)+'?',
     '<div class="stack tight"><p>'+offerLabel(offer.number)+' · '+groupName(via)+' · '+offerMode(offer)+'</p>'+
     '<p class="sub">Helper’s contact code</p><bdi class="code" id="helper-fingerprint" dir="ltr">'+shortKey(offer.link.peer)+'</bdi></div>'+
     (offer.again?'<p>Both of you can ask to come back once. Look in conversation details before disconnecting. The five minutes are shared.</p>':
       offer.last?'<p>Final offer. Only the time left from your first offer is available. Compare a fresh code.</p>':'')+
-    '<p id="offer-duplicate" role="status" '+(duplicate?'':'hidden')+'>More than one offer has this number. Compare the helper’s code or ask for a fresh offer.</p>'+
+    '<p id="offer-duplicate" role="status" '+(duplicate?'':'hidden')+'>Another offer used this number. Compare the helper’s code or ask for a fresh offer.</p>'+
     (offer.matching?
       '<p>'+groupName(via)+' can help one pair. Ask '+groupName(person(target))+' to choose the same helper now.</p>'+
       '<p>We’ll wait 20 seconds for a match. Your helper sees that you asked. The request leaves out your contact’s name. A match reveals the pair.</p>'+
@@ -395,6 +396,6 @@ function helperAction(action,review){
   }
   if(!target||target!==review.target||links.has(target)||!helpers.offers(target).includes(review.offer))
     throw Error('Check with the helper for a fresh offer.');
-  if(action==='helper-pick')return helperChoice(review.offer,target);
+  if(action==='helper-pick')return helperChoice(review.offer,target,review.offers);
   if(action==='helper-use')return together(target,'',false,false,review.offer);
 }

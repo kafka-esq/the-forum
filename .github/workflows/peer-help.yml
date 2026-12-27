@@ -46,6 +46,7 @@ jobs:
           node research/helper-load.mjs
           node research/match-load.mjs
           node research/discovery-load.mjs
+          node research/offer-overlap.mjs
           python -B -m unittest discover -s interop -p 'test_*.py'
           node research/match-client.mjs
           node research/match-client.mjs --named
