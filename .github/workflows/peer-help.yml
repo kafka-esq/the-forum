@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15-intel]
+        os: [windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
@@ -73,6 +73,7 @@ jobs:
           python -Bu browser-tests/helper-choice.py --unequal
           python -Bu browser-tests/helper-setup.py
           python -Bu browser-tests/first-reply.py
+          python -Bu browser-tests/first-live.py
       - name: Check reproducibility and the forwarding budget
         run: |
           git diff --exit-code

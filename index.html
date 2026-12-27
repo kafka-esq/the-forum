@@ -6264,7 +6264,7 @@ function shareBlock(code,title,asLink=false){
 function bindWriter(peer){
   if(mode!=='web'||current()?.peer!==peer)return;
   const state={owner:book,peer,room:here};
-  for(const el of dialog.querySelectorAll('[data-act=card],[data-act=card-link],[data-act=write-first]'))
+  for(const el of dialog.querySelectorAll('[data-act=card],[data-act=card-link],[data-act=write-first],[data-act=first-live]'))
     reviews.set(el,state);
 }
 function sameWriter(state){
@@ -6277,17 +6277,20 @@ async function myCard(asLink,writer){
   const code=await owner.makeCard();
   if(book!==owner||profile!==me||mode!=='web'||dialog.open!==fromSheet||!source?.isConnected)return;
   if(writer&&!sameWriter(writer))return;
+  const live=writer?talkAfterSaving(writer.peer):'';
   const intro=asLink?
     '<p>This link opens <bdi class="break">'+esc(location.host)+'</bdi> with your card. A friend who saved it can return to your conversation on their device.</p>'+
     '<p class="sub">Anyone with the link can see your name, public keys and this site. The card can be reused. Share it privately. No messages are included.</p>':
     '<p>Send your name and public keys privately. The card can be reused.'+(writer?'':' You’ll need the other person’s card too.')+'</p>';
   sheet(asLink?'My contact link':'My contact card',
-    '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi></p>'+intro+
+    '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi>'+
+    (live?'. After sharing, choose <b>Connect via this site</b> below to talk now.':'')+'</p>'+intro+
     '<p class="sub">Read this code to your friend over a trusted call or in person.</p><div class="pair-code">'+shortKey(me.id)+'</div>'+
     (!asLink&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
     shareBlock(code,'card',asLink)+
     (asLink?'<p class="sub">QR and file share just the card.</p>'+button('card','Card without the site address','link'):'')+
-    (writer?'<p class="break">Ask <bdi>'+esc(person(writer.peer))+'</bdi> to check and save your card before opening your file.</p>'+
+    (writer?live+
+      '<p class="break">At different times, ask <bdi>'+esc(person(writer.peer))+'</bdi> to check and save your card before opening your message file.</p>'+
       button('write-first','Write a message','secondary'):button('receive','Open their card','link','arrive')));
   if(writer)bindWriter(writer.peer);
   focusMeeting();
@@ -7047,6 +7050,10 @@ async function dispatch(action,key,review){
     case 'exchange':return exchange();
     case 'card':return myCard(false,review);
     case 'card-link':return myCard(true,review);
+    case 'first-live':
+      if(DESKTOP||!sameWriter(review)||reviews.get(dialog.querySelector('[data-act=first-live]'))!==review)return;
+      if(!canStartFromCard(review.peer))throw Error('Check your conversation and choose how to connect again.');
+      return together(review.peer,'',false,true);
     case 'write-first':
       if(!sameWriter(review)||reviews.get(dialog.querySelector('[data-act=write-first]'))!==review)return;
       closeSheet();$('write').focus();return;
@@ -7058,11 +7065,11 @@ async function dispatch(action,key,review){
       const c=await book.add(review.peer);
       if(!valid())return;
       showBook();showThread(book.room(c.id,'chat').id);
-      sheet('Contact saved','<p class="break">You saved <bdi>'+esc(person(c.id))+'</bdi>. Send your card back so they can check your code and save you too.</p>'+
+      sheet('Contact saved','<p class="break">You saved <bdi>'+esc(person(c.id))+'</bdi>. If they don’t have your card yet, send it privately so they can check your code.</p>'+
         (offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
         button('card','Share my card',offersCardLink()?'secondary':'primary','share')+
-        '<p class="sub">For a live chat, both choose <b>Connect together</b> on the same Wi-Fi.'+
-        (relayAvailable()?' Far away? Both choose <b>Connect together → Connect via this site</b>.':'')+'</p>'+
+        talkAfterSaving(c.id)+
+        '<p class="sub">On the same Wi-Fi, open your chat and both choose <b>Connect together</b>.</p>'+
         '<p class="sub">At different times, write a message, press <b>Send</b> to save it here, then open <b>More ways</b> to share it privately.</p>'+
         button('close','Done','link'));
       bindWriter(c.id);

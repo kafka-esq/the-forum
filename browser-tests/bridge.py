@@ -27,7 +27,7 @@ ui = import_module('peer-help')
 SHEET = ui.SHEET
 
 
-def add(page, card):
+def add(page, card, *, keep_open=False):
     text, check = card
     ui.plus(page)
     first.enter(page, SHEET % 'receive')
@@ -37,8 +37,11 @@ def add(page, card):
     assert page.locator('#sheet .pair-code').inner_text() == check
     first.enter(page, SHEET % 'add-card')
     expect(page.locator('#sheet-title')).to_have_text('Contact saved')
-    first.enter(page, SHEET % 'close')
-    expect(page.locator(ui.OFF)).to_be_visible()
+    if keep_open:
+        expect(page.locator(SHEET % 'first-live')).to_have_text('Connect via this site')
+    else:
+        first.enter(page, SHEET % 'close')
+        expect(page.locator(ui.OFF)).to_be_visible()
     return page.locator(groups.CURRENT).get_attribute('data-key')
 
 
@@ -65,13 +68,23 @@ def check(host, ash, mira, static, kiran=None):
             first.register(kiran, 'Kiran')
             third = groups.pair(host, kiran, static)
         river, remote = ui.card(host), ui.card(mira)
-        room = add(host, remote)
-        assert add(mira, river) == room
+        room = add(host, remote, keep_open=kiran is None)
+        assert add(mira, river, keep_open=kiran is None) == room
         assert not any(observed)
         host.wait_for_function('Date.now() % 300000 < 294000')
-        for page in host, mira:
-            first.enter(page, ui.OFF)
-            first.enter(page, relay.VIA)
+        if kiran:
+            for page in host, mira:
+                first.enter(page, ui.OFF)
+                first.enter(page, relay.VIA)
+        else:
+            # River's existing direct link to Ash stays open while River
+            # and Mira choose the site separately on their saved cards.
+            with host.expect_request(site + 'relay'):
+                first.enter(host, SHEET % 'first-live')
+            expect(host.locator('#relay-wait')).to_be_visible()
+            expect(mira.locator('#sheet-title')).to_have_text('Contact saved')
+            assert not observed[1] and not observed[2]
+            first.enter(mira, SHEET % 'first-live')
         meet.approve(host, mira, room, None, lambda: None)
         for page in host, mira:
             expect(page.locator('#audience')).to_contain_text('Via this site')
@@ -81,6 +94,10 @@ def check(host, ash, mira, static, kiran=None):
             add(kiran, local)
         assert add(ash, remote) == target
         assert len({direct, room, target}) == 3
+        if not kiran:
+            for page in ash, mira:
+                expect(page.locator(ui.ROUTE)).to_have_count(0)
+            print('PASS both people chose the site from their cards without volunteering River')
         print('PASS independent origins, direct and site links, separate saved cards')
 
         # The helper can withdraw while one caller waits and the other is

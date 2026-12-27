@@ -185,6 +185,10 @@ async function dispatch(action,key,review){
     case 'exchange':return exchange();
     case 'card':return myCard(false,review);
     case 'card-link':return myCard(true,review);
+    case 'first-live':
+      if(DESKTOP||!sameWriter(review)||reviews.get(dialog.querySelector('[data-act=first-live]'))!==review)return;
+      if(!canStartFromCard(review.peer))throw Error('Check your conversation and choose how to connect again.');
+      return together(review.peer,'',false,true);
     case 'write-first':
       if(!sameWriter(review)||reviews.get(dialog.querySelector('[data-act=write-first]'))!==review)return;
       closeSheet();$('write').focus();return;
@@ -196,11 +200,11 @@ async function dispatch(action,key,review){
       const c=await book.add(review.peer);
       if(!valid())return;
       showBook();showThread(book.room(c.id,'chat').id);
-      sheet('Contact saved','<p class="break">You saved <bdi>'+esc(person(c.id))+'</bdi>. Send your card back so they can check your code and save you too.</p>'+
+      sheet('Contact saved','<p class="break">You saved <bdi>'+esc(person(c.id))+'</bdi>. If they don’t have your card yet, send it privately so they can check your code.</p>'+
         (offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
         button('card','Share my card',offersCardLink()?'secondary':'primary','share')+
-        '<p class="sub">For a live chat, both choose <b>Connect together</b> on the same Wi-Fi.'+
-        (relayAvailable()?' Far away? Both choose <b>Connect together → Connect via this site</b>.':'')+'</p>'+
+        talkAfterSaving(c.id)+
+        '<p class="sub">On the same Wi-Fi, open your chat and both choose <b>Connect together</b>.</p>'+
         '<p class="sub">At different times, write a message, press <b>Send</b> to save it here, then open <b>More ways</b> to share it privately.</p>'+
         button('close','Done','link'));
       bindWriter(c.id);

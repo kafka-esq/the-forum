@@ -2,7 +2,7 @@
 
 Ash can reach River on a local network. Mira can reach River through a site. Ash and Mira cannot reach one another directly. River can offer to carry their conversation.
 
-**Browser experiment on the trial/peer-help branch.** This is a private test using fictional names and sample messages. The regular 2.22.3 downloads, the desktop peer and the Python terminal do not provide this option. Use a separate browser profile for each test person. Keep this version away from real conversations.
+**Browser experiment on the trial/peer-help branch.** This is a private test using fictional names and sample messages. The regular downloads, the desktop peer and the Python terminal do not provide this option. Use a separate browser profile for each test person. Keep this version away from real conversations.
 
 **If neither person has a connection to the volunteer**, try [guest invitations between two private sites](guest.md). Each person stays on their own trusted site. The volunteer opens the separate **Help-Two-People** window in the trial portable kit on a computer with Node.js 24. The browser-only steps below use existing conversations.
 
@@ -11,7 +11,8 @@ Ash can reach River on a local network. Mira can reach River through a site. Ash
 Open **+ → Help two people connect**. The first screen counts the private connections you can use in this tab. A saved card lets you open the right chat. Connecting takes an additional choice and approval by both people.
 
 - For someone nearby, choose **Invite someone nearby** or **Open an invitation or card**. Leave the tab open after checking your codes.
-- For a saved contact, open their chat from the list. Both choose **Connect together**. If you’re on different networks, you can use **Connect via this site** when your trusted site offers forwarding.
+- If you just exchanged and checked cards on the same trusted site with forwarding enabled, both choose **Connect via this site** on **Contact saved** or below your return card. Compare the new code and both approve. The site can see your network addresses, timing and traffic volume.
+- For a saved contact, open their chat from the list. Both choose **Connect together**. You can still choose **Connect via this site** there.
 - Return to **+ → Help two people connect** after each connection. A reconnecting chat, a group link, an older client or another volunteer’s temporary route cannot count toward the two.
 
 Your friends still need to exchange and verify each other’s cards. You decide whether to offer help. Looking at the list or opening a chat makes no offer.

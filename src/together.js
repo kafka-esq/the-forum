@@ -44,6 +44,23 @@ window.addEventListener('offline',()=>{
 function checkMeetingMember(p,peer){
   return p.scope?book.checkGroupMember(p.scope,p.expected,peer):book.checkSaved(p.expected,peer);
 }
+function meetingAvailable(){
+  return !!document.querySelector('meta[name="forum-meet"][content="1"]')&&
+    window.isSecureContext&&['http:','https:'].includes(location.protocol)&&
+    ['/','/index.html'].includes(location.pathname);
+}
+function canStartFromCard(peer){
+  return mode==='web'&&peer&&!pairing&&!links.has(peer)&&meetingAvailable()&&relayAvailable();
+}
+function talkAfterSaving(peer){
+  if(!canStartFromCard(peer))return '';
+  return '<div class="stack tight"><p id="first-live-note" class="break">Once you and <bdi>'+esc(person(peer))+
+    '</bdi> have saved each other’s cards, both choose this on <bdi>'+esc(location.host)+'</bdi> at the same time.</p>'+
+    '<p class="sub" id="first-live-privacy">The site sees both network addresses, timing and traffic volume. '+
+    'Your encrypted chat and board sync only after you compare a new code and both approve.</p>'+
+    '<button type="button" data-act="first-live" class="secondary" aria-describedby="first-live-note first-live-privacy">'+
+    ic('lock')+'Connect via this site</button></div>';
+}
 async function together(expected,scope='',manual=false,viaSite=false,helper=null){
   if(mode!=='web'||!expected||links.has(linkKey(expected,scope)))return;
   const g=scope?groupById(scope):null;
@@ -93,9 +110,10 @@ async function together(expected,scope='',manual=false,viaSite=false,helper=null
       p.path.signal.addEventListener('abort',()=>helperEnded(p),{once:true});
       return helper.mode==='carry'?startRelay(p):startMeeting(p);
     }
-    if(!manual&&document.querySelector('meta[name="forum-meet"][content="1"]')&&
-        window.isSecureContext&&['http:','https:'].includes(location.protocol)&&
-        ['/','/index.html'].includes(location.pathname)){
+    // A decision to use the current site must never switch to a different
+    // transport or reveal network details through a new direct invitation.
+    if(viaSite&&(!meetingAvailable()||!relayAvailable()))throw Error('Site forwarding is unavailable. Choose another way to connect.');
+    if(!manual&&meetingAvailable()){
       p.pinned=pinned;
       return viaSite&&relayAvailable()?startRelay(p):meetingChoice(p);
     }
