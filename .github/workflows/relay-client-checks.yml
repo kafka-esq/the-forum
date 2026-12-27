@@ -50,7 +50,8 @@ jobs:
           python -Bu browser-tests/setup-storage.py
           python -Bu browser-tests/send-storage.py
           python -Bu browser-tests/late-contact.py
-          python -Bu browser-tests/drafts.py          python -Bu browser-tests/topic-update.py
+          python -Bu browser-tests/drafts.py
+          python -Bu browser-tests/topic-update.py
           python -Bu browser-tests/travel-storage.py
           python -Bu browser-tests/worker-install.py
           python -Bu browser-tests/worker-claim.py
@@ -85,7 +86,9 @@ jobs:
           python -Bu browser-tests/relay-cards.py "$site/web" "$kit"
           python -Bu browser-tests/relay-https.py "$kit" "$site"
           python -Bu browser-tests/relay-terminal.py "$kit" "$site"
-          python -Bu browser-tests/relay-interop.py "$site/web" "$kit"          python -Bu browser-tests/relay-invitations.py "$site/web"          python -Bu browser-tests/relay-membership-interop.py "$site/web" "$kit"
+          python -Bu browser-tests/relay-interop.py "$site/web" "$kit"
+          python -Bu browser-tests/relay-invitations.py "$site/web"
+          python -Bu browser-tests/relay-membership-interop.py "$site/web" "$kit"
           python -Bu browser-tests/device-check.py
           python -Bu browser-tests/relay.py
           python -Bu browser-tests/live-interop.py "$site/web" "$kit"
