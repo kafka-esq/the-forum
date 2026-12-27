@@ -271,6 +271,22 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
  .chatlog{padding-block:8px}
  .statusbar{padding-block:4px}
 }
+@media(max-width:790px){
+ @container (width < 18rem){
+  /* Give the audience its own line, clear of Back and Details. A wide
+     system font can otherwise push Send below the bottom of the screen. */
+  .topline{display:grid;grid-template-columns:44px minmax(0,1fr) auto}
+  .topline button.icon{width:44px;height:44px;padding:4px}
+  .topline button.icon svg{width:28px;height:28px}
+  .topline .fill{display:contents}
+  .topline h2{font-size:1rem}
+  .topline .sub{grid-column:1/-1;grid-row:2;line-height:1.3;margin:0;padding-inline:6px}
+  .topline .actions{grid-row:1;grid-column:3}
+  .statusbar .ways button{padding-block:4px}
+  .composebox textarea{line-height:1.2}
+  .composebox .go svg{width:28px;height:28px}
+ }
+}
 </style></head>
 <body>
 <template id="art"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A footbridge across a river leading to a lit cottage between the pines">

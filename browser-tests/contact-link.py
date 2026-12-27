@@ -227,18 +227,28 @@ def short_window(page):
     draft = 'Would Thursday evening work instead? Call me!'
     page.locator('#write').tap()
     page.keyboard.type(draft)
-    page.set_viewport_size({'width': 320, 'height': 500})
-    page.wait_for_function("innerHeight === 500")
     # A tap or click can scroll an obscured button into view. Check the
-    # actual bounds in the reduced window before attempting any action.
+    # actual bounds before each action, including with wider glyphs.
     send = page.locator('#deliver')
     expect(send).to_be_enabled()
-    assert send.evaluate("""button => {
-        const r = button.getBoundingClientRect();
-        return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
-            [r.top + 6, r.bottom - 6].every(y => button.contains(document.elementFromPoint(r.x+r.width/2, y)));
-    }""")
-    assert page.locator('#log').evaluate('log => log.clientHeight >= 90')
+    for height in (500, 460):
+        page.set_viewport_size({'width': 320, 'height': height})
+        page.wait_for_function("expected => innerHeight === expected", arg=height)
+        for font in ('', 'DejaVu Sans, monospace', 'monospace'):
+            page.evaluate("family => document.documentElement.style.fontFamily=family", font)
+            geometry = send.evaluate("""async button => {
+                await document.fonts.ready;
+                await new Promise(requestAnimationFrame);
+                const r = button.getBoundingClientRect();
+                return {top:r.top, bottom:r.bottom, left:r.left, right:r.right,
+                    history:document.getElementById('log').clientHeight,
+                    reachable:[r.top + 6, r.bottom - 6].every(y =>
+                        button.contains(document.elementFromPoint(r.x+r.width/2, y)))};
+            }""")
+            assert (geometry['top'] >= 0 and geometry['bottom'] <= height and geometry['left'] >= 0
+                    and geometry['right'] <= 320 and geometry['reachable'] and geometry['history'] >= 90), (
+                        height, font, geometry)
+    page.evaluate("document.documentElement.style.removeProperty('font-family')")
     send.tap()
     expect(page.locator('#messages')).to_contain_text(draft)
     expect(page.locator('#write')).to_have_value('')
