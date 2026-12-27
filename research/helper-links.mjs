@@ -176,10 +176,15 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
         return;
       }
       const used = gate.info();
-      if (used.closed || pending.expired() || state.clock.expired() || !links.every(active)) return stop();
+      // A fresh site link needs four hello/open packets, two receipts
+      // and at least two padded READY batches. Refuse a ticket that
+      // cannot cover even this minimum under the volunteer row tariff.
+      const requests = 512-used.requests, bytes = 4194304-used.bytes;
+      if (used.closed || pending.expired() || state.clock.expired() || !links.every(active) ||
+          requests < 8 || bytes < 6*338 + 2*936) return stop();
       // Retire all old slots, codecs and pending traffic before issuing a
       // fresh ticket. Only the remaining request and byte budgets transfer.
-      Object.assign(plan,{round:2, previous:lease, bytes:4194304-used.bytes, requests:512-used.requests});
+      Object.assign(plan,{round:2, previous:lease, bytes, requests});
       stop(null,true);
       try { serve(links,mode,false,plan); }
       catch { for (const leg of links) send(leg,stopFrame(lease)); }
@@ -319,7 +324,19 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
     // loop. Bound new offers per connection, never withdrawals or replies.
     const now = performance.now();
     arm.arrivals = arm.arrivals.filter(t => now - t < 60000);
-    if (arm.arrivals.length >= 6 || arm.arrivals.filter(t => now - t < 5000).length >= 3) return;
+    // Suspension can compress several well-spaced sends. Reserve room
+    // for both tickets locally. No other offer can consume that slot
+    // while this link holds the original invitation or its active use.
+    const count = again ? 2 : 1;
+    if (arm.arrivals.length + count > 6 || arm.arrivals.filter(t => now - t < 5000).length + count > 3) {
+      // Cancel an unusable two-turn offer on both sides without
+      // reporting the reason or answering a flood packet for packet.
+      if (again && (arm.busy === undefined || now - arm.busy >= 5000)) {
+        arm.busy = now;
+        send(link,stopFrame(lease));
+      }
+      return;
+    }
     arm.arrivals.push(now);
     const left = prior?.clock.left();
     if (next) {

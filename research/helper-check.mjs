@@ -379,15 +379,52 @@ test('two rounds share the original deadline even across a sleeping tab',async t
 });
 
 test('returning cannot buy additional byte or request allowance',async t=>{
-  for (const [size,count] of [[65576,11],[72,255]]) {
+  for (const [size,count] of [[65576,11],[72,252]]) {
     const {h,x,y,start}=await reserve(t);
     for (let i=1;i<count;i++) await Promise.all([ask(x,0,i,size),ask(y,1,i,size)]);
     x.requestAgain();
     y.requestAgain();
     const [u,v]=start();
-    await Promise.all([ask(u,0,2,size),ask(v,1,2,size)]);
-    await assert.rejects(Promise.all([ask(u,0,3,size),ask(v,1,3,size)]));
+    for (let j=0;j<(size===72?4:1);j++)
+      await Promise.all([ask(u,0,j,size),ask(v,1,j,size)]);
+    await assert.rejects(Promise.all([ask(u,0,4,size),ask(v,1,4,size)]));
     assert.equal(h.hosting(),null);
+  }
+});
+
+test('compressed offers after sleep cannot strand an accepted return at the arrival limit',async t=>{
+  const clock=t.mock.method(performance,'now',()=>0);
+  const {h,a,b,outgoing,take}=setup(t,undefined,[true,true,true,true]);
+  const queue=[];
+  take[0]=(packet,deliver)=>{ queue.push(deliver); return true; };
+  h.offer(outgoing,'carry').stop();
+  h.offer(outgoing,'carry').stop();
+  clock.mock.mockImplementation(()=>6000);
+  h.repeat(outgoing);
+  take[0]=null;
+  for (const deliver of queue) deliver();
+  assert.deepEqual(a.offers(),[]);
+  assert.deepEqual(b.offers(),[]);
+  assert.equal(h.hosting(),null);
+  clock.mock.mockImplementation(()=>12000);
+  h.repeat(outgoing);
+  const x=a.use(a.offers()[0],text(2)), y=b.use(b.offers()[0],text(1));
+  await Promise.all([ask(x,0,1),ask(y,1,1)]);
+  x.requestAgain();
+  y.requestAgain();
+  assert.ok(a.offers()[0].last && b.offers()[0].last);
+});
+
+test('a remainder below the opening cost cannot advertise a second connection',async t=>{
+  for (const bytes of [false,true]) {
+    const {x,y,h,wires}=await reserve(t);
+    const sizes=bytes ? [...Array(11).fill(65576),64296] : Array(253).fill(72);
+    for (const n of sizes) await Promise.all([ask(x,0,2,n),ask(y,1,2,n)]);
+    x.requestAgain();
+    y.requestAgain();
+    assert.equal(h.hosting(),null);
+    assert.ok(x.signal.aborted && y.signal.aborted);
+    assert.ok(!wires.some(w=>w.frame.type==='HELPNEXT'));
   }
 });
 
