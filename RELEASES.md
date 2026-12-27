@@ -34,6 +34,20 @@ The [hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52137936
 
 Local Chromium checks switched from the regular build to the volunteer build and back in separate runs on disposable test origins. The [profile test](browser-tests/profile-upgrade.py) checked interrupted installs, drafts, contact identities and encrypted restore. In a separate group exercise, we adapted the group case in [the earlier migration test](browser-tests/web-upgrade.py) for identical icons and existing copy reports. Two guests retained their offline edits, reconnected without their organizer and saw each other’s replies. Keep using separate disposable profiles for these experiments.
 
+### A volunteer outside your contacts · Separate trial
+
+Two friends on different trusted sites can try [guest invitations](https://github.com/kafka-esq/the-forum/blob/167fe75807037eb7753e0c04266d2f4824f5a921/research/guest.md). The friends must already have verified each other’s cards. Each site must offer relay service. A volunteer who can reach both sites starts a terminal program and privately gives each friend a different ticket. Neither friend needs to save the volunteer or share a chat with them.
+
+Each person checks a code with the volunteer. The two friends then compare a separate code with one another before syncing chat or board posts. The volunteer knows who asked and can see timing and traffic volume. Each site sees network addresses. Setup expires after five minutes. Carrying lasts up to five minutes with a 4 MiB forwarding budget plus overhead. Anyone can stop. Ordinary use never advertises a device or consents to forwarding.
+
+The [hosted trial](https://github.com/kafka-esq/the-forum/actions/runs/52142390684) passed 91 routing checks, 222 general JavaScript tests and 114 Python tests. All three trial archives matched a clean local rebuild. The browser checks used two Chromium profiles and a Firefox–WebKit pair with WebRTC disabled. Preparing a reply made no relay request. Going offline retired the pending reply. The [load test](https://github.com/kafka-esq/the-forum/blob/167fe75807037eb7753e0c04266d2f4824f5a921/research/guest-load.mjs) sent 128 synthetic payloads across 64 pairs on two loopback sites. The last eight routes lost a site. Both relay queues cleared after each wave.
+
+We also tried three separate local runs with a delay around each browser’s relay request. Two consecutive chat messages, each sent after the previous one appeared, took 1.83 seconds with no added delay, 5.15 seconds with 125–175 ms added before and after each request, and 8.75 seconds with 275–325 ms added at both points. Those single runs include typing through automation, rendering and delivery. The board reply arrived in all three runs. These are observations on one computer. Latency on real networks remains an open question.
+
+In a separate local Chromium run we killed the volunteer process without sending a stop notice. Both browsers showed the loss within 20.1 seconds. After quitting and reopening offline, then online, both profiles retained six posts and only the original contact. Neither retried the old guest connection. Detection time will vary by connection.
+
+The regular 2.22.3 downloads are unchanged. This experiment still needs a private way to exchange invitations, an operator comfortable with a terminal and two reachable services. It has no public directory or automatic route through strangers. Real networks, physical phones, independent review and unaided use still need testing.
+
 ### Measuring long boards · Local experiment only
 
 An in-memory rendering experiment used the [practice benchmark](https://github.com/kafka-esq/the-forum/blob/16569049ad441700e2b235858b49e2e1473e90d3/browser-tests/long-history.py) with Chromium 143 at 390 × 844 and 2,000 synthetic posts per room. One page used the trial build unchanged. A second page applied `content-visibility: auto` and `contain-intrinsic-block-size: auto 33rem` to `#messages > .topic`. We alternated which page went first, ran one warm-up and recorded medians across six rounds.
