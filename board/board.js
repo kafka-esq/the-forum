@@ -35,6 +35,23 @@ if($('demo')){
 function start(){
   let pass='',room='',identity,displayName='',profileStored=false;
   let count=0,visible=20,restricted=false,open=false,replyTo=null,busy=false,processing=false,refreshNeeded=false;
+  // A reader can request a reply target, never supply text or authorize a write.
+  // Drop the fragment before loading the board. An invalid target must not
+  // leave an unrelated board or a top-level composer open by accident.
+  const returning=location.hash.startsWith('#reply');
+  let destination=returning&&/^#reply=(board-[\w-]{32})\.([\w-]{43})$/.exec(location.hash);
+  if(returning){
+    const clean=new URL(location.href);
+    clean.hash='';
+    history.replaceState(null,'',clean);
+  }
+  function unavailable(reason){
+    destination=null;
+    $('loading').hidden=$('retry').hidden=true;
+    error(reason);
+    $('visit').hidden=false;
+    $('visit').onclick=()=>location.reload();
+  }
   const invitedDrafts=new Set();
   const byId=new Map(),threads=new Map(),expanded=new Set(),drafts=new Map(),names=new Map();
   const utf8=new TextEncoder();
@@ -66,10 +83,10 @@ function start(){
     node('p','This site stores posts in readable form. Nothing from your private groups is connected here.'),
     node('p','Your name and a signing key for this board stay in this browser if storage is available. On shared devices, use a private window. Clearing browser data loses your identity.'),
     node('p','Your browser checks the signature on every post and name. Select a name to compare public keys. Different people can use the same name.'));
-  function publicKey(key){
-    const code=node('code',key);
-    const copy=button('Copy public key',async()=>{
-      try{await navigator.clipboard.writeText(key);copy.textContent='Copied';}
+  function copyable(value,label){
+    const code=node('code',value);
+    const copy=button(label,async()=>{
+      try{await navigator.clipboard.writeText(value);copy.textContent='Copied';}
       catch{
         getSelection().selectAllChildren(code);
         copy.textContent='Selected · copy manually';
@@ -77,6 +94,11 @@ function start(){
     });
     return [code,copy];
   }
+  const publicKey=key=>copyable(key,'Copy public key');
+  $('follow').onclick=()=>dialog('Follow this board',
+    node('p','Copy this address. In The Forum, open Website boards, choose Follow a board and paste it there.'),
+    ...copyable(location.origin,'Copy board address'),
+    node('p','This is a public board. Return here to write a reply with your board profile.'));
   function restore(){
     try{
       const data=JSON.parse(localStorage.getItem(keyName())||'null');
@@ -143,7 +165,8 @@ function start(){
         signal:abort.signal,credentials:'omit',cache:'no-store',redirect:'error'});
       const data=await r.json();
       if(!r.ok)throw Object.assign(Error(data.error||'Request failed.'),{status:r.status});
-      return data;
+      // Keep the existing /posts JSON fields compatible with other readers.
+      return body?data:{...data,follow:r.headers.get('X-Forum-Follow')==='yes'};
     }finally{clearTimeout(timeout);}
   }
   async function check(row){
@@ -163,10 +186,6 @@ function start(){
       restore();profile();
       $('title').textContent=document.title=String(data.title||'Discussion');
     }
-    open=data.publicAccess===true;
-    if(open)pass='';
-    restricted=data.restricted===true;
-    $('leave').hidden=open;$('restricted').hidden=!restricted;
     // Commit a page only after verifying all signatures and parent links.
     const items=await Promise.all(data.posts.map(check)),seen=new Set();
     for(const {event:{id,parent}} of items){
@@ -195,11 +214,24 @@ function start(){
       let data;
       do{
         data=await request('/posts?after='+count);
+        if(destination){
+          if(data.room!==destination[1])return unavailable('This link points to a different board. No reply was started.');
+          if(!data.follow||data.publicAccess!==true)
+            return unavailable('This board no longer accepts links from readers. Open the board to check the discussion.');
+        }
         await addPage(data);
       }while(count<data.total);
+      if(destination&&!byId.has(destination[2]))return unavailable('The linked post is missing from this board. No reply was started.');
+      // Commit the policy and its visible notice together. A failed page
+      // must never leave a private label on a public composer.
+      open=data.publicAccess===true;
+      if(open)pass='';
+      restricted=data.restricted===true;
+      $('leave').hidden=open;$('restricted').hidden=!restricted;
       const opening=$('room').hidden;
       $('welcome').hidden=$('retry').hidden=true;
       $('room').hidden=false;
+      $('follow').hidden=!open||!data.follow;
       error();
       // Reading permissions can change without a new post. Keep the notice
       // attached to the composer even when it moves under a reply.
@@ -207,10 +239,16 @@ function start(){
       const audience=open?'Public board. Anyone can read your post, including the site operator.':
         'The site operator and anyone with the board code can read your post.';
       if($('audience').textContent!==audience)$('audience').textContent=audience;
-      if(opening||before!==count||!count)render();
+      if(destination){
+        const parent=destination[2];
+        destination=null;
+        respond(parent);
+      }else if(opening||before!==count||!count)render();
       if(manual)$('updates').textContent=before===count?'Up to date.':'New posts loaded.';
     }catch(e){
+      $('follow').hidden=true;
       if(e.status===401){
+        if(destination)return unavailable('This board requires an invitation code. No reply was started.');
         const bad=!!pass;
         pass='';
         $('room').hidden=true;$('welcome').hidden=false;
@@ -320,10 +358,13 @@ function start(){
     replyTo=parent;
     $('message').value=drafts.get(parent)||'';
     $('replying').hidden=!parent;
+    $('message').setAttribute('aria-describedby',parent?'target audience':'audience');
     $('message').placeholder=parent?'Write a reply…':'Start a conversation…';
     $('send').textContent=parent?'Reply':'Post';
     $('target').textContent=parent?'Replying to '+byId.get(parent).name:'';
-    $(parent?'reply-'+parent:'top').append($('composer'));
+    // A link can name a collapsed reply in a topic outside the first page.
+    if(parent&&!$('reply-'+parent))render();
+    else $(parent?'reply-'+parent:'top').append($('composer'));
     problem();changed();$('message').focus();
   }
   function changed(){
@@ -396,6 +437,7 @@ function start(){
       else await refresh();
     }
   };
+  if(returning&&!destination)return unavailable('This reply link is incomplete. Return to the discussion and try again.');
   refresh();
   setInterval(()=>{if(!document.hidden&&!processing&&!$('room').hidden&&!replyTo)refresh();},15000);
 }

@@ -1,4 +1,5 @@
-"""Pass extracted 2.10.0 and 2.11.0 website web/ directories, in that order.
+"""Pass extracted older and newer website web/ directories, in that order.
+Supports 2.10 to 2.11 and 2.11 to 2.12.
 
 Exercise an interrupted upgrade, retry and first encrypted backup of an
 existing profile. Restore into an empty, separately cached browser offline.
@@ -151,20 +152,27 @@ def check(web, browser, old, new):
     previous.offline_icons(a, prior)
     assert snapshot(a, chat, board) == before
     settings(a)
-    expect(a.locator('#sheet [data-act=travel-backup]')).to_have_count(0)
+    expect(a.locator('#sheet #remember-drafts')).to_have_count(0)
+    has_backup = a.locator('#sheet [data-act=travel-backup]').count()
+    assert has_backup in (0, 1)
     first.enter(a, '#dismiss')
-    print('PASS interrupted installation kept 2.10.0 usable offline with original identity, chat, board and pending post')
+    print('PASS interrupted installation kept the previous version usable offline with original identity, chat, board and pending post')
 
     a.context.set_offline(False)
     web.sites['profile'] = (release, False)
     previous.upgrade_and_open_offline(a, base, old_key, new_key)
     previous.offline_icons(a, release)
     assert snapshot(a, chat, board) == before
+    settings(a)
+    expect(a.locator('#sheet [data-act=travel-backup]')).to_have_count(1)
+    if has_backup:
+        expect(a.locator('#sheet #remember-drafts')).not_to_be_checked()
+    first.enter(a, '#dismiss')
     with TemporaryDirectory() as folder:
         path = Path(folder)/'snapshot.forum'
         secret = backup(a, path)
         a.context.close()
-        print('PASS same-origin 2.11.0 upgrade preserved copy reports and produced an encrypted backup offline')
+        print('PASS same-origin upgrade preserved copy reports and produced an encrypted backup offline')
         fresh = restore(browser, base, release, errors, path, secret)
     # Copy reports belong to the old installation. A restored browser must
     # not imply it has heard from the other peer since the move.

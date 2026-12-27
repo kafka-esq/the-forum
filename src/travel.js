@@ -170,7 +170,7 @@ function createProfileTransfer({run,transact,refresh,broadcast,encode,decode,sha
   }
   // Prepare fresh local storage before opening a transaction. A failed
   // quota check, competing tab or late cancellation must leave no half user.
-  async function install(plan,stillCurrent){
+  async function install(plan,stillCurrent,onSaved){
     const {device,contacts,events,groups,routes,lastTime}=plan;
     const key=nacl.randomBytes(32),rows=[],journal=[];
     function seal(value){
@@ -206,7 +206,9 @@ function createProfileTransfer({run,transact,refresh,broadcast,encode,decode,sha
       });
     }finally{installing=null;}
     broadcast();
-    await refresh();
+    // The transaction is durable even if reading it back fails. Retire
+    // the empty-profile UI before starting that separate, fallible step.
+    try{onSaved?.();}finally{await refresh();}
     return current();
   }
   let review,epoch=0,installing;
@@ -236,7 +238,7 @@ function createProfileTransfer({run,transact,refresh,broadcast,encode,decode,sha
       return info;
     });
   }
-  function restoreProfile(input,key,info){
+  function restoreProfile(input,key,info,onSaved){
     const prior=review;
     cancelProfileReview();
     const token=epoch;
@@ -248,7 +250,7 @@ function createProfileTransfer({run,transact,refresh,broadcast,encode,decode,sha
       if(!stillCurrent()||prior.digest!==await postDigest(bytes))throw stale();
       const plan=await read(bytes,key);
       if(!stillCurrent())throw stale();
-      return install(plan,stillCurrent);
+      return install(plan,stillCurrent,onSaved);
     });
   }
   return {backupProfile:()=>run(snapshot),reviewProfile,restoreProfile,cancelProfileReview};

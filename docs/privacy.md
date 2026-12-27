@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.11.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.12.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -22,6 +22,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## What changed in 2.12
+
+**Unfinished messages.** The standalone browser can remember drafts on this device after you opt in under Settings. It seals each draft with the local profile key and stores it separately from posted messages. The key is available to the same browser profile. No draft enters profile backups, file exchanges or peer sync. An interrupted write can lose the latest typing. A saved draft is cleared with a matching successful local post, on leaving the room, or when you turn the setting off. Text may remain visible in an open tab.
+
+**Public websites.** [Website boards](website-boards.md) keeps a separate readable subscription list and public posts on the device, including before registration. Opening a saved list and searching it work offline. Preview and Refresh make direct site requests. The sites may see an IP address, the app origin, timing and a cursor. Choosing Reply opens the original website, where its own storage and posting rules apply. Removing a board cannot undo past network requests or recall downloaded copies.
 
 ## What changed in 2.11
 

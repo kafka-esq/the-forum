@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Device check · The Forum 2.12</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:light dark;--page:#f3f5f2;--paper:#fff;--ink:#182f2b;--dim:#536964;--line:#d3dfda;--edge:#73877f;--accent:#265895;--tint:#e4effa;--bad:#8f401d;--warm:#fff0db}
+@media(prefers-color-scheme:dark){:root{--page:#101918;--paper:#172320;--ink:#f3f8f4;--dim:#b3c3bd;--line:#33443f;--edge:#82958f;--accent:#a9d1ff;--tint:#203855;--bad:#ffd0a4;--warm:#432d20}}
+body{margin:0;background:var(--page);color:var(--ink);font:1rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
+main{width:min(49rem,100%);margin:auto;padding:1.2rem clamp(.85rem,4vw,2rem) 3rem}
+header,.actions,.stats{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+header{justify-content:space-between;font-weight:650}
+svg{height:1.22em;width:1.85em;color:var(--accent);vertical-align:middle;margin-right:.55rem}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+h1{font-size:clamp(1.85rem,5vw,2.45rem);margin-top:.8rem}
+h2{font-size:1.45rem}h3{font-size:1.1rem}
+p,small{color:var(--dim)}small{font-size:.91rem}
+.stack{display:grid;gap:1rem}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:1.15rem;padding:clamp(.9rem,3vw,1.45rem)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.75rem}
+fieldset{margin:0;padding:0;border:0}
+legend{font-weight:700;padding:0;margin-bottom:.55rem}
+label{display:grid;gap:.3rem;font-weight:600}
+.check{display:flex;gap:.7rem;align-items:flex-start;padding:.38rem 0;cursor:pointer}
+input[type=checkbox]{width:1.27rem;height:1.27rem;flex:none;accent-color:var(--accent);margin:.1rem 0}
+select,button{padding:.65rem .8rem;font:inherit;color:var(--ink);min-height:46px;border-radius:.78rem;cursor:pointer}
+select{width:100%;background:var(--paper);border:1px solid var(--edge);font-weight:400}
+button{border:1px solid transparent;background:var(--tint);color:var(--accent);font-weight:650}
+.primary{color:#fff;background:#285e9e}
+button:hover:not(:disabled){filter:brightness(1.07)}
+button:disabled,select:disabled{opacity:.61;cursor:default}
+:focus-visible{outline:3px solid #ca8032;outline-offset:3px}
+.note,#error{padding:.8rem 1rem;background:var(--warm);color:var(--bad);border-radius:.8rem}
+.stats{gap:.5rem;color:var(--accent);font-weight:650;font-size:.92rem}
+.stats span{background:var(--tint);padding:.3rem .62rem;border-radius:.6rem}
+.rule{border-top:1px solid var(--line);padding-top:.9rem}
+nav{display:flex;flex-wrap:wrap;gap:.35rem}
+nav button{font-size:.93rem;padding:.45rem .65rem;background:transparent;color:var(--ink)}
+nav [aria-current=step]{color:var(--accent);background:var(--tint)}
+.result{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
+.result strong{text-align:end;font-size:.95rem}
+[data-state=failed]{color:var(--bad)}
+[hidden]{display:none!important}
+@media(max-width:28rem){.actions>*{width:100%}.result{display:block}.result strong{display:block;text-align:start}}
+@media(forced-colors:active){button{border-color:ButtonText}nav [aria-current=step]{text-decoration:underline}}
+</style>
+</head>
+<body>
+<main class="stack">
+<header><span><svg aria-hidden="true" viewBox="0 0 48 32" fill="currentColor"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</span><small>2.12.0 · Private beta</small></header>
+<h1 id="title" tabindex="-1">Try it on two devices</h1>
+<noscript>This local worksheet needs JavaScript. Open the saved HTML file in a trusted browser.</noscript>
+<p id="error" role="alert" hidden></p>
+<div id="setup" class="stack">
+<p>Can two friends make a plan, close the app and find each other again? Use this worksheet alongside the web client. It runs offline and sends nothing. It cannot detect devices or verify a report.</p>
+<section class="box stack">
+<h2>Before you begin</h2>
+<p>Ask both people privately. Explain the exercise and what this sheet records. Either person can skip any step or stop without giving a reason. Only use disposable profiles, fictional messages and a trusted private network.</p>
+<p>Keep this sheet on a separate screen. Close or reload it and the answers are lost unless you download them first. An exported file may sync through your downloads folder. Store it privately.</p>
+<label class="check"><input id="consent" type="checkbox" autocomplete="off">Everyone involved agrees to record these choices locally without names, or this is a simulation with no participants.</label>
+</section>
+<fieldset class="stack" disabled id="start">
+<legend>Choose a new check or load your saved work</legend>
+<div class="box stack">
+<label>What are you testing?
+<select id="mode" autocomplete="off"><option value="">Choose a test type</option><option value="physical">Two physical devices</option><option value="simulated">Simulation or mixed setup</option></select></label>
+<small>Use simulation for any emulator, automated trial or two windows on one computer. Do not infer hardware support from a simulation.</small>
+<div id="devices" class="grid"></div>
+<button class="primary" id="begin">Start checks</button>
+</div>
+<div class="box stack">
+<h3>Resume from a file</h3>
+<p>Only use a results JSON from this worksheet. Never select messages, invitations, keys or a profile backup.</p>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<button id="load">Open results file</button>
+</div>
+</fieldset>
+</div>
+<div id="work" hidden class="stack">
+<section class="box stack">
+<h2 id="kind"></h2>
+<p id="pair"></p>
+<p id="imported" hidden>Loaded from a local file. These are unverified responses. Continue only for the same devices and test type.</p>
+<div class="stats" id="totals" role="status" aria-live="polite" aria-atomic="true"></div>
+<small>Each device or pair outcome counts once. Tested includes attempts that failed or needed help. Unavailable and skipped checks remain untested.</small>
+</section>
+<nav id="sections" aria-label="Check sections"></nav>
+<section class="stack" id="steps" aria-labelledby="heading"></section>
+<div id="actions" class="actions"></div>
+<section class="box stack">
+<h3>Keep or discard your answers</h3>
+<p>Review before downloading, including any incomplete steps. This sheet records only listed choices. Device combinations can still identify someone in a small group. There is no upload button.</p>
+<div class="actions"><button id="review">Review results</button><button id="clear">Discard answers</button></div>
+<div id="confirm-clear" class="stack" hidden>
+<p class="note">Discard everything in this tab? Downloaded copies will remain. If someone withdraws, also delete any saved copies you control.</p>
+<div class="actions"><button id="erase">Yes, discard</button><button id="stay">Keep working</button></div>
+</div>
+<p id="notice" role="status"></p>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const labels=['First device','Second device'];
+const versions={
+  Android:['11 or earlier','12–13','14–15','16 or later'],
+  iOS:['16 or earlier','17–18','26 or later'],
+  Linux:['Debian family','Fedora family','Other family'],
+  macOS:['13 or earlier','14–15','26 or later'],
+  Windows:['10 or earlier','11 or later'],Other:[]
+};
+const browsers=['Chrome','Safari','Edge','Firefox','Other','Unspecified'];
+const states={untested:'Not tried',pass:'Passed unaided',help:'Worked with help',failed:'Did not work',blocked:'Unavailable',skipped:'Skipped or stopped'};
+const returning={unknown:'Not checked',both:'Both chose to return',one:'Only one returned',neither:'Neither returned',none:'No new occasion',unclear:'No answer or unsure'};
+const times=['Not measured','Under 5 minutes','5–15 minutes','Over 15 minutes'];
+// Install paths are hints. Test the choice the browser actually offers.
+// support.google.com/chrome/answer/9658361 · support.apple.com/guide/iphone/iphea86e5236/ios
+// support.apple.com/guide/safari/ibrw9e991864/mac
+const install={
+ Android:'In Chrome, open the menu and choose Install or Add to Home screen. Open the new icon.',
+ iOS:'In Safari, use Share → Add to Home Screen. Enable Open as Web App if offered. Launch from that icon.',
+ Linux:'In Chrome or Chromium, look for Install in the address bar or the save and share menu. Open the app from the launcher.',
+ macOS:'In Safari, try Share → Add to Dock. In Chrome look for Install. Reopen the new app from the Dock or Applications.',
+ Windows:'In Edge or Chrome, use the address bar or browser menu to install. Reopen the app from Start.',
+ Other:'Use the browser’s install command if offered. Confirm you can open the new app independently.'
+};
+const groups=[
+ ['Meet','Make a first plan',[
+  ['install','Install the web app','Use the same trusted HTTPS test site on both devices. Open it online in a regular browser. Install before creating a profile. If unavailable, record that and continue in the same browser tab. A bookmark or downloaded HTML is a different path.'],
+  ['first','Start without coaching','Ask “Can you make a plan together and keep it where you can both find it later?” Give no hints about the controls. Before connecting, compare all five code groups privately. Stop if any differ. Mark any help you give.', 'pair'],
+  ['camera','Scan a physical QR code','Use Invite someone → Show QR code. On the other screen, choose I have an invitation and use the camera. Scan the reply in reverse. Score each scanning device. If unavailable, continue privately with text. An image import does not test the camera.', 'camera'],
+  ['chat','Exchange two messages','Review the invitation, return the reply and keep both screens awake. Both compare all five groups before confirming. Send one fictional message each way. Check that each appears once in the intended chat.', 'pair'],
+  ['board','Find the plan again','One person creates a topic in the pair’s Board. The other replies underneath it. After unrelated chat, have each find the topic and identify the audience. Stop if a message reaches the wrong place.']
+ ]],
+ ['Access','Use the controls comfortably',[
+  ['viewport','Read on a small screen','Try portrait and landscape or resize the window. Enlarge text or zoom to 200%. Read a long topic, focus the composer and dismiss it. All controls and messages should remain reachable without sideways scrolling.'],
+  ['keyboard','Use a keyboard','With a keyboard, try Tab, Shift+Tab, Enter and Escape. Open a board, reach a reply, cancel and return. Check that focus is visible, follows the task and never gets trapped.'],
+  ['speech','Use a screen reader','With a willing screen reader user, check heading order, control names, audience and connection announcements. Try a reply and an error. Silence speech and pause observation before handling secrets.']
+ ]],
+ ['Return','Lose a connection and come back',[
+  ['brief','Keep an approved link alive','Keep both apps awake. Briefly interrupt Wi-Fi. During Reconnecting, each writes a different sample post. Restore the same network. Count automatic recovery only if both posts arrive once without another approval. If the link closes, record the interruption here and try a fresh connection below.', 'pair'],
+  ['switch','Change mobile networks','Only with permission and no charges, move a phone from Wi-Fi to another available network and back. A direct session may end. Check that the app shows the change honestly and preserves local posts. Mark unavailable if this would cost money or disrupt someone else.', 'mobile'],
+  ['offline','Force close and reopen offline','Save a post first. Take both devices offline. Fully quit the app, including other tabs, without clearing data. Reopen from the same icon or browser profile. Find the plan, add one sample post each and restart offline again. Check both local histories.'],
+  ['reconnect','Approve a fresh connection','Return both devices to the same trusted Wi-Fi. Open the saved conversation on each and choose Connect together. Exchange the new codes, compare all five groups and confirm on both devices. Check each offline post arrives once and under the expected name.', 'pair']
+ ]],
+ ['Keep','Check continuity and public boards',[
+  ['backup','Check a private backup','Pause observation and screen sharing. In Settings → Back up this profile, save a disposable backup and keep the recovery key separately. Choose Check this backup. Only the owner handles the file and key. Never enter either here.'],
+  ['restore','Try a recovery','Keep the original browser data and close the original app everywhere. Use an empty trusted browser profile on the test device. Before choosing a name, select Restore a profile. Cancel once. Then restore, check identity and posts privately and reconnect. Use one copy only. If you lack a safe empty profile, skip.'],
+  ['web','Read two website boards','Use two operator-approved public sample boards on the private test network. Open Website boards → Follow a board. Preview and confirm each address. Search for a reply. Go offline, reload and find it again. Only public boards that allow following work here.'],
+  ['reply','Return to the source','Go online. Select Reply on board under one comment. Verify the original website, parent and public audience. Only with permission on a disposable test board, post a fictional reply there. Refresh Website boards. It should appear once, only on that board. Otherwise skip.'],
+  ['upgrade','Upgrade without losing the plan','Use a separate prepared 2.11 test profile. Check its backup first. Have the operator update the private site to 2.12 on the same origin. Reopen online, then offline. Compare contacts, chat and board. Keep the old data until verified. Skip if the earlier build is unavailable.']
+ ]]
+];
+const statuses=Object.keys(states),tests=groups.flatMap(g=>g[2]);
+const options=(items,first)=>[...(first?[['',first]]:[]),...items.map(x=>[x,x])];
+function node(tag,text,cls){
+  const e=document.createElement(tag);
+  if(text!==undefined)e.textContent=text;
+  if(cls)e.className=cls;
+  return e;
+}
+function choices(parent,id,title,items){
+  const label=node('label',title),select=node('select');
+  select.id=id;select.autocomplete='off';
+  for(const [value,name] of items)select.add(new Option(name,value));
+  label.append(select);parent.append(label);return select;
+}
+for(let i=0;i<2;i++){
+  const box=node('div',undefined,'stack rule');
+  box.append(node('h3',labels[i]));
+  const os=choices(box,'os'+i,'Platform',options(Object.keys(versions),'Choose platform'));
+  const version=choices(box,'version'+i,'Version or family',options(['Unspecified']));
+  os.onchange=()=>version.replaceChildren(...['Unspecified',...(versions[os.value]||[])].map(v=>new Option(v,v)));
+  const browser=choices(box,'browser'+i,'Browser',options(browsers));
+  browser.value='Unspecified';
+  $('devices').append(box);
+}
+let report;
+function lone(t){return t[3]==='pair';}
+function eligible(r,t,i){
+  if(t[3]==='mobile')return r.mode==='physical'&&['Android','iOS'].includes(r.devices[i].os);
+  return t[3]!=='camera'||r.mode==='physical';
+}
+function member(d,v){return typeof v==='string'&&Object.hasOwn(d,v);}
+function require(ok){if(!ok)throw Error();}
+function exact(o,fields){
+  require(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===fields.length&&fields.every(k=>Object.hasOwn(o,k)));
+}
+// A report has no arbitrary strings, time stamps, files, IDs or notes.
+// Reconstruct the data in a fixed order before reading it into the UI.
+function clean(r){
+  exact(r,['format','build','mode','devices','checks','elapsed','returning']);
+  require(r.format==='forum.device-check.v1'&&r.build==='2.12.0'&&['physical','simulated'].includes(r.mode));
+  require(Array.isArray(r.devices)&&r.devices.length===2);
+  const devices=r.devices.map(d=>{
+    exact(d,['os','version','browser']);
+    require(member(versions,d.os)&&['Unspecified',...versions[d.os]].includes(d.version)&&browsers.includes(d.browser));
+    return {os:d.os,version:d.version,browser:d.browser};
+  });
+  exact(r.checks,tests.map(t=>t[0]));
+  const checks={};
+  for(const t of tests){
+    const values=r.checks[t[0]];
+    require(Array.isArray(values)&&values.length===(lone(t)?1:2));
+    checks[t[0]]=values.map((v,i)=>{
+      require(statuses.includes(v)&&(eligible(r,t,i)||v==='untested'));return v;
+    });
+  }
+  require(times.includes(r.elapsed)&&member(returning,r.returning)&&(r.mode==='physical'||r.returning==='unknown'));
+  return {format:r.format,build:r.build,mode:r.mode,devices,checks,elapsed:r.elapsed,returning:r.returning};
+}
+function summary(){
+  const results=Object.values(report.checks).flat(),n=s=>results.filter(v=>v===s).length;
+  const tried=n('pass')+n('help')+n('failed');
+  $('totals').replaceChildren(...[tried+' tested',n('pass')+' unaided',n('help')+' helped',n('failed')+' failed',
+    (results.length-tried)+' untested'].map(s=>node('span',s)));
+}
+function setAnswer(){
+  summary();
+  if($('allow-save'))$('allow-save').checked=false;
+  if($('save'))$('save').disabled=true;
+}
+function fail(message){
+  const err=$('error');err.hidden=false;err.textContent=message;
+  err.tabIndex=-1;err.focus();
+}
+function render(index){
+  $('error').hidden=true;$('notice').textContent='';$('confirm-clear').hidden=true;
+  const steps=$('steps'),actions=$('actions'),review=index===groups.length;
+  steps.replaceChildren();actions.replaceChildren();$('review').hidden=review||index===groups.length-1;
+  const heading=node('h2',review?'Review your answers':groups[index][1]);
+  heading.id='heading';heading.tabIndex=-1;steps.append(heading);
+  [...$('sections').children].forEach((b,i)=>{
+    if(i===index)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
+  });
+  if(review)reviewAnswers(steps);
+  else for(const t of groups[index][2]){
+    const [id,title,detail]=t,box=node('section',undefined,'box stack'),row=node('div',undefined,'grid');
+    box.append(node('h3',title),node('p',detail));
+    if(id==='install')for(let i=0;i<2;i++){
+      const os=report.devices[i].os;
+      box.append(node('p',labels[i]+' · '+os+' — '+install[os]));
+    }
+    report.checks[id].forEach((value,i)=>{
+      const who=lone(t)?'Pair':labels[i]+' · '+report.devices[i].os;
+      const select=choices(row,id+i,who,Object.entries(states));
+      select.setAttribute('aria-label',title+' · '+who);select.value=value;
+      if(!eligible(report,t,i)){
+        select.disabled=true;select.parentElement.append(node('small','Needs a physical '+(t[3]==='mobile'?'phone':'camera')+'.'));
+      }
+      select.onchange=()=>{report.checks[id][i]=select.value;setAnswer();};
+    });
+    box.append(row);steps.append(box);
+  }
+  function move(name,n){
+    const b=node('button',name);b.type='button';b.onclick=()=>render(n);actions.append(b);return b;
+  }
+  if(index)move('Previous',index-1);
+  if(!review)move(index===groups.length-1?'Review results':'Next section',index+1).className='primary';
+  heading.focus();
+}
+function reviewAnswers(parent){
+  const box=node('div',undefined,'box');
+  for(const t of tests){
+    const row=node('div',undefined,'result');
+    row.append(node('span',t[1]));
+    const result=node('strong',report.checks[t[0]].map((v,i)=>(lone(t)?'Pair':labels[i])+' · '+states[v]).join(' / '));
+    if(report.checks[t[0]].includes('failed'))result.dataset.state='failed';
+    row.append(result);box.append(row);
+  }
+  parent.append(box);
+  const follow=node('section',undefined,'box stack');
+  const time=choices(follow,'elapsed','Time to first two-way message',options(times));
+  time.value=report.elapsed;time.onchange=()=>{report.elapsed=time.value;setAnswer();};
+  if(report.mode==='physical'){
+    follow.append(node('p','Only at an agreed later check-in, ask each person separately if they chose The Forum again on their own. A scheduled test or reminder does not count.'));
+    const outcome=choices(follow,'returning','Voluntary return',Object.entries(returning));
+    outcome.value=report.returning;outcome.onchange=()=>{report.returning=outcome.value;setAnswer();};
+  }
+  follow.append(node('p','This file contains the test type, both platform selections, individual outcomes and the optional choices above. Anyone can edit it. It cannot prove real-device use or adoption.'));
+  const label=node('label',undefined,'check'),allow=node('input');
+  allow.id='allow-save';allow.type='checkbox';allow.autocomplete='off';
+  label.append(allow,'Everyone involved agrees to save these choices locally.');follow.append(label);
+  const save=node('button','Download results JSON','primary');
+  save.id='save';save.disabled=true;allow.onchange=()=>{save.disabled=!allow.checked;};
+  save.onclick=()=>{
+    if(!$('consent').checked||!allow.checked)return;
+    const out=JSON.stringify(clean(report),null,2);
+    const url=URL.createObjectURL(new Blob([out],{type:'application/json'}));
+    const a=node('a');a.download='The-Forum-device-check.json';a.href=url;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    $('notice').textContent='Download requested. Check your private folder before closing the sheet.';
+    allow.checked=false;save.disabled=true;
+  };
+  follow.append(save);parent.append(follow);
+}
+function begin(data,imported){
+  report=clean(data);
+  $('setup').hidden=true;$('work').hidden=false;$('imported').hidden=!imported;
+  $('kind').textContent=report.mode==='physical'?'Physical devices · Self-reported':'Simulation · No physical evidence';
+  $('pair').textContent=report.devices.map((d,i)=>[labels[i],d.os,d.version,d.browser].filter(x=>x!=='Unspecified').join(' · ')).join(' / ');
+  summary();render(0);$('kind').tabIndex=-1;$('kind').focus();
+}
+for(let i=0;i<=groups.length;i++){
+  const tab=node('button',i===groups.length?'Review':groups[i][0]);
+  tab.onclick=()=>render(i);$('sections').append(tab);
+}
+$('consent').onchange=()=>{$('start').disabled=!$('consent').checked;$('error').hidden=true;};
+$('begin').onclick=()=>{
+  if(!$('consent').checked||report)return;
+  const devices=[0,1].map(i=>({os:$('os'+i).value,version:$('version'+i).value,browser:$('browser'+i).value}));
+  if(!$('mode').value||devices.some(d=>!d.os))return fail('Choose a test type and both platforms.');
+  const checks=Object.fromEntries(tests.map(t=>[t[0],Array(lone(t)?1:2).fill('untested')]));
+  begin({format:'forum.device-check.v1',build:'2.12.0',mode:$('mode').value,devices,checks,elapsed:times[0],returning:'unknown'},false);
+};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const file=$('file').files[0];$('file').value='';
+  if(!file||!$('consent').checked||report)return;
+  $('start').disabled=true;
+  try{
+    require(file.size>0&&file.size<=16384&&/\.json$/i.test(file.name));
+    const text=await file.text(),data=clean(JSON.parse(text));
+    require(text===JSON.stringify(data,null,2));
+    if($('consent').checked&&!report)begin(data,true);
+  }catch{fail('Choose an unchanged results JSON saved by this 2.12 worksheet. Nothing was imported.');}
+  finally{$('start').disabled=!$('consent').checked;}
+};
+$('review').onclick=()=>render(groups.length);
+$('clear').onclick=()=>{$('confirm-clear').hidden=false;$('erase').focus();};
+$('stay').onclick=()=>{$('confirm-clear').hidden=true;$('clear').focus();};
+function reset(){
+  report=null;$('work').hidden=true;$('setup').hidden=false;$('steps').replaceChildren();
+  $('kind').textContent=$('pair').textContent=$('totals').textContent=$('notice').textContent='';
+  $('consent').checked=false;$('start').disabled=true;$('mode').value='';
+  for(let i=0;i<2;i++){$('os'+i).value='';$('os'+i).onchange();$('browser'+i).value='Unspecified';}
+  $('error').hidden=true;
+  $('title').focus();
+}
+$('erase').onclick=reset;
+// Returning via browser history must not uncover the previous answers.
+window.addEventListener('pagehide',reset);
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# The Forum 2.11.0 · Private beta
+# The Forum 2.12.0 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -7,6 +7,8 @@
 **In person**, choose **Show QR code**. On the receiving device, choose **Scan QR code** inside The Forum. You can use a camera or choose a saved image. If there are several squares, advance with **Next**. Keep them private. Compare the safety code before accepting.
 
 **Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
+
+For a real-device session, open the [offline worksheet](docs/device-check.html) on a separate screen. Get both participants’ consent. Select actual hardware or simulation accurately. The worksheet never submits a report. Keep exported results private.
 
 ## Two people, two browsers
 
@@ -21,7 +23,7 @@ Each browser profile and origin has a separate identity. Do not clear site data 
 
 ## Optional third person in the browser
 
-Use three 2.11 browser profiles. Keep the two private histories easy to recognize with different sample messages.
+Use three 2.12 browser profiles. Keep the two private histories easy to recognize with different sample messages.
 
 1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
 2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.

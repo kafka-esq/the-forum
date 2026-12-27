@@ -1,7 +1,7 @@
 // A group is a fixed conversation with its own engine, roster, file and
 // journal. It can use a pair connection or a link limited to this room.
 // Array keys in the existing device store keep older clients compatible.
-function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,sign,verify,
+function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,boxSecret,sign,verify,
   peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime,report,clearCopies}){
   const wire=createGroupWire({sign}),entries=new Map();
   let closed=false;
@@ -196,6 +196,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
         const row=e.target.result;
         if((row&&relayEncode(row.nonce))!==prior?.revision)return finish(false);
         // Local leave keeps a replay marker. It cannot retract other copies.
+        if(!state)localDrafts.leave(db,id);
         if(!state&&row?.count){
           clearCopies(db,id);
           db.delete(IDBKeyRange.bound(historyKey(id,1),historyKey(id,row.count)));
@@ -208,7 +209,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     if(saved)broadcast();
     return saved;
   }
-  async function saveEvents(entry,events,contact){
+  async function saveEvents(entry,events,contact,localPost){
     const id=entry.state.id;
     const rows=events.map(event=>({id:event.id,sealed:seal(event)}));
     const added=await transact(['device'],true,(get,finish,guard)=>{
@@ -218,6 +219,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
         if(!head||relayEncode(head.nonce)!==entry.revision)throw stale();
         let count=0;
         if(!rows.length)return finish(0);
+        if(localPost)localDrafts.sent(db,localPost);
         rows.forEach((row,i)=>{
           const key=indexKey(id,row.id);
           db.getKey(key).onsuccess=q=>guard(()=>{
@@ -335,7 +337,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
     if(!inRoom(entry,me().id))throw Error('Wait for everyone to join before posting.');
     if(parent!==null&&!entry.engine.get(parent))throw Error('Choose a topic in this group.');
     const event=await signPost(identity(),id,content,parent,await reserveTime());
-    await saveEvents(entry,[event]);
+    await saveEvents(entry,[event],undefined,event);
     return event;
   }
   const packet='common-room.pocket.group-update.v1';
@@ -391,6 +393,7 @@ function createGroupRooms({run,transact,refresh,me,identity,archive,boxSecret,si
   }
   return {
     stateRange,stateKey,historyKey,indexKey,load,sync,receive,
+    activeRevision:id=>entries.get(id)?.engine?entries.get(id).revision:null,
     close(){closed=true;for(const entry of entries.values())stopDirect(entry);},
     hasEvent:(room,id)=>entries.get(room)?.engine?.get(id),
     canSync:(room,id)=>!!pairLink(inRoom(entries.get(room),id)),

@@ -336,6 +336,12 @@ Room navigation hints in localStorage consist of the last selected room ID and a
 
 Direct sessions require WebRTC, working local UDP routes and often mDNS. Guest Wi-Fi isolation, firewalls, sleeping devices and browser restrictions may block them. Keep both apps awake during sync. For saved contacts try Connect together after an interruption, or use a fresh invitation or an encrypted file. There is no automatic internet traversal, background push or guaranteed delivery. This implementation has received no independent security audit.
 
+### Full shutdown
+
+Quitting ends a live link. Reopen the same installation and browser storage to recover the identity, last room, contacts, posts and any opted-in drafts. A fresh connection still requires mutual confirmation. A sleeping tab, an exited browser, an evicted origin and a lost device are different recovery cases.
+
+The independent browser peer keeps drafts off by default. With consent, store a sealed local record for the owner and exact room with its text and immediate reply target. Check current consent, group state and the previous draft revision in the same transaction as a write. Clear only a matching local draft as part of the successful outgoing post. Disabling storage deletes draft rows. A stale tab cannot restore them with an old consent token. Drafts cannot be sent automatically or included in an exported profile.
+
 ## Reproduce the browser checks
 
 From a Git checkout, install the locked dependency with `npm ci --ignore-scripts`. The portable source bundle already contains it. Use Python with Playwright and a Chromium executable. Set `CHROMIUM` to the executable path or use Playwright’s installed Chromium.
@@ -351,6 +357,9 @@ python3 -B browser-tests/travel.py
 # Use two extracted website builds for the interrupted-upgrade check.
 # python3 -B browser-tests/profile-upgrade.py /path/to/2.10/web /path/to/2.11/web
 python3 -B browser-tests/resume.py
+python3 -B browser-tests/cold-start.py
+python3 -B browser-tests/web-drafts.py
+python3 -B browser-tests/follow.py
 python3 -B browser-tests/return.py
 python3 -B browser-tests/together.py
 python3 -B browser-tests/groups.py

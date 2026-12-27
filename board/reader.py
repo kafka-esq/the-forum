@@ -7,6 +7,8 @@ import json
 import re
 import unicodedata
 import warnings
+from http.client import HTTPException
+from itertools import zip_longest
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -69,7 +71,7 @@ def unique(pairs):
     return data
 
 
-def thread_lines(events, lines):
+def topics(events, lines, *, source=None):
     """Group verified rows without changing their original numbers."""
     heads, latest, children, labels = {}, {}, {}, {}
     for event, line in zip(events, lines):
@@ -78,13 +80,15 @@ def thread_lines(events, lines):
         # the authors' clocks disagree. check() enforces that constraint.
         root = ident if parent is None else heads[parent]
         heads[ident] = root
-        latest[root] = max(latest.get(root, 0), time)
+        # A combined feed ranks each board by the last arrival in each
+        # thread. The single-board reader keeps its original time ordering.
+        latest[root] = len(heads) if source else max(latest.get(root, 0), time)
         labels[ident] = line
         if parent is not None:
             children.setdefault(parent, []).append((time, ident))
 
-    result = []
     for root in sorted(latest, key=lambda key: (-latest[key], key)):
+        result = []
         stack = [(root, 0)]
         while stack:
             ident, depth = stack.pop()
@@ -93,24 +97,39 @@ def thread_lines(events, lines):
             if depth > 8:
                 indent += f'[depth {depth}] '
             result.append(indent + labels[ident])
+            if source:
+                result.append('  Reply on board ' + source + ident)
             for _, child in sorted(children.get(ident, ()), reverse=True):
                 stack.append((child, depth + 1))
-    return result
+        yield result
 
 
-def read(base, room=None, *, threads=False):
+def thread_lines(events, lines):
+    return [line for topic in topics(events, lines) for line in topic]
+
+
+def fetch_rows(base, room, *, feed=False):
     base = origin(base)
     http = build_opener(ProxyHandler({}), NoRedirect())
     headers, seen, lines, events = {}, {}, [], []
+    fields = {'room', 'title', 'posts', 'publicAccess', 'restricted', 'next', 'total'}
+    if feed:
+        fields.add('follow')
+    route = '/feed?after=' if feed else '/posts?after='
+    limit = 2 * 1024 * 1024 if feed else 2_000_000
+    ceiling = None
+    pages = size = 0
     while True:
-        req = Request(base + '/posts?after=' + str(len(seen)), headers=headers)
+        pages += 1
+        require(not feed or pages <= 128)
+        req = Request(base + route + str(len(seen)), headers=headers)
         try:
             with http.open(req, timeout=10) as res:
                 require(res.status == 200 and res.headers.get_content_type() == 'application/json')
-                body = res.read(2_000_001)
+                body = res.read(limit + 1)
         except HTTPError as err:
             err.close()
-            if err.code != 401 or headers or seen:
+            if feed or err.code != 401 or headers or seen:
                 raise
             with warnings.catch_warnings():
                 warnings.simplefilter('error', getpass.GetPassWarning)
@@ -118,9 +137,11 @@ def read(base, room=None, *, threads=False):
             require(re.fullmatch(r'[A-Za-z0-9_-]{24}', code))
             headers['Authorization'] = 'Bearer ' + code
             continue
-        require(len(body) <= 2_000_000)
+        require(len(body) <= limit)
+        size += len(body)
+        require(not feed or size <= 16 * 1024 * 1024)
         page = json.loads(body.decode('utf-8'), object_pairs_hook=unique)
-        require(type(page) is dict and page.keys() == {'room','title','posts','publicAccess','restricted','next','total'})
+        require(type(page) is dict and page.keys() == fields)
         if room is None:
             room = page['room']
         require(isinstance(room, str) and re.fullmatch(r'board-[A-Za-z0-9_-]{32}', room) and page['room'] == room)
@@ -128,25 +149,81 @@ def read(base, room=None, *, threads=False):
         require(type(posts) is list and len(posts) <= 100)
         require(type(page['next']) is int and type(page['total']) is int)
         require(len(seen) + len(posts) == page['next'] <= page['total'] <= 10000)
+        if feed:
+            require(page['follow'] is True and page['publicAccess'] is True)
+            require(type(page['restricted']) is bool)
+            if ceiling is None:
+                # Freeze the first page's total. A busy board can continue to
+                # grow while this reader finishes one bounded snapshot.
+                ceiling, title, restricted = page['total'], page['title'], page['restricted']
+                require(type(title) is str and title.strip() and len(title.encode('utf-16-le')) <= 320)
+                require(all(c.isprintable() or c == '\u200d' for c in title))
+            require(page['total'] >= ceiling and page['title'] == title and page['restricted'] == restricted)
+            posts = posts[:ceiling - len(seen)]
         for row in posts:
             lines.append(check(row, room, seen))
-            if threads:
-                events.append(row['event'])
-        if page['next'] == page['total']:
-            return room, thread_lines(events, lines) if threads else lines
+            events.append(row['event'])
+        if len(seen) == (ceiling if feed else page['total']):
+            return room, lines, events, page['title'], page['restricted'], size
         require(posts)
+
+
+def read(base, room=None, *, threads=False):
+    room, lines, events, *_ = fetch_rows(base, room)
+    return room, thread_lines(events, lines) if threads else lines
+
+
+def feed_origin(value):
+    require(len(value) <= 2048)
+    url = urlsplit(origin(value))
+    default = 443 if url.scheme == 'https' else 80
+    port = f':{url.port}' if url.port and url.port != default else ''
+    return f'{url.scheme}://{url.hostname}{port}'
+
+
+def following(origins, room=None):
+    """Read only explicitly published boards. No credentials, queries or fallback."""
+    require(1 <= len(origins) <= 100)
+    sources = [feed_origin(value) for value in origins]
+    require(len(set(sources)) == len(sources))
+    queues = []
+    total = size = 0
+    for base in sources:
+        pin = room if not queues else None
+        board, lines, events, title, restricted, amount = fetch_rows(base, pin, feed=True)
+        total += len(lines)
+        size += amount
+        require(total <= 20_000 and size <= 32 * 1024 * 1024)
+        label = base + ' · ' + title + (' · Approved writers only' if restricted else '')
+        queues.append((label, topics(events, lines, source=base+'/#reply='+board+'.')))
+
+    # Verify all sources first. Offer one whole topic per board in the order
+    # chosen on the command line, skipping boards that have no more topics.
+    for batch in zip_longest(*(queue for _, queue in queues)):
+        for (label, _), topic in zip(queues, batch):
+            if topic:
+                yield label
+                yield from topic
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('origin', help='Board origin, e.g. http://127.0.0.1:8090')
-    parser.add_argument('--room', help='Expected board ID, checked on every page')
+    parser.add_argument('--room', help='Expected board ID for the first origin, checked on every page')
+    parser.add_argument('--follow', action='append', metavar='ORIGIN',
+                        help='Combine public feeds in thread order. Repeat for more boards. No invitation codes.')
     parser.add_argument('--threads', action='store_true', help='Group replies beneath topics, latest activity first')
     args = parser.parse_args()
     try:
-        board, rows = read(args.origin, args.room, threads=args.threads)
+        if args.follow:
+            for line in following([args.origin, *args.follow], args.room):
+                print(line)
+        else:
+            board, rows = read(args.origin, args.room, threads=args.threads)
+            print(board, *rows, sep='\n')
     except HTTPError as exc:
+        if args.follow:
+            parser.exit(1, f'Feed returned HTTP {exc.code}. Check that every board allows public following.\n')
         parser.exit(1, f'Board returned HTTP {exc.code}. Check the origin and invitation.\n')
-    except (OSError, EOFError, ValueError, TypeError, RecursionError, getpass.GetPassWarning, InvalidSignature):
+    except (OSError, HTTPException, EOFError, ValueError, TypeError, RecursionError, getpass.GetPassWarning, InvalidSignature):
         parser.exit(1, 'Could not read and verify this board. Check its origin, room, data and terminal.\n')
-    print(board, *rows, sep='\n')

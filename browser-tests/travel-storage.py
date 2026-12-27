@@ -1,9 +1,10 @@
 """Exercise atomic profile installs against real browser storage with disposable keys."""
 import os
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from direct import launch_options
 from pocket import Handler
 
@@ -143,6 +144,56 @@ def exercise(browser, origin):
         assert t.evaluate('p.makeCard()') == winner['card']
         assert t.evaluate('id=>p.events(id)', winner['peer']['id']) == winner['posts']
     print('PASS competing restores saved exactly one intact identity and history in both tabs')
+
+    # Once the transaction commits, a stalled or failed reload must not send
+    # the owner back to the installer or suggest a second account is needed.
+    app = Path(__file__).resolve().parents[1] / 'Common-Room-Client.html'
+    for failure in (False, True):
+        t = browser.new_page(viewport={'width': 320, 'height': 740})
+        t.on('pageerror', lambda e: errors.append(str(e)))
+        t.goto(app.as_uri())
+        t.click('[data-act=travel-restore]')
+        t.set_input_files('#travel-file', {'name': 'test.forum', 'mimeType': 'application/octet-stream',
+                                           'buffer': bytes(a['bytes'])})
+        t.fill('#travel-secret', a['key'])
+        t.click('#travel-review')
+        t.check('#travel-confirm')
+        t.evaluate("""fail=>{
+            const proto=IDBDatabase.prototype,start=proto.transaction;
+            let wrote=false;
+            proto.transaction=function(stores,mode,...rest){
+                if(mode==='readwrite')wrote=true;
+                if(wrote&&mode==='readonly'){
+                    proto.transaction=start;
+                    if(fail)throw new DOMException('Read interrupted','UnknownError');
+                    const tx=start.call(this,stores,mode,...rest);
+                    tx.addEventListener('complete',event=>{
+                        event.stopImmediatePropagation();
+                        window.resumeRead=()=>tx.oncomplete();
+                    });
+                    return tx;
+                }
+                return start.call(this,stores,mode,...rest);
+            };
+        }""", failure)
+        t.click('#travel-install')
+        expect(t.locator('#travel-reopen')).to_be_visible()
+        t.keyboard.press('Escape')
+        expect(t.locator('#sheet')).to_be_hidden()
+        expect(t.locator('#register,#travel-file,#travel-install,#travel-secret,[data-act=travel-restore]')).to_have_count(0)
+        if failure:
+            expect(t.locator('#travel-status')).to_contain_text('saved on this device')
+            t.click('#travel-reopen')
+        else:
+            t.wait_for_function('!!window.resumeRead')
+            t.evaluate('resumeRead()')
+        expect(t.locator('#me')).to_contain_text(first['name'])
+        expect(t.locator('#list [data-act=open]')).to_have_count(2)
+        t.click('#me [data-act=settings]')
+        t.click('#sheet [data-act=card]')
+        expect(t.locator('#outgoing')).to_have_value(a['card'])
+        t.context.close()
+    print('PASS delayed and failed post-commit reads kept the saved identity, with no second installation')
     assert not errors, errors
 
 

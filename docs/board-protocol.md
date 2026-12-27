@@ -6,7 +6,7 @@ For installation and embedding, see the [board guide](../board/README.md). For a
 
 ## Connect
 
-Use the board’s origin. The server checks the Host header and any supplied Origin header against the configured origin. Browser code making direct API requests must run on that origin. A site allowed to embed the board can display its iframe. The server provides no cross-origin API access. Treat scripts served on the board’s own origin as trusted.
+Use the board’s origin. The server checks the Host header and any supplied Origin header against the configured origin. Browser code making direct API requests must run on that origin. A site allowed to embed the board can display its iframe. Only [public following](#public-following) allows cross-origin reads when both publication options are enabled. Treat scripts served on the board’s own origin as trusted.
 
 Private boards require `Authorization: Bearer <board code>` on **both** operations. Keep this shared code out of URLs, page markup and logs. Open boards omit that requirement. A separate writer allowlist, if configured, applies to either mode.
 
@@ -27,6 +27,16 @@ Use `GET /posts?after=0` for the first page. A successful response contains thes
 | `total` | Count available when the response was built |
 
 Use the returned `next` as the next `after`. Advance after verifying and processing a page. When `next === total`, check that cursor later for new posts. The cursor counts rows, so timestamps do not determine page order. An invalid cursor is rejected. If the operator restores a snapshot or changes the board, fetch from zero and recheck the room before reusing drafts or cached records.
+
+## Public following
+
+A site must explicitly set both `BOARD_OPEN=yes` and `BOARD_FOLLOW=yes`. Existing sites default to no feed. On a successful ordinary `GET /posts`, an enabled site returns `X-Forum-Follow: yes` without changing the body expected by older readers. Board embedding permissions are independent.
+
+A reader makes an anonymous `GET /feed?after=0` on the exact HTTPS origin provided by the user, with HTTP allowed only for loopback development. The response uses the same fields and paging rules as `GET /posts` plus `follow: true`. Require both this flag and `publicAccess: true`. Only successful feed reads carry `Access-Control-Allow-Origin: *`. The service rejects credentials on that route. Never forward credentials, use cookies, follow redirects or send private conversation state. Preview each subscription before saving. Do not enumerate servers.
+
+Pin the origin and room together. Verify each event, byline and parent in order, including on offline reload. Save a complete verified update atomically. The reference reader restarts at `max(0, count - 1)`, checks the overlapping row and stops at the first page's total even if more appear later. A reset, missing boundary, new room or failed page leaves the prior local view intact. An unchanged boundary cannot prove that the server retained earlier rows. Responses are bounded to 2 MiB per page and 128 pages per refresh of each board. See [device limits](website-boards.md#privacy-and-limits).
+
+For each board order topics by latest arrival in the journal, then take one topic from each board in turn. Ordering boards is a local choice. To reply, open the exact site in a new tab without an opener or referrer. Use the fragment `/#reply=<room>.<event-id>` with the selected post's own ID. Strip the fragment after opening. Recheck publication, room and the exact target before showing the composer. Require an explicit post on that site. A link never conveys a credential, draft or approval to send.
 
 ## Write a post
 

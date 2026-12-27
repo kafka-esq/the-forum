@@ -11,7 +11,7 @@ root=Path(__file__).resolve().parent.parent
 read=lambda name:(root/name).read_text()
 core=re.sub(r'^export\s+','',read('src/core.mjs'),flags=re.MULTILINE)
 fixture=('''<!doctype html><meta charset="utf-8"><script>'''+read('node_modules/tweetnacl/nacl-fast.js')+
-  '''</script><script type="module">'''+core+read('src/direct.js')+read('src/group-wire.js')+read('src/group-room.js')+read('src/travel.js')+read('src/pocket.js')+'''
+  '''</script><script type="module">'''+core+read('src/direct.js')+read('src/group-wire.js')+read('src/group-room.js')+read('src/travel.js')+read('src/web-drafts.js')+read('src/pocket.js')+'''
  window.changed=0;
  window.p=await openPocket({onChange:()=>window.changed++});
  window.link=createDirect({

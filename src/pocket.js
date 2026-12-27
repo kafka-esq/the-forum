@@ -110,7 +110,7 @@ async function openPocket({onChange=()=>{}}={}) {
   let channel;
   try{channel=new BroadcastChannel(database);}catch{} // Refresh on visibility change when unavailable.
   function notify(){try{onChange();}catch(e){console.error(e);}}
-  function broadcast(){try{channel?.postMessage('refresh');}catch{}}
+  function broadcast(kind='refresh'){try{channel?.postMessage(kind);}catch{}}
   function requireMe(){
     if(!own)throw Error('Create your profile first.');
     return own;
@@ -245,6 +245,10 @@ async function openPocket({onChange=()=>{}}={}) {
     const rows=await transact(['device','contacts','journal'],false,(get,finish)=>{
       const snapshot={};
       const db=get('device');
+      db.get(localDrafts.consent).onsuccess=e=>{
+        snapshot.draftToken=e.target.result;
+        if(!ready&&snapshot.draftToken)db.getAll(localDrafts.range).onsuccess=r=>{snapshot.drafts=r.target.result;};
+      };
       db.get(copyStamp).onsuccess=e=>{
         const hint=e.target.result;
         snapshot.stamp=hint?.id;
@@ -284,7 +288,11 @@ async function openPocket({onChange=()=>{}}={}) {
       // different tab. The next inventory can repair a missed announcement.
       try{links.get(row.peer)?.emit({type:'HAVE',room:event.room,ids:[event.id]});}catch{}
     }
-    if(await shared.load(rows.groups))changed=true;
+    if(await shared.load(rows.groups)){
+      localDrafts.prune();changed=true;
+    }
+    if(!ready)localDrafts.load(rows.draftToken,rows.drafts||[]);
+    else if(localDrafts.revoked(rows.draftToken))changed=true;
     if(rows.copies){
       if(!rows.incremental)copies.clear();
       for(const row of rows.copies){
@@ -352,7 +360,7 @@ async function openPocket({onChange=()=>{}}={}) {
     return detach;
   }
   // Append-only storage. No whole-history snapshots and no last-writer wins.
-  async function store(id,events){
+  async function store(id,events,localPost){
     const rows=events.map(event=>{
       const nonce=nacl.randomBytes(nacl.secretbox.nonceLength);
       return {id:event.id,peer:id,nonce,cipher:nacl.secretbox(encode(event),nonce,archive)};
@@ -360,6 +368,7 @@ async function openPocket({onChange=()=>{}}={}) {
     const added=[];
     await transact(['journal'],true,get=>{
       const log=get('journal');
+      if(localPost)localDrafts.sent(get('device'),localPost);
       for(const row of rows)log.index('id').getKey(row.id).onsuccess=e=>{
         if(e.target.result===undefined){log.add(row);added.push(row.id);}
       };
@@ -383,7 +392,7 @@ async function openPocket({onChange=()=>{}}={}) {
     const {engine}=peer(id),room=getRoom(id,format);
     if(parent!==null&&engine.get(parent)?.room!==room.id)throw Error('Choose a topic from this conversation.');
     const event=await signPost(identity,room.id,text,parent,await reserveTime(peer(id).profile));
-    await store(id,[event]);
+    await store(id,[event],event);
     return event;
   }
   // An inventory can describe thousands of posts faster than a phone can
@@ -523,23 +532,26 @@ async function openPocket({onChange=()=>{}}={}) {
     return result;
   }
   const refreshFromDisk=()=>{if(!closed)run(refresh).catch(e=>console.error(e));};
-  const onVisible=()=>{if(!document.hidden)refreshFromDisk();};
+  const compareDrafts=()=>{if(!closed)run(async()=>{if(await localDrafts.compare())notify();}).catch(()=>{});};
+  const onVisible=()=>{if(!document.hidden){refreshFromDisk();compareDrafts();}};
   function close(){
     closed=true;transfer.cancelProfileReview();db.close();channel?.close();
     for(const link of links.values())link.stop();
     links.clear();shared.close();
     document.removeEventListener('visibilitychange',onVisible);
   }
-  const shared=createGroupRooms({run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
+  const localDrafts=createWebDrafts({run,transact,broadcast,encode,decode,me:requireMe,
+    archive:()=>archive,rooms,groups:()=>shared});
+  const shared=createGroupRooms({localDrafts,run,transact,refresh,me:requireMe,identity:()=>identity,archive:()=>archive,
     boxSecret:()=>boxSecret,sign,verify,peers,links,delivery,encode,decode,toText,fromText,readText,maxCode,maxEvents,broadcast,reserveTime,report,clearCopies});
   const transfer=createProfileTransfer({run,transact,refresh,broadcast,encode,decode,shared,
     current:()=>own,checkDevice,checkPin,peers,verifyDevice,verifyContact,pairRooms,sameProfile});
   db.onversionchange=close;
-  if(channel)channel.onmessage=refreshFromDisk;
+  if(channel)channel.onmessage=e=>e.data==='drafts'?compareDrafts():refreshFromDisk();
   document.addEventListener('visibilitychange',onVisible);
   try{await run(refresh);ready=true;}catch(e){close();throw e;}
   return {
-    ...shared.api,...transfer,
+    ...shared.api,...transfer,...localDrafts.api,
     self:()=>own,register:name=>run(()=>register(name)),sign,
     contacts:()=>[...peers.values()].map(p=>p.profile),
     room:(id,format)=>format===undefined?rooms.get(id):getRoom(id,format),

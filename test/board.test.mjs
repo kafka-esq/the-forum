@@ -3,11 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createServer, get } from 'node:http';
 import { promisify } from 'node:util';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openBoard } from '../board/server.mjs';
+import { readBoard, websiteTopics } from '../src/follow.mjs';
 import { conversationThreads, newIdentity, relayDecode, relayEncode, signPost, verifyPost } from '../src/core.mjs';
 
 async function stop(board) {
@@ -109,6 +111,74 @@ test('private board gates both reads and writes and only exposes its own assets'
   assert.equal(first.total,0);
   assert.equal(first.publicAccess,false);
   assert.equal(first.restricted,false);
+});
+
+test('only explicitly published boards allow anonymous cross-origin feed reads', async t => {
+  const a = fixture(t), b = fixture(t), writer = await signer();
+  const board = await a.start({publicAccess:true,follow:true,keys:[writer.id]});
+  const other = await b.start({follow:true,site:board.address});
+  const topic = await writer.row(board,'Sage','Public discussion');
+  const secret = await writer.row(other,'Sage','Invitation only');
+  await api(board,{pass:null,row:topic});
+  await api(other,{row:secret});
+  const origin = other.address;
+  async function request(host, path, options={}) {
+    const reply = await fetch(host.address+path,{signal:AbortSignal.timeout(5000),redirect:'error',...options});
+    assert.equal(reply.headers.get('access-control-allow-credentials'),null);
+    assert.equal(reply.headers.get('set-cookie'),null);
+    assert.equal(reply.headers.get('cache-control'),'no-store');
+    const data = await reply.json();
+    assert(!JSON.stringify(data).includes(host.pass));
+    const sharing = path.startsWith('/feed') && reply.ok;
+    assert.equal(reply.headers.get('access-control-allow-origin'),sharing ? '*' : null);
+    const discovery = path==='/posts' && reply.ok && host===board;
+    assert.equal(reply.headers.get('x-forum-follow'),discovery ? 'yes' : null);
+    return {status:reply.status,data};
+  }
+  const {data} = await request(board,'/posts');
+  assert(!Object.hasOwn(data,'follow'));
+  assert.equal(data.restricted,true);
+  assert.deepEqual(data.posts,[topic]);
+  for(const source of [origin,'null','https://reader.example']){
+    const feed = await request(board,'/feed?after=0',{headers:{origin:source}});
+    assert.deepEqual(feed,{status:200,data:{...data,follow:true}});
+    await readVerified(feed.data.posts[0],board.room);
+  }
+  for(const credentials of [{},{authorization:'Bearer '+other.pass}]){
+    const hidden = await request(other,'/feed',{headers:{origin:board.address,...credentials}});
+    assert.equal(hidden.status,404);
+    assert(!JSON.stringify(hidden.data).includes(secret.event.content));
+  }
+  for(const headers of [{authorization:'Bearer '+board.pass},{cookie:'session=demo'}])
+    assert.equal((await request(board,'/feed',{headers})).status,403);
+  const row = await writer.row(board,'Sage','New reply',topic.event.id);
+  for(const path of ['/posts','/feed']){
+    const headers = {origin,'content-type':'application/json'};
+    const post = await request(board,path,{method:'POST',headers,body:JSON.stringify(row)});
+    assert.equal(post.status,403);
+    assert.equal((await request(board,path,{method:'OPTIONS',headers:{origin}})).status,403);
+  }
+  assert.equal((await request(board,'/posts',{headers:{origin}})).status,403);
+  assert.equal((await request(board,'/feed',{method:'POST',headers:{origin:board.address}})).status,404);
+  assert.equal((await request(board,'/feed?after=2')).status,400);
+  assert.equal((await request(board,'/feed')).data.total,1);
+  const wrongHost = await new Promise((resolve,reject)=>{
+    get(board.address+'/feed',{headers:{host:'wrong.example',origin}},res=>{
+      res.resume();
+      resolve(res);
+    }).on('error',reject);
+  });
+  assert.equal(wrongHost.statusCode,403);
+  assert.equal(wrongHost.headers['access-control-allow-origin'],undefined);
+  // Disabling either option withdraws the feed even for the same journal.
+  await stop(board);
+  for(const options of [{publicAccess:true},{follow:true},{}]){
+    const reopened = await a.start(options);
+    const page = await request(reopened,'/posts',{headers:{authorization:'Bearer '+reopened.pass}});
+    assert.deepEqual(page.data.posts,[topic]);
+    assert.equal((await request(reopened,'/feed',{headers:{origin}})).status,404);
+    await stop(reopened);
+  }
 });
 
 test('independent authors sign a topic and reply, then a reopened board can read both', async t => {
@@ -215,6 +285,13 @@ test('the next cursor follows insertion order across the 100-post page boundary'
   assert.equal(last.next,101);
   assert.equal(last.total,101);
   assert.deepEqual(last.posts,[records[100]]);
+  await stop(restored);
+  const publisher = await instance.start({publicAccess:true,follow:true});
+  for(const after of [0,100,101]){
+    const normal = await api(publisher,{path:'/posts?after='+after,pass:null});
+    const feed = await api(publisher,{path:'/feed?after='+after,origin:'https://reader.example',pass:null});
+    assert.deepEqual(feed,{...normal,follow:true});
+  }
 });
 
 test('a draft started behind an invitation cannot silently become a public post', async t => {
@@ -288,7 +365,7 @@ test('the independent Python reader agrees on signed threads across board pages'
   }
   await stop(seed);
   writeFileSync(join(instance.directory, 'topics.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
-  const board = await instance.start({publicAccess:true});
+  const board = await instance.start({publicAccess:true,follow:true});
   const read = async (...args) => {
     const {stdout} = await run(python, ['-B', '-X', 'utf8', 'board/reader.py', board.address, ...args],
       {cwd:join(import.meta.dirname, '..'), timeout:15000});
@@ -311,4 +388,68 @@ test('the independent Python reader agrees on signed threads across board pages'
   }
   assert.deepEqual(await read('--threads', '--room', board.room), expected);
   await assert.rejects(read('--threads', '--room', 'board-' + 'x'.repeat(32)), {code:1, stdout:''});
+
+  await t.test('three independent public feeds agree on every source, thread and reply target', async t => {
+    const other = await fixture(t).start({publicAccess:true,follow:true,keys:[b.id]});
+    const empty = await fixture(t).start({publicAccess:true,follow:true});
+    const first = await b.row(other,'Jo','The evening meeting',null,1);
+    const last = await b.row(other,'Jo','First by clock, second by arrival',null,500);
+    const note = await b.row(other,'Jo','Earlier clock, newest reply',first.event.id,2);
+    for (const row of [first,last,note]) await api(other,{row,pass:null});
+    const sources = [board,empty,other];
+    const snapshots = await Promise.all(sources.map(item=>readBoard(item.address)));
+    const expected = [];
+    for (const {board:site,root,replies} of websiteTopics(snapshots)) {
+      expected.push(site.origin+' · '+site.title+(site.restricted?' · Approved writers only':''));
+      const byNumber = new Map(site.posts.map(({event,name}, i)=>[event.id,{name,n:i+1}]));
+      for (const {event,depth} of [{event:root,depth:0},...replies]) {
+        const {name,n} = byNumber.get(event.id);
+        const indent = '  '.repeat(Math.min(depth,8))+(depth>8?'[depth '+depth+'] ':'');
+        const to = event.parent?' → #'+byNumber.get(event.parent).n:'';
+        expected.push(indent+'#'+n+to+'  '+name+' ['+event.author.slice(0,10)+']  '+event.content,
+          '  Reply on board '+site.origin+'/#reply='+site.room+'.'+event.id);
+      }
+    }
+    const calls = [];
+    for (const item of sources) item.server.prependListener('request',req=>{
+      calls.push([req.method,req.url,req.headers.authorization,req.headers.cookie,req.headers.referer]);
+    });
+    const output = await read('--room',board.room,'--follow',empty.address,'--follow',other.address+'/');
+    assert.deepEqual(output,expected);
+    assert.deepEqual(calls.map(x=>x[1]),['/feed?after=0','/feed?after=100','/feed?after=0','/feed?after=0']);
+    assert(calls.every(([method,,auth,cookie,referrer])=>method==='GET'&&!auth&&!cookie&&!referrer));
+    const denied = await fixture(t).start({follow:true});
+    await assert.rejects(read('--follow',denied.address),{code:1,stdout:'',stderr:/HTTP 404/});
+    await assert.rejects(read('--follow',other.address,'--room',other.room),{code:1,stdout:''});
+    const before = calls.length;
+    await assert.rejects(read('--follow',board.address+'/'),{code:1,stdout:''});
+    await assert.rejects(read('--follow',other.address+'/?code=sample'),{code:1,stdout:''});
+    assert.equal(calls.length,before);
+  });
+
+  await t.test('a failed second source never prompts, redirects or publishes a partial reading', async t => {
+    let status, page;
+    const routes = [];
+    const server = createServer((req,res)=>{
+      routes.push(req.url);
+      if(status===302)res.setHeader('Location','/other');
+      res.writeHead(status,{'Content-Type':'application/json'});
+      res.end(JSON.stringify(page));
+    });
+    await new Promise(done=>server.listen(0,'127.0.0.1',done));
+    t.after(()=>stop({server}));
+    const address='http://127.0.0.1:'+server.address().port;
+    const valid={room:board.room,title:'Second',posts:[root],publicAccess:true,follow:true,restricted:false,next:1,total:1};
+    for (const [code,change] of [
+      [401,{}],[302,{}],[200,{follow:false}],[200,{publicAccess:false}],[200,{total:10001}],
+      [200,{posts:[child]}],[200,{posts:[{...root,name:'Changed'}]}],
+      [200,{posts:[{...root,event:{...root.event,content:'Changed'}}]}]
+    ]) {
+      status=code;
+      page={...valid,...change};
+      await assert.rejects(read('--follow',address),err=>
+        err.code===1 && err.stdout==='' && !err.stderr.includes('Invitation code'));
+      assert.deepEqual(routes.splice(0),['/feed?after=0']);
+    }
+  });
 });

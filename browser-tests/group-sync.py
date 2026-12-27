@@ -313,12 +313,33 @@ def exercise(browser, origin):
     save(b, c)
     connect(b, c)
     assert not c.evaluate('id=>p.events(id)', key(b))
+    c.evaluate('p.rememberDrafts(true)')
+    c.evaluate("args=>p.updateDraft(...args)", [room, 'Unsent workshop reply', post['id']])
+    c.evaluate("id=>p.updateDraft(id,'Unsent in the other group')", extra)
     tab = c.context.new_page()
     tab.goto(origin)
     tab.wait_for_function('window.ready')
+    assert tab.evaluate('id=>p.localDraft(id)', room) == dict(text='Unsent workshop reply', parent=post['id'])
     tab.evaluate('id=>p.leaveGroup(id)', room)
+    assert tab.evaluate('id=>p.localDraft(id)', room) is None
+    # A reload could skip a stale row for a departed room. Check that the
+    # encrypted row was actually deleted in the leave transaction.
+    assert tab.evaluate("""()=>new Promise((resolve,reject)=>{
+        const request=indexedDB.open('common-room-pocket-v2');
+        request.onerror=()=>reject(request.error);
+        request.onsuccess=()=>{
+            const db=request.result,tx=db.transaction('device');
+            const range=IDBKeyRange.bound(['forum.draft'],['forum.draft',[]]);
+            const keys=tx.objectStore('device').getAllKeys(range);
+            tx.oncomplete=()=>{db.close();resolve(keys.result);};
+            tx.onabort=()=>reject(tx.error);
+        };
+    })""") == [['forum.draft', extra]]
     assert not c.evaluate('a=>p.receiveGroup(...a)', [room, key(b), want])
     assert not c.evaluate('a=>p.syncGroup(...a)', [room, key(b)])
+    assert c.evaluate('id=>p.localDraft(id)', room) is None
+    rejected(c, "p.updateDraft(arg,'Stale workshop reply')", room)
+    assert c.evaluate('id=>p.localDraft(id)', extra) == dict(text='Unsent in the other group', parent=None)
     rejected(c, 'p.attachGroup(...arg,()=>true)', [room, key(b), profiles[b]])
     assert not drain(c, b, room)
     tab.close()
@@ -328,13 +349,19 @@ def exercise(browser, origin):
     still_live = d.evaluate("id=>p.postGroup(id,'Tomorrow?')", extra)
     catch_up(c, d, extra)
     assert still_live in c.evaluate('id=>p.groupEvents(id)', extra)
+    c.evaluate('args=>p.updateDraft(...args)', [extra, 'At noon', still_live['id']])
     reply = c.evaluate("arg=>p.postGroup(arg[0],'At noon',arg[1])", [extra, still_live['id']])
+    assert c.evaluate('id=>p.localDraft(id)', extra) is None
     catch_up(c, d, extra)
     disconnect(c, d, extra)
     disconnect(b, c, room)
     close(b, c)
     reopen(c)
+    assert c.evaluate('id=>p.localDraft(id)', extra) is None
+    c.evaluate("id=>p.updateDraft(id,'Keep on the old device')", extra)
     c = migrate(c)
+    assert not c.evaluate('p.keepDrafts()') and c.evaluate('id=>p.localDraft(id)', extra) is None
+    print('PASS leaving cleared only that group’s draft, a matching reply consumed its own, profile moves excluded drafts')
     replay = connect(b, c)
     assert any(f['type'] == 'GROUP' and f['state']['id'] == room for _, f in replay)
     assert status(c, room) is None and status(c, extra) == 'active'

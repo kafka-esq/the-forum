@@ -1,4 +1,4 @@
-# Run The Forum 2.11.0
+# Run The Forum 2.12.0
 
 **Linux x64 package** — use `./common-room` in place of `node peer.mjs` in every command below. No separate runtime is needed.
 
@@ -121,6 +121,8 @@ Use this for people you already know. Each person runs their own local peer. The
 The recipient can choose any positive target copy count, initially three. Each eligible peer can hold one copy per message. The sender and recipient do not count. Set a host budget up to 10,240 KiB of pending envelopes. Disabling hosting or reducing the limit may remove pending copies. Policy updates reach disconnected peers on reconnection.
 
 ## Data, privacy and upgrades
+
+From 2.11, update at the same browser origin and keep your browser data. [Test a full restart](docs/first-conversation.md#come-back-later) after the app has opened online. Settings now lets you save unfinished messages on this device. Website operators must explicitly enable [public following](docs/website-boards.md) on a public site. Existing sites keep their previous access settings.
 
 From 2.10, keep the browser profile and origin. Update online, then reopen offline and check your profile and conversations. Use **Settings → Back up this profile** in 2.11 before switching browser, host or downloaded file. [Check your file and move the profile](docs/first-conversation.md#move-your-browser-profile) from the original installation. Preserve the old browser data until you have confirmed the move.
 

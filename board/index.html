@@ -26,9 +26,12 @@
   </section>
   <div id="error" role="alert" hidden></div>
   <button type="button" id="retry" hidden>Try again</button>
+  <button type="button" id="visit" hidden>Open board</button>
   <section id="room" hidden>
     <header class="heading">
-      <div><h1 id="title"></h1><p id="summary"></p></div>
+      <div><h1 id="title"></h1>
+        <div class="scope"><p id="summary"></p><button type="button" id="follow" hidden>Follow this board</button></div>
+      </div>
       <div class="tools">
         <button type="button" class="icon" id="refresh" title="Check for new posts" aria-label="Check for new posts">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg>

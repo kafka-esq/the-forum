@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.11 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.12 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -22,7 +22,7 @@ Your own posts start with **Saved here**. **Another copy reported** means at lea
 
 ## Come back later
 
-Reopen the same installation in the same browser profile. Messages you posted while apart can be waiting there. An unfinished draft can disappear on reload. A new browser or site may look empty. Keep the original profile and its site data.
+Reopen the same installation in the same browser profile. Messages you posted while apart can be waiting there. For unfinished replies, turn on **Settings → Keep unfinished messages** before typing. Wait for **Draft saved here** before quitting. The text and reply target stay in this browser. Turning it off removes saved drafts. Text still open in other tabs can remain visible there. A new browser or site may look empty. Keep the original profile and its site data.
 
 1. Open each other’s saved chat or board on the same private Wi-Fi. Both choose **Connect together**. If you see a list on your phone, tap the conversation first.
 2. One person sees a square. The other chooses **Scan their code**, then **Use camera** or **Choose image**. If there’s more than one square, show each one using **Next**.
@@ -85,6 +85,10 @@ Only posts from that group travel over this connection. The third member can cat
 The snapshot includes pending invitations and records of groups you left or dismissed. An older file can bring a group back if you left later. Drafts, open connections, settings and reports of other copies stay behind. If the file exceeds 16 MiB or the app says it is too large, keep using your original profile and preserve that browser’s site data.
 
 **Anyone with the file and the key can read your saved conversations and speak as you.** There is no reset or remote way to disable the old copy. If you lose the key and still have the original profile, make a new backup. If you lose both, a message file or a friend's copy cannot give you your identity back.
+
+## Read public websites
+
+Open **Website boards** to [follow discussions from several sites](website-boards.md). Private conversations and website posts have separate audiences.
 
 ## Already using the desktop app?
 

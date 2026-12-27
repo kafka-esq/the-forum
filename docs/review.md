@@ -1,0 +1,58 @@
+# Independent review and field trials
+
+**Status for 2.12.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+
+## Review materials
+
+Review the exact release commit and compare artifact hashes against [the release record](https://github.com/kafka-esq/the-forum/blob/main/RELEASES.md). Use the source checkout for the whole system. The portable kit includes the locked JavaScript dependencies, tests, browser fixtures and operator documentation. The protocol kit is a smaller, independently runnable subset. The compiled Linux build uses Node 26.15.1. Record runtime, test omissions, revision and build differences. Repeat review if the candidate changes materially.
+
+Use disposable identities and fictional conversations, isolated loopback servers or an authorized private test network. The scope excludes live third-party systems, real credentials, public deployment, outreach and paid services. Do not include private keys, snapshots, codes, addresses, session URLs, screenshots of private screens or message text in reports. Agree a confidential reporting channel with the maintainer before disclosing sensitive findings. This document does not authorize a test against someone else's installation.
+
+## What to verify
+
+An independent reviewer should be able to read and run the code, choose additional checks and report directly to the maintainer. Record any involvement in implementation and other conflicts. Review both decisions and behavior. The [component map](components.md), [privacy boundaries](privacy.md), [browser protocol](browser-protocol.md) and [peer transport](transport.md) are starting points.
+
+| Area | Required evidence | Example checks in the source distribution |
+| --- | --- | --- |
+| Identity and recovery | Verify ownership and contact pins, explicit approval, fresh destination, interrupted writes, duplicate attempts, backup scope, post-commit recovery, cloned-key risk and inability to revoke old copies | `browser-tests/travel-storage.py`, `browser-tests/travel.py`, `test/backup.test.mjs` |
+| Reopening and consent | Check that restarting restores only the right local context. Verify no posting without user action, stale-tab behavior and opt-out. Separate intentional disconnection from a short outage. | `browser-tests/cold-start.py`, `browser-tests/web-drafts.py`, `browser-tests/resume.py` |
+| Group and linked access | Review introduction, membership, leader replacement, local departure, link approval, revocation, offline caches and gaps in appeal or removal procedures. | `browser-tests/group-sync.py`, `browser-tests/linked.py`, `test/governance.test.mjs` |
+| Mail and custody | Establish who can read content and metadata, how queued delivery survives interruption and which old keys can still read stored messages. Inspect relay and retention permissions. | `test/private-runtime.test.mjs`, `test/mailbox.test.mjs`, `interop/mail.py` |
+| Website publication | Confirm publication requires both operator choices. Validate credential isolation, origin and room pinning, audience changes, signed parents, cached copies and removal across tabs. | `test/board.test.mjs`, `test/follow.test.mjs`, `browser-tests/board.py`, `browser-tests/follow.py` |
+| Supply chain and updates | Compare two clean builds, manifests, runtime and dependency notices, local host policies, rollback and retention on upgrade. Assess operator defaults. | `browser-tests/update.py`, `browser-tests/profile-upgrade.py`, `browser-tests/upgrade.py` |
+
+Map applicable web requirements to [OWASP ASVS 5.0](https://asvs.owasp.org/), mobile storage and platform checks to [OWASP MASVS](https://mas.owasp.org/MASVS/) and release practices to [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final). Record which controls apply and justify exclusions. These references do not certify a build.
+
+## Reproduce the local checks
+
+Use the portable directory, or install the locked dependencies in a clean checkout. The browser checks need Python, Playwright, Chromium, cryptography and libsodium. Use `CHROMIUM` for a specific executable. Run in a fresh private workspace.
+
+```sh
+node --test
+npm run build:web
+python3 -B interop/mail.py
+for check in cold-start web-drafts travel-storage travel resume group-sync linked board follow device-check
+do
+  python3 -B "browser-tests/$check.py" || exit 1
+done
+```
+
+For upgrades pass the previous and current extracted website `web/` directories to `browser-tests/profile-upgrade.py`. Pass the previous and current Linux executable paths to `browser-tests/upgrade.py`. Chromium tests can supply loopback addresses when there is no local network. Record that condition separately. The cold start test supports `NATIVE_LAN=1` to suppress loopback assistance. A local Chromium process cannot establish whether Safari, physical cameras or hardware background policies work.
+
+## Physical trials still required
+
+Open [the two-device worksheet](device-check.html) locally. Test at least these pairings on real devices with consent. Use a new disposable profile for each trial. Disable observation while a participant records a key or handles a private file. Keep the original data until the restored profile is verified. Results stay on the device unless the participant explicitly exports and shares a report.
+
+| Pair | Extra observation | Current physical evidence |
+| --- | --- | --- |
+| Android and iOS | Camera permissions, QR scan both ways, app installation, termination, reconnect and switching Wi-Fi | Pending |
+| iOS and macOS | Installed app versus browser storage, file handoff, backgrounding and VoiceOver | Pending |
+| Android and Windows | Screen reader, file picker, interrupted install, upgrade and large text | Pending |
+| Linux and Windows | Keyboard-only setup, desktop peer and browser launch, profile recovery and queued mail | Pending |
+| macOS and Linux | Independent setup, cross-browser reconnection, restart, offline posting and recovery | Pending |
+
+Use TalkBack, VoiceOver, Narrator or Orca where appropriate. Record blocked or skipped cases explicitly. Verify offline use after stopping the original host. For interrupted sync verify exact message counts and parents. A test result file is a participant's report, not device attestation. Keep [voluntary return](adoption.md) separate from the scheduled exercise.
+
+## Release decision
+
+For each finding record affected revision, expected and observed behavior, reproducible steps with synthetic data, impact, severity, remediation owner, fixed revision and independent retest. A correction needs a regression test and review of affected releases. Hold public release for unresolved material security or privacy findings, incomplete independent review, missing rights clearance, missing hardware checks, inability to recover approved data or evidence of unintended disclosure. A reviewer must identify unexamined surfaces. Preserve an explicit record of any remaining risks and who accepted them. Deployment requires a separate decision.

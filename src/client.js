@@ -7,6 +7,7 @@ async function dispatch(action,key,review){
   switch(action){
     case 'close':return closeSheet();
     case 'settings':return settings();
+    case 'website-boards':if(!DESKTOP&&mode==='web'&&!incoming)return websiteBoards();return;
     case 'travel-backup':case 'travel-restore':
       if(!DESKTOP&&mode==='web')return profileTravel(action==='travel-backup');
       return;
@@ -59,6 +60,7 @@ async function dispatch(action,key,review){
         throw Error('That message is no longer available.');
       closeSheet();reply=action==='reply'?key:null;drafts.set(here,{text:$('write').value,parent:reply});
       if(mode==='desktop')cacheDraft();
+      if(mode==='web')saveWebDraft();
       loadDraft();$('write').focus();return;
     case 'saved':return showSaved();
     case 'missing-posts':return openMissingPosts();
@@ -214,14 +216,16 @@ async function boot(){
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lock)handle(refreshDesktop);});
     return;
   }
-  if('BroadcastChannel'in window&&location.protocol!=='file:'){
-    channel=new BroadcastChannel('common-room-reply-v2');
-    channel.onmessage=e=>{
-      const code=e.data?.response;
-      if(!pairing?.together&&pairing?.host.info().status==='waiting'&&typeof code==='string'&&code.startsWith('CR2.'))
-        handle(()=>inspectCode(code,true));
-    };
-  }
+  try{
+    if(typeof BroadcastChannel==='function'&&location.protocol!=='file:'){
+      channel=new BroadcastChannel('common-room-reply-v2');
+      channel.onmessage=e=>{
+        const code=e.data?.response;
+        if(!pairing?.together&&pairing?.host.info().status==='waiting'&&typeof code==='string'&&code.startsWith('CR2.'))
+          handle(()=>inspectCode(code,true));
+      };
+    }
+  }catch{} // A browser may disable cross-tab messaging while still allowing storage.
   try{
     book=await openPocket({onChange(){
       if(mode!=='web'||repaintTimer)return;

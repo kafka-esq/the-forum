@@ -1,6 +1,6 @@
 # What can a new member actually do?
 
-**The Forum 2.11 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
+**The Forum 2.12 · Private testing with sample data.** The aim is for an ordinary person to join a conversation, keep it going and leave safely. Count success when the person completes the task without a developer standing beside them. A scripted test gives us a reason to try a real-world trial. Human testing is still needed.
 
 | Task | Available in this build | What still needs work |
 | --- | --- | --- |
@@ -21,6 +21,8 @@
 | Choose another client | [Independent Python file client](../interop/pocket.md), mail interoperability checks, website board reader | Full group-client compatibility tests, migration and open-source licence grant |
 
 [Try the first conversation](first-conversation.md) · [Measure a voluntary return separately from a scheduled test](adoption.md) · [24-peer mixed-version trial](../bench/PrivateRequests.md)
+
+Use the [offline device worksheet](device-check.html) for paired trials. Keep physical results, simulated checks, voluntary returns and an [independent assessment](review.md) separate.
 
 ## Before inviting people outside the test group
 

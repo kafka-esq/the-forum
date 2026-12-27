@@ -53,11 +53,14 @@ No credentials belong in the URL, page source or iframe attributes. The board ac
 | `BOARD_ORIGIN` | Local address. With a proxy, set the exact external HTTPS origin, including nonstandard port if used, without a path or trailing slash. |
 | `BOARD_SITE` | Only the board itself may embed it. Set one additional exact HTTPS origin to allow your site. Local HTTP tests can use localhost or 127.0.0.1. |
 | `BOARD_OPEN` | By default, a shared code is required to read or post. Setting `yes` opens the entire existing history to everyone who can reach the service. |
+| `BOARD_FOLLOW` | Only `yes` together with `BOARD_OPEN=yes` publishes [an anonymous feed](../docs/board-protocol.md#public-following). Readers can save all public posts. The site's own posting permissions still apply. |
 | `BOARD_KEYS` | Empty allows all admitted visitors to post. Set comma-separated full public signing keys to restrict authors. Reading still follows the code setting. |
 | `theme` | Iframe URL option. `auto` follows system appearance. Also accepts `light` or `dark`. |
 | `accent` | Iframe URL option. Six hex digits, such as `15604e`. The client chooses contrasting button text. |
 
 To approve a writer, have them choose **Your name**, save a name, then select their name in the header to copy their public key. Verify the person through another channel before adding the key. Restart the server with the revised list. Removing a writer from an existing list prevents future posts from that key. Clearing the whole list reopens writing to every admitted visitor. Previously accepted posts remain.
+
+[Try following two boards locally](../docs/website-boards.md#try-two-independent-boards-locally) with **new sample data directories**. A board that needs a code never publishes a feed. Public reading and writer approval are separate decisions. Turning off a feed cannot retrieve copies that readers already saved.
 
 ## What stays where
 

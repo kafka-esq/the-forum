@@ -46,7 +46,7 @@ The following are design comparisons. Only the dependencies listed below were in
 
 ### Licence decision pending
 
-There is no project-wide open-source licence grant in this release. Third-party terms remain in effect. Access to the repository by itself does not give a blanket right to redistribute the original code. See [GitHub’s explanation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).
+The [rights review](rights.md) identifies the exact proposed kit paths and remaining decisions. There is no project-wide open-source licence grant in this release. Third-party terms remain in effect. Access to the repository by itself does not give a blanket right to redistribute the original code. See [GitHub’s explanation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).
 
 A proposal for the rights holder is [AGPL-3.0-only](https://spdx.org/licenses/AGPL-3.0-only.html) for the shared service and reference application, with a separate [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) implementation kit. Section 13 of the AGPL gives people interacting over a network with modified versions a route to the corresponding source. A permissive kit would help independent clients implement the protocol. Before adoption, check contributor rights, mark the boundary of the kit file by file and include the applicable notices. This proposal makes no grant and sets no terms on anyone’s conversations.
 

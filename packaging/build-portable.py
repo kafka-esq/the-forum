@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import posixpath
 import subprocess
 import tempfile
 import zipfile
@@ -23,7 +24,7 @@ BOARD = {"board/" + name for name in
 CLIENT = {"src/" + name for name in
           "client.html client.js client.css conversation.js screen.js pair.js desktop.js courier.mjs valley.svg launch.mjs direct.js pocket.js group-room.js group-wire.js group-view.js handoff.mjs handoff.js".split()}
 PACKAGING = {"packaging/" + name for name in
-             set("START-HERE.txt build-linux.sh build-portable.py build-web.mjs check-executable.mjs entry.mjs sea.json".split()) | LAUNCHERS}
+             set("START-HERE.txt build-linux.sh build-portable.py protocol-kit.json build-web.mjs check-executable.mjs entry.mjs sea.json".split()) | LAUNCHERS}
 DEPENDENCIES = {
     "tweetnacl": ("1.0.3", "nacl-fast.js", "LICENSE"),
     "qrcode-generator": ("2.0.4", "dist/qrcode.js"),
@@ -52,7 +53,7 @@ def portable():
         raise SystemExit("Expected a numeric release version.")
     if manifest["dependencies"] != {name: spec[0] for name, spec in DEPENDENCIES.items()}:
         raise SystemExit("Update the portable dependency list and licence notices.")
-    runtime = {"docs/qr-notices.md"}
+    runtime = {"docs/qr-notices.md", "docs/device-check.html"}
     for name, (pin, *assets) in DEPENDENCIES.items():
         prefix = f"node_modules/{name}/"
         dep = json.loads(read(prefix + "package.json"))
@@ -80,6 +81,8 @@ Open Common-Room-Client.html in a supported browser. Try Show me around,
 or start a conversation with one person on the same private network.
 Choose Link to my computer for your main group, inbox and vote.
 See docs/linked-devices.md for the required private HTTPS setup.
+For public reading choose Website boards. See docs/website-boards.md.
+For an offline two-device worksheet open docs/device-check.html.
 Standalone conversations have their own browser identity and history. Keep using
 the same browser profile. Clearing its storage can erase your history.
 
@@ -133,10 +136,13 @@ SHA256SUMS lists the SHA-256 digest of each extracted file.
 https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(files, f"The-Forum-{version}-portable")
+    protocol_kit(files, version)
     kit_files = BOARD | {
         "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/profile-restore.png", "docs/images/connect-together.png",
         "docs/images/group-board.png", "docs/images/group-connect.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
+        "docs/website-boards.md", "docs/images/website-boards.png", "docs/device-check.html",
+        "src/follow.mjs", "test/follow.test.mjs",
         "docs/images/personal-controls.png", "src/record.mjs", "test/record.test.mjs", "src/core.mjs", "src/device-lock.mjs", "src/courier.mjs",
         "carrier.mjs", "test/board.test.mjs", "test/threads.test.mjs", "browser-tests/board.py", "docs/carriers.md",
         "docs/browser-protocol.md", "test/courier.test.mjs", "docs/qr-notices.md"
@@ -169,6 +175,10 @@ terminal. Select Embed this board on your site for an iframe example.
 See board/README.md for HTTPS, allowed origins and storage. Readers
 can also open the board directly. See docs/reader.md for a second client.
 
+Website boards are private by default. To share a new public discussion
+with independent readers, see docs/website-boards.md. Keep the sample
+data separate. Open docs/device-check.html locally for a two-device trial.
+
 The operator can read and retain posts. The data folder .board-data
 contains private settings and history. Never publish the kit directory.
 
@@ -190,6 +200,49 @@ The original code has no project-wide open-source licence grant yet.
 Development notes and full tests are at https://github.com/kafka-esq/the-forum
 """.encode()
     archive_folder(site, f"The-Forum-{version}-website")
+
+
+def protocol_kit(files, version):
+    # This allowlist also records the proposed boundary for independent clients.
+    names = json.loads(files["packaging/protocol-kit.json"])
+    if not names or names != sorted(set(names)):
+        raise SystemExit("Review protocol-kit.json for repeated or missing files.")
+    kit = {name: files[name] for name in names}
+    for name in names:
+        if not name.endswith(".md"):
+            continue
+        def link(match):
+            href = match[1]
+            if href.startswith(("https:", "http:", "#", "mailto:")):
+                return match[0]
+            path, sep, fragment = href.partition("#")
+            dest = posixpath.normpath(posixpath.join(posixpath.dirname(name), path))
+            if dest in kit:
+                return match[0]
+            if dest.startswith("../") or dest not in files:
+                raise SystemExit(f"Unknown kit link in {name}: {href}")
+            return "](https://github.com/kafka-esq/the-forum/blob/main/" + dest + sep + fragment + ")"
+        kit[name] = re.sub(r"\]\(([^) ]+)\)", link, kit[name].decode()).encode()
+    kit["START-HERE.txt"] = f"""THE FORUM  /  {version}                         Protocol kit
+
+A testable subset for authors of independent clients. No website, account,
+npm install or connection to The Forum is needed to run the Node.js tests.
+With Node.js 24 or later, use this directory as your working directory.
+
+    node --test
+
+Begin with PROTOCOL.md and test/threads.test.mjs. For public discussions,
+see docs/board-protocol.md and src/follow.mjs. For browser profile handoff
+see docs/browser-protocol.md and interop/pocket.md. Python examples need the
+separate dependencies in their guides. interop/mail.py supplies helpers.
+Its optional desktop comparison needs the full repository.
+
+This kit does not connect separate membership systems. A client must
+implement admission and transport as well as verify the signed bytes.
+Use disposable keys and test messages. The proposed Apache-2.0 terms
+await rights-holder confirmation. This preview grants no new rights.
+""".encode()
+    archive_folder(kit, f"The-Forum-{version}-protocol-kit")
 
 
 def archive_folder(files, folder):

@@ -64,6 +64,12 @@ In this separate example, two people are deciding on a route. Robin asks which e
 
 The two reports here mean the other profile announced a copy of those posts. They say nothing about who read them.
 
+## Read several sites together
+
+[Follow public boards](website-boards.md) from different sites. You can search them offline. To reply, open the original post on the website and check the audience there.
+
+<img src="images/website-boards.png" width="350" alt="A public reading list alternates topics from two different sites.">
+
 ## Try it with someone
 
 Use sample conversations on a trusted private network. Follow the [private beta walkthrough](../BETA.md) or see [what still needs testing](beta-checklist.md).

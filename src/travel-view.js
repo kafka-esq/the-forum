@@ -148,15 +148,27 @@ function profileTravel(backingUp){
       '<p class="notice">This restores a separate copy of your identity. It won’t link the devices or disable the original. Keep only one copy in use.</p>'+
       '<label class="row"><input type="checkbox" id="travel-confirm" required>This is my backup and I’ve stopped using the original.</label>'+
       '<button type="submit" class="primary" id="travel-install">Restore this profile</button>'+quiet(),async form=>{
-        // Every install attempt consumes its review, including an expired one.
-        try{await owner.restoreProfile(bytes,secret,review);}
+        // Never show registration or offer to install again after commit.
+        // Reopening can take time on a device with a long conversation.
+        function saved(){
+          leave();
+          if(owner!==book||mode!=='web')return;
+          mode='restoring';incoming=null;
+          welcome('<h1 id="travel-saved-title" tabindex="-1">Profile saved</h1>'+
+            '<p id="travel-status" role="status">Opening your conversations… If this takes too long, reopen The Forum.</p>'+
+            '<button type="button" id="travel-reopen" class="primary">Reopen The Forum</button>');
+          $('travel-reopen').onclick=()=>location.reload();
+          $('travel-saved-title').focus();
+        }
+        try{await owner.restoreProfile(bytes,secret,review,saved);}
         catch(err){
-          if(live(form)){chooseFile();fail(err);}
+          if(owner===book&&mode==='restoring'&&$('travel-status'))
+            $('travel-status').textContent='Your profile is saved on this device. Reopen The Forum to finish.';
+          else if(live(form)){chooseFile();fail(err);}
           return;
         }
-        if(!live(form))return;
-        leave();
-        profile=owner.self();incoming=null;
+        if(owner!==book||mode!=='restoring')return;
+        mode='web';profile=owner.self();
         showBook();toast('Profile restored. Reconnect when you’re ready.');
       });
   }

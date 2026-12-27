@@ -184,11 +184,25 @@ function liveSettings(){
 function settings(){
   sheet('Settings','<div class="row">'+avatar(profile.id)+'<div class="fill break"><b>'+esc(profile.name)+'</b><p class="sub">'+(mode==='desktop'?'Private group':mode==='preview'?'Practice room':'This browser')+'</p></div></div>'+
     tab('appearance','Appearance','Colour, type and spacing','paint')+tab('install-help','Install','Add to this device','add')+
-    (mode==='web'?tab('travel-backup','Back up this profile','Save or check an encrypted file','save'):'')+
+    (mode==='web'?tab('travel-backup','Back up this profile','Save or check an encrypted file','save')+
+      '<div class="stack tight"><label class="row"><input id="remember-drafts" type="checkbox" '+(book.keepDrafts()?'checked':'')+'>Keep unfinished messages</label>'+
+      '<p class="sub">Save drafts for your conversations on this device. Anyone using this browser profile can read them. Turning this off clears the saved copies.</p></div>':'')+
     (mode!=='preview'&&!localOnly?tab('export','Take my posts','Save only what you wrote','folder'):'')+
     (mode!=='preview'?tab('check-record','Check a signed post','Verify a file on this device','check'):'')+
     (mode==='desktop'?liveSettings():mode==='web'?tab('link-peer','Link to my computer','Open my existing group','qr')+tab('card','My contact card','For offline exchange','people')+tab('exchange','Encrypted updates','Send or open a file','lock')+
     '<p class="sub">Your profile and messages live in this browser. Clearing site data removes them. Anyone with this browser profile can use the account.</p>'+button('demo','Show me around','link','help'):button('end-demo','Leave example','primary')));
+  if($('remember-drafts'))$('remember-drafts').onchange=async e=>{
+    const option=e.target;
+    option.disabled=true;
+    try{
+      await book.rememberDrafts(option.checked);
+      if(mode==='web'){
+        if(book.keepDrafts())saveWebDraft();
+        showDraftState();
+      }
+    }catch(error){fail(error);}
+    finally{option.checked=book.keepDrafts();option.disabled=false;}
+  };
   if($('cache'))$('cache').onchange=e=>{cacheDesktop(e.target.checked);e.target.checked=cacheEnabled;if(cacheEnabled)cacheDraft();};
 }
 function showSaved(){

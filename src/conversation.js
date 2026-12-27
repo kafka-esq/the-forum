@@ -61,6 +61,12 @@ function showBook(){
     const last=storeGet(lastRoomKey);
     here=spaces.find(r=>r.id===last)?.id||spaces[0]?.id||'';
   }
+  if(!loaded&&book.keepDrafts()){
+    for(const r of spaces){
+      const d=book.localDraft(r.id);
+      if(d&&!drafts.has(r.id))drafts.set(r.id,d);
+    }
+  }
   if(!$('layout')||!loaded)openShell();
   else{paint();if(previous!==here)loadDraft();}
 }
@@ -68,13 +74,14 @@ function openShell(){
   loaded=true;lastList=lastLog='';
   $('client').innerHTML='<div id="layout" class="layout"><aside class="sidebar" aria-label="Conversations"><header class="row spread">'+brand+iconBtn('new',mode==='web'?'Connect with someone':'New space','add')+'</header><div class="scroll">'+landscape()+
    '<label class="searchbox">'+ic('search')+'<input id="search" type="search" aria-label="Search conversations" placeholder="Search conversations"></label>'+
+   (mode==='web'?button('website-boards','Website boards','link','board'):'')+
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
    '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
-   '<form id="composer"><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
+   '<form id="composer"><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
   $('search').oninput=()=>{search=$('search').value;renderList();};
-  $('write').oninput=()=>{drafts.set(here,{text:$('write').value,parent:reply});if(mode==='desktop')cacheDraft();sizeComposer();};
+  $('write').oninput=()=>{drafts.set(here,{text:$('write').value,parent:reply});if(mode==='desktop')cacheDraft();else if(mode==='web')saveWebDraft();sizeComposer();};
   $('write').onkeydown=e=>{
     if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&(e.ctrlKey||e.metaKey||(!narrow.matches&&current()?.format==='chat'))){
       e.preventDefault();if(!$('deliver').disabled)$('composer').requestSubmit();
@@ -261,7 +268,7 @@ function paint(focus=false){
   $('composer').hidden=!r;
   if(r){$('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';}
   renderPosts(r,focus);
-  if(mode==='web')refreshGroupReview();
+  if(mode==='web'){refreshGroupReview();showDraftState();}
   if(mode==='desktop'&&r)renderReply();
   sizeComposer();
   if(mode==='desktop'&&r?.dm&&(!narrow.matches||inside))markSeen(r);
@@ -271,10 +278,29 @@ function sizeComposer(){
   el.style.height='auto';el.style.height=el.scrollHeight+'px';
   $('deliver').disabled=!el.value.trim()||saving||localOnly||unavailableReply();
 }
+const draftProblems=new WeakMap();
+function showDraftState(){
+  const badge=$('web-draft-status');
+  if(!badge||mode!=='web')return;
+  const d=drafts.get(here),saved=book.localDraft(here);
+  const message=!book.keepDrafts()?'':book.staleDraft(here)?'Draft changed in another tab. Copy this text before reopening.':(d&&draftProblems.get(d))||
+    (!d?.text?'':saved?.text===d.text&&saved.parent===d.parent?'Draft saved here':'Saving draft…');
+  if(badge.textContent!==message)badge.textContent=message;
+  badge.hidden=!message;
+}
+function saveWebDraft(){
+  const room=here,d=drafts.get(room);
+  if(!room||!d||!book.keepDrafts())return;
+  showDraftState();
+  book.updateDraft(room,d.text,d.parent).catch(()=>{
+    draftProblems.set(d,'Draft only in this tab. Check other tabs and storage before closing.');
+  }).finally(()=>{if(mode==='web'&&room===here&&d===drafts.get(room))showDraftState();});
+}
 function loadDraft(){
   const r=current();if(!r||!$('write'))return;
   const d=drafts.get(here)||(mode==='desktop'&&cacheEnabled&&!r.dm?storeGet(draftId()):null);
   reply=d?.parent||null;$('write').value=d?.text??d?.content??'';
+  if(mode==='web')showDraftState();
   renderReply();
   $('write').placeholder=reply?'Write a reply…':r.format==='board'?'Start a topic…':r.dm?'Private message…':'Write a message…';
   sizeComposer();

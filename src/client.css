@@ -190,3 +190,27 @@ details summary{font-weight:560;font-size:.94rem;padding:.58rem 0;cursor:pointer
 #travel input[type=checkbox]{margin:0}
 #travel-file{font-size:.9rem;padding:.7rem;min-inline-size:0;max-width:100%}
 #travel label{overflow-wrap:anywhere;min-width:0}
+
+/* Public website discussions use a separate reading pane and no composer. */
+dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
+#website-boards .boards-tools{flex-wrap:wrap;gap:.4rem}
+#website-boards .boards-tools button{padding-inline:.72rem}
+#website-boards .boards-name{gap:.13rem}
+#website-boards .boards-name strong{font-size:.91rem;color:var(--accent)}
+#website-boards .boards-name .sub{font-size:.81rem}
+.boards-topic,.boards-subscription{padding:1rem;border:1px solid var(--line);border-radius:1rem}
+.boards-open{padding:.25rem 0;text-align:start;justify-content:space-between;font-size:1.08rem;line-height:1.42;white-space:pre-line}
+.boards-open bdi{min-width:0;overflow-wrap:anywhere}
+.boards-post{padding:1rem 0 0;border-top:1px solid var(--line);margin-inline-start:calc(var(--indent) * min(3vw,1.1rem))}
+.boards-post .boards-reply,.boards-remove{align-self:flex-start;padding-inline:.25rem}
+#website-boards .boards-parent{border-inline-start:2px solid var(--line);padding-inline-start:.6rem}
+#website-boards .boards-text{white-space:pre-wrap;overflow-wrap:anywhere}
+#website-boards #boards-status:empty{display:none}
+#website-boards select{max-width:100%;text-overflow:ellipsis}
+#website-boards label{grid-template-columns:minmax(0,1fr)}
+@media(max-width:510px){
+ #website-boards .boards-tools .link{flex-shrink:0;width:44px;padding:0}
+ #website-boards .boards-tools .link span{display:none}
+ #boards-follow{flex:1}
+}
+#web-draft-status{max-width:48rem;margin:0 auto .35rem;font-size:.8rem;padding-inline:.65rem;overflow-wrap:anywhere}

@@ -27,6 +27,8 @@ Include a keyboard user, a screen reader user, people who use larger text and pe
 
 ## Current evidence
 
+In 2.12 a pair of persistent Chromium profiles reopened three times after both processes exited and their web host stopped. The optional nested draft kept its reply target. The other profile retained no unsent text by default. The test used a loopback aid to connect. A [device worksheet](device-check.html) now distinguishes physical and simulated sessions and treats voluntary return as a separate question. No participant reports are recorded here.
+
 In 2.11 an automated Chromium profile moved to an independent Python client, replied offline and returned to a fresh browser. Twelve browser transfers during group setup, activity and departure checked that consent and histories survived. A 320-pixel browser window is a layout check. We still need voluntary trials on real devices, especially for saving a key separately and choosing the right file.
 
 Two scripted browsers could cross invitations and leave both people holding replies for abandoned connections. Another tab could report itself offline while posts were reaching the other person. A browser could also reopen in the chat after both people had been working on the board.

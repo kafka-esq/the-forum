@@ -33,11 +33,12 @@ def run():
         process = None
         data = Path(root)
 
-        def launch(port='0', public=False):
+        def launch(port='0', public=False, follow=False):
             nonlocal process
             process = subprocess.Popen(['node', 'board/server.mjs'], stdout=subprocess.PIPE, text=True,
                                        env={**os.environ, 'BOARD_DATA': root, 'PORT': port, 'BOARD_SITE': origin,
-                                            'BOARD_KEYS': '', 'BOARD_OPEN': 'yes' if public else '', 'BOARD_ORIGIN': '', 'BOARD_TITLE': 'The river'})
+                                            'BOARD_KEYS': '', 'BOARD_FOLLOW': 'yes' if follow else '',
+                                            'BOARD_OPEN': 'yes' if public else '', 'BOARD_ORIGIN': '', 'BOARD_TITLE': 'The river'})
             url = process.stdout.readline().strip()
             assert url.startswith('Open http://127.0.0.1:')
             return url[5:].removesuffix('/example')
@@ -66,6 +67,16 @@ def run():
             t.locator('#message').fill(text)
             t.locator('#send').click()
             expect(t.locator('.copy').filter(has_text=text)).to_have_count(1)
+
+        def rejected_link(fragment, explanation):
+            page = new(320)
+            page.goto(server+'/#reply='+fragment)
+            expect(page.locator('#error')).to_contain_text(explanation)
+            expect(page.locator('#visit')).to_be_visible()
+            for item in ['#composer', '#welcome', '#follow']:
+                expect(page.locator(item)).to_be_hidden()
+            assert page.evaluate('location.hash') == ''
+            return page
 
         try:
             server = site.board = launch()
@@ -152,6 +163,18 @@ def run():
             assert not errors
             print('PASS client refuses a modified author name before display')
 
+            room = json.loads((data/'board.json').read_text())['room']
+            def journal():
+                return [json.loads(line)['event'] for line in (data/'topics.jsonl').read_text().splitlines()]
+            nested = next(event['id'] for event in journal() if event['content']=='See you there.')
+            fragment = room+'.'+nested
+            private = rejected_link(fragment, 'invitation code')
+            private.click('#visit')
+            unlock(private)
+            expect(private.locator('#top #composer')).to_be_visible()
+            expect(private.locator('#follow')).to_be_hidden()
+            private.close()
+
             # A policy change can expose a board even if nobody adds a post.
             viewer = new(390)
             viewer.goto(server)
@@ -160,6 +183,22 @@ def run():
             process.terminate()
             process.wait(timeout=5)
             assert launch(server.rsplit(':', 1)[1], public=True) == server
+            # A half-verified update must not change the audience of text
+            # typed under the still-visible invitation-only notice.
+            def broken_public(route):
+                res = route.fetch()
+                obj = res.json()
+                assert obj['publicAccess']
+                obj['posts'] = [{'event': {}}]
+                obj['next'] += 1
+                obj['total'] = obj['next']
+                route.fulfill(response=res, json=obj)
+            viewer.route('**/posts?after=*', broken_public, times=1)
+            viewer.click('#refresh')
+            expect(viewer.locator('#error')).to_contain_text('Could not verify')
+            expect(viewer.locator('#summary')).to_contain_text('Invitation only')
+            viewer.fill('#message','')
+            viewer.fill('#message', 'Draft across a change in audience')
             viewer.fill('#name','Holly')
             viewer.click('#send')
             expect(viewer.locator('#summary')).to_contain_text('Public')
@@ -178,6 +217,82 @@ def run():
             expect(viewer.locator('.copy').filter(has_text='Draft across a change')).to_have_count(1)
             assert not errors
             print('PASS reply survives refresh, wider audience requires review and explicit public confirmation')
+            rejected_link(fragment, 'no longer accepts links').close()
+            expect(viewer.locator('#follow')).to_be_hidden()
+
+            # Leave the original nested reply outside the compact preview and
+            # push its thread past both the visible list and the first API page.
+            viewer.evaluate('''async ([room,parent])=>{
+                const {newIdentity,signPost,relayEncode,relayDecode}=await import('/core.mjs');
+                const author=await newIdentity(),name='Morgan';
+                const key=await crypto.subtle.importKey('pkcs8',relayDecode(author.secret),'Ed25519',false,['sign']);
+                for(let n=0;n<96;n++){
+                    const event=await signPost(author,room,'Update '+n,n<2?parent:null);
+                    const bytes=new TextEncoder().encode(JSON.stringify(['common-room.byline.v1',room,event.id,name]));
+                    const proof=relayEncode(await crypto.subtle.sign('Ed25519',key,bytes));
+                    const response=await fetch('/posts',{method:'POST',body:JSON.stringify({event,name,proof}),
+                        headers:{'content-type':'application/json','X-Forum-Audience':'public'}});
+                    if(!response.ok)throw Error('Unable to prepare an older thread.');
+                }
+            }''', [room, journal()[0]['id']])
+            assert len(journal()) > 100
+            process.terminate()
+            process.wait(timeout=5)
+            assert launch(server.rsplit(':',1)[1], public=True, follow=True) == server
+            before = journal()
+            rejected_link('truncated', 'incomplete').close()
+            rejected_link('board-'+'X'*32+'.'+nested, 'different board').close()
+            rejected_link(room+'.'+'A'*43, 'missing').close()
+            rejected_link(fragment+'&content=surprise', 'incomplete').close()
+            print('PASS unavailable, unlisted, malformed, missing or wrong-board targets never opened a composer')
+
+            tampered = new(390)
+            tampered.route('**/posts?after=100', altered)
+            tampered.goto(server+'/#reply='+fragment)
+            expect(tampered.locator('#error')).to_contain_text('Could not verify')
+            expect(tampered.locator('#composer')).to_be_hidden()
+            expect(tampered.locator('#follow')).to_be_hidden()
+            tampered.unroute('**/posts?after=100', altered)
+            tampered.click('#retry')
+            expect(tampered.locator('#reply-'+nested+' #composer')).to_be_visible()
+            tampered.close()
+
+            fresh = new(320)
+            fresh.goto(server+'/#reply='+fragment)
+            expect(fresh.locator('.nested #reply-'+nested+' #message')).to_be_focused()
+            assert fresh.evaluate('location.hash') == ''
+            expect(fresh.locator('#message')).to_have_value('')
+            expect(fresh.locator('#message')).to_have_attribute('aria-describedby','target audience')
+            expect(fresh.locator('#target')).to_have_text('Replying to River')
+            expect(fresh.locator('#audience')).to_contain_text('Anyone can read')
+            expect(fresh.locator('#send')).to_be_disabled()
+            assert fresh.evaluate('localStorage.length') == 0
+            # Exercise clipboard and manual selection without touching the system clipboard.
+            fresh.evaluate('''()=>Object.defineProperty(navigator,'clipboard',{value:{
+                writeText:async text=>{if(window.copied)throw Error('Unavailable');window.copied=text;}
+            }})''')
+            fresh.get_by_role('button', name='Follow this board').click()
+            expect(fresh.locator('#details code')).to_have_text(server)
+            expect(fresh.locator('#details')).to_contain_text('Website boards')
+            expect(fresh.locator('#details')).to_contain_text('Follow a board')
+            assert fresh.locator('#dialog').evaluate('e=>e.scrollWidth<=e.clientWidth')
+            assert fresh.locator('body').evaluate('b=>b.scrollWidth <= innerWidth')
+            fresh.get_by_role('button',name='Copy board address').click()
+            expect(fresh.locator('#details button')).to_have_text('Copied')
+            assert fresh.evaluate('window.copied') == server
+            fresh.click('#close')
+            fresh.click('#follow')
+            fresh.click('#details button')
+            expect(fresh.locator('#details button')).to_contain_text('copy manually')
+            assert fresh.evaluate('getSelection().toString()') == server
+            fresh.click('#close')
+            assert journal() == before
+            post(fresh, 'Bring the updated list.', 'June')
+            assert len(journal()) == len(before)+1
+            assert journal()[-1]['parent'] == nested
+            assert journal()[-1]['room'] == room
+            assert not errors, errors
+            print('PASS a verified link focused the old nested reply, copied just the origin and posted only after confirmation')
         finally:
             browser.close()
             if process and process.poll() is None:

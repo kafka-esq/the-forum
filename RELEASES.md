@@ -1,5 +1,44 @@
 # Release record
 
+## The Forum 2.12.0 · Private beta · 2026-12-26 Winnipeg
+
+### Keep your place after closing the app
+
+Reopen the same installation and choose your saved conversation. To keep a half-written message on this device, enable **Settings → Keep unfinished messages** and wait for **Draft saved here**. Drafts are off by default. The app seals them under the local profile key, checks the room and previous revision and clears a matching draft with the local post. Someone controlling this browser profile can still read them. Peer exchanges, signed exports and profile backups exclude them.
+
+A closed browser ends the live connection. Both people still approve a new connection to exchange offline edits. The release does not add a central directory or a background service. If recovery saved your account but a subsequent read failed, the app now offers to reopen that profile.
+
+### Read different communities together
+
+Operators of **new public boards** can explicitly enable an [anonymous public feed](docs/board-protocol.md#public-following). Publication requires both board options. Never enable public access on private history without consent. Each public site gets a turn in [Website boards](docs/website-boards.md). The app saves verified posts locally and checks the sites only when you choose Preview or Refresh. A separate site can remain available while another fails. **Reply on board** opens the original site, verifies the selected parent and waits for you to post.
+
+The [independent Python reader](docs/reader.md) also supports multiple public boards. The [protocol kit manifest](packaging/protocol-kit.json) identifies the subset that runs outside the application. It contains codecs, specifications, examples and tests. Membership and identity are still separate across standalone private profiles, desktop groups and hosted boards. Each site can see requests for its own public feed.
+
+### Verification on one Linux x64 host
+
+| Check | Result |
+| --- | --- |
+| [Cold start](browser-tests/cold-start.py) | Two persistent Chromium processes exited. With the web host stopped, both reopened from disk for three offline cycles. Contact identities, selections, histories and one opted-in nested draft survived. Fresh comparison and approval synchronized both directions. Sending removed the saved draft. The native network attempt could not produce an invitation here. The passing trial used loopback candidate assistance. |
+| [Drafts](browser-tests/web-drafts.py) and [owner recovery](browser-tests/travel-storage.py) | Covered contact and room separation, rollback, stale-tab edits, opt-out, group departure, racing installs and delayed or failed reads after a successful write. |
+| [Public reading](browser-tests/follow.py) and [publishing](browser-tests/board.py) | No reader credentials or private invitation data. Checked a replaced room, changed byline, offline removal, stale tabs, interrupted audience changes and reply links to folded comments. |
+| [Independent programs](test/board.test.mjs) | JavaScript and Python agreed on 112 signed posts across three loopback sites. A separate [ordering fixture](test/follow.test.mjs) interleaved 40,000 synthetic topics. This measured local ordering only. |
+| [Device worksheet](docs/device-check.html) | Browser checks covered keyboard use, 320 CSS pixels, 200% text, offline consent, local export, malformed data and all five instruction sets. No hardware or participant evidence was collected. |
+| Distribution | 183 tests passed on each of Node 24 and 26, 183 in the extracted portable distribution, 34 against the Linux executable, 35 in the protocol kit and 36 in the website kit, with no skips. Ran 38 Chromium scripts plus browser and Linux upgrades. Checked manifests, documentation links and byte-identical repeat builds of both HTML files and all four packages using the same toolchain. |
+| Upgrades | Interrupting the 2.11 web upgrade kept the old version available offline. Retrying retained the profile and pending work. Tested the extracted website kit and 2.11 standalone clients in both directions. The Linux migration retained group history, trust, saved posts and pending mail, and delivered the queued message once. |
+
+Use sample data only. The [licensing proposal](docs/rights.md) awaits rights confirmation. The [independent review brief and field trial plan](docs/review.md) describe work still required before release to the public. No external reviewer, physical-device trial or live deployment has been arranged.
+
+### SHA-256
+
+```text
+f7dc20456687a06f06ef9a9fc6ac6e029dd220ac76e71499efd9bf6af3cbad59  The-Forum-2.12.0-linux-x64.tar.xz
+35e89a14a8031be97b659cc04d26f116f035b0fc0a19698453dfafd646b1834f  The-Forum-2.12.0-portable.zip
+89ab8b26a36f28812c2d1eb1205c3b2470c7adea0db22d9442abaaf56ef73522  The-Forum-2.12.0-protocol-kit.zip
+40e4d878833eb9cd17ff51923b3a7ff39b062695ef7d0de3fd5332ff4aedbccf  The-Forum-2.12.0-website.zip
+645ee57b949861dffafccd9de08b14e3a71ed2e944aa4dd6a679068bb7333be9  The-Forum-Client-2.12.0.html
+197676152bb17c153038df42fd287b7bd9bc9206e7ac0696df4330993b7930c0  The-Forum-Device-Check-2.12.0.html
+```
+
 ## The Forum 2.11.0 · Private beta · 2026-12-27 UTC
 
 ### Keep your identity when changing browsers

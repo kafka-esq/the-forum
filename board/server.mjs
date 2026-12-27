@@ -27,7 +27,7 @@ export async function openBoard(options={}) {
   }
 }
 
-async function startBoard({directory,port=8090,base='',site='',title='Community board',publicAccess=false,keys=[],limit=10000}={}) {
+async function startBoard({directory,port=8090,base='',site='',title='Community board',publicAccess=false,follow=false,keys=[],limit=10000}={}) {
   if (!Number.isInteger(port)||port<0||port>65535||(!port&&base)) throw Error('Choose a valid port.');
   if(base)origin(base);
   if(site)origin(site);
@@ -44,6 +44,13 @@ async function startBoard({directory,port=8090,base='',site='',title='Community 
   if(!/^board-[\w-]{32}$/.test(room)||!/^[\w-]{24}$/.test(pass))throw Error('Invalid board configuration.');
   const rows=[], posts=new Map(), allowed=new Set(keys);
   const denied=(message,status=400)=>{throw Object.assign(Error(message),{status});};
+  const publish=publicAccess===true&&follow===true;
+  function readPage(url){
+    const after=Number(url.searchParams.get('after')||0);
+    if(!Number.isSafeInteger(after)||after<0||after>rows.length)denied('Invalid cursor.');
+    const page=rows.slice(after,after+100);
+    return {room,title,publicAccess,restricted:!!allowed.size,posts:page,next:after+page.length,total:rows.length};
+  }
   let needsSeparator=false, writeFailed=false, closing=false;
   async function add(row,writing=true){
     const {event,name,proof}=row;
@@ -101,8 +108,20 @@ async function startBoard({directory,port=8090,base='',site='',title='Community 
     function json(status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body));}
     const {method,headers}=req,ip=req.socket.remoteAddress;
     try{
-      if(headers.host!==new URL(address).host || (headers.origin&&headers.origin!==address))denied('Wrong site.',403);
+      if(headers.host!==new URL(address).host)denied('Wrong site.',403);
       const url=new URL(req.url,address);
+      if(url.origin!==address)denied('Wrong site.',403);
+      // The only cross-origin resource is an explicitly published, anonymous
+      // read. No code, cookie or approval to embed can grant feed access.
+      if(method==='GET'&&url.pathname==='/feed'){
+        if(!publish)denied('Not found.',404);
+        if('authorization' in headers||'cookie' in headers||'proxy-authorization' in headers)
+          denied('Read this public feed without credentials.',403);
+        const page=readPage(url);
+        res.setHeader('Access-Control-Allow-Origin','*');
+        return json(200,{...page,follow:true});
+      }
+      if(headers.origin&&headers.origin!==address)denied('Wrong site.',403);
       if(method==='GET'&&assets.has(url.pathname)){
         const [file,type]=assets.get(url.pathname);
         const bytes=readFileSync(new URL(file,import.meta.url));
@@ -114,10 +133,10 @@ async function startBoard({directory,port=8090,base='',site='',title='Community 
         if(actual.length!==expected.length||!timingSafeEqual(actual,expected)){admit(ip);denied('Enter the invitation code for this board.',401);}
       }
       if(method==='GET'){
-        const after=Number(url.searchParams.get('after')||0);
-        if(!Number.isSafeInteger(after)||after<0||after>rows.length)denied('Invalid cursor.');
-        const page=rows.slice(after,after+100);
-        return json(200,{room,title,publicAccess,restricted:!!allowed.size,posts:page,next:after+page.length,total:rows.length});
+        const page=readPage(url);
+        // Earlier independent readers require the exact original JSON fields.
+        if(publish)res.setHeader('X-Forum-Follow','yes');
+        return json(200,page);
       }
       admit(ip);
       if(headers.origin!==address||headers['content-type']!=='application/json')denied('Use the same origin with JSON.',403);
@@ -145,7 +164,8 @@ async function startBoard({directory,port=8090,base='',site='',title='Community 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const env=process.env;
   const board=await openBoard({directory:env.BOARD_DATA,port:Number(env.PORT||8090),base:env.BOARD_ORIGIN,
-    site:env.BOARD_SITE,title:env.BOARD_TITLE,publicAccess:env.BOARD_OPEN==='yes',keys:env.BOARD_KEYS?.split(',').filter(Boolean)});
+    site:env.BOARD_SITE,title:env.BOARD_TITLE,publicAccess:env.BOARD_OPEN==='yes',follow:env.BOARD_FOLLOW==='yes',
+    keys:env.BOARD_KEYS?.split(',').filter(Boolean)});
   console.log('Open '+board.address+'/example');
   if(env.BOARD_OPEN!=='yes')console.log('Private board code (share only with invited people): '+board.pass);
 }
