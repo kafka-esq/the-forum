@@ -1,0 +1,140 @@
+"""Test the PWA with two clean profiles while its web server is stopped.
+
+Run after npm run build:web. The optional argument selects a Playwright
+engine. No emulated platform or network address injection. No direct link.
+"""
+from contextlib import contextmanager, ExitStack
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+from client import post, fits
+from meet import cold, first
+import meet
+import relay
+import together
+
+
+@contextmanager
+def host(port=0):
+    env = dict(os.environ, PORT=str(port), FORUM_RELAY='1', FORUM_WEB=str(meet.WEB),
+               FORUM_ORIGIN='')
+    with subprocess.Popen(['node', 'src/meet-server.mjs'], cwd=meet.ROOT, env=env,
+                          stdout=subprocess.PIPE, text=True) as server:
+        try:
+            line = server.stdout.readline().strip()
+            assert re.fullmatch(r'Open http://127\.0\.0\.1:\d+/', line)
+            yield line.split()[1], server
+        finally:
+            if server.poll() is None:
+                server.terminate()
+
+
+@contextmanager
+def profiles(engine, root, base):
+    errors = []
+    with ExitStack() as stack:
+        pages = []
+        for name, width in [('one', 1200), ('two', 375)]:
+            ctx = engine.launch_persistent_context(
+                user_data_dir=str(root/name), viewport={'width': width, 'height': 825},
+                reduced_motion='reduce')
+            stack.callback(ctx.close)
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.on('pageerror', lambda e: errors.append(type(e).__name__))
+            page.set_default_timeout(16000)
+            pages.append(page)
+        seen = [meet.observe(page, base) for page in pages]
+        yield pages[0], pages[1], seen
+    assert not errors, 'Browser script error.'
+
+
+def tab(page, selector):
+    target = page.locator(selector)
+    expect(target).to_be_visible()
+    for _ in range(40):
+        if target.evaluate('el => el===document.activeElement'):
+            page.keyboard.press('Enter')
+            return
+        page.keyboard.press('Tab')
+    raise AssertionError('Could not reach the selected control by keyboard.')
+
+
+def test(engine, root):
+    with host() as (base, server):
+        port = int(base.rstrip('/').split(':')[-1])
+        with profiles(engine, root, base) as (a, b, seen):
+            room, board, ids, _ = relay.start(a, b, seen, base)
+            origin = base.rstrip('/')
+            for page in (a,b):
+                assert page.evaluate('location.origin') == origin
+                assert page.evaluate('async()=>!!(await navigator.serviceWorker.ready).active')
+            first_code = relay.connect(a, b, seen, base, room, [1, 1])
+            expect(b.locator('.bubble')).to_have_text(relay.OPENING, timeout=12000)
+            expect(a.locator('#messages')).to_contain_text('Another copy reported', timeout=12000)
+            for p in a,b:
+                assert meet.saved_events(p, room) == [2,0]
+            print('PASS saved cards, mutual approval and first conversation')
+            server.kill()
+            server.wait(timeout=10)
+            for page in a,b:
+                expect(page.locator(together.START)).to_be_visible(timeout=33000)
+                expect(page.locator('#audience')).not_to_contain_text('Via this site')
+            print('PASS abrupt host closure removed both live statuses')
+
+    # An unavailable server, not a mocked response. A new browser process
+    # and the actual local cache must let each person return and write.
+    with profiles(engine, root, base) as (a, b, seen):
+        for index,(page,text) in enumerate(((a,relay.ANSWER),(b,relay.PLAN))):
+            page.goto(base)
+            page.wait_for_function('navigator.serviceWorker.controller !== null')
+            assert cold.public_ids(page) == (ids if not index else ids[::-1])
+            first.open_room(page, room)
+            post(page, text)
+            assert meet.saved_events(page, room) == [3,0]
+            fits(page)
+        assert not any(seen)
+        print('PASS two fully restarted browsers wrote separately with the server absent')
+
+    with host(port) as (same, _), profiles(engine, root, same) as (a, b, seen):
+        assert base == same
+        for page in a,b:
+            page.goto(base)
+            first.open_room(page, room)
+            page.evaluate("document.cookie='test=fictional; path=/'")
+            assert meet.saved_events(page, room) == [3,0]
+        if engine.name == 'chromium':
+            # Ascertain an independent keyboard path at a narrow phone width.
+            a.set_viewport_size({'width':320,'height':568})
+            tab(a, together.START)
+            expect(a.locator('#sheet-title')).to_be_focused()
+            expect(a.get_by_role('button', name='Connect via this site', exact=True)).to_be_visible()
+            assert 'traffic volume' in a.get_by_role('dialog').aria_snapshot()
+            fits(a)
+            a.keyboard.press('Escape')
+            expect(a.locator('#sheet')).to_be_hidden()
+            assert not any(seen)
+        relay.connect(a,b,seen,base,room,[3,3],first_code)
+        for page in a,b:
+            expect(page.locator('.bubble')).to_have_count(3,timeout=12000)
+            assert sorted(page.locator('.bubble').all_inner_texts()) == sorted(
+                (relay.OPENING,relay.ANSWER,relay.PLAN))
+            assert meet.saved_events(page,room)==[4,0]
+        post(b,relay.OK)
+        expect(a.locator('#messages')).to_contain_text(relay.OK,timeout=12000)
+        print('PASS fresh approvals, no automatic forwarding, both offline changes and live reply')
+
+
+if __name__ == '__main__':
+    name = sys.argv[1] if len(sys.argv) == 2 else 'chromium'
+    if not __debug__ or name not in ('chromium','firefox','webkit') or len(sys.argv) > 2:
+        sys.exit('Use python3 -B browser-tests/relay-host.py [chromium|firefox|webkit]')
+    with TemporaryDirectory() as directory, sync_playwright() as pw:
+        engine = getattr(pw,name)
+        with engine.launch() as browser:
+            print(name, browser.version)
+        test(engine,Path(directory))
