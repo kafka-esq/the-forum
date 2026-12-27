@@ -1,5 +1,37 @@
 # Release record
 
+## The Forum 2.22.2 · Private beta · 2026-12-27
+
+### A change of plan
+
+When a topic, reply or author update reaches your shared board while you are chatting with that person, **New on your board** opens it. Other boards can show **New** in Conversations. This includes posts that arrived after time offline. Opening a board or restarting clears its marker. The app sends no read receipt.
+
+The browser and Python terminal can now tell one another when a person chooses **Disconnect** or `/quit` after both have approved a live site connection. Each end opts into this extension for that session. A single encrypted notice has up to one second to leave. It contains no reason. Earlier clients, lost connections and closed windows can still wait for a timeout. Cancelling before approval sends no such notice. Confirm important changes with the other person.
+
+The client verifies a saved card and separately checks whether the device can sign for that identity. It preserves the original contact proof across restarts. A local regression refused a wrong signing key, a damaged proof and a mismatched box key. This check is not physical iPhone evidence.
+
+### Could any participant help two people connect?
+
+The [research trials](research/volunteers.md) use three Chromium processes on one computer with supplied contacts and simulated consent. After six setup requests the helper exited and two contacts approved their own direct link, exchanged a signed post and replied. When only a volunteer path was available, the endpoints verified 22 signed posts. Closing a leg ended that path. The helper can see who is connected, timing and sizes. No client volunteers its users or stores offline messages for these experiments.
+
+A [separate local study](https://github.com/kafka-esq/the-forum/blob/2f259f59219527e47acbf1c95f5e4d9783a00ed4/research/volunteers.md) assigned each endpoint a different relay site. A single program reached both. Losing either relay stopped the conversation. The public client has no way to discover a willing volunteer. For live chats across networks, use the same trusted site with forwarding enabled.
+
+### Release checks
+
+- [Tested source](https://github.com/kafka-esq/the-forum/tree/c63f6072e48eb0c074d36f027355988ab9cde961) · [Hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52089928037)
+- 222 JavaScript tests, 111 Python tests, 34 checks against the packaged Linux executable and eight volunteer checks passed locally. Clean local builds and the hosted builds matched all six hashes below. An interrupted offline upgrade from 2.22.1 left the prior installation usable. After retrying, the saved profile, draft and its reply target remained. A fresh offline browser restored the contact and four post IDs from an encrypted backup. Five browser and terminal tests reproduced the disconnect delay on the earlier clients and passed against the new ones.
+- Emulated phone layouts and local software trials used fictional profiles. No public deployment, independent review, physical-device sign-off or evidence of voluntary return. Cold restarts still require a fresh agreement.
+- In [the local rendering benchmark](browser-tests/long-history.py), Chromium 143 at 390 × 844 with 2,000 synthetic posts took a median 535 ms through layout to switch to a board and 326 ms to switch to chat. Appending took 51 ms and 26 ms respectively. Three repetitions on one host. These are neither physical-phone timings nor network latency.
+
+```text
+09e1400582f1a0aa5ee54653db1ceb91c5ecf2e3030321c02e6dc76e81dc3af1  The-Forum-2.22.2-portable.zip
+9c329158bb13a270a96f94dda4367c1e301cab0ccacc9fce5d00c94d6a4331e4  The-Forum-2.22.2-website.zip
+e79e59c1c98223eec8bc04c8cbbaa68d89ff2ca3407529172ef75d2d6dc9a50e  The-Forum-2.22.2-linux-x64.tar.xz
+3ec762098d73c088d3ec3a7ef24f212b470cc64f554177f2bf74907d7744b508  The-Forum-2.22.2-protocol-kit.zip
+24aa24d812cef011f2b25ab8587bf016e7729f9a82e050e388352ab5f0b4e260  The-Forum-Device-Check-2.22.2.html
+6980fe968dc3f6fa6a3ad0ce3a6cbb25d44fe888bb2fc554cb9666e91610833f  The-Forum-2.22.2-client.html
+```
+
 ## The Forum 2.22.1 · Private beta · 2026-12-27
 
 ### Start nearby or far away
