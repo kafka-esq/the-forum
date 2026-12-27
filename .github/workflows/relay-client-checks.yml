@@ -27,6 +27,17 @@ jobs:
           python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
           python -m playwright install chromium
           python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
+      - name: Exercise two WebRTC links on an isolated loopback network
+        run: |
+          # This test rejects every non-loopback candidate. Create a temporary
+          # empty network namespace and enable only its loopback device.
+          # Return to the unprivileged runner before running any project code.
+          sudo -n /usr/bin/unshare --net /bin/sh -eu -c '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups \
+              /usr/bin/env -i HOME="$3" PATH="$4" CHROMIUM="$5" LANG=C.UTF-8 \
+              "$6" -Bu browser-tests/volunteer.py
+          ' loopback "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$CHROMIUM" "$(command -v python)"
       - name: Verify Python and JavaScript clients
         run: |
           node --test
@@ -54,7 +65,6 @@ jobs:
           python -Bu browser-tests/late-contact.py
           python -Bu browser-tests/drafts.py
           python -Bu browser-tests/topic-update.py
-          python -Bu browser-tests/volunteer.py
           python -Bu browser-tests/travel-storage.py
           python -Bu browser-tests/worker-install.py
           python -Bu browser-tests/worker-claim.py
