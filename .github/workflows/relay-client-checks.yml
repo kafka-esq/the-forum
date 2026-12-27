@@ -34,6 +34,9 @@ jobs:
           # Return to the unprivileged runner before running any project code.
           sudo -n /usr/bin/unshare --net /bin/sh -eu -c '
             /usr/sbin/ip link set lo up
+            # Chromium needs a route to select its local UDP source.
+            # This route ends on lo inside the otherwise empty namespace.
+            /usr/sbin/ip route add default dev lo src 127.0.0.1
             exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups \
               /usr/bin/env -i HOME="$3" PATH="$4" CHROMIUM="$5" LANG=C.UTF-8 \
               "$6" -Bu browser-tests/volunteer.py
