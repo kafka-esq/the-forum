@@ -265,11 +265,20 @@ def trial(pw, folder, base):
             assert sorted(page.locator('.topic h3').all_inner_texts()) == sorted([TOPIC, LATER, OTHER])
             assert meet.saved_events(page, board) == [8, 0]
             inspect(requests, base, private)
+        # Only one person disconnects. The other should be able to start
+        # again without waiting for a 20-second relay poll or losing a draft.
+        b.fill('#write', cold.DRAFT)
         click(a, 'info', '#title')
         first.enter(a, '#sheet [data-act=disconnect]')
-        expect(a.locator(together.START)).to_be_visible()
-        assert first.counts(a) == [1, 1]
-        print('PASS full exits, offline edits, fresh approval, one copy per post, explicit disconnect')
+        expect(b.locator(together.START)).to_be_visible(timeout=3000)
+        expect(b.locator('#write')).to_have_value(cold.DRAFT)
+        for page, requests, pair in ((a, seen[0], ids), (b, seen[1], ids[::-1])):
+            expect(page.locator(together.START)).to_be_visible()
+            expect(page.locator('#audience')).to_contain_text('No link here')
+            assert cold.public_ids(page) == pair and meet.saved_events(page, board) == [8, 0]
+            groups.assert_reply(page, TOPIC, NOTE)
+            inspect(requests, base, [*private, cold.DRAFT])
+        print('PASS fresh approval after full exits, one disconnect freed both browsers with saved posts and draft intact')
 
 
 if __name__ == '__main__':

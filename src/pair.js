@@ -345,14 +345,20 @@ function wakeLinks(){
 document.addEventListener('visibilitychange',wakeLinks);
 window.addEventListener('online',wakeLinks);
 window.addEventListener('pageshow',e=>{if(e.persisted)wakeLinks();});
-function dropPair(p,quiet=false){
+function disconnectPair(p){
+  // Only an explicit Disconnect after mutual approval can send END.
+  dropPair(p,false,!!(p?.relay&&p.canEnd&&activeLink(p)));
+}
+function dropPair(p,quiet=false,announce=false){
   if(!p)return;
   if(pairing===p)pairing=null;
   const id=p.host.info().remote?.id;
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
-  p.cancelled=true;clearTimeout(p.meetDeadline);p.controller?.abort();
-  clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
+  p.cancelled=true;clearTimeout(p.meetDeadline);
+  clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();
+  if(announce)p.host.end();
+  else {p.controller?.abort();p.host.close();}
   if(!quiet&&mode==='web'&&$('layout'))paint();
 }
 function startPair(expected='',scope=''){
@@ -378,11 +384,18 @@ function startPair(expected='',scope=''){
         p.groups=!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
+        p.canEnd=!!(p.relay&&frame.end===1);
       }
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(p.relay&&frame?.type==='END'){
+      if(!p.canEnd||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined)||
+          Object.keys(frame).length!==(scope?3:2))throw Error('Connection does not match.');
+      p.host.close();
+      return;
+    }
     if(frame?.type==='RESYNC'){
       if(!p.resume||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined))return;
       // A request elicits only the ordinary inventory, never another request.

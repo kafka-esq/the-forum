@@ -143,8 +143,60 @@ def saved(main, page, slow, base):
     print('PASS leaving practice required confirmation of the profile created in a different tab')
 
 
+def reopen(page, other, third, base):
+    # Use real browser signatures. An adapter may decline to sign the
+    # original contact proof twice. All signature verification stays native.
+    page.add_init_script("""{
+        const proto=SubtleCrypto.prototype, sign=proto.sign;
+        proto.sign=function(alg,key,bytes){
+            if(new TextDecoder().decode(bytes).startsWith('["common-room.box.v1",')){
+                if(sessionStorage.getItem('issued'))throw Error('Repeated proof request');
+                sessionStorage.setItem('issued','1');
+            }
+            return sign.call(this,alg,key,bytes);
+        };
+    }""")
+    for tab, name in [(page,'River'),(other,'Ash'),(third,'Robin')]:
+        tab.goto(base)
+        first.register(tab,name)
+    saved = cold.public_ids(page)
+    assert page.evaluate("sessionStorage.getItem('issued')==='1'")
+    page.reload()
+    expect(page.locator('#me')).to_contain_text('River')
+    assert cold.public_ids(page) == saved
+    # Damage one field per disposable profile. Never log or transfer a key.
+    for tab, field in [(page,'signer'),(other,'proof'),(third,'box')]:
+        tab.evaluate("""async field=>{
+            const replacement = await crypto.subtle.generateKey('Ed25519',true,['sign','verify']);
+            const secret = await crypto.subtle.exportKey('pkcs8',replacement.privateKey);
+            await new Promise((done,fail)=>{
+                const open=indexedDB.open('common-room-pocket-v2');
+                open.onerror=()=>fail(Error('No profile'));
+                open.onsuccess=()=>{
+                    const db=open.result,tx=db.transaction(['device'],'readwrite');
+                    const store=tx.objectStore('device');
+                    store.get('self').onsuccess=event=>{
+                        const record=event.target.result;
+                        if(field==='signer')record.identity.secret=btoa(String.fromCharCode(...new Uint8Array(secret)))
+                            .replaceAll('+','-').replaceAll('/','_').split('=')[0];
+                        if(field==='proof')record.profile.proof='A'.repeat(86);
+                        if(field==='box')record.secret='A'.repeat(43);
+                        store.put(record,'self');
+                    };
+                    tx.oncomplete=()=>{db.close();done();};
+                    tx.onabort=()=>fail(Error('Fixture failed'));
+                };
+            });
+        }""",field)
+        tab.reload()
+        expect(tab.locator('#profile-trouble')).to_be_visible()
+        expect(tab.locator('#layout,#register')).to_have_count(0)
+    print('PASS verified existing profile without reissuing proof and refused three mismatched records')
+
+
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Run with assertions enabled.')
     groups.run(denied)
     groups.run(saved)
+    groups.run(reopen)

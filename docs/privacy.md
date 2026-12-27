@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.22.1 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.22.2 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ In an end-to-end encrypted conversation the intended participants still see the 
 
 In local tests on 2.21.1, an invitation completing in the background, an approved file finishing its import or a delayed desktop space creation could switch the conversation while you typed. Text entered after the switch could go to the newly selected conversation on Send. This happened with fictional accounts. We do not know whether it happened to anyone else.
 
-Upgrade to 2.22.0 before continuing trials. Closing an already approved direct invitation leaves the approval in effect. The new conversation can appear in the list without taking over the writing box. Confirm the name and any quoted post before you send. If you suspect a past mistake, check the other conversation privately. Peers may keep copies. An upgrade cannot recall a post.
+Use version 2.22.0 or later for further trials. Closing an already approved direct invitation leaves the approval in effect. The new conversation can appear in the list without taking over the writing box. Confirm the name and any quoted post before you send. If you suspect a past mistake, check the other conversation privately. Peers may keep copies. An upgrade cannot recall a post.
 
 ## Before sharing anything personal
 

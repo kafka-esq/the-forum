@@ -27,7 +27,7 @@ jobs:
           python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
           python -m playwright install chromium
           python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
-      - name: Exercise two WebRTC links on this runner
+      - name: Exercise a volunteer introduction and a relayed conversation on this runner
         run: python -Bu browser-tests/volunteer.py --same-host
       - name: Verify Python and JavaScript clients
         run: |
@@ -41,7 +41,7 @@ jobs:
       - name: Build the previous private beta for an offline upgrade
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: e1e8168b7f516a9ba497a4bbdbd85b77674a91f3 # 2.22.0
+          ref: 45b728f5c15a0bcbd6c05efdca9412563d0bcd67 # 2.22.1
           persist-credentials: false
           path: .previous-beta
       - name: Check an offline upgrade and a complete browser restart
@@ -56,6 +56,7 @@ jobs:
           python -Bu browser-tests/late-contact.py
           python -Bu browser-tests/drafts.py
           python -Bu browser-tests/topic-update.py
+          python -Bu browser-tests/board-arrivals.py
           python -Bu browser-tests/travel-storage.py
           python -Bu browser-tests/worker-install.py
           python -Bu browser-tests/worker-claim.py
@@ -87,6 +88,7 @@ jobs:
           python -Bu browser-tests/contact-link.py "$site/web"
           python -Bu browser-tests/sharing.py "$site/web"
           python -Bu browser-tests/group-return.py
+          python -Bu browser-tests/group-relay.py
           python -Bu browser-tests/relay-cards.py "$site/web" "$kit"
           python -Bu browser-tests/relay-https.py "$kit" "$site"
           python -Bu browser-tests/relay-terminal.py "$kit" "$site"

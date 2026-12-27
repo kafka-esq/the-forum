@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.22.1 · Private beta.** Start with one friend nearby or far away. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.22.2 · Private beta.** Start with one friend nearby or far away. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -32,6 +32,8 @@ Use **Send** on any screen. On boards and in narrow chats, Enter adds a line. In
 ## Change the plan
 
 On your board topic, choose **Update topic** beside **Reply**. You can also find it under **Message options**. The current plan opens for editing. Keep any details that still apply, starting with the new headline. If the plan is too long for an update, shorten it before sending. Send it, then reconnect or share an update so the other person gets it. Ask them to confirm the new time if it matters.
+
+If a post reaches your shared board while you’re chatting with that person, **New on your board** takes you to it. Other boards with new activity show **New** in your conversation list. This can include replies and posts catching up after time offline. The label clears when you open the board or restart the app. Nobody gets a read receipt.
 
 <img src="images/topic-update.png" width="300" alt="Supper on Thursday at seven appears above a folded Original topic and the Reply button.">
 
@@ -128,7 +130,7 @@ The [site](meet.md#optional-live-relay) sees your network addresses, timing and 
 
 <img src="images/relay.png" width="320" alt="The conversation heading says Via this site and limits the connection to encrypted chat and board. A post has another copy reported.">
 
-Choose **Disconnect** in conversation details to stop this link. After closing the app you need a fresh connection. The other side can take up to half a minute to notice. If either of you can’t use the site or doesn’t want to, send a file instead.
+Choose **Disconnect** in conversation details to stop this link. If both apps support it, your device briefly tries to let the other person know the connection ended. If you close the app or lose the signal, their screen may take up to half a minute to catch up. You’ll need a fresh connection to continue. If either of you can’t use the site or doesn’t want to, send a file instead.
 
 ### Other ways to catch up
 

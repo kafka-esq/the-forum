@@ -1,6 +1,6 @@
 # Independent review and field trials
 
-**Status for 2.22.1** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+**Status for 2.22.2** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
 
 ## Review materials
 

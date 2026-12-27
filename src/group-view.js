@@ -350,7 +350,7 @@ async function groupAction(action,key){
       if(state.connect)return together(key,id);
       return;
     }
-    dropPair(specificLink(g,key));
+    disconnectPair(specificLink(g,key));
     if(state.connect)groupConnect(id);else groupReview(id);
     return;
   }

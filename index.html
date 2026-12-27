@@ -85,6 +85,13 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .tab .sub{font-size:.84rem;display:block;margin-top:.21rem;font-weight:430}
 .tab[aria-current=true],.tab[aria-current=true]:hover{background:var(--tint);color:var(--high)}
 .tab .badge{background:var(--bubble);color:white;min-width:1.4rem;text-align:center;line-height:1.45rem;border-radius:4rem;font-size:.8rem;padding:0 .25rem}
+.board-new{color:var(--accent);font-size:.84rem;font-weight:650;flex-shrink:0}
+#board-cue button{width:100%;background:var(--tint);color:var(--high);border-radius:0;font-size:.88rem;padding-block:4px}
+@container (width < 12rem){#board-cue button svg{display:none}}
+#board-cue button:focus-visible{outline-offset:-3px}
+#board-cue>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[data-other-board] .back{position:relative}
+[data-other-board] .back::after{content:"";position:absolute;top:6px;right:5px;width:8px;height:8px;background:var(--accent);border-radius:50%}
 .pic{background:var(--tint);color:var(--high);aspect-ratio:1;width:2.36rem;border-radius:.74rem;display:grid;place-items:center;flex-shrink:0;font-size:1rem;font-weight:630}
 .pic.person{border-radius:50%;background:#d8eae1;color:#245141}
 .p1.person{background:#dee7fa;color:#345482}.p2.person{background:#f8e2d1;color:#84402d}.p3.person{background:#eae0f5;color:#67448c}
@@ -292,6 +299,8 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
    an editable line, the action and some history within reach. */
 .conversation{overflow-y:auto}
 .conversation>.chatlog{min-height:min(6rem,20dvh)}
+/* Let the cue use part of that minimum instead of pushing Send down. */
+#board-cue:has(button)+.chatlog{min-height:max(28px,calc(min(6rem,20dvh) - 44px))}
 @media(max-height:650px){
  .topline{padding-block:calc(4px + env(safe-area-inset-top)) 4px;min-height:52px;flex-shrink:0}
  #composer{padding:4px 8px calc(6px + env(safe-area-inset-bottom))}
@@ -299,6 +308,7 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
  .composebox textarea{padding-block:6px;max-height:min(8.5rem,max(1.8rem,18dvh))}
  .chatlog{padding-block:8px}
  .statusbar{padding-block:4px}
+ @container (width < 20rem){#ribbon:has(+ #board-cue button) .ways .extra{display:none}}
 }
 @media(max-width:790px){
  @container (width < 18rem){
@@ -2940,9 +2950,9 @@ var qrcode = function() {
     return qrcode;
 }));
 </script><script type="module">const DESKTOP = true;
-const SOURCE_VERSION = "2.22.1";
-/* Source code and licences for The Forum 2.22.1
-https://github.com/kafka-esq/the-forum/tree/source/2.22.1
+const SOURCE_VERSION = "2.22.2";
+/* Source code and licences for The Forum 2.22.2
+https://github.com/kafka-esq/the-forum/tree/source/2.22.2
 
 The Forum software licences
 
@@ -4679,7 +4689,7 @@ function openShell(){
    '<label class="searchbox">'+ic('search')+'<input id="search" type="search" aria-label="Search conversations" placeholder="Search conversations"></label>'+
    (mode==='web'?button('website-boards','Website boards','link','board'):'')+
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
-   '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div>'+
+   '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div><div role="status" id="board-cue"></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
    '<form id="composer"><div id="post-status" class="row" hidden><span role="status" class="fill">Saved on this device. Refresh to see your post.</span>'+button('refresh-posts','Refresh','link','refresh')+'</div><div id="send-hint" class="sub"></div><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience send-hint" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
@@ -4727,6 +4737,26 @@ function blurb(r){
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
 }
+// Keep only IDs from this view of the boards. The first snapshot (including
+// an existing history after restart) is the baseline. Nothing goes on disk,
+// into outgoing frames or into a different profile's screen.
+const boardSnapshots=new WeakMap();
+function boardCue(layout,boards){
+  const room=current();
+  const shared=room?.peer&&room.format==='chat'&&spaces.find(r=>r.format==='board'&&r.peer===room.peer);
+  const change=shared&&boards.get(shared.id)?.change;
+  const elsewhere=!change&&[...boards.values()].some(b=>b.change);
+  // Leave a scrolled reader alone. Keep the latest message visible if
+  // inserting the shortcut makes a chat shorter while at the bottom.
+  const log=$('log'),pinned=change&&!$('board-cue').querySelector('button')&&
+    log.scrollHeight-log.clientHeight-log.scrollTop<2;
+  layout.toggleAttribute('data-other-board',elsewhere);
+  replaceIfChanged('board-cue',change?button('jump','New on your board','link','board'):
+    elsewhere?'<span>New posts on a board in Conversations.</span>':'');
+  // Keep this button (and its keyboard focus) when a second post arrives.
+  if(change)$('board-cue').querySelector('button').dataset.key=change;
+  if(pinned)log.scrollTop=log.scrollHeight;
+}
 function renderList(){
   $('search').closest('label').hidden=spaces.length===0;
   const needle=search.trim().toLocaleLowerCase();
@@ -4737,11 +4767,25 @@ function renderList(){
   const buckets=mode==='desktop'?[['Spaces',r=>!r.dm],['Private messages',r=>r.dm]]:
     [['Groups',r=>r.group],['Chats',r=>!r.group&&r.format==='chat'],['Boards',r=>!r.group&&r.format==='board']];
   const latest=new Map(),incomingById=new Map(),unconfirmed=new Map();
+  const layout=$('layout'),snapshot=boardSnapshots.get(layout);
+  const previous=snapshot?.owner===profile.id&&!localOnly?snapshot.boards:null;
+  const boards=new Map(spaces.filter(r=>r.format==='board').map(r=>[r.id,{ids:new Set()}]));
   for(const e of all){
+    const board=boards.get(e.room);
+    if(board&&!e.private&&e.author!==profile.id){
+      board.ids.add(e.id);
+      const before=previous?.get(e.room);
+      // On a phone the selected board can be hidden behind the room list.
+      if(before&&(e.room!==here||(narrow.matches&&!inside))&&
+         (before.change===e.id||!before.ids.has(e.id)))board.change=e.id;
+    }
     latest.set(e.room,e);
     if(needsReport(e))unconfirmed.set(e.room,(unconfirmed.get(e.room)||0)+1);
     if(e.private&&e.author!==profile.id)incomingById.set(e.author,(incomingById.get(e.author)||0)+1);
   }
+  if(localOnly)boardSnapshots.delete(layout);
+  else boardSnapshots.set(layout,{owner:profile.id,boards});
+  boardCue(layout,boards);
   for(const [group,filter]of buckets){
     const list=spaces.filter(r=>filter(r)&&r.name.toLocaleLowerCase().includes(needle));
     if(!list.length)continue;
@@ -4750,7 +4794,7 @@ function renderList(){
       const last=latest.get(r.id);
       const unread=r.dm&&data?.private?Math.max(0,(incomingById.get(r.dm)||0)-(data.private.seen?.[r.dm]||0)):0;
       const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':r.format==='board'&&last.parent?authorName(last)+' · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
-      html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+(r.group?groupFormat(r.group)+' · ':'')+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
+      html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+(r.group?groupFormat(r.group)+' · ':'')+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':boards.get(r.id)?.change?'<span class="board-new">New</span>':'')+'</button>';
       if(unconfirmed.has(r.id))html+=sharingButton(r,unconfirmed.get(r.id));
     }
   }
@@ -6416,14 +6460,20 @@ function wakeLinks(){
 document.addEventListener('visibilitychange',wakeLinks);
 window.addEventListener('online',wakeLinks);
 window.addEventListener('pageshow',e=>{if(e.persisted)wakeLinks();});
-function dropPair(p,quiet=false){
+function disconnectPair(p){
+  // Only an explicit Disconnect after mutual approval can send END.
+  dropPair(p,false,!!(p?.relay&&p.canEnd&&activeLink(p)));
+}
+function dropPair(p,quiet=false,announce=false){
   if(!p)return;
   if(pairing===p)pairing=null;
   const id=p.host.info().remote?.id;
   const key=linkKey(id,p.scope);
   if(links.get(key)===p)links.delete(key);
-  p.cancelled=true;clearTimeout(p.meetDeadline);p.controller?.abort();
-  clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();p.host.close();
+  p.cancelled=true;clearTimeout(p.meetDeadline);
+  clearTimeout(p.wake);clearTimeout(p.replyTimer);clearTimeout(p.deadline);p.stopScan?.();p.detach?.();
+  if(announce)p.host.end();
+  else {p.controller?.abort();p.host.close();}
   if(!quiet&&mode==='web'&&$('layout'))paint();
 }
 function startPair(expected='',scope=''){
@@ -6449,11 +6499,18 @@ function startPair(expected='',scope=''){
         p.groups=!scope&&!p.relay&&frame.groups===1;
         p.remoteMembership=!!(p.relay&&p.expected&&!scope&&frame.membership===1);
         p.resume=frame.resume===1;
+        p.canEnd=!!(p.relay&&frame.end===1);
       }
       p.other=true;await attachPair(p);return;
     }
     if(p.attaching)await p.attaching;
     if(!p.detach||!p.local||!p.other)throw Error('Unconfirmed connection.');
+    if(p.relay&&frame?.type==='END'){
+      if(!p.canEnd||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined)||
+          Object.keys(frame).length!==(scope?3:2))throw Error('Connection does not match.');
+      p.host.close();
+      return;
+    }
     if(frame?.type==='RESYNC'){
       if(!p.resume||frame.binding!==p.host.info().binding||frame.room!==(scope||undefined))return;
       // A request elicits only the ordinary inventory, never another request.
@@ -6818,7 +6875,7 @@ async function dispatch(action,key,review){
     case 'invite':return offer();
     case 'resume':if(pairing)pairSheet(pairing);return;
     case 'cancel-pair':dropPair(pairing);closeSheet();return;
-    case 'disconnect':dropPair(links.get(current()?.peer));closeSheet();return;
+    case 'disconnect':disconnectPair(links.get(current()?.peer));closeSheet();return;
     case 'reconnect':return offer(current()?.peer);
     case 'more-ways':return moreWays();
     case 'together':return together(key||current()?.peer);
@@ -6859,6 +6916,7 @@ async function dispatch(action,key,review){
       // This choice is per contact and per session. It never enables group posts.
       p.allowMembership=!!(p.relay&&p.expected&&!p.scope&&$('relay-membership')?.checked);
       const ready=p.scope?{room:p.scope}:p.relay?(p.allowMembership?{membership:1}:{}):{groups:1};
+      if(p.relay)ready.end=1;
       if(!p.host.send({type:'READY',...ready,resume:1,binding:p.host.info().binding}))throw Error('Connection lost. Try a new invitation.');
       p.local=true;pairSheet(p);
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;

@@ -118,6 +118,36 @@ def finish(web, session):
     fits(web)
 
 
+def check_end(session, *, expected):
+    # Stay well inside the relay's ordinary poll timeout. Only a valid
+    # END deactivates sync before reporting link loss to the terminal.
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        try:
+            session.poll()
+        except live.LinkLost:
+            assert expected and session.closed and not session.sync.active
+            return
+        time.sleep(0.025)
+    assert not expected, 'The terminal still considered the relay connected.'
+
+
+def legacy_approval(session, code):
+    # An older client sends the same READY without the optional end flag.
+    send = session.channel.send
+
+    def without_end(text):
+        frame = live.parse(text.encode())
+        if frame['type'] == 'READY':
+            assert frame['end'] == 1
+            del frame['end']
+            text = live.wire(frame).decode()
+        return send(text)
+
+    with patch.object(session.channel, 'send', without_end):
+        session.approve(code)
+
+
 def dialogue(pw, folder, base):
     river, robin = temporary('River'), temporary('Robin')
     contact = attach(river, robin)
@@ -142,6 +172,7 @@ def dialogue(pw, folder, base):
                 assert not session.sync.active
                 first.enter(web, meet.CANCEL)
                 expect(web.locator('#sheet')).to_be_hidden()
+                check_end(session, expected=False)
             assert saved.read_bytes() == before and not store.posts
             assert meet.saved_events(web, chat) == [len(EARLY), 0]
             relay.inspect(seen, base, private)
@@ -164,8 +195,13 @@ def dialogue(pw, folder, base):
                 pump(session, lambda: len(store.posts) == len(EARLY)+3)
                 parent = session.contact.posts[-1]['id']
                 assert session.contact.posts[-1]['content'] == first.TOPIC
+                first.enter(web, '#title [data-act=info]')
+                first.enter(web, '#sheet [data-act=disconnect]')
+                check_end(session, expected=True)
+                expect(web.locator(together.START)).to_be_visible()
+                assert meet.saved_events(web, board) == [len(EARLY)+3, 0]
                 relay.inspect(seen, base, private)
-                print('PASS single approval cancelled, fresh code, 129 posts across two pages, live two-way chat and board')
+                print('PASS silent cancellation, fresh code, 129 posts across two pages, chat, board and prompt disconnect')
         with browser(pw, folder, base, offline=True) as (web, seen), live_store.unlocked(path) as store:
             cold.relaunch(web, base, [peer, robin.owner[1]], board)
             post(web, first.LATER)
@@ -181,18 +217,22 @@ def dialogue(pw, folder, base):
                 pump(session, lambda: session.sync._remote)
                 assert not session.sync.active and len(store.posts) == len(EARLY)+4
                 assert meet.saved_events(web, board) == [len(EARLY)+4, 0]
-                session.approve(current)
+                legacy_approval(session, current)
                 finish(web, session)
                 pump(session, lambda: len(store.posts) == len(EARLY)+5 and web.locator('.response .body').count())
                 groups.assert_reply(web, first.TOPIC, first.NOTE)
                 expect(web.locator('.topic h3')).to_have_count(2)
                 assert meet.saved_events(web, board) == [len(EARLY)+5, 0]
+                first.enter(web, '#title [data-act=info]')
+                first.enter(web, '#sheet [data-act=disconnect]')
+                expect(web.locator(together.START)).to_be_visible()
+                check_end(session, expected=False)
                 relay.inspect(seen, base, private)
         with live_store.unlocked(path) as store:
             assert len(store.posts) == len(EARLY)+5
             assert [e['content'] for e in store.posts.values() if e['parent'] == parent] == [first.NOTE]
             assert sum(e['content'] == first.LATER for e in store.posts.values()) == 1
-        print('PASS full exits, separate offline changes, reapproval and signed threaded reply, no duplicates')
+        print('PASS full exits, offline changes and signed reply without duplicates or an END to a legacy peer')
 
 
 def single_group(pw, folder, base):
@@ -231,6 +271,11 @@ def single_group(pw, folder, base):
                 assert cold.public_ids(web) == [peer, organizer.owner[1]]
                 first.open_room(web, second)
                 expect(web.locator('.topic h3')).to_have_text('A separate discussion')
+                first.open_room(web, room)
+                first.enter(web, '#ribbon [data-act=group-connect]')
+                first.enter(web, '#sheet [data-act=group-disconnect]')
+                check_end(session, expected=True)
+                assert meet.saved_events(web, room) == [1, 2] and meet.saved_events(web, second) == [1, 1]
                 relay.inspect(seen, base, [room, second, groups.PRIVATE, groups.OTHER, groups.TOPIC, groups.NOTE])
         with live_store.unlocked(path) as store:
             assert list(store.people) == [organizer.owner[1]]

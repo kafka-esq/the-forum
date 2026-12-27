@@ -152,9 +152,15 @@ def trial(host, ash, mira, base):
     first.enter(ash, CONNECT)
     expect(ash.locator(STOP)).to_contain_text('Via this site')
     first.enter(ash, STOP)
+    expect(mira.locator('#audience')).to_have_text('All 3 group members can read this', timeout=3000)
     expect(ash.locator(STOP)).to_have_count(0)
     first.enter(ash, '#dismiss')
     expect(ash.locator('#audience')).not_to_contain_text('Via this site')
+    for page, requests in zip(pages, seen):
+        assert meet.saved_events(page, room) == [1, 5] and meet.saved_events(page, second) == [1, 1]
+        groups.assert_reply(page, LIVE, REPLY)
+        relay.inspect(requests, base, private)
+    print('PASS one group disconnect freed both guests without removing either board or its replies')
     first.enter(mira, '#title [data-act=info]')
     first.enter(mira, '#sheet [data-act=group-leave]')
     first.enter(mira, '#sheet [data-act=group-leave-confirm]')

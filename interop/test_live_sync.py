@@ -305,6 +305,43 @@ class LiveSync(unittest.TestCase):
                 peers[1-i].receive(frame)
         self.assertFalse(any(queues))
 
+    def test_relay_end_requires_both_approvals_and_first_matching_ready(self):
+        end = dict(type='END', binding=LINK)
+        for paged, flag in [(False, 1), (True, None), (True, True), (True, '1'), (True, 2)]:
+            session = self.open(ready=None, paged=paged)
+            session.approve()
+            self.assertIsNone(session.end_frame())
+            session.receive(READY if flag is None else dict(READY, end=flag))
+            session.receive(dict(READY, end=1))
+            self.assertIsNone(session.end_frame())
+            with self.assertRaises(Refuse):
+                session.receive(end)
+        session = self.open(ready=None, paged=True)
+        session.receive(dict(READY, end=1))
+        self.assertIsNone(session.end_frame())
+        with self.assertRaises(Refuse):
+            session.receive(end)
+
+    def test_relay_end_requires_exact_scope_and_binding_and_never_replies(self):
+        for scope in ('', GROUP):
+            ready, end = dict(READY, end=1), dict(type='END', binding=LINK)
+            if scope:
+                ready['room'] = end['room'] = scope
+            rooms = {scope or CHAT: []}
+            for wrong in [dict(end, binding=CHAT), dict(end, reason='cancelled'),
+                          dict(end, room=None), dict(end, room=CHAT),
+                          dict(type='END', binding=LINK) if scope else dict(end, room=GROUP)]:
+                session = self.open(rooms, scope, ready, paged=True)
+                with self.assertRaises(Refuse):
+                    session.receive(wrong)
+            session = self.open(rooms, scope, ready, paged=True)
+            session.receive(ready | {'end':0})
+            self.assertEqual(session.end_frame(), end)
+            self.assertEqual(session.receive(end), 'END')
+            self.assertFalse(session.active or self.out or session.end_frame())
+            with self.assertRaises(Refuse):
+                session.receive(end)
+
     @patch('live_sync.monotonic', return_value=0)
     def test_relay_one_snapshot_at_a_time_with_stale_credits_and_resync(self, clock):
         posts = [post(i) for i in range(256)]
@@ -313,7 +350,7 @@ class LiveSync(unittest.TestCase):
         session.receive(READY)
         self.assertFalse(self.out)
         session.approve()
-        self.assertEqual(self.out, [dict(type='READY', binding=LINK, resume=1),
+        self.assertEqual(self.out, [dict(type='READY', binding=LINK, resume=1, end=1),
                                     dict(type='HAVE', room=CHAT, page=1, ids=ids[:128])])
         self.out.clear()
         for t in (0, 5, 10):

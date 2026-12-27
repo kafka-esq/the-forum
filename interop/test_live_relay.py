@@ -3,10 +3,12 @@
 No browser, HTTP access, operator, external keys or message files.
 """
 import asyncio
+from io import StringIO
+import time
 import unittest
 from unittest.mock import Mock, patch
 
-from live import Session, exchange_cards, review_card
+from live import LinkLost, Session, conversation, exchange_cards, review_card
 from live_relay import Exchange, Refuse, Relay, site_origin, unpack
 from mail import encode, wire
 from pocket import signed_code
@@ -113,6 +115,99 @@ class ContactLinks(unittest.TestCase):
 
 
 class RelayChecks(unittest.IsolatedAsyncioTestCase):
+    async def until(self, condition):
+        async with asyncio.timeout(5):
+            while not condition():
+                await asyncio.sleep(0.002)
+
+    async def test_explicit_quit_delivers_pending_post_before_loss_without_echo(self):
+        # The actual worker loops and encrypted exchanges run on independent
+        # threads. Only the HTTP call is replaced by in-memory matching.
+        slots, loop = Slots(), asyncio.get_running_loop()
+
+        async def post(client, origin, row):
+            return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(slots.post(row), loop))
+
+        ash, mira = temporary('Ash'), temporary('Mira')
+        attach(ash, mira)
+        attach(mira, ash)
+        a, b = [Session(store, Relay('https://forum.example'), peer.owner[1])
+                for store, peer in ((ash, mira), (mira, ash))]
+        self.addCleanup(a.close)
+        self.addCleanup(b.close)
+        with patch('live_relay.post', post), patch('live_relay.time.time_ns', return_value=1710000000000000000):
+            await asyncio.gather(asyncio.to_thread(a.relay), asyncio.to_thread(b.relay))
+            a.approve(comparison(b.binding))
+            b.approve(comparison(a.binding))
+            await self.until(lambda: all(s.sync.active or s.channel._incoming for s in (a, b)))
+            a.poll()
+            b.poll()
+            self.assertTrue(a.sync.active and b.sync.active)
+            event = ash.write(a.contact, a.contact.rooms['chat'], 'One last note')
+            raw = wire(dict(type='EVENT', room=event['room'], event=event))
+            a.channel.send(raw.decode())
+            await self.until(lambda: raw in b.channel._incoming and len(slots.waiting) == 2)
+            with patch('sys.stdin', StringIO('/quit\n')), patch('builtins.print'), \
+                    patch('live.select.select', return_value=([1], [], [])):
+                await asyncio.to_thread(conversation, ash, a.contact, a)
+            await self.until(lambda: b.channel._remote_end)
+            count = len(slots.requests)
+            with self.assertRaises(LinkLost):
+                b.poll()
+            self.assertEqual(mira.posts[event['id']], event)
+            self.assertTrue(a.closed and b.closed)
+            self.assertEqual(len(slots.requests), count)
+            for s in (a, b):
+                self.assertFalse(s.channel._worker.is_alive())
+                self.assertFalse(s.channel._incoming or s.channel._outgoing)
+
+    async def test_quit_before_writer_takes_approval_is_silent(self):
+        ash, mira = temporary('Ash'), temporary('Mira')
+        attach(ash, mira)
+        channel = Relay('https://forum.example')
+        channel._binding = encode(bytes(32))
+        channel._loop, channel._wake = asyncio.get_running_loop(), asyncio.Event()
+        session = Session(ash, channel, mira.owner[1])
+        with patch.object(channel, 'start', return_value=channel._binding):
+            session.relay()
+        session.sync.approve()
+        session.sync.receive(dict(type='READY', binding=session.binding, end=1))
+        self.assertTrue(session.sync.active and channel._outgoing)
+        session.close(quit=True)
+        self.assertTrue(channel._closed.is_set())
+        self.assertFalse(channel._ending or channel._outgoing or channel._queued)
+
+    async def test_quit_serializes_after_inflight_write_drops_queue_and_has_a_deadline(self):
+        for blocked in (False, True):
+            sent, release = [], asyncio.Event()
+
+            async def submit(key, params, payload):
+                sent.append((params[-1], unpack(payload)))
+                await release.wait()
+                return bytes(32)
+
+            link = Relay('https://forum.example')
+            link._binding, link._wake = encode(bytes(32)), asyncio.Event()
+            link._loop = asyncio.get_running_loop()
+            ready = wire(dict(type='READY', binding=link._binding, end=1))
+            end = dict(type='END', binding=link._binding)
+            link.send(ready.decode())
+            link._task = asyncio.create_task(link._write(Mock(side=0, round=submit), b''))
+            await self.until(lambda: sent)
+            link.send('{"type":"UNSENT"}')
+            start = time.monotonic()
+            stopping = asyncio.create_task(asyncio.to_thread(link.close, end))
+            await self.until(lambda: link._ending is not None)
+            with self.assertRaises(Refuse):
+                link.send('{}')
+            if not blocked:
+                release.set()
+            await stopping
+            await asyncio.gather(link._task, return_exceptions=True)
+            self.assertLess(time.monotonic() - start, 1.2)
+            self.assertEqual(sent, [(0, [ready])] + ([] if blocked else [(1, [wire(end)])]))
+            self.assertFalse(link._queued or link._outgoing)
+
     async def test_site_connection_and_batches(self):
         ash, mira = temporary('Ash'), temporary('Mira')
         slots = Slots()

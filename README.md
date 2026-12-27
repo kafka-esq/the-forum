@@ -14,7 +14,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [iPhone release plan](docs/iphone.md) · [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.22.1
+## Start with The Forum 2.22.2
 
 **Upgrade before testing with more than one conversation.** In 2.21.1 a late connection, file import or space creation could switch where you were typing. New text could reach the wrong person if you pressed Send. Keep your original profile and [make a backup](docs/first-conversation.md) before changing downloads. The fix cannot recall a message already sent.
 

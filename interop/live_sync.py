@@ -83,6 +83,7 @@ class Sync:
         # A site link has one inventory page in flight in each direction.
         # Live post announcements share the link but carry no page number.
         self._paged = paged
+        self._end = False
         self._sending = self._sent_room = self._credit = None
         self._sent_page = self._received_page = 0
         self._again = False
@@ -99,6 +100,8 @@ class Sync:
         if self._local:
             return
         ready = dict(type='READY', binding=self._binding, resume=1)
+        if self._paged:
+            ready['end'] = 1
         if self._scope:
             ready['room'] = self._scope
         elif self._offer_membership:
@@ -108,6 +111,13 @@ class Sync:
         self._emit(ready)
         self._local = True
         self._attach()
+
+    def end_frame(self):
+        if self.active and self._end:
+            frame = dict(type='END', binding=self._binding)
+            if self._scope:
+                frame['room'] = self._scope
+            return frame
 
     def _attach(self):
         if not self.active and self._local and self._remote:
@@ -225,9 +235,15 @@ class Sync:
                 self.groups = (not self._paged and self._group_states is not None and
                                type(frame.get('groups')) in (int, float) and frame['groups'] == 1)
                 self._resume = type(frame.get('resume')) in (int, float) and frame['resume'] == 1
+                self._end = self._paged and type(frame.get('end')) in (int, float) and frame['end'] == 1
                 self._attach()
             return
         require(self.active, "Wait for both approvals.")
+        if kind == 'END':
+            require(frame == self.end_frame(), 'Invalid end of connection.')
+            self.active = False
+            self._closed = True
+            return 'END'
         if kind == 'RESYNC':
             if self._resume and self._same_link(frame):
                 self._trailing = True

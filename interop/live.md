@@ -103,7 +103,7 @@ python3 -B interop/live.py open "$HOME/forum-trial"
 | `/reply 3 I can bring the notes.` | Reply under post 3 in its original room |
 | `/groups` | Review group invitations and decisions on a direct or site connection where both people enabled them |
 | `/history` | Show the selected conversation again |
-| `/quit` | Close this session and keep local changes |
+| `/quit` | Close this session and keep local changes. On a compatible live site link the terminal briefly tries to tell the other device the connection ended. A closed window or lost connection may take longer to notice. |
 
 Use short, single-line messages. Terminal line limits vary. A local save cannot establish delivery. If the link drops, reopen and reconnect to reconcile missing posts. For offline writing select an existing conversation and **Work offline**. Use Ctrl+C to cancel a pending connection.
 

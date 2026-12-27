@@ -143,11 +143,14 @@ def run(pw, folder, base):
             screen[1]('/chat ' + FALLBACK)
             expect(web.locator('.bubble').last).to_have_text(FALLBACK, timeout=12000)
             screen[1]('/quit')
+            expect(web.locator(together.START)).to_be_visible(timeout=3000)
+            expect(web.locator('.bubble').last).to_have_text(FALLBACK)
+            assert cold.public_ids(web) == [river, *guests]
         relay.inspect(seen, base, private)
     with reopen(people[0]) as ash:
         assert not ash.data[6] and list(ash.people) == [river]
         assert any(e['content'] == FALLBACK for e in ash.people[river].posts)
-    print('PASS terminal opt-in alone kept the invitation out of the profile while chat worked')
+    print('PASS terminal-only opt-in kept the invitation private and /quit left browser history ready to reconnect')
 
     with trial.browser(pw, folder, base) as (web, seen), term.terminal(people[0]) as ash, term.terminal(people[1]) as mira:
         web.goto(base)

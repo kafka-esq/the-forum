@@ -10,15 +10,19 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
   const context=[origin,room,...[own,other].sort()];
   const maxFrame=49152,maxBatch=65536,maxQueued=1048576;
   let status='idle',binding=null,session=null,queued=0,wake=null;
-  const queue=[];
+  const queue=[],reader=new AbortController();
+  let ending=false,sentReady=false,endTimer,endAt;
   const invalid=()=>Error('The site connection ended. Reconnect or use an encrypted file.');
   function check(ok=true){
     if(!ok||control.signal.aborted)throw invalid();
   }
-  const info=()=>({status,local:me,remote:peer,binding,interrupted:false});
+  const info=()=>({status:ending?'closed':status,local:me,remote:peer,binding,interrupted:false});
   function finish(value){
     if(control.signal.aborted)return;
+    if(ending)value='closed';
     status=value;
+    clearTimeout(endTimer);
+    reader.abort();
     signal.removeEventListener('abort',close);
     control.abort();
     wake?.();
@@ -28,6 +32,20 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
   }
   const close=()=>finish('closed');
   const fail=()=>finish('failed');
+
+  // Only the application can authorize this optional final message, after
+  // both READYs. Local teardown is immediate. The one writer owns its next
+  // counter even when a batch was in flight. A cancelled session stays silent.
+  function end(){
+    if(ending)return;
+    if(status!=='connected')return close();
+    ending=true;
+    endAt=Date.now()+1000;
+    endTimer=setTimeout(close,1000);
+    queue.length=queued=0;
+    reader.abort();
+    wake?.();
+  }
 
   // NaCl supplies the two key agreements. Authenticate ephemeral public keys
   // with existing pins. Use the ephemeral result only for this connection.
@@ -45,13 +63,16 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
   }
   // One slot per direction and batch number. The two participants always
   // use distinct keys, including for the request waiting on that slot.
-  async function round(key,parameters,plain,allowTimeout=false){
+  async function round(key,parameters,plain,allowTimeout=false,request=control.signal){
     check();
     const info=utf8.encode(JSON.stringify([...context,...parameters]));
     const bytes=new Uint8Array(await api.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,768));
     let timer;
     try{
-      check();
+      check(!request.aborted);
+      // Choose a pending batch only once its slot is ready. If Disconnect
+      // arrived during the await, no stale application data can go out.
+      if(typeof plain==='function')plain=plain();
       const slot=relayEncode(bytes.subarray(0,32));
       const outgoing=bytes.subarray(32+side*32,64+side*32);
       const incoming=bytes.subarray(64-side*32,96-side*32);
@@ -59,7 +80,7 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
       packet.set(nonce);packet.set(nacl.secretbox(plain,nonce,outgoing),24);
       // Abort an unresponsive HTTP connection as well as an unmatched slot.
       timer=setTimeout(fail,26000);
-      const data=await exchange({slot,side,data:encode(packet)},control.signal);
+      const data=await exchange({slot,side,data:encode(packet)},request);
       check();
       if(allowTimeout&&data===null)return null;
       check(typeof data==='string'&&data.length>=96&&data.length<=87435&&/^[\w-]+$/.test(data));
@@ -100,7 +121,7 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
     throw invalid();
   }
   function send(frame){
-    if(status!=='connected'||!frame||typeof frame!=='object'||Array.isArray(frame))return false;
+    if(ending||status!=='connected'||!frame||typeof frame!=='object'||Array.isArray(frame))return false;
     // A file import or another tab can commit a burst of live announcements.
     // Combine only adjacent single-ID announcements for that exact room.
     const live=frame.type==='HAVE'&&typeof frame.room==='string'&&Array.isArray(frame.ids)&&
@@ -115,37 +136,50 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
     if(size>maxFrame)return false;
     if(merge){queue.pop();queued-=last.size;}
     if(queue.length>=256||queued+size>maxQueued){fail();return false;}
-    queue.push({text,size,live:live?item:null});queued+=size;
+    queue.push({text,size,live:live?item:null,ready:item.type==='READY'&&item.binding===binding&&
+      item.end===1&&item.room===(room||undefined)});queued+=size;
     wake?.();
     return true;
   }
   async function transmit(){
     for(let n=0;;n++){
-      if(!queue.length)await new Promise(resolve=>{
+      if(!ending&&!queue.length)await new Promise(resolve=>{
         const timer=setTimeout(()=>wake?.(),10000);
         wake=()=>{clearTimeout(timer);wake=null;resolve();};
       });
       check(Number.isSafeInteger(n));
-      const parts=[];
-      let length=2;
-      while(queue.length&&parts.length<32){
-        const next=queue[0],extra=next.size+(parts.length?1:0);
-        if(length+extra>maxBatch)break;
-        length+=extra;parts.push(next.text);queue.shift();queued-=next.size;
-      }
-      // An empty array is an idle heartbeat. It keeps one long read per
-      // direction without publishing presence or storing an offline queue.
-      const padded=new Uint8Array(256*Math.ceil(length/256));
-      padded.set(utf8.encode('['+parts.join(',')+']'));
-      const receipt=await round(session,['data',binding,side,n],padded);
+      let final=false,ready=false;
+      const batch=()=>{
+        const parts=[];
+        let length=2;
+        if(ending){
+          check(sentReady&&Date.now()<endAt);
+          final=true;
+          const text=JSON.stringify({type:'END',binding,...(room?{room}:{})});
+          parts.push(text);length+=text.length;
+        }else while(queue.length&&parts.length<32){
+          const next=queue[0],extra=next.size+(parts.length?1:0);
+          if(length+extra>maxBatch)break;
+          length+=extra;parts.push(next.text);queue.shift();queued-=next.size;
+          if(next.ready)ready=true;
+        }
+        // An empty array is an idle heartbeat.
+        const padded=new Uint8Array(256*Math.ceil(length/256));
+        padded.set(utf8.encode('['+parts.join(',')+']'));
+        return padded;
+      };
+      const receipt=await round(session,['data',binding,side,n],batch);
       check(receipt.length===32&&receipt.every(x=>x===0));
+      if(final)return close();
+      if(ready)sentReady=true;
     }
   }
   async function receive(){
     const empty=new Uint8Array(32);
     for(let n=0;;n++){
       check(Number.isSafeInteger(n));
-      const padded=await round(session,['data',binding,1-side,n],empty);
+      if(ending)return;
+      const padded=await round(session,['data',binding,1-side,n],empty,false,reader.signal);
       check(padded.length>0&&padded.length%256===0);
       let end=padded.length;
       while(end>0&&padded[end-1]===0)end--;
@@ -154,6 +188,7 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
       const frames=JSON.parse(text);
       check(Array.isArray(frames)&&frames.length<=32&&JSON.stringify(frames)===text);
       for(const frame of frames){
+        if(ending||control.signal.aborted)return;
         check(frame&&typeof frame==='object'&&!Array.isArray(frame)&&
           utf8.encode(JSON.stringify(frame)).length<=maxFrame);
         await onFrame(frame);
@@ -170,7 +205,7 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
       status='connected';
       onStatus?.(status);
       if(status==='connected'){
-        receive().catch(fail);
+        receive().catch(()=>{if(!ending)fail();});
         transmit().catch(fail);
       }
     }catch{
@@ -178,7 +213,7 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
       throw invalid();
     }
   }
-  return {start,close,send,info};
+  return {start,close,end,send,info};
 }
 
 // Only the live relay uses this extension. Walk a snapshot one page at a

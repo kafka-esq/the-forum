@@ -76,9 +76,15 @@ class Session:
         self.pending = self.sync = self.contact = None
         self.closed = False
 
-    def close(self):
+    def close(self, *, quit=False):
+        if self.closed:
+            return
         self.closed = True
-        self.channel.close()
+        end = self.sync.end_frame() if quit and self.sync else None
+        if end:
+            self.channel.close(end)
+        else:
+            self.channel.close()
 
     def offer(self):
         require(not self.closed and not self.pending and not self.sync and not self.membership)
@@ -210,7 +216,8 @@ class Session:
                 self.store.verify_current()
             for raw in pending:
                 require(isinstance(raw, str) and len(raw.encode()) <= 49152)
-                self.sync.receive(parse(raw.encode()))
+                if self.sync.receive(parse(raw.encode())) == 'END':
+                    raise LinkLost()
             self.sync.tick()
         except Exception:
             self.close()
@@ -470,6 +477,8 @@ def conversation(store, contact, session=None):
                 continue
         line = sys.stdin.readline(8192)
         if not line or line == '/quit\n':
+            if session and line:
+                session.close(quit=True)
             return
         require(line.endswith('\n'), 'Incomplete line. Reopen this profile to continue.')
         if len(line.encode()) >= 4000:

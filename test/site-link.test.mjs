@@ -349,3 +349,94 @@ test('a live file import combines adjacent announcements without crossing room o
   assert.ok(frames[1].slice(0,16).every(f=>f.room==='chat'&&f.ids.length<=128));
   assert.deepEqual(frames[1].slice(16),[other,inventory,other]);
 });
+
+async function approved(pair, room=''){
+  const binding=await pair.open();
+  const ready={type:'READY',binding,end:1,...(room?{room}:{})};
+  for(const link of pair.links)assert.ok(link.send(ready));
+  await until(()=>pair.frames.every(log=>log.length===1)&&pair.relay.waiting.size===2);
+  return {type:'END',binding,...(room?{room}:{})};
+}
+
+test('explicit end stops local sends and uses one ordinary encrypted row in this scope',async t=>{
+  for(const room of ['',randomId()]){
+    const pair=rig(t,{room});
+    const last=await approved(pair,room);
+    const [a,b]=pair.links;
+    const count=pair.relay.rows.length;
+    assert.ok(a.send({type:'MESSAGE',text:'unsent'}));
+    if(room)await Promise.resolve(); // the writer has started preparing its slot
+    a.end();
+    a.end();
+    assert.equal(a.info().status,'closed');
+    assert.equal(a.send({type:'MESSAGE',text:'too late'}),false);
+    await until(()=>pair.frames[1].length===2&&pair.states[0].at(-1)==='closed');
+    assert.deepEqual(pair.frames[1].slice(1),[last]);
+    assert.equal(pair.frames[0].length,1);
+    b.close();
+    const writes=pair.relay.rows.slice(count).filter(row=>Buffer.from(row.data,'base64url').length>72);
+    assert.equal(writes.length,1);
+    assert.equal(Buffer.from(writes[0].data,'base64url').length,296);
+    assert.ok(!JSON.stringify(writes).includes(last.binding));
+    assert.equal(pair.relay.waiting.size,0);
+  }
+});
+
+test('no final frame replaces a queued approval or follows a legacy approval or silent close',async t=>{
+  for(const action of ['queued','legacy','cancel']){
+    const pair=rig(t);
+    const [a]=pair.links;
+    const binding=await pair.open();
+    if(action==='legacy'){
+      assert.ok(a.send({type:'READY',binding}));
+      await until(()=>pair.frames[1].length===1);
+    }
+    if(action==='queued')assert.ok(a.send({type:'READY',binding,end:1}));
+    if(action==='cancel')a.close();
+    else a.end();
+    await until(()=>pair.states[0].at(-1)==='closed');
+    assert.deepEqual(pair.frames[1],action==='legacy'?[{type:'READY',binding}]:[]);
+    assert.equal(pair.relay.rows.filter(row=>Buffer.from(row.data,'base64url').length>72).length,
+      action==='legacy'?1:0);
+  }
+});
+
+test('end follows an in-flight batch without repeating a slot or sending later work',async t=>{
+  const block=Promise.withResolvers();
+  let hold=false,paused=false;
+  const pair=rig(t,{async response(i,data){
+    if(hold&&i===0){paused=true;await block.promise;}
+    return data;
+  }});
+  const last=await approved(pair), [a]=pair.links;
+  hold=true;
+  const first={type:'MESSAGE',text:'already sent'};
+  a.send(first);
+  await until(()=>paused);
+  a.send({type:'MESSAGE',text:'still queued'});
+  a.end();
+  block.resolve();
+  await until(()=>pair.frames[1].length===3&&pair.states[0].at(-1)==='closed');
+  assert.deepEqual(pair.frames[1].slice(1),[first,last]);
+  const slots=pair.relay.rows.map(row=>row.slot+' '+row.side);
+  assert.equal(new Set(slots).size,slots.length);
+});
+
+test('simultaneous exits and an unreachable reader stop within one second without retries',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const both of [false,true]){
+    const pair=rig(t);
+    await approved(pair);
+    const [a,b]=pair.links;
+    if(both)b.end();else b.close();
+    const count=pair.relay.rows.length;
+    a.end();
+    await until(()=>pair.relay.rows.length===count+(both?2:1));
+    t.mock.timers.tick(1000);
+    await until(()=>pair.states.every(log=>log.at(-1)==='closed'));
+    assert.equal(pair.relay.waiting.size,0);
+    t.mock.timers.tick(30000);
+    assert.equal(pair.relay.rows.length,count+(both?2:1));
+    assert.ok(pair.frames.every(log=>log.length===1));
+  }
+});

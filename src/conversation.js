@@ -81,7 +81,7 @@ function openShell(){
    '<label class="searchbox">'+ic('search')+'<input id="search" type="search" aria-label="Search conversations" placeholder="Search conversations"></label>'+
    (mode==='web'?button('website-boards','Website boards','link','board'):'')+
    '<div id="list"></div></div><div class="me row" id="me"></div></aside>'+
-   '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div>'+
+   '<section class="conversation" aria-label="Open conversation"><header class="row topline" id="title"></header><div class="statusbar" id="ribbon" hidden></div><div role="status" id="board-cue"></div>'+
    '<section tabindex="0" id="log" class="scroll chatlog" aria-label="Messages"><div id="messages" class="wrap"></div></section>'+
    '<form id="composer"><div id="post-status" class="row" hidden><span role="status" class="fill">Saved on this device. Refresh to see your post.</span>'+button('refresh-posts','Refresh','link','refresh')+'</div><div id="send-hint" class="sub"></div><div id="web-draft-status" role="status" class="sub" hidden></div><div id="replying" role="status" hidden></div><div class="composebox"><textarea id="write" aria-label="Write a message" aria-describedby="conversation-name audience send-hint" rows="1" required maxlength="2000"></textarea><button class="go primary" id="deliver" aria-label="Send" disabled>'+ic('send')+'</button></div></form></section></div>';
   $('search').value=search;
@@ -129,6 +129,26 @@ function blurb(r){
   if(localOnly)return 'Saved group copy · Drafts stay here';
   return 'All '+members.length+' group members can read this';
 }
+// Keep only IDs from this view of the boards. The first snapshot (including
+// an existing history after restart) is the baseline. Nothing goes on disk,
+// into outgoing frames or into a different profile's screen.
+const boardSnapshots=new WeakMap();
+function boardCue(layout,boards){
+  const room=current();
+  const shared=room?.peer&&room.format==='chat'&&spaces.find(r=>r.format==='board'&&r.peer===room.peer);
+  const change=shared&&boards.get(shared.id)?.change;
+  const elsewhere=!change&&[...boards.values()].some(b=>b.change);
+  // Leave a scrolled reader alone. Keep the latest message visible if
+  // inserting the shortcut makes a chat shorter while at the bottom.
+  const log=$('log'),pinned=change&&!$('board-cue').querySelector('button')&&
+    log.scrollHeight-log.clientHeight-log.scrollTop<2;
+  layout.toggleAttribute('data-other-board',elsewhere);
+  replaceIfChanged('board-cue',change?button('jump','New on your board','link','board'):
+    elsewhere?'<span>New posts on a board in Conversations.</span>':'');
+  // Keep this button (and its keyboard focus) when a second post arrives.
+  if(change)$('board-cue').querySelector('button').dataset.key=change;
+  if(pinned)log.scrollTop=log.scrollHeight;
+}
 function renderList(){
   $('search').closest('label').hidden=spaces.length===0;
   const needle=search.trim().toLocaleLowerCase();
@@ -139,11 +159,25 @@ function renderList(){
   const buckets=mode==='desktop'?[['Spaces',r=>!r.dm],['Private messages',r=>r.dm]]:
     [['Groups',r=>r.group],['Chats',r=>!r.group&&r.format==='chat'],['Boards',r=>!r.group&&r.format==='board']];
   const latest=new Map(),incomingById=new Map(),unconfirmed=new Map();
+  const layout=$('layout'),snapshot=boardSnapshots.get(layout);
+  const previous=snapshot?.owner===profile.id&&!localOnly?snapshot.boards:null;
+  const boards=new Map(spaces.filter(r=>r.format==='board').map(r=>[r.id,{ids:new Set()}]));
   for(const e of all){
+    const board=boards.get(e.room);
+    if(board&&!e.private&&e.author!==profile.id){
+      board.ids.add(e.id);
+      const before=previous?.get(e.room);
+      // On a phone the selected board can be hidden behind the room list.
+      if(before&&(e.room!==here||(narrow.matches&&!inside))&&
+         (before.change===e.id||!before.ids.has(e.id)))board.change=e.id;
+    }
     latest.set(e.room,e);
     if(needsReport(e))unconfirmed.set(e.room,(unconfirmed.get(e.room)||0)+1);
     if(e.private&&e.author!==profile.id)incomingById.set(e.author,(incomingById.get(e.author)||0)+1);
   }
+  if(localOnly)boardSnapshots.delete(layout);
+  else boardSnapshots.set(layout,{owner:profile.id,boards});
+  boardCue(layout,boards);
   for(const [group,filter]of buckets){
     const list=spaces.filter(r=>filter(r)&&r.name.toLocaleLowerCase().includes(needle));
     if(!list.length)continue;
@@ -152,7 +186,7 @@ function renderList(){
       const last=latest.get(r.id);
       const unread=r.dm&&data?.private?Math.max(0,(incomingById.get(r.dm)||0)-(data.private.seen?.[r.dm]||0)):0;
       const hint=r.dm&&data?.private?.paused?.includes(r.dm)?'Incoming mail paused':unread?unread+' unread':last?(last.author===profile.id?'You · ':r.format==='board'&&last.parent?authorName(last)+' · ':'')+last.content:r.dm?'Start a private chat':r.format==='board'?'Post a topic':'Start the conversation';
-      html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+(r.group?groupFormat(r.group)+' · ':'')+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':'')+'</button>';
+      html+='<button class="tab" type="button" aria-current="'+(here===r.id)+'" data-act="open" data-key="'+esc(r.id)+'">'+img(r)+'<span class="fill"><span class="cut">'+esc(r.name)+'</span><span class="sub cut">'+(r.group?groupFormat(r.group)+' · ':'')+esc(hint)+'</span></span>'+(unread?'<span class="badge">'+unread+'</span>':boards.get(r.id)?.change?'<span class="board-new">New</span>':'')+'</button>';
       if(unconfirmed.has(r.id))html+=sharingButton(r,unconfirmed.get(r.id));
     }
   }

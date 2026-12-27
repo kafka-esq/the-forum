@@ -176,6 +176,9 @@ class Relay:
         self._lock = threading.Lock()
         self._started = threading.Event()
         self._closed = threading.Event()
+        self._flushed = threading.Event()
+        self._ready = self._remote_end = False
+        self._ending = None
         self._binding = self._worker = self._loop = self._task = None
 
     def start(self, own, peer, secret, scope):
@@ -199,6 +202,7 @@ class Relay:
             pass
         finally:
             self._closed.set()
+            self._flushed.set()
             self._started.set()
 
     async def _connect(self, http, own, peer, secret, scope):
@@ -233,6 +237,11 @@ class Relay:
             frames = []
             with self._lock:
                 require(not self._closed.is_set(), ENDED)
+                if self._remote_end:
+                    return
+                ending = self._ending
+                if ending is not None and time.monotonic() >= ending:
+                    return
                 while self._outgoing and len(frames) < 32:
                     extra = len(self._outgoing[0]) + bool(frames)
                     if size + extra > BATCH:
@@ -242,30 +251,53 @@ class Relay:
                     self._queued -= len(frames[-1])
                 if not self._outgoing:
                     self._wake.clear()
+                if frames and not self._ready:
+                    self._ready = parse(frames[0]).get('type') == 'READY'
             payload = b'[' + b','.join(frames) + b']' + bytes(-size % 256)
             reply = await exchange.round(key, ['data', self._binding, exchange.side, counter], payload)
             require(reply == bytes(32), ENDED)
+            if ending is not None:
+                self._flushed.set()
+                return
         raise Refuse(ENDED)
 
     async def _read(self, exchange, key):
         for counter in range(2**53):
+            if self._ending is not None:
+                return
             params = ['data', self._binding, 1-exchange.side, counter]
             frames = unpack(await exchange.round(key, params, bytes(32)))
             with self._lock:
+                if self._ending is not None:
+                    return
                 require(not self._closed.is_set() and len(self._incoming) + len(frames) <= 256, ENDED)
                 self._received += sum(map(len, frames))
                 require(self._received <= QUEUE, ENDED)
                 self._incoming.extend(frames)
+                # Stop polling on an authenticated END candidate. Only Sync
+                # can validate the negotiation, exact binding and scope after
+                # it has processed all earlier frames in order.
+                if any(b'"END"' in raw and parse(raw).get('type') == 'END' for raw in frames):
+                    self._remote_end = True
+                    self._outgoing.clear()
+                    self._queued = 0
+                    self._wake.set()
+                    return
         raise Refuse(ENDED)
 
     def opened(self):
-        require(not self._closed.is_set(), ENDED)
+        require(not self._closed.is_set() and self._ending is None, ENDED)
         return self._binding is not None
 
     def send(self, text):
-        require(self.opened() and type(text) is str, ENDED)
+        require(type(text) is str, ENDED)
         raw = text.encode()
         with self._lock:
+            # Processing posts queued before END may generate acknowledgments.
+            # Commit those posts locally but never reply on a finished link.
+            if self._remote_end:
+                return
+            require(self.opened(), ENDED)
             require(0 < len(raw) <= FRAME and len(self._outgoing) < 256 and
                     self._queued + len(raw) <= QUEUE, ENDED)
             self._queued += len(raw)
@@ -277,13 +309,38 @@ class Relay:
 
     def poll(self):
         with self._lock:
-            require(self.opened(), ENDED)
+            if not (self._remote_end and self._incoming):
+                require(self.opened(), ENDED)
             rows = [value.decode() for value in self._incoming]
             self._incoming.clear()
             self._received = 0
             return rows
 
-    def close(self):
+    def close(self, end=None):
+        deadline = time.monotonic() + (1 if end else 2)
+        try:
+            if end and not self._closed.is_set():
+                with self._lock:
+                    # A local approval still sitting in the queue is not a
+                    # mutual connection. In that case leave without signalling.
+                    self._outgoing.clear()
+                    self._queued = 0
+                    if not self._ready or self._remote_end:
+                        return
+                    self._ending = deadline - 0.1  # leave time for cancellation
+                    self._outgoing.append(wire(end))
+                    self._queued = len(self._outgoing[0])
+                # Never race an in-flight write or reuse its counter. Only
+                # the existing writer may send the final encrypted batch.
+                try:
+                    self._loop.call_soon_threadsafe(self._wake.set)
+                    self._flushed.wait(max(0, self._ending - time.monotonic()))
+                except RuntimeError:
+                    pass
+        finally:
+            self._stop(deadline)
+
+    def _stop(self, deadline):
         if not self._closed.is_set():
             self._closed.set()
             if self._task is not None:
@@ -292,8 +349,9 @@ class Relay:
                 except RuntimeError:
                     pass
         if self._worker:
-            self._worker.join(timeout=2)
+            self._worker.join(timeout=max(0, deadline - time.monotonic()))
         with self._lock:
             self._incoming.clear()
             self._outgoing.clear()
+            self._remote_end = False
             self._received = self._queued = 0

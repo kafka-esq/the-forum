@@ -74,8 +74,8 @@ def terminal(person, declined=False):
                               start_new_session=True) as child:
             pending = bytearray()
 
-            def until(prompt):
-                end = monotonic() + 20
+            def until(prompt, *, timeout=20):
+                end = monotonic() + timeout
                 marker = prompt.encode()
                 while marker not in pending:
                     assert len(pending) < 65536
@@ -210,9 +210,12 @@ def run(kit, website):
             exchange(b, a, '/chat', ANSWER, '#2 Chat')
             exchange(a, b, '/post', TOPIC, '#3 Board')
             exchange(b, a, '/reply 3', REPLY, '#4 Board reply to 3')
-            for _, send in a, b:
-                send('/quit')
-        print('PASS two unmodified terminal clients, no browser, Unicode chat and a threaded reply')
+            a[1]('/quit')
+            assert 'keep writing offline' in b[0]('Type /quit and reopen to reconnect.', timeout=3)
+            b[1]('/history')
+            assert '#4 Board reply to 3' in b[0]('"' + REPLY + '"')
+            b[1]('/quit')
+        print('PASS two terminal clients, Unicode chat, one /quit promptly returned the other to local history')
 
         n = count()
         offline(people[0], '/chat', LATER)
