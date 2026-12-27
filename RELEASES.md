@@ -1,5 +1,52 @@
 # Release record
 
+## The Forum 2.21.0 · Private beta · 2026-12-27
+
+### Source and reuse
+
+The rights holder confirmed the [licence split](LICENSE). Apache-2.0 covers the original material in the [46 protocol paths](packaging/protocol-kit.json). AGPL-3.0-only covers the remaining original software and guides. These grants exclude artwork, icons, branding, screenshots, image assets, PDFs and user data. Third-party components keep their terms. [Scope and rebuild instructions](docs/rights.md).
+
+The [browser, desktop](browser-tests/source.py) and [website board](board/README.md) offer the source for this build. The website and Linux downloads include a pristine portable source ZIP. All three ZIPs rebuilt byte for byte from an extracted portable copy without a Git checkout. The notice check rejected a changed source file even after recomputing the outer checksum.
+
+### Frame and controls
+
+On large displays the sidebar painted over both rounded corners on the left. The frame now clips both panes. An initial [hit test](https://github.com/kafka-esq/the-forum/actions/runs/52069258349) disagreed in WebKit. The [final browser check](browser-tests/relay-host.py) compares actual screen pixels at all four corners at 1450 × 840 and checks the square layout one pixel below each threshold. Local light and dark screenshots reproduced the problem in 2.12.0 and verified the correction. The chat menu used a 34 × 44 pixel target. Its hover state appeared oval. Round actions now share a 44 × 44 target. Colour swatches wrap when they run out of space. The [narrow screen test](browser-tests/sharing.py) checks the shape at 100%, 124% and 200% text.
+
+In separate Chromium and Firefox trials on Linux, two disposable profiles per browser used the 2.12.0 standalone file with networking disabled. After both browsers fully quit, replacing the test copy at the same path with 2.21.0 preserved their identities, chat, board and opted-in draft. They exchanged another encrypted update. Browser storage for local files can vary. In both engines, a separate move using a 2.12.0 encrypted backup restored the contact and both posts to an empty 2.21.0 file profile at another path. Drafts stay out of backups. Keep an independent copy of any unfinished text before moving.
+
+### Return after time offline
+
+- Select [No copy reported](docs/first-conversation.md#check-sharing) under a conversation to find your posts that might still need sharing. One other profile can clear the marker, even when a third member is still missing the post. A report cannot establish who read it. Looking at the list sends nothing.
+- After a live link drops, the [Python terminal](interop/live.md) can keep writing offline. A failure after a successful save now tells the person to keep the original. Stopping the actual local relay, typing one reply offline and approving a fresh comparison left exactly one reply attached to its topic on both terminals.
+- The [first hosted trial](https://github.com/kafka-esq/the-forum/actions/runs/52067611585) timed out waiting for the offline worker to control an invitation tab. The exact timing was not recorded. [Withholding the initial claim](browser-tests/worker-claim.py) reproduced the symptom. An uncontrolled page now asks the ready worker for control without a reload. The original tab kept its unsent name, the second kept the invitation and the approved contact reopened after full browser and server shutdown.
+
+### Verification and limits
+
+The [hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52070220001) used [this code](https://github.com/kafka-esq/the-forum/tree/7e7aae0c6ebb292709620fa5812fd870e9de6e30). Chromium on Linux, macOS and Windows plus Firefox and WebKit on Linux each signed a synthetic reply. [Python and JavaScript](browser-tests/runner-post.py) verified all five, ignored repeats and agreed on order. JavaScript rebuilt one thread when the topic arrived last. This tests signed records across hosts using a fixture roster. It skips live routing between those machines.
+
+A separate loopback trial paired Chromium 143 and Firefox 153 on Linux. Each took a turn as the narrower client. Both browsers restarted with the host stopped, wrote independently and synced upon fresh approval after the host returned.
+
+Source passed 216 Node and 89 Python tests. The protocol kit passed 35 Node and 89 Python tests, the website 48 Node tests and the compiled Linux app 34 tests. Suites overlap. Browser and Linux upgrade trials started at 2.20.0. The compiled app and portable sources also passed local account restoration and pending mail checks. On separate 2.20 and 2.21 sites, a link and plain card established the same contacts and offline encrypted updates crossed both ways.
+
+On Linux with Node 24.24.0, [3,000 simulated peers](bench/propagation.mjs) received 89,970 of 89,970 intended copies with no duplicate stores (seed 223, slow profile). In [100 simulated communities of 30](bench/system.mjs) with the same seed, every replica agreed after the splits healed. [Sixty local peers](bench/live.mjs) using separate directories and loopback sockets received all 1,593 expected remote copies.
+
+[5,000 local relay pairs](bench/relay.mjs) ran ten at a time. All pairs converged over 6,000 sessions including 1,000 reconnects and 16,000 signed posts. A [browser backlog](browser-tests/relay-pages.py) of 261 messages arrived in order, once each. Checking the list before reconnecting showed all 261 previews in 22 batches, and the copy reports cleared the count. A separate [meeting trial](bench/meet.mjs) matched 5,000 pairs in batches of 20. These are single-machine tests.
+
+In the [governance scenario](bench/governance.mjs) with 3,000 eligible keys and seed 223, 10,000 repeat votes added no weight. Controlling 1,500 keys could not replace the leader. Controlling 1,501 could. This cannot prove that keys belong to distinct people.
+
+**Old posts remain a hard case.** In [500 attempts per condition](bench/recall.mjs) with 3,000 peers and seed 223, the bounded lookup found a sole reachable author 500 times on a healthy network. With 20% offline, the author absent and one unrelated holder online, it found 5 of 500. A [private request to a known holder](bench/PrivateRequests.mjs) recovered both originals in a separate 24-peer 2.20/2.21 trial. This still depends on knowing whom to ask and their willingness to help.
+
+[Physical-device and usability trials, independent review, wider interoperability and multi-machine load tests](docs/beta-checklist.md) remain open. Use fictional data. No public service was deployed. All six local hashes matched the hosted builds.
+
+```text
+b0cdea9cd7e30ed54717d95ce22282acfdd9ed91bca55ca6c4684448d9209d4c  Common-Room-Client.html
+48587685cdc65b4688debc6d9555b90c3c87c8b56212da2693308cc56006bdc0  docs/device-check.html
+0317c275bf50ca546ddca3fb521e27c55540ee049a6d6e3b82c9b9937cf08f48  The-Forum-2.21.0-linux-x64.tar.xz
+dffb70c80d85e95f1be3ab9af9848e23207c3991a316342268721b5fcf1b5da4  The-Forum-2.21.0-portable.zip
+8a629d16f7768aff515df440257cabd66271c6160e0f01401719d3177c79acfe  The-Forum-2.21.0-protocol-kit.zip
+061a2531b4cc39f7e66c7567d89849f556ebdfa16112b20d953be246e7bc2460  The-Forum-2.21.0-website.zip
+```
+
 ## The Forum 2.20.0 · Private beta · 2026-12-27 Winnipeg
 
 ### Find a conversation again
