@@ -1,5 +1,36 @@
 # Release record
 
+## The Forum 2.22.0 · Private beta · 2026-12-27
+
+### Keep a changing plan easy to find
+
+On a board topic you started, choose **Update topic** next to Reply. Include the whole current plan. People using the main client see the change at the top after it arrives. **Original topic** keeps the old wording available. Other clients can read the signed correction as an ordinary reply. The [board convention](docs/browser-protocol.md#author-updates-on-boards) checks the original signing ID and parent. A wrong device clock can affect ordering.
+
+An AI rehearsal of the previous interface found that a reader could miss a changed time buried under a reply. Another rehearsal missed a menu-only action. In a fresh practice session, the visible action was found and the new time was clear. How much of the text to repeat still caused hesitation. The [new trial](docs/claude-trial.md) separates the first attempt from directed checks. These rehearsals do not measure real adoption.
+
+### Invite two people from a phone
+
+Three browser or terminal profiles can form a chat or board without desktop peers. On a private site relay, both saved contacts can enable pending invitations and decisions at each comparison. Introduction and joining still need separate choices. A personal relay never carries group posts. Use a group connection or an encrypted update for those. Files remain available. A private decline sends no notice. The organizer can stop waiting.
+
+Writing hints now describe Enter in each layout. A group with no live connection distinguishes the audience from delivery. The [iPhone plan](docs/iphone.md) covers the separate work for an installed app. Four or more people, voting and group mailboxes still require desktop peers.
+
+### Evidence
+
+- [Tested source](https://github.com/kafka-esq/the-forum/tree/e1e8168b7f516a9ba497a4bbdbd85b77674a91f3) · [Seven successful jobs](https://github.com/kafka-esq/the-forum/actions/runs/52080287251). The suite includes 218 JavaScript tests and 106 Python tests, a 1,000-group simulation, restart and upgrade trials, and browser checks across Linux, Windows and macOS. The builds below matched local checksums. The portable source reproduced all four archives.
+- Three browsers and a separate browser organizer with two terminal guests completed admission through private relays with no membership files. One-sided approval kept invitations out. The guests could exchange the board after the organizer closed the app.
+- A [local rendering test](browser-tests/long-history.py) reused time formatters and unchanged messages. With 2,000 synthetic posts per room in Chromium at 390 × 844, median time through layout over three trials fell from 617 to 24 ms for a chat arrival and from 783 to 29 ms on a board. Opening a full board still took about 407 ms. Host load varies. These practice timings exclude verification, storage, networks and physical devices. A separate comparison with full redraws agreed in 210 states each in Chromium and Firefox.
+
+Use fictional messages. Physical devices and independent networks, accessibility testing with people, independent security and privacy review, full interoperability and voluntary return remain open. No store submission or public deployment.
+
+```text
+c9afb1e563198466c61ec49714e77bf954c455c4cf9529a827b71da0fc5e64f4  Common-Room-Client.html
+248c10c33ccff6ec19c0e581efc9640fa08ff5a1dd2f73955b2e4bdb9cf0366d  docs/device-check.html
+1ed1a3b20449b2dca99d4c935d774219cb0c145dbf8be18ba2400cb08a1717a3  The-Forum-2.22.0-linux-x64.tar.xz
+7476b18d350e571a1e2b279b7ba265cd8e2dabc1e125f973ff54774d9098ff4d  The-Forum-2.22.0-portable.zip
+90be5fa3c959b22ab66522f22c46af4689c4dcdf6e4ec4e73e5381d11b92cfa7  The-Forum-2.22.0-protocol-kit.zip
+de38c314d674b59f4e4d9e9ccd5b011be9adbc10aab0e3dc75c4b9e0ecc1ca81  The-Forum-2.22.0-website.zip
+```
+
 ## The Forum 2.21.2 · Private beta · 2026-12-27
 
 ### Keep the right recipient
