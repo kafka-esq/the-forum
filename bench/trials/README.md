@@ -41,6 +41,29 @@ python3 -Bu browser-tests/helper-search.py
 
 The tests exercise decisions on a single machine. A real device might suspend its browser, lose the route or handle a downloaded launcher differently. Never rely on a volunteer to receive messages while you are away.
 
+## Can the board open faster without losing your place?
+
+Use the newer checkout from the steps above.
+
+~~~sh
+python3 -Bu bench/trials/board-scroll.py ../forum-next
+~~~
+
+The [board check](board-scroll.py) compares the existing renderer with an in-memory CSS experiment. It uses Chromium in offline practice mode. The harness supplies 2,000 fictional posts across 400 topics. It bypasses storage, signature checks and networking. In the experiment only, each topic uses `content-visibility: auto` and `contain-intrinsic-block-size: auto 33rem`. The browser can defer work on offscreen topics and estimate their height.
+
+Each size gets four fresh pages per variant with alternating order. Timing runs from the start of opening the board through a layout read. It excludes the wait for the next frame. For each of 17 large jumps by scroll percentage, compare the topic at the center of the reading area at the first and fourth animation frame callbacks. A gap between topics may have no ID. Entering or leaving a gap counts as a change. The check then uses the app’s own navigation to focus 12 specific topics and replies. It checks both focus and whether the requested heading or reply intersects the reading area.
+
+One local run on Chromium 143.0.7499.0 produced these results. Timings depend on the host. The controlled comparisons within each size are the relevant ones.
+
+| Viewport and text | Layout | Median opening time | Center changed | Jumps focused and visible |
+| --- | --- | ---: | ---: | ---: |
+| 390 × 844, 100% | Current | 1,447 ms | 0 of 68 | 48 of 48 |
+| 390 × 844, 100% | Deferred | 235 ms | 48 of 68 | 48 of 48 |
+| 320 × 844, 175% | Current | 1,474 ms | 0 of 68 | 48 of 48 |
+| 320 × 844, 175% | Deferred | 274 ms | 48 of 68 | 48 of 48 |
+
+Keep the existing rendering behavior for now. Deferred layout reduced the time to open the board on this machine. It also changed which topic occupied the center while the view settled. For each deferred size only four pairs of samples included a gap, so gaps explain at most four changes per size. Recheck position with varied post lengths, manual scrolling, assistive technology and physical devices before considering a change. No client CSS changed as part of this comparison.
+
 ## A separate voluntary exercise
 
 Use three willing people and fictional profiles. Set up two private connections to a mutual contact in advance. Explain that the helper can see who connects, timing and traffic volume. Explain how to compare codes on a separate trusted call and how anyone can stop. Keep both friends’ unsent drafts fictional.
