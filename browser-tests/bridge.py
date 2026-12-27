@@ -3,7 +3,8 @@
 The two incoming legs have different transports. Only the helper is on
 both. Run after npm run build:web. Everything here is on one machine.
 Pass --mixed for four profiles and a first mutual match across Chromium
-and Firefox. Both Playwright browsers must be installed for that trial.
+and Firefox. Pass --mixed webkit for a phone-width WebKit endpoint.
+Install the two Playwright browser engines required for each trial.
 """
 from argparse import ArgumentParser
 from functools import partial
@@ -129,7 +130,8 @@ def check(host, ash, mira, static, kiran=None):
             expect(kiran.locator('#matching')).to_have_count(0)
             expect(kiran.locator('#sheet')).not_to_contain_text('Mira')
             kiran.keyboard.press('Escape')
-            print('PASS first mutual pair matched across Chromium WebRTC and Firefox site relay')
+            print('PASS first mutual pair via Chromium WebRTC and',
+                  mira.context.browser.browser_type.name, 'site relay')
         ui.exchange(ash, mira, ui.CARRY)
         def inactive(page):
             return set(page.locator(first.ROOMS+'[aria-current=false]').evaluate_all(
@@ -162,18 +164,20 @@ def check(host, ash, mira, static, kiran=None):
         print('PASS user disconnect ends only the temporary route, no new network destinations')
 
 
-def mixed():
+def mixed(engine):
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(WEB))) as web, \
             sync_playwright() as pw:
         Thread(target=web.serve_forever, daemon=True).start()
         try:
+            options = {'firefox_user_prefs': {'media.peerconnection.enabled': False}} if engine == 'firefox' else {}
+            remote_width = 375 if engine == 'webkit' else 900
             with pw.chromium.launch(executable_path=os.getenv('CHROMIUM'), args=launch_options) as chrome, \
-                    pw.firefox.launch(firefox_user_prefs={'media.peerconnection.enabled': False}) as firefox:
+                    getattr(pw, engine).launch(**options) as remote:
                 pages, errors = [], []
-                for browser, width in ((chrome, 1180), (chrome, 320), (firefox, 900), (chrome, 320)):
+                for browser, width in ((chrome, 1180), (chrome, 320), (remote, remote_width), (chrome, 320)):
                     context = browser.new_context(viewport={'width': width, 'height': 820},
-                                                  reduced_motion='reduce', has_touch=width == 320,
-                                                  **({'is_mobile': True} if width == 320 else {}))
+                                                  reduced_motion='reduce', has_touch=width < 480,
+                                                  **({'is_mobile': True} if width < 480 else {}))
                     if browser is chrome:
                         context.add_init_script(loopback_fixture)
                     page = context.new_page()
@@ -190,8 +194,10 @@ if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable Python assertions for this test.')
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument('--mixed', action='store_true', help='Exercise a three-contact offer across Chromium and Firefox.')
-    if parser.parse_args().mixed:
-        mixed()
+    parser.add_argument('--mixed', nargs='?', const='firefox', choices=('firefox', 'webkit'),
+                        help='Try a three-contact offer with a second browser engine.')
+    engine = parser.parse_args().mixed
+    if engine:
+        mixed(engine)
     else:
         groups.run(check)
