@@ -83,23 +83,37 @@ function shareBlock(code,title,asLink=false){
     button('download',ticket?'Save as a file · '+ticket:'Save as a file',useFile?'secondary':'link','folder')+
     '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+(asLink?'contact link':esc(title)+' text')+'</summary><textarea class="code" rows="4" id="outgoing" data-ticket="'+ticket+'" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
 }
-async function myCard(asLink){
-  if(mode!=='web'||!profile||asLink&&!offersCardLink())return;
+// Keep a way back to the same conversation without putting its identity
+// in a contact card. The device never sends the card automatically.
+function bindWriter(peer){
+  if(mode!=='web'||current()?.peer!==peer)return;
+  const state={owner:book,peer,room:here};
+  for(const el of dialog.querySelectorAll('[data-act=card],[data-act=card-link],[data-act=write-first]'))
+    reviews.set(el,state);
+}
+function sameWriter(state){
+  return state&&mode==='web'&&dialog.open&&state.owner===book&&state.room===here&&current()?.peer===state.peer;
+}
+async function myCard(asLink,writer){
+  if(mode!=='web'||!profile||asLink&&!offersCardLink()||writer&&!sameWriter(writer))return;
   const owner=book,me=profile,fromSheet=dialog.open;
   const source=fromSheet?$('sheet-body').firstElementChild:$('layout');
   const code=await owner.makeCard();
   if(book!==owner||profile!==me||mode!=='web'||dialog.open!==fromSheet||!source?.isConnected)return;
+  if(writer&&!sameWriter(writer))return;
   const intro=asLink?
     '<p>This link opens <bdi class="break">'+esc(location.host)+'</bdi> with your card. A friend who saved it can return to your conversation on their device.</p>'+
     '<p class="sub">Anyone with the link can see your name, public keys and this site. The card can be reused. Share it privately. No messages are included.</p>':
-    '<p>Send your name and public keys privately. The card can be reused. You’ll need the other person’s card too.</p>';
+    '<p>Send your name and public keys privately. The card can be reused.'+(writer?'':' You’ll need the other person’s card too.')+'</p>';
   sheet(asLink?'My contact link':'My contact card',
     '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi></p>'+intro+
     '<p class="sub">Read this code to your friend over a trusted call or in person.</p><div class="pair-code">'+shortKey(me.id)+'</div>'+
     (!asLink&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
     shareBlock(code,'card',asLink)+
     (asLink?'<p class="sub">QR and file share just the card.</p>'+button('card','Card without the site address','link'):'')+
-    button('receive','Open their card','link','arrive'));
+    (writer?'<p class="break">Ask <bdi>'+esc(person(writer.peer))+'</bdi> to check and save your card before opening your file.</p>'+
+      button('write-first','Write a message','secondary'):button('receive','Open their card','link','arrive')));
+  if(writer)bindWriter(writer.peer);
   focusMeeting();
 }
 async function openContact(review){

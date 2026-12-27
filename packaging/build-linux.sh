@@ -20,7 +20,7 @@ for (const [name, version] of Object.entries(pins)) {
 }
 NODE
 
-name=The-Forum-2.22.2-linux-x64
+name=The-Forum-2.22.3-linux-x64
 mkdir -p dist
 tmp=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -43,6 +43,12 @@ sed -i 's|(../bench/|(https://github.com/kafka-esq/the-forum/blob/main/bench/|g;
 # These two guides reference the full checkout, including non-shipped tests.
 sed -i 's|(../|(https://github.com/kafka-esq/the-forum/blob/main/|g' "$out/docs/components.md" "$out/docs/privacy.md" "$out/docs/adoption.md"
 sed -i 's|(../packaging/RIGHTS.txt)|(../RIGHTS.txt)|g' "$out/docs/rights.md"
+# Keep the licence inventory usable offline. Link unbundled tests and guides
+# to the matching source snapshot, including after the next release.
+source_url="https://github.com/kafka-esq/the-forum/blob/source/${name#The-Forum-}"
+source_url=${source_url%-linux-x64}
+sed -i 's|(\.\./packaging/protocol-kit\.json)|(../PROTOCOL-FILES.json)|g' "$out/docs/rights.md" "$out/docs/precedents.md"
+sed -i -E "s@\\(\\.\\./(README\\.md|CONTRIBUTING\\.md|browser-tests/|test/|interop/)@($source_url/\\1@g" "$out/docs/rights.md" "$out/docs/review.md"
 # Source and the optional web service are in a separate portable archive.
 sed -i 's|(../board/|(https://github.com/kafka-esq/the-forum/blob/main/board/|g; s|(../src/|(https://github.com/kafka-esq/the-forum/blob/main/src/|g' "$out"/docs/*.md
 sed 's|(bench/Live.md)|(Live.md)|g' BETA.md > "$out/BETA.md"
