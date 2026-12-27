@@ -94,10 +94,10 @@ final class FirstVisitTests: XCTestCase {
     @MainActor
     private func assertProfileHome(_ app: XCUIApplication, stage: String) {
         let web = app.webViews.firstMatch
-        let invite = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Invite someone")).firstMatch
+        let invite = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Invite someone")).firstMatch
         guard invite.waitForExistence(timeout: 60) else {
             // Return only a known category, never a hierarchy or screen contents.
-            let labels = web.descendants(matching: .any).allElementsBoundByIndex.map { $0.label }
+            let labels = web.debugDescription
             let signs = [
                 ("can’t create a profile", "unsupported signing"),
                 ("Couldn’t save your profile", "save failed"),
@@ -113,7 +113,7 @@ final class FirstVisitTests: XCTestCase {
                 ("Continue", "still at setup"),
                 ("Leave example", "still in practice")
             ]
-            let reason = signs.first { sign in labels.contains { $0.contains(sign.0) } }?.1 ?? "no known screen"
+            let reason = signs.first { sign in labels.contains(sign.0) }?.1 ?? "no known screen"
             XCTFail("\(stage) did not reach invitations (\(reason))")
             return
         }
