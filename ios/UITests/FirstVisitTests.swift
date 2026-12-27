@@ -1,7 +1,7 @@
 import XCTest
 
 // Run on a fresh, disposable iPhone simulator. No reset, test-only app
-// hooks, contact cards, credentials or external services are needed.
+// hooks, remote accounts, credentials or external services are needed.
 final class FirstVisitTests: XCTestCase {
     @MainActor
     func testPracticeThenCreateAndReopenProfile() {
@@ -38,10 +38,34 @@ final class FirstVisitTests: XCTestCase {
         }
 
         assertProfileHome(app)
+        let before = comparisonLabel(in: app)
         app.terminate()
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 15))
         app.launch()
         assertProfileHome(app)
+        let after = comparisonLabel(in: app)
+        // Check the on-screen fingerprint without printing either value.
+        XCTAssertTrue(!before.isEmpty && before == after, "The saved contact comparison changed")
+    }
+
+    @MainActor
+    private func comparisonLabel(in app: XCUIApplication) -> String {
+        let web = app.webViews.firstMatch
+        let settings = web.buttons["Settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 8), "Missing Settings")
+        settings.tap()
+        let card = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "My contact card")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Missing contact card action")
+        if !card.isHittable { web.swipeUp() }
+        card.tap()
+        let comparison = web.descendants(matching: .any).matching(NSPredicate(
+            format: "label MATCHES %@", "[0-9A-F]{4}( [0-9A-F]{4}){4}"
+        )).firstMatch
+        guard comparison.waitForExistence(timeout: 8) else {
+            XCTFail("No comparison code was shown")
+            return ""
+        }
+        return comparison.label
     }
 
     @MainActor

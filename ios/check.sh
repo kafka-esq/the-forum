@@ -3,6 +3,10 @@
 set -eu
 udid=${1:?Choose a fresh iPhone simulator by UDID}
 build=${2:?Choose a separate derived data folder}
+if xcrun simctl get_app_container "$udid" org.theforum.localbeta data >/dev/null 2>&1; then
+  echo "Choose an unused disposable simulator. This one already has The Forum." >&2
+  exit 1
+fi
 mkdir -p "$build"
 log="$build/build.log"
 # Keep test attachments in the temporary runner and never upload the app,
