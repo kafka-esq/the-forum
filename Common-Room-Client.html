@@ -17232,12 +17232,30 @@ function volunteerFrames({signal, send, deliver, stop}) {
 
 return volunteerFrames;
 })();
-const helperLinks=(()=>{
+const {helperLinks,offerLookup}=(()=>{
 // Experimental multiplexing over already approved, ordered private links.
 // Handles come from the local client only. No identity, route or address
 // can be chosen by a wire packet. Ordinary traffic never enters the codec.
 
 
+
+// Local presentation only. Results describe rows in the original order.
+// They contain no link handles and confer no authority to connect.
+function offerLookup(text, shown, live) {
+  const code = typeof text === 'string' ? text.trim() : null;
+  if (code === '') return {state:'all', visible:shown.map(() => true)};
+  if (code === null || !/^[0-9]{3} ?[0-9]{3}$/.test(code)) {
+    const partial = code !== null && /^(?:[0-9]{1,3}|[0-9]{3} ?[0-9]{1,2})$/.test(code);
+    return {state:partial ? 'partial' : 'invalid', visible:shown.map(() => false)};
+  }
+  const digits = code.replace(' ', '');
+  const visible = shown.map(offer => offer.number === digits);
+  const hits = shown.filter((_,i) => visible[i]);
+  // An expired duplicate must not turn another offer into a trusted match.
+  const state = !hits.length ? 'missing' : !hits.some(offer => live.has(offer)) ? 'ended' :
+    hits.length > 1 ? 'multiple' : 'one';
+  return {state, visible};
+}
 
 function helperLinks({onChange = () => {}, digest} = {}) {
   const attached = new Map(), offers = new Map();
@@ -17759,7 +17777,7 @@ function helperLinks({onChange = () => {}, digest} = {}) {
   });
 }
 
-return helperLinks;
+return {helperLinks,offerLookup};
 })();
 const pairWindow=(()=>{
 // A single, bounded offer between two helpers. All inputs are from the
@@ -23873,12 +23891,83 @@ async function meetingInput(p,input){
 // There is no query for the helper's contacts or the target's presence.
 const helpers=helperLinks({onChange:helperChanged,digest:nacl.hash});
 const offerLabel=n=>'<bdi class="offer-no" dir="ltr">Offer '+esc(n.slice(0,3))+' '+esc(n.slice(3))+'</bdi>';
+const offerMode=o=>o.matching?'Help the first pair':o.mode==='carry'?'Carry messages':'Introduce only';
 function offerRow(o){
-  const hint=o.matching?'Help the first pair':o.mode==='carry'?'Carry messages':'Introduce only';
+  const hint=offerMode(o);
   return '<button type="button" class="tab" data-act="helper-pick">'+
     '<span class="pic">'+ic('people')+'</span><span class="fill break">'+groupName(person(o.link.peer))+
     '<span class="sub">'+offerLabel(o.number)+' · '+hint+'</span></span>'+ic('next')+'</button>';
 }
+// Never reorder, replace or activate a volunteer under a finger. Refreshing
+// explicitly snapshots a new list. The filter only hides or shows old rows.
+const refreshOffers='<button id="offer-refresh" data-act="helper-refresh" type="button" class="secondary" hidden>Show new offers</button>';
+function watchOffers(target,offers){
+  const el=$('offer-refresh');
+  const picks=[...dialog.querySelectorAll('[data-act=helper-pick]')];
+  const input=$('offer-number'),clear=$('offer-clear');
+  const status=$('help-choices');
+  const initial=status?.textContent;
+  const repeat=$('offer-duplicate');
+  const messages={
+    partial:'Enter all six digits.',
+    invalid:'Use six digits, like 123 456.',
+    missing:'This number isn’t on this list. Ask for another offer.',
+    ended:'That offer ended. Clear the number to see other choices.',
+    multiple:'This number repeats. Check the helper’s full code before connecting.',
+    one:'One offer here. Check the helper and the type of help with your friend.'
+  };
+  let active=new Set(offers);
+  function filter(){
+    if(!input)return;
+    const {state,visible}=offerLookup(input.value,offers,active);
+    picks.forEach((row,i)=>row.hidden=!visible[i]);
+    clear.hidden=!input.value;
+    const full=active.size<offers.length?'An offer ended. Choose another helper or cancel.':initial;
+    const text=(messages[state]||full)+(el.hidden?'':' New offers are available.');
+    if(status.textContent!==text)status.textContent=text;
+  }
+  if(input){
+    input.oninput=filter;
+    input.onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};
+    clear.onclick=()=>{input.value='';input.focus();filter();};
+  }
+  const snapshot=new Set(offers);
+  reviews.set(el,{target,update(){
+    const live=current()?.peer===target&&!links.has(target)?helpers.offers(target):[];
+    active=new Set(live.filter(o=>snapshot.has(o)));
+    if(!active.size)return false;
+    const cancel=dialog.querySelector('[data-act=close]');
+    for(const [i,pick] of picks.entries()){
+      if(pick.disabled||active.has(offers[i]))continue;
+      if(pick===document.activeElement)cancel.focus();
+      pick.disabled=true;
+      pick.querySelector('.sub').textContent='Offer ended';
+    }
+    if(repeat&&live.some(o=>o!==offers[0]&&o.number===offers[0].number))repeat.hidden=false;
+    const fresh=live.some(o=>!snapshot.has(o));
+    if(!fresh&&el===document.activeElement)cancel.focus();
+    el.hidden=!fresh;
+    filter();
+    return true;
+  }});
+}
+function helperList(target){
+  if(!target||target!==current()?.peer||links.has(target))return;
+  const offers=helpers.offers(target);
+  if(!offers.length)return teamEnded();
+  if(offers.length===1)return helperChoice(offers[0],target);
+  sheet('Choose a helper','<p>Ask '+groupName(person(target))+' which offer they see. Your lists may be different.</p>'+
+    '<div class="stack tight"><label for="offer-number">Find an offer by number</label>'+
+    '<div class="row"><input id="offer-number" class="fill" dir="ltr" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="help-choices" placeholder="123 456">'+
+    '<button type="button" id="offer-clear" class="link" hidden>Clear</button></div>'+
+    '<p id="help-choices" class="sub" role="status">Choose the same helper and offer number. Checking a number stays on this device.</p></div>'+
+    offers.map(offerRow).join('')+refreshOffers+button('close','Cancel','link'));
+  dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target}));
+  watchOffers(target,offers);focusMeeting();
+}
+dialog.addEventListener('close',()=>{
+  if(!dialog.open&&$('offer-refresh'))$('sheet-body').replaceChildren();
+});
 let helpDirty=false;
 function helperChanged(){
   if(helpDirty)return;
@@ -23890,7 +23979,7 @@ function helperChanged(){
     if(!dialog.open)return;
     refreshTeamSheet();
     const stop=dialog.querySelector('[data-act=helper-stop]');
-    const use=dialog.querySelector('[data-act=helper-use]');
+    const choosing=reviews.get($('offer-refresh'));
     const hosted=stop&&helpers.hosting();
     if(hosted?.round&&reviews.get(stop)===hosted&&$('help-ticket')){
       $('help-ticket').innerHTML=offerLabel(hosted.number);
@@ -23901,20 +23990,7 @@ function helperChanged(){
       // Keep focus on the stop control when the match arrives.
       $('help-waiting').innerHTML=helperStatus(hosted);
     }
-    // Keep the original rows in place. An offer can end under a finger or
-    // keyboard focus. Never substitute another helper for the same action.
-    const picks=[...dialog.querySelectorAll('[data-act=helper-pick]')];
-    const live=(use||picks.length)?helpers.offers():[];
-    for(const pick of picks){
-      if(pick.disabled||live.includes(reviews.get(pick)?.offer))continue;
-      if(pick===document.activeElement)dialog.querySelector('[data-act=close]').focus();
-      pick.disabled=true;
-      pick.querySelector('.sub').textContent='Offer ended';
-      $('help-choices').textContent='An offer ended. Choose another helper or cancel.';
-    }
-    if(stop&&reviews.get(stop)!==hosted||
-       use&&!live.includes(reviews.get(use)?.offer)||
-       picks.length&&picks.every(pick=>pick.disabled)){
+    if(stop&&reviews.get(stop)!==hosted||choosing&&!choosing.update()){
       sheet('Offer ended','<p role="status">This offer is no longer available.</p>'+button('close','Done','primary'));
     }
   });
@@ -24139,13 +24215,14 @@ function helperRoute(){
 function helperChoice(offer,target){
   const via=person(offer.link.peer);
   const carry=offer.mode==='carry';
-  const duplicate=helpers.offers().some(o=>o!==offer&&o.number===offer.number);
+  const currentOffers=helpers.offers(target);
+  const duplicate=currentOffers.some(o=>o!==offer&&o.number===offer.number);
   sheet('Connect with '+person(target)+'?',
-    '<p>'+offerLabel(offer.number)+' · '+groupName(via)+'</p>'+
+    '<div class="stack tight"><p>'+offerLabel(offer.number)+' · '+groupName(via)+' · '+offerMode(offer)+'</p>'+
+    '<p class="sub">Helper’s contact code</p><bdi class="code" id="helper-fingerprint" dir="ltr">'+shortKey(offer.link.peer)+'</bdi></div>'+
     (offer.again?'<p>Both of you can ask to come back once. Look in conversation details before disconnecting. The five minutes are shared.</p>':
       offer.last?'<p>Final offer. Only the time left from your first offer is available. Compare a fresh code.</p>':'')+
-    (duplicate?'<p role="status">Two offers share this number. Check the helper’s contact card or ask for a fresh offer.</p>'+
-      '<p class="break">Helper fingerprint · <bdi dir="ltr">'+shortKey(offer.link.peer)+'</bdi></p>':'')+
+    '<p id="offer-duplicate" role="status" '+(duplicate?'':'hidden')+'>More than one offer has this number. Compare the helper’s code or ask for a fresh offer.</p>'+
     (offer.matching?
       '<p>'+groupName(via)+' can help one pair. Ask '+groupName(person(target))+' to choose the same helper now.</p>'+
       '<p>We’ll wait 20 seconds for a match. Your helper sees that you asked. The request leaves out your contact’s name. A match reveals the pair.</p>'+
@@ -24154,27 +24231,28 @@ function helperChoice(offer,target){
       '<p>'+(carry?'For up to five minutes, your helper can pass encrypted messages. The connection ends when they stop.':
         'Your helper can pass encrypted connection details for one minute. A direct connection shares your local network address with your contact and can continue without the helper.')+'</p>')+
     '<p class="sub">The helper sees who connects, when and how much data moves. Compare a separate code and both approve before your chat and board sync.</p>'+
-    button('helper-use','Connect via '+via,'primary','lock')+button('close','Cancel','link'));
+    button('helper-use','Connect via '+via,'primary','lock')+refreshOffers+button('close','Cancel','link'));
   reviews.set(dialog.querySelector('[data-act=helper-use]'),{offer,target});
+  watchOffers(target,[offer]);
+  if(currentOffers.length>1){
+    $('offer-refresh').hidden=false;
+    $('offer-refresh').textContent='See other offers';
+  }
+  focusMeeting();
 }
 function helperAction(action,review){
   if(action==='helper-open')return helperPanel();
   if(action==='helper-search')return teamSearch();
   if(action.startsWith('helper-team-'))return teamAction(action,review);
   const target=current()?.peer;
-  if(action==='helper-route'){
-    if(!target||links.has(target))return;
-    const offers=helpers.offers(target);
-    if(!offers.length)return;
-    if(offers.length===1)return helperChoice(offers[0],target);
-    sheet('Choose a helper','<p id="help-choices" role="status">Choose the same helper and offer number as '+
-      groupName(person(target))+'. You may see different offers.</p>'+offers.map(offerRow).join('')+
-      button('close','Cancel','link'));
-    dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target}));
+  if(action==='helper-route')return helperList(target);
+  if(action==='helper-refresh'){
+    const el=$('offer-refresh');
+    if(dialog.open&&el&&!el.hidden&&review&&reviews.get(el)===review&&target===review.target)return helperList(target);
     return;
   }
   if(!dialog.open||!review||![...dialog.querySelectorAll('button[data-act]')].some(
-    el=>el.dataset.act===action&&reviews.get(el)===review))return;
+    el=>!el.hidden&&!el.disabled&&el.dataset.act===action&&reviews.get(el)===review))return;
   if(action==='helper-stop'){
     if(helpers.hosting()===review)review.stop();
     return closeSheet();

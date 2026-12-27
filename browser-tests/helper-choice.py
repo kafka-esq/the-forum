@@ -1,6 +1,7 @@
 """Two friends offer to help. One withdraws while people are deciding.
 
 Run python3 -Bu browser-tests/helper-choice.py after npm run build:web.
+Pass --unequal to look up one common offer in two different lists.
 Four fictional profiles, four ordered direct links and one local app.
 """
 from importlib import import_module
@@ -21,6 +22,7 @@ PICK = ui.SHEET % 'helper-pick'
 USE = ui.SHEET % 'helper-use'
 STOP = ui.SHEET % 'helper-stop'
 SAME = '--same-name' in sys.argv[1:]
+UNEQUAL = '--unequal' in sys.argv[1:]
 NUMBER = re.compile(r'^Offer [0-9]{3} [0-9]{3}$')
 
 
@@ -33,6 +35,102 @@ def number(page):
 def no_request(page):
     assert page.evaluate('window.helperRequests === 0')
     expect(page.locator('#matching')).to_have_count(0)
+
+
+def unequal(river, ash, mira, jo, room):
+    users = (ash, mira)
+    before = [meet.saved_events(p, room) for p in users]
+    _, fingerprint = ui.card(river)
+    rows = ash.locator(PICK)
+    visible = ash.locator(PICK + ':visible')
+    field = ash.locator('#offer-number')
+
+    def separate():
+        assert before == [meet.saved_events(p, room) for p in users]
+
+    def offer_jo():
+        ui.manage(jo)
+        expect(jo.locator('#sheet [name=helper-person]:checked')).to_have_count(2)
+        first.enter(jo, ui.SHEET % 'helper-carry')
+
+    offer_jo()
+    for retry in (False, True):
+        # Ash alone has Jo's offer. Keep its review open as River arrives.
+        first.enter(ash, ui.ROUTE)
+        expect(ash.locator(USE)).to_have_text('Connect via Jo')
+        expect(mira.locator(ui.ROUTE)).to_have_count(0)
+        ui.manage(river)
+        expect(river.locator('#sheet [name=helper-person]')).to_have_count(3)
+        for name in ('Ash', 'Mira'):
+            river.get_by_role('checkbox', name=name, exact=True).check()
+        expect(river.get_by_role('checkbox', name='Jo', exact=True)).not_to_be_checked()
+        first.enter(river, ui.SHEET % 'helper-carry')
+        first.enter(mira, ui.ROUTE)
+        expect(mira.locator(USE)).to_have_text('Connect via River')
+        ticket = number(mira)
+        assert ticket == number(river)
+        expect(ash.locator('#offer-refresh')).to_be_visible()
+        expect(ash.locator(USE)).to_have_text('Connect via Jo')
+        expect(rows).to_have_count(0)
+        first.enter(ash, '#offer-refresh')
+        expect(visible).to_have_count(2)
+        expect(field).to_have_attribute('inputmode', 'numeric')
+        expect(ash.locator('#help-choices')).to_have_attribute('role', 'status')
+        if not retry:
+            for partial in ('12345', '12x456'):
+                field.fill(partial)
+                field.press('Enter')
+                expect(visible).to_have_count(0)
+                expect(rows).to_have_count(2)
+                no_request(ash)
+                first.enter(ash, '#offer-clear')
+                expect(field).to_have_value('')
+                expect(visible).to_have_count(2)
+        else:
+            # A replacement must not take over the old button under a finger.
+            old = rows.filter(has_text='Jo')
+            first.enter(jo, STOP)
+            expect(old).to_be_disabled()
+            offer_jo()
+            expect(ash.locator('#offer-refresh')).to_be_visible()
+            expect(old).to_be_disabled()
+            first.enter(ash, '#offer-refresh')
+            expect(old).to_be_enabled()
+        # Numbers can collide. Select by the helper's identity even then.
+        matches = 1 + int(number(jo) == ticket)
+        digits = ticket.removeprefix('Offer ')
+        field.focus()
+        ash.keyboard.type(digits if retry else digits.replace(' ', ''))
+        field.press('Enter')
+        expect(visible).to_have_count(matches)
+        expect(ash.locator(USE)).to_have_count(0)
+        fits(ash)
+        visible.filter(has_text='River').press('Enter')
+        for user in users:
+            expect(user.locator(USE)).to_have_text('Connect via River')
+            expect(user.locator('#helper-fingerprint')).to_have_text(fingerprint)
+            assert number(user) == ticket
+            no_request(user)
+            fits(user)
+        if not retry:
+            first.enter(river, STOP)
+            for user in users:
+                expect(user.locator('#sheet-title')).to_have_text('Offer ended')
+                expect(user.locator(USE)).to_have_count(0)
+                no_request(user)
+                first.enter(user, ui.SHEET % 'close')
+            print('PASS unequal offers, manual number entry, withdrawal without substitution')
+
+    first.enter(ash, USE)
+    no_request(mira)
+    separate()
+    first.enter(mira, USE)
+    meet.approve(ash, mira, room, None, separate)
+    for user in users:
+        expect(user.locator('#audience')).to_contain_text('Via River')
+        assert user.evaluate('window.helperRequests > 0')
+    ui.exchange(ash, mira, ui.CARRY)
+    print('PASS explicit refresh, matching fingerprint, separate comparison and two-way delivery')
 
 
 def check(river, ash, mira, base):
@@ -62,6 +160,14 @@ def check(river, ash, mira, base):
         jo.goto(base)
         jo.wait_for_function('navigator.serviceWorker.controller !== null')
         first.register(jo, 'River' if SAME else 'Jo')
+        if UNEQUAL:
+            groups.pair(jo, ash, base)
+            groups.pair(jo, river, base)
+            first.open_room(ash, room)
+            ash.set_viewport_size({'width': 320, 'height': 640})
+            unequal(river, ash, mira, jo, room)
+            assert not errors and not any(observed)
+            return
         for user in (ash, mira):
             groups.pair(jo, user, base)
             first.open_room(user, room)
@@ -165,4 +271,6 @@ def check(river, ash, mira, base):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable Python assertions for this test.')
+    if SAME and UNEQUAL:
+        raise SystemExit('Choose either --same-name or --unequal.')
     groups.run(check)

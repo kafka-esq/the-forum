@@ -44,7 +44,7 @@ function trialModule(name,symbol){
   return 'const '+symbol+'=(()=>{\n'+body+'\nreturn '+symbol+';\n})();';
 }
 const trial=[trialModule('volunteer','openVolunteer'),trialModule('volunteer-frames','volunteerFrames'),
-  trialModule('helper-links','helperLinks'),trialModule('pair-window','pairWindow'),
+  trialModule('helper-links','{helperLinks,offerLookup}'),trialModule('pair-window','pairWindow'),
   trialModule('paired-helpers','{pairedCaller,pairedHelper}'),trialModule('path-choice','pathChoice')].join('\n');
 const client=file('src/client.html').replace('/*css*/',()=>file('src/client.css'))
  .replace('<!--valley-->',()=>file('src/valley.svg'));

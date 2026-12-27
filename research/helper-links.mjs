@@ -4,6 +4,24 @@
 import {openVolunteer} from './volunteer.mjs';
 import {volunteerFrames} from './volunteer-frames.mjs';
 
+// Local presentation only. Results describe rows in the original order.
+// They contain no link handles and confer no authority to connect.
+export function offerLookup(text, shown, live) {
+  const code = typeof text === 'string' ? text.trim() : null;
+  if (code === '') return {state:'all', visible:shown.map(() => true)};
+  if (code === null || !/^[0-9]{3} ?[0-9]{3}$/.test(code)) {
+    const partial = code !== null && /^(?:[0-9]{1,3}|[0-9]{3} ?[0-9]{1,2})$/.test(code);
+    return {state:partial ? 'partial' : 'invalid', visible:shown.map(() => false)};
+  }
+  const digits = code.replace(' ', '');
+  const visible = shown.map(offer => offer.number === digits);
+  const hits = shown.filter((_,i) => visible[i]);
+  // An expired duplicate must not turn another offer into a trusted match.
+  const state = !hits.length ? 'missing' : !hits.some(offer => live.has(offer)) ? 'ended' :
+    hits.length > 1 ? 'multiple' : 'one';
+  return {state, visible};
+}
+
 export function helperLinks({onChange = () => {}, digest} = {}) {
   const attached = new Map(), offers = new Map();
   let host = null, use = null, closing = false;

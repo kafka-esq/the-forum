@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import nacl from 'tweetnacl';
-import {helperLinks} from './helper-links.mjs';
+import {helperLinks, offerLookup} from './helper-links.mjs';
 
 const id = n => Buffer.alloc(32, n).toString('base64url');
 const ref = fields => createHash('sha512').update(JSON.stringify(fields)).digest().readUInt32BE();
@@ -84,4 +84,38 @@ test('a new offer cannot replace a captured choice or change the order of unaffe
   assert.ok(before.includes(view) && !before.includes(fresh));
   assert.throws(()=>a.client.use(view));
   assert.equal(a.sent.length,0);
+});
+
+test('local lookup keeps zeroes and accepts only an entire six digit number', () => {
+  const shown = Object.freeze([{number:'000012'}, {number:'123456'}].map(Object.freeze));
+  const live = new Set(shown);
+  for (const text of ['000012','000 012',' 000 012 ']) {
+    assert.deepEqual(offerLookup(text,shown,live), {state:'one',visible:[true,false]});
+  }
+  for (const text of ['0','123','000 01','12x456','012 3456','000012extra','0 00012',
+    '000-012','000\n012','000.12',12,undefined,null]) {
+    const result = offerLookup(text,shown,live);
+    assert.ok(['invalid','partial'].includes(result.state));
+    assert.deepEqual(result.visible,[false,false]);
+  }
+  assert.deepEqual(offerLookup('654321',shown,live),{state:'missing',visible:[false,false]});
+  assert.deepEqual(offerLookup('',shown,live),{state:'all',visible:[true,true]});
+});
+
+test('collisions, withdrawal and replacement never transfer a choice or contact a volunteer', t => {
+  const a = caller(t,1,() => new Uint8Array(64));
+  const first = a.offer(3), second = a.offer(4);
+  const shown = Object.freeze(a.list(2));
+  const find = () => offerLookup('000 000',shown,new Set(a.list(2)));
+  assert.deepEqual(find(),{state:'multiple',visible:[true,true]});
+  first.end();
+  assert.equal(find().state,'multiple');
+  const replacement = a.offer(3,'carry',2);
+  assert.notEqual(replacement.view, first.view);
+  assert.equal(find().state,'multiple');
+  second.end();
+  assert.equal(find().state,'ended');
+  assert.deepEqual(a.list(2),[replacement.view]);
+  assert.throws(() => a.client.use(first.view));
+  assert.deepEqual(a.sent,[]);
 });
