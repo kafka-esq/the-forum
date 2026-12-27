@@ -37,7 +37,7 @@ jobs:
       - name: Build the previous private beta for an offline upgrade
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 9182aba5bbce02707a5bff443039940604be9a35 # 2.20.0
+          ref: d465d0465065b5774ebd2712994748d8cb675853 # 2.21.0
           persist-credentials: false
           path: .previous-beta
       - name: Check an offline upgrade and a complete browser restart
@@ -47,6 +47,8 @@ jobs:
           python -Bu browser-tests/profile-upgrade.py .previous-beta/dist/web dist/web
           python -Bu browser-tests/cold-start.py
           python -Bu browser-tests/welcome-race.py
+          python -Bu browser-tests/setup-storage.py
+          python -Bu browser-tests/worker-install.py
           python -Bu browser-tests/worker-claim.py
           python -Bu browser-tests/source.py
           python -Bu browser-tests/names.py
@@ -146,6 +148,15 @@ jobs:
           else
             python -m playwright install ${{ matrix.engine }}
           fi
+      - name: Test the downloaded client with and without profile storage
+        if: matrix.engine == 'firefox'
+        run: python -Bu browser-tests/setup-firefox.py
+      - name: Exchange offline edits between Firefox and Chromium in both roles
+        if: matrix.engine == 'firefox'
+        run: |
+          python -m playwright install chromium
+          python -Bu browser-tests/relay-host.py chromium firefox
+          python -Bu browser-tests/relay-host.py firefox chromium
       - name: Quit, restart and reconnect with the same site unavailable
         run: python -Bu browser-tests/relay-host.py ${{ matrix.engine }}
       - name: Resume membership offline after full browser exits and reply without the organizer

@@ -1,6 +1,6 @@
 # Independent review and field trials
 
-**Status for 2.21.0** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
+**Status for 2.21.1** · Internal engineering checks only. No external assessment, certification, physical-device sign-off or voluntary adoption claim. Publication of a repository is separate from operating a live service.
 
 ## Review materials
 
@@ -18,6 +18,7 @@ An independent reviewer should be able to read and run the code, choose addition
 | [Live forwarding](browser-protocol.md#optional-live-relay) | Independently assess the complete session design, key lifetime and confirmation, traffic analysis, loss of scope, operator trust, resource limits, long-poll timeouts, inventory credits, interruption and the separate direct route. Verify the actual proxy policy and retained data. | `test/site-link.test.mjs`, `test/relay-inventory.test.mjs`, `browser-tests/relay.py`, `browser-tests/group-relay.py`, `browser-tests/relay-pages.py`, `bench/relay.mjs` |
 | Optional [reconnection](meet.md) | Review origin isolation, address and timing disclosure, long-term box key use, fresh attempts, direction and group separation, bounded request lifetimes and the two approvals. Verify the proxy and cached shell independently. | `test/meet.test.mjs`, `test/meet-server.test.mjs`, `browser-tests/meet.py`, `bench/meet.mjs` |
 | Contact links | Check what reaches the site, email draft, QR and file. Try matching names, changed saved keys, cancellation, offline restart and a different browser profile. Check that the confirmation remains reachable by keyboard at 200% text. Verify that reopening a link cannot approve a peer or start a live session. | `browser-tests/contact-link.py`, `browser-tests/names.py`, `browser-tests/relay-cards.py` |
+| First use | Block storage, interrupt a save and separately interrupt the read after a successful save. Confirm the page keeps the name or asks to reopen the same profile as appropriate. Check practice mode while someone registers in another tab. Make the first offline install lose an asset. | `browser-tests/setup-firefox.py`, `browser-tests/setup-storage.py`, `browser-tests/worker-install.py` |
 | Reopening and consent | Check that restarting restores only the right local context. Verify no posting without user action, stale-tab behavior and opt-out. Separate intentional disconnection from a short outage. | `browser-tests/cold-start.py`, `browser-tests/web-drafts.py`, `browser-tests/resume.py` |
 | Independent live client | Compare role, contact, reply and room binding. Check premature frames, duplicate inventories, declined approval, changed profile during unlock, simultaneous use, interrupted replacement and terminal exposure. Confirm the browser transport receives no private key. | `interop/test_live.py`, `interop/test_live_store.py`, `interop/test_direct_wire.py`, `interop/test_live_sync.py`, `browser-tests/live-interop.py`, `browser-tests/live-terminal.py` |
 | Invitation and membership decisions | Check that private links stay private by default. Observe the title before introduction, the full roster before joining, and no group posts before all three agree. Interrupt each step, try a stale profile, dismiss and reconnect. | `interop/test_live_groups.py`, `interop/test_live_membership.py`, `browser-tests/live-groups.py`, `browser-tests/live-group-terminal.py` |
@@ -34,14 +35,16 @@ Map applicable web requirements to [OWASP ASVS 5.0](https://asvs.owasp.org/), mo
 
 ## Reproduce the local checks
 
-Use the portable directory, or install the locked dependencies in a clean checkout. The browser checks need Python, Playwright, Chromium, cryptography, aiohttp and libsodium. For HTTPS checks also install OpenSSL. Use `CHROMIUM` for a specific executable. Run in a fresh private workspace.
+Use the portable directory, or install the locked dependencies in a clean checkout. The browser checks need Python, Playwright, Chromium, Firefox, cryptography, aiohttp and libsodium. For HTTPS checks also install OpenSSL. Use `CHROMIUM` for a specific executable. Run in a fresh private workspace.
 
 ```sh
 node --test
 npm run build:web
 python3 -B interop/mail.py
 python3 -B -m unittest discover -s interop -p 'test_*.py'
-for check in source worker-claim names contact-link sharing copies group-return welcome-race consent-storage consent-terminal consent-files consent-session guided-consent consent-restart live-interop live-terminal live-groups live-group-terminal relay-terminal relay-interop relay-https relay-cards relay-host cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
+python3 -Bu browser-tests/relay-host.py chromium firefox
+python3 -Bu browser-tests/relay-host.py firefox chromium
+for check in source setup-firefox setup-storage worker-install worker-claim names contact-link sharing copies group-return welcome-race consent-storage consent-terminal consent-files consent-session guided-consent consent-restart live-interop live-terminal live-groups live-group-terminal relay-terminal relay-interop relay-https relay-cards relay-host cold-start web-drafts travel-storage travel resume group-sync group-travel one-post group-interop linked board follow device-check
 do
   python3 -B "browser-tests/$check.py" || exit 1
 done
@@ -49,7 +52,7 @@ done
 
 On the trial branch, each of the five hosted browsers signs a synthetic reply to one test topic using `src/core.mjs`. The [handoff test](../browser-tests/runner-post.py) passes only those public records to the Linux job. Python and JavaScript verify the replies in opposite orders with repeats before receiving the topic. Check the same ordered IDs, five authors and one reconstructed thread. This exercises the shared post format across hosts. It skips live routing, discovery and admission. Hosted tests cannot replace the device worksheet.
 
-For upgrades pass the previous and current extracted website `web/` directories to `browser-tests/profile-upgrade.py`. Pass the previous and current Linux executable paths to `browser-tests/upgrade.py`. Chromium tests can supply loopback addresses when there is no local network. Record that condition separately. The cold start test supports `NATIVE_LAN=1` to suppress loopback assistance. For a separate restart check run `python3 -B browser-tests/relay-host.py` with one of `chromium`, `firefox` or `webkit`. The test closes the host process, exits both browsers, starts them from disk with the server still absent and checks both offline edits after the same origin returns. Verify the HTTPS and client tests separately. Browser engines on hosted runners cannot establish whether Safari, physical cameras or hardware background policies work.
+For upgrades pass the previous and current extracted website `web/` directories to `browser-tests/profile-upgrade.py`. Pass the previous and current Linux executable paths to `browser-tests/upgrade.py`. Chromium tests can supply loopback addresses when there is no local network. Record that condition separately. The cold start test supports `NATIVE_LAN=1` to suppress loopback assistance. For a separate restart check run `python3 -B browser-tests/relay-host.py` with one of `chromium`, `firefox` or `webkit`. Add a second engine name to use that browser on the narrow screen. The test closes the host process, exits both browsers, starts them from disk with the server still absent and checks both offline edits after the same origin returns. Verify the HTTPS and client tests separately. Browser engines on hosted runners cannot establish whether Safari, physical cameras or hardware background policies work.
 
 ## Physical trials still required
 

@@ -35,6 +35,7 @@ async function dispatch(action,key,review){
     case 'appearance':return appearance();
     case 'accent':setPref('accent',key);appearance();return;
     case 'reset-appearance':prefs={...defaults};styleNow();storeSet('cr-appearance',null);return appearance();
+    case 'retry-profile':if(profileIssue&&mode==='web'&&!book)return openProfile(true);return;
     case 'continue-profile':return continueProfile(key);
     case 'decline-invite':incoming=null;home();$('nickname')?.focus();return;
     case 'demo':if(pairing)dropPair(pairing);return previewRoom();
@@ -228,14 +229,7 @@ let repaintTimer,parts=[];
 async function boot(){
   const fragment=location.hash;
   if(fragment){try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
-  if('serviceWorker'in navigator&&location.protocol!=='file:'){
-    const workers=navigator.serviceWorker;
-    workers.register('./sw.js').then(()=>workers.ready).then(registration=>{
-      // A second tab can begin loading before the worker takes over and
-      // finish after its initial claim. Preserve the invitation and drafts.
-      if(!workers.controller)registration.active?.postMessage('forum-claim-v1');
-    }).catch(()=>toast('Offline installation unavailable. Keep this tab open.'));
-  }
+  setupOffline();
   if(DESKTOP){
     if(!companion&&/^#key=[\w-]{43}$/.test(fragment))lock=fragment.slice(5);
     else try{lock=sessionStorage.getItem(authKey)||'';}catch{}
@@ -268,6 +262,27 @@ async function boot(){
       };
     }
   }catch{} // A browser may disable cross-tab messaging while still allowing storage.
+  if(fragment.startsWith('#join='))pendingJoin=fragment.slice(6);
+  window.addEventListener('hashchange',()=>{
+    if(!location.hash.startsWith('#join='))return;
+    const code=location.hash.slice(6);
+    history.replaceState(null,'',location.pathname+location.search);
+    if(!book){
+      if(mode==='web'&&!savedProfileId)pendingJoin=code;
+      return;
+    }
+    handle(()=>followInvitation(code));
+  });
+  await openProfile(false);
+}
+// Keep links in memory across a failed open. A retry never needs a reload.
+let pendingJoin='';
+async function openProfile(retry){
+  const action=$('profile-trouble')?.querySelector('button');
+  if(action){
+    action.textContent='Opening profile…';
+    $('profile-trouble').querySelector('[data-act=demo]').disabled=true;
+  }
   try{
     book=await openPocket({onChange(){
       if(mode!=='web'||repaintTimer)return;
@@ -278,22 +293,27 @@ async function boot(){
         else if($('register')&&!$('register').dataset.busy&&!dialog.open)home();
       },120);
     }});
-  }catch(e){home();fail(Error('This browser couldn’t open a local profile. Allow site storage and use a current browser on HTTPS or localhost. You can still try the example.'));return;}
-  if(mode==='preview')return;
-  profile=book.self();
-  if(profile)showBook();else home();
-  async function followInvitation(code){
-    if(mode!=='web'||$('register')?.dataset.busy)return;
-    if(pairing?.together)return;
-    try{await inspectCode(code);}
-    catch(e){
-      if(!profile&&mode==='web'){incoming=null;home();}
-      throw e;
+    if(savedProfileId&&book.self()?.id!==savedProfileId){
+      book.close();book=null;
+      throw Error('This browser profile changed.');
     }
+  }catch(e){
+    profileIssue=savedProfileId?'saved':globalThis.crypto?.subtle?'storage':'unsupported';
+    home();return;
   }
-  window.addEventListener('hashchange',()=>{
-    if(location.hash.startsWith('#join=')){const code=location.hash.slice(6);history.replaceState(null,'',location.pathname);handle(()=>followInvitation(code));}
-  });
-  if(fragment.startsWith('#join='))await followInvitation(fragment.slice(6));
+  savedProfileId=profileIssue='';
+  // A retry can discover a profile created by another tab. Ask before use.
+  profile=retry?null:book.self();
+  if(profile)showBook();else home();
+  const code=pendingJoin;pendingJoin='';
+  if(code)await followInvitation(code);
+}
+async function followInvitation(code){
+  if(mode!=='web'||$('register')?.dataset.busy||pairing?.together)return;
+  try{await inspectCode(code);}
+  catch(e){
+    if(!profile&&mode==='web'){incoming=null;home();}
+    throw e;
+  }
 }
 handle(boot);

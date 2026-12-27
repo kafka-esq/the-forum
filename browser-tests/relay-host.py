@@ -1,7 +1,8 @@
 """Test the PWA with two clean profiles while its web server is stopped.
 
 Run after npm run build:web. The optional argument selects a Playwright
-engine. No emulated platform or network address injection. No direct link.
+engine. Pass a second engine to test a different browser on the narrow side.
+No emulated platform or network address injection. No direct link.
 """
 from base64 import b64encode
 from contextlib import contextmanager, ExitStack
@@ -36,12 +37,13 @@ def host(port=0):
 
 
 @contextmanager
-def profiles(engine, root, base):
+def profiles(engine, root, base, second=None):
     errors = []
     with ExitStack() as stack:
         pages = []
-        for name, width in [('one', 1200), ('two', 375)]:
-            ctx = engine.launch_persistent_context(
+        for name, width, browser in [('one', 1200, engine), ('two', 375, second or engine)]:
+            ctx = browser.launch_persistent_context(
+                executable_path=os.getenv('CHROMIUM') if browser.name == 'chromium' else None,
                 user_data_dir=str(root/name), viewport={'width': width, 'height': 825},
                 reduced_motion='reduce')
             stack.callback(ctx.close)
@@ -111,10 +113,10 @@ def round_controls(page):
     assert sizes and all(row == [44, 44, '50%'] for row in sizes), sizes
 
 
-def test(engine, root):
+def test(engine, root, second=None):
     with host() as (base, server):
         port = int(base.rstrip('/').split(':')[-1])
-        with profiles(engine, root, base) as (a, b, seen):
+        with profiles(engine, root, base, second) as (a, b, seen):
             room, board, ids, _ = relay.start(a, b, seen, base)
             check_frame(a)
             round_controls(a)
@@ -138,7 +140,7 @@ def test(engine, root):
 
     # An unavailable server, not a mocked response. A new browser process
     # and the actual local cache must let each person return and write.
-    with profiles(engine, root, base) as (a, b, seen):
+    with profiles(engine, root, base, second) as (a, b, seen):
         for index,(page,text) in enumerate(((a,relay.ANSWER),(b,relay.PLAN))):
             page.goto(base)
             page.wait_for_function('navigator.serviceWorker.controller !== null')
@@ -150,7 +152,7 @@ def test(engine, root):
         assert not any(seen)
         print('PASS two fully restarted browsers wrote separately with the server absent')
 
-    with host(port) as (same, _), profiles(engine, root, same) as (a, b, seen):
+    with host(port) as (same, _), profiles(engine, root, same, second) as (a, b, seen):
         assert base == same
         for page in a,b:
             page.goto(base)
@@ -180,11 +182,15 @@ def test(engine, root):
 
 
 if __name__ == '__main__':
-    name = sys.argv[1] if len(sys.argv) == 2 else 'chromium'
-    if not __debug__ or name not in ('chromium','firefox','webkit') or len(sys.argv) > 2:
-        sys.exit('Use python3 -B browser-tests/relay-host.py [chromium|firefox|webkit]')
+    names = sys.argv[1:] or ['chromium']
+    if not __debug__ or len(names) > 2 or set(names) - {'chromium','firefox','webkit'}:
+        sys.exit('Use python3 -B browser-tests/relay-host.py [chromium|firefox|webkit] [second engine]')
     with TemporaryDirectory() as directory, sync_playwright() as pw:
-        engine = getattr(pw,name)
-        with engine.launch() as browser:
-            print(name, browser.version)
-        test(engine,Path(directory))
+        engines = [getattr(pw,name) for name in names]
+        for engine in engines:
+            path = os.getenv('CHROMIUM') if engine.name == 'chromium' else None
+            with engine.launch(executable_path=path) as browser:
+                print(engine.name, browser.version)
+        test(engines[0], Path(directory), engines[-1])
+        if len(names) == 2:
+            print('PASS mixed restart and live exchange', *names)

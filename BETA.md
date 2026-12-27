@@ -1,4 +1,4 @@
-# The Forum 2.21.0 · Private beta
+# The Forum 2.21.1 · Private beta
 
 **Start with one person you know.** Open `Common-Room-Client.html` in a recent browser or use an installed copy on a trusted HTTPS origin. Use sample messages. Try the following checks without reading the protocol first.
 
@@ -9,6 +9,10 @@
 **Without a camera**, copy and paste, save a file or choose **Email** to prepare a draft. Long invitations need a manual attachment. Check the recipient. The invitation can reveal names and local addresses to anyone with the email.
 
 For a real-device session, open the [offline worksheet](docs/device-check.html) on a separate screen. Get both participants’ consent. Select actual hardware or simulation accurately. The worksheet never submits a report. Keep exported results private.
+
+## Check first use
+
+In a disposable browser profile, block site storage and open the client. Check whether the reason is visible without scrolling. Try the practice room and leave it. Allow storage again, choose **Try again** and check that you can review the same invitation before adding anyone. [Troubleshooting](docs/first-conversation.md#if-setup-stops)
 
 ## Two people, two browsers
 
@@ -29,7 +33,7 @@ Each browser profile and origin has a separate identity. Do not clear site data 
 
 ## Optional third person in the browser
 
-Use three separate browser profiles running 2.21.0. Keep the two private histories easy to recognize with different sample messages.
+Use three separate browser profiles running 2.21.1. Keep the two private histories easy to recognize with different sample messages.
 
 1. In a private chat open **Conversation details → Start a group**. Connect to one more person. Review a board invitation, cancel once, then try again and send it. Keep names out of the title. Verify that each guest sees only the organizer’s profile before both allow the introduction.
 2. Check the member list before joining. Pause with one approval missing. Nobody should be able to post yet. After all three join, confirm the board starts empty. Post a topic and reply. Check that private messages and drafts stayed separate.

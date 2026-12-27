@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Device check · The Forum 2.21.0</title>
+<title>Device check · The Forum 2.21.1</title>
 <style>
 *{box-sizing:border-box;min-width:0}
 :root{color-scheme:light dark;--page:#f3f5f2;--paper:#fff;--ink:#182f2b;--dim:#536964;--line:#d3dfda;--edge:#73877f;--accent:#265895;--tint:#e4effa;--bad:#8f401d;--warm:#fff0db}
@@ -52,7 +52,7 @@ nav [aria-current=step]{color:var(--accent);background:var(--tint)}
 </head>
 <body>
 <main class="stack">
-<header><span><svg aria-hidden="true" viewBox="0 0 48 32" fill="currentColor"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</span><small>2.21.0 · Private beta</small></header>
+<header><span><svg aria-hidden="true" viewBox="0 0 48 32" fill="currentColor"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</span><small>2.21.1 · Private beta</small></header>
 <h1 id="title" tabindex="-1">Try it on two devices</h1>
 <noscript>This local worksheet needs JavaScript. Open the saved HTML file in a trusted browser.</noscript>
 <p id="error" role="alert" hidden></p>
@@ -106,7 +106,7 @@ nav [aria-current=step]{color:var(--accent);background:var(--tint)}
 </main>
 <script>
 /* The Forum device check · AGPL-3.0-only
-Source https://github.com/kafka-esq/the-forum/tree/source/2.21.0
+Source https://github.com/kafka-esq/the-forum/tree/source/2.21.1
 The original software licence excludes embedded artwork and participant data.
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
@@ -864,7 +864,7 @@ function exact(o,fields){
 // Reconstruct the data in a fixed order before reading it into the UI.
 function clean(r){
   exact(r,['format','build','mode','devices','checks','elapsed','returning']);
-  require(r.format==='forum.device-check.v1'&&r.build==='2.21.0'&&['physical','simulated'].includes(r.mode));
+  require(r.format==='forum.device-check.v1'&&r.build==='2.21.1'&&['physical','simulated'].includes(r.mode));
   require(Array.isArray(r.devices)&&r.devices.length===2);
   const devices=r.devices.map(d=>{
     exact(d,['os','version','browser']);
@@ -985,7 +985,7 @@ $('begin').onclick=()=>{
   const devices=[0,1].map(i=>({os:$('os'+i).value,version:$('version'+i).value,browser:$('browser'+i).value}));
   if(!$('mode').value||devices.some(d=>!d.os))return fail('Choose a test type and both platforms.');
   const checks=Object.fromEntries(tests.map(t=>[t[0],Array(lone(t)?1:2).fill('untested')]));
-  begin({format:'forum.device-check.v1',build:'2.21.0',mode:$('mode').value,devices,checks,elapsed:times[0],returning:'unknown'},false);
+  begin({format:'forum.device-check.v1',build:'2.21.1',mode:$('mode').value,devices,checks,elapsed:times[0],returning:'unknown'},false);
 };
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{

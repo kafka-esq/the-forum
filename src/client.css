@@ -24,6 +24,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;gap
 button:not(:disabled):hover,.button:hover{background:var(--other)}button:active{transform:translateY(1px)}
 :focus-visible{outline:3px solid #ca8032;outline-offset:2px}
 button:disabled{opacity:.48;cursor:default}
+#register[data-busy] button,#profile-trouble .primary:disabled{opacity:1;cursor:progress}
 button svg,.button svg{width:1.28rem;height:1.28rem}
 /* The hit target and its hover surface must stay square at every text size. */
 button.icon,.icon.button,.composebox .go{flex-shrink:0;width:44px;height:44px;min-width:44px;min-height:44px;padding:4px;border-radius:50%}
@@ -42,7 +43,10 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .fill{flex:1;min-width:0}.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}.break{overflow-wrap:anywhere}
 .one-message{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24vh;overflow:auto;background:var(--tint);border-radius:.9rem;padding:.8rem 1rem}
 #one-people small{display:block;overflow-wrap:anywhere}
-.loading{margin:24vh auto;text-align:center}
+.loading{margin:24vh auto;text-align:center;max-width:32rem;padding:1rem}
+.loading .sub{margin-top:1rem;animation:loading-hint 0s 4s backwards}
+@keyframes loading-hint{from{visibility:hidden}to{visibility:visible}}
+#profile-trouble,#error{scroll-margin:1rem}
 .welcome{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh;min-height:100dvh;place-items:center;padding:2.9rem 4vw}
 .arrival{width:100%;max-width:65rem;display:grid;grid-template-columns:1.03fr 1fr;background:var(--panel);border-radius:1.85rem;box-shadow:var(--shadow);overflow:hidden;border:1px solid var(--line)}
 .brandhero{position:relative;isolation:isolate;color:white;min-height:35rem;display:flex;align-items:flex-end}

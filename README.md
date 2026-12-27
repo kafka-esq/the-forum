@@ -12,9 +12,11 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.21.0
+## Start with The Forum 2.21.1
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
+
+[If setup stops or your profile won’t open](docs/first-conversation.md#if-setup-stops)
 
 Keep the same browser origin and profile or desktop data directory to keep your identity. Existing file names, CLI commands, wire identifiers and storage keys retain the Common Room spelling for compatibility. A new host or a separate download can have different browser storage.
 

@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.21.0 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.21.1 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -13,6 +13,19 @@
 3. The other person opens the link, or chooses **I have an invitation** and scans, pastes or opens the file. Check who sent it. The name shown is the name they chose. If you were expecting them, enter a nickname, choose **Review invitation** and prepare your reply. **Decline** leaves a new browser without a profile. An invitation includes local connection information. Keep it private.
 4. Send the reply back. The person who started selects **I have their reply** and opens it. Compare all five groups of the code in person or by a trusted call. If any differ, cancel. If they agree, both choose **The codes match**. An invitation expires in 15 minutes.
 5. Try a chat message like “Are you still coming on Thursday?” Open the other conversation marked **Board** and post “Thursday agenda” on the first line. Put the plan below it. The other person can reply under that topic.
+
+## If setup stops
+
+If you see **Opening The Forum** in a preview, save the HTML file and open it in a current browser. Use a regular window. If you already have conversations, stay with the same browser profile and site or file. **Keep your site data.** Clearing it can remove your messages and the keys that identify you.
+
+<img src="images/profile-storage.png" width="270" alt="The startup screen explains how to allow storage, with Try again and Show me around below.">
+
+- **Can’t open your profile** — Allow storage for The Forum, close other Forum tabs and choose **Try again**. A waiting invitation stays in this tab. If you have to close the tab, open the original invitation again.
+- **Saving profile…** — Leave this tab open while the browser saves. If saving fails, check the message under the button. You can retry with the name you entered.
+- **Your profile was saved** — Choose **Open saved profile**. Check the name before continuing. If it belongs to someone else, use your own browser profile.
+- **Offline installation unavailable** — Keep the tab open while you finish. Open the same site again while online. Check **Install** and try reopening offline before you need it.
+
+If a problem persists, keep the original file and profile. Use **Show me around** to try a practice conversation without saving one. If you can still open an older copy, [make a backup](#move-your-browser-profile) before moving to a new file or browser.
 
 ## Share a contact link
 

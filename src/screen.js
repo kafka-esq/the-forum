@@ -65,7 +65,11 @@ dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();
 function fail(e){
   const msg=e?.message||'That didn’t work. Please try again.';
   if(dialog.open){$('problem').textContent=msg;$('problem').hidden=false;dialog.scrollTop=dialog.scrollHeight;}
-  else if($('error')){$('error').textContent=msg;$('error').hidden=false;}
+  else if($('error')){
+    const alert=$('error');
+    alert.textContent=msg;alert.hidden=false;
+    alert.focus({preventScroll:true});alert.scrollIntoView({block:'nearest'});
+  }
   else toast(msg);
 }
 function handle(task){Promise.resolve().then(task).catch(fail);}
@@ -88,8 +92,44 @@ function setPref(k,v){
 document.addEventListener('change',e=>{if(e.target.dataset.pref)setPref(e.target.dataset.pref,e.target.value);});
 let installEvent;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
+let offlineWarning='';
+async function setupOffline(){
+  if(location.protocol==='file:')return;
+  let workers,registration;
+  function warn(message){
+    if(message===offlineWarning)return;
+    if(message)toast(message);
+    else if($('toast').textContent===offlineWarning)$('toast').hidden=true;
+    offlineWarning=message;
+    const note=$('offline-warning');
+    if(note){note.textContent=message;note.hidden=!message;}
+  }
+  function unavailable(){
+    // A failed upgrade leaves the previous offline copy in use.
+    if(workers?.controller||registration?.active||registration?.waiting)return;
+    warn('Offline installation unavailable. Keep this tab open. Reopen the site while online to try again.');
+  }
+  try{
+    workers=navigator.serviceWorker;
+    if(!workers)return unavailable();
+    registration=await workers.register('./sw.js');
+    // Registration can succeed before cache.addAll fails. In that case
+    // ready may never settle. Observe the installing worker immediately.
+    const candidate=registration.installing;
+    if(candidate){
+      const check=()=>{if(candidate.state==='redundant')unavailable();};
+      candidate.addEventListener('statechange',check);
+      check();
+    }else unavailable();
+    const ready=await workers.ready;
+    warn('');
+    // A late tab can miss the activation claim. Keep invitations and drafts.
+    if(!workers.controller)ready.active?.postMessage('forum-claim-v1');
+  }catch{unavailable();}
+}
 function installHelp(){
   sheet('Keep The Forum handy',
+    '<p id="offline-warning" class="notice" role="alert"'+(offlineWarning?'':' hidden')+'>'+esc(offlineWarning)+'</p>'+
     (installEvent?button('install','Install on this device','primary','add'):'')+
     '<p><b>iPhone or iPad</b><br>Open this site in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if offered.</p>'+
     '<p><b>Android</b><br>Open the browser menu and choose Install app or Add to Home screen.</p>'+
@@ -109,9 +149,25 @@ const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
 const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':new Date(t).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
 const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/source/'+encodeURIComponent(SOURCE_VERSION)+'" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
 function welcome(content){
-  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
+  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
+}
+let profileIssue='',savedProfileId='';
+function showProfileIssue(){
+  const saved=profileIssue==='saved',unsupported=profileIssue==='unsupported';
+  const title=saved?'Your profile was saved':unsupported?'Open in a browser':'Can’t open your profile';
+  const advice=saved?'The Forum couldn’t read it back. Try opening it again in this browser. Keep your site data.':
+    unsupported?'Open the downloaded file directly in an up-to-date browser, or use the secure HTTPS link for your community.':
+    'Allow storage for The Forum and close other Forum tabs. Keep your site data to protect any saved profile.';
+  welcome('<div class="stack" id="profile-trouble"><h1>'+title+'</h1>'+
+    '<p class="notice" role="alert" tabindex="-1">'+advice+'</p>'+
+    button('retry-profile',saved?'Open saved profile':'Try again','primary','refresh')+
+    button('demo','Show me around','link','help')+'</div>');
+  const panel=$('profile-trouble');
+  panel.querySelector('[role=alert]').focus({preventScroll:true});
+  panel.scrollIntoView({block:'start'});
 }
 function home(){
+  if(profileIssue)return showProfileIssue();
   const invitation=incoming;
   const heading=invitation?
     (invitation.card?'Contact card from ':'Invitation from ')+'<bdi>'+esc(invitation.name)+'</bdi>':'Start a conversation';
@@ -135,35 +191,52 @@ function home(){
   welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
     '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
     '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+
-    '<button class="primary">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
+    '<button class="primary" aria-live="polite">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
     (invitation?button('decline-invite','Decline','secondary'):
       button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr')+
       (DESKTOP?'':button('website-boards','Website boards','link','board'))+button('demo','Show me around','link','help')+button('travel-restore','Restore a profile','link','save')+button('check-record','Check a signed post','link','check')));
+  const alert=$('error');
+  $('register').append(alert);
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
     const form=e.target;
     if(!form.isConnected||form.dataset.busy||incoming!==invitation)return;
-    const name=$('nickname').value.trim();if(!name)throw Error('Please enter a name.');
+    alert.hidden=true;
+    const name=$('nickname').value.trim();
+    if(!name||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name))throw Error('Enter a display name on one line.');
     if(invitation?.expires<=Date.now()){
       incoming=null;home();
       throw Error('This invitation has expired. Ask for a fresh one.');
     }
     form.dataset.busy='1';
+    const submit=form.querySelector('button'),caption=submit.innerHTML;
+    submit.textContent='Saving profile…';
+    const slow=setTimeout(()=>{
+      if(form.isConnected)submit.textContent='Still saving… Keep this tab open.';
+    },4000);
     const controls=[...$('client').querySelectorAll('button,input')];
     controls.forEach(el=>el.disabled=true);
     try{
       try{await book.register(name);}
       catch(error){
+        if(error.savedId){
+          savedProfileId=error.savedId;
+          book.close();book=null;
+          profileIssue='saved';home();return;
+        }
         if(book.self()&&form.isConnected&&incoming===invitation&&mode==='web'&&!profile){
           home();return;
         }
-        throw error;
+        if(error.name==='NotSupportedError')throw Error('This browser can’t create a profile. Update your browser and try again.');
+        throw Error('Couldn’t save your profile. Check free space and allow storage for The Forum, then try again.');
       }
       if(!form.isConnected||incoming!==invitation||mode!=='web')return;
       profile=book.self();
       incoming=null;showBook();
       if(invitation)await inspectCode(invitation.code);
     }finally{
+      clearTimeout(slow);
+      submit.innerHTML=caption;
       delete form.dataset.busy;
       controls.forEach(el=>el.disabled=false);
     }

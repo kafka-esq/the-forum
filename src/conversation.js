@@ -1,4 +1,6 @@
+let practiceOwner;
 function previewRoom(){
+  practiceOwner=profile?.id;
   closeSheet();mode='preview';here='chat';inside=true;selection='';reply=null;search='';
   profile={id:'you',name:'You'};members=[profile,{id:'a',name:'Mira'},{id:'b',name:'Jonah'},{id:'c',name:'Sam'}];
   spaces=[{name:'The neighbourhood',id:'chat',format:'chat'},{name:'Weekend plans',id:'board',format:'board'}];
@@ -17,7 +19,10 @@ function previewRoom(){
 }
 function endDemo(){
   closeSheet();mode='web';inside=false;search='';selection=here='';preview=null;reply=null;loaded=false;
-  drafts.delete('chat');drafts.delete('board');profile=book?.self();
+  drafts.delete('chat');drafts.delete('board');
+  // A sibling tab may have created a profile while we were in practice.
+  profile=practiceOwner&&book?.self()?.id===practiceOwner?book.self():null;
+  practiceOwner=null;
   if(profile)showBook();else home();
 }
 // Pocket room IDs already include both profiles and the format. Keep only a
@@ -315,7 +320,7 @@ function renderPosts(r,focus){
   const changed=lastLog!==html;
   if(changed){$('messages').innerHTML=html;lastLog=html;}
   if(mode==='web'&&r)refreshCopyStates(r);
-  if(focus||(end&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='board'?0:log.scrollHeight;
+  if(focus||(end&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='chat'?log.scrollHeight:0;
 }
 // Browser serialization rewrites SVG and entities. Comparing against innerHTML
 // would recreate buttons during a background refresh and drop keyboard focus.

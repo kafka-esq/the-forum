@@ -7,9 +7,14 @@ async function openPocket({onChange=()=>{}}={}) {
   const database='common-room-pocket-v2';
   function connect(initial){return new Promise((resolve,reject)=>{
     const req=indexedDB.open(database,1);
+    let blocked=false;
+    req.onblocked=()=>{
+      blocked=true;
+      reject(Error('Close other tabs of The Forum and try again.'));
+    };
     req.onupgradeneeded=()=>{
       // Never create an empty replacement for an interrupted session.
-      if(!initial){req.transaction.abort();return;}
+      if(!initial||blocked){req.transaction.abort();return;}
       const store=req.result;
       store.createObjectStore('device');
       store.createObjectStore('contacts',{keyPath:'id'});
@@ -17,7 +22,7 @@ async function openPocket({onChange=()=>{}}={}) {
       journal.createIndex('id','id',{unique:true});
     };
     req.onerror=()=>reject(Error('Cannot open this profile. Allow browser storage and try again.'));
-    req.onsuccess=()=>resolve(req.result);
+    req.onsuccess=()=>blocked?req.result.close():resolve(req.result);
   });}
   let db=await connect(true);
   // A suspended browser can discard the connection. Like Dexie #1398,
@@ -322,7 +327,18 @@ async function openPocket({onChange=()=>{}}={}) {
       if(e.name!=='ConstraintError')throw e;
       await refresh();throw Error('Another tab has already created this profile.');
     }
-    await refresh();broadcast();return own;
+    // A successful transaction and the following read are distinct. Never
+    // offer to create another identity if only the second step failed.
+    broadcast();
+    try{
+      await refresh();
+      if(own?.id!==profile.id)throw Error('Profile changed.');
+    }catch{
+      const error=Error('The profile was saved but could not be reopened.');
+      error.savedId=profile.id;
+      throw error;
+    }
+    return own;
   }
   async function add(input){
     const {profile}=await checkContact(input);

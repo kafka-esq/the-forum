@@ -30,6 +30,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;gap
 button:not(:disabled):hover,.button:hover{background:var(--other)}button:active{transform:translateY(1px)}
 :focus-visible{outline:3px solid #ca8032;outline-offset:2px}
 button:disabled{opacity:.48;cursor:default}
+#register[data-busy] button,#profile-trouble .primary:disabled{opacity:1;cursor:progress}
 button svg,.button svg{width:1.28rem;height:1.28rem}
 /* The hit target and its hover surface must stay square at every text size. */
 button.icon,.icon.button,.composebox .go{flex-shrink:0;width:44px;height:44px;min-width:44px;min-height:44px;padding:4px;border-radius:50%}
@@ -48,7 +49,10 @@ label{font-size:.92rem;font-weight:600;display:grid;gap:.46rem}
 .fill{flex:1;min-width:0}.cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}.break{overflow-wrap:anywhere}
 .one-message{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24vh;overflow:auto;background:var(--tint);border-radius:.9rem;padding:.8rem 1rem}
 #one-people small{display:block;overflow-wrap:anywhere}
-.loading{margin:24vh auto;text-align:center}
+.loading{margin:24vh auto;text-align:center;max-width:32rem;padding:1rem}
+.loading .sub{margin-top:1rem;animation:loading-hint 0s 4s backwards}
+@keyframes loading-hint{from{visibility:hidden}to{visibility:visible}}
+#profile-trouble,#error{scroll-margin:1rem}
 .welcome{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh;min-height:100dvh;place-items:center;padding:2.9rem 4vw}
 .arrival{width:100%;max-width:65rem;display:grid;grid-template-columns:1.03fr 1fr;background:var(--panel);border-radius:1.85rem;box-shadow:var(--shadow);overflow:hidden;border:1px solid var(--line)}
 .brandhero{position:relative;isolation:isolate;color:white;min-height:35rem;display:flex;align-items:flex-end}
@@ -356,7 +360,7 @@ dialog:has(#website-boards){width:min(40rem,calc(100% - 1.35rem))}
 <path d="M0 0H800V560H0Z" opacity=".1" filter="url(#grain)" style="mix-blend-mode:soft-light"/>
 </svg>
 </template>
-<main id="client"><p class="loading">Opening The Forum…</p></main>
+<main id="client"><div class="loading" role="status">Opening The Forum…<p class="sub">If this stays on screen, open The Forum in a current browser with JavaScript enabled. File previews may block the app.</p></div></main>
 <dialog id="sheet" aria-labelledby="sheet-title"><header><h2 id="sheet-title"></h2><button aria-label="Close" id="dismiss"></button></header><div id="sheet-body"></div><div id="problem" role="alert" hidden></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script>/* # QR library notices
@@ -15623,9 +15627,9 @@ nacl.setPRNG = function(fn) {
 
 })(typeof module !== 'undefined' && module.exports ? module.exports : (self.nacl = self.nacl || {}));
 </script><script type="module">const DESKTOP = false;
-const SOURCE_VERSION = "2.21.0";
-/* Source code and licences for The Forum 2.21.0
-https://github.com/kafka-esq/the-forum/tree/source/2.21.0
+const SOURCE_VERSION = "2.21.1";
+/* Source code and licences for The Forum 2.21.1
+https://github.com/kafka-esq/the-forum/tree/source/2.21.1
 
 The Forum software licences
 
@@ -18838,9 +18842,14 @@ async function openPocket({onChange=()=>{}}={}) {
   const database='common-room-pocket-v2';
   function connect(initial){return new Promise((resolve,reject)=>{
     const req=indexedDB.open(database,1);
+    let blocked=false;
+    req.onblocked=()=>{
+      blocked=true;
+      reject(Error('Close other tabs of The Forum and try again.'));
+    };
     req.onupgradeneeded=()=>{
       // Never create an empty replacement for an interrupted session.
-      if(!initial){req.transaction.abort();return;}
+      if(!initial||blocked){req.transaction.abort();return;}
       const store=req.result;
       store.createObjectStore('device');
       store.createObjectStore('contacts',{keyPath:'id'});
@@ -18848,7 +18857,7 @@ async function openPocket({onChange=()=>{}}={}) {
       journal.createIndex('id','id',{unique:true});
     };
     req.onerror=()=>reject(Error('Cannot open this profile. Allow browser storage and try again.'));
-    req.onsuccess=()=>resolve(req.result);
+    req.onsuccess=()=>blocked?req.result.close():resolve(req.result);
   });}
   let db=await connect(true);
   // A suspended browser can discard the connection. Like Dexie #1398,
@@ -19153,7 +19162,18 @@ async function openPocket({onChange=()=>{}}={}) {
       if(e.name!=='ConstraintError')throw e;
       await refresh();throw Error('Another tab has already created this profile.');
     }
-    await refresh();broadcast();return own;
+    // A successful transaction and the following read are distinct. Never
+    // offer to create another identity if only the second step failed.
+    broadcast();
+    try{
+      await refresh();
+      if(own?.id!==profile.id)throw Error('Profile changed.');
+    }catch{
+      const error=Error('The profile was saved but could not be reopened.');
+      error.savedId=profile.id;
+      throw error;
+    }
+    return own;
   }
   async function add(input){
     const {profile}=await checkContact(input);
@@ -19602,7 +19622,11 @@ dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();
 function fail(e){
   const msg=e?.message||'That didn’t work. Please try again.';
   if(dialog.open){$('problem').textContent=msg;$('problem').hidden=false;dialog.scrollTop=dialog.scrollHeight;}
-  else if($('error')){$('error').textContent=msg;$('error').hidden=false;}
+  else if($('error')){
+    const alert=$('error');
+    alert.textContent=msg;alert.hidden=false;
+    alert.focus({preventScroll:true});alert.scrollIntoView({block:'nearest'});
+  }
   else toast(msg);
 }
 function handle(task){Promise.resolve().then(task).catch(fail);}
@@ -19625,8 +19649,44 @@ function setPref(k,v){
 document.addEventListener('change',e=>{if(e.target.dataset.pref)setPref(e.target.dataset.pref,e.target.value);});
 let installEvent;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
+let offlineWarning='';
+async function setupOffline(){
+  if(location.protocol==='file:')return;
+  let workers,registration;
+  function warn(message){
+    if(message===offlineWarning)return;
+    if(message)toast(message);
+    else if($('toast').textContent===offlineWarning)$('toast').hidden=true;
+    offlineWarning=message;
+    const note=$('offline-warning');
+    if(note){note.textContent=message;note.hidden=!message;}
+  }
+  function unavailable(){
+    // A failed upgrade leaves the previous offline copy in use.
+    if(workers?.controller||registration?.active||registration?.waiting)return;
+    warn('Offline installation unavailable. Keep this tab open. Reopen the site while online to try again.');
+  }
+  try{
+    workers=navigator.serviceWorker;
+    if(!workers)return unavailable();
+    registration=await workers.register('./sw.js');
+    // Registration can succeed before cache.addAll fails. In that case
+    // ready may never settle. Observe the installing worker immediately.
+    const candidate=registration.installing;
+    if(candidate){
+      const check=()=>{if(candidate.state==='redundant')unavailable();};
+      candidate.addEventListener('statechange',check);
+      check();
+    }else unavailable();
+    const ready=await workers.ready;
+    warn('');
+    // A late tab can miss the activation claim. Keep invitations and drafts.
+    if(!workers.controller)ready.active?.postMessage('forum-claim-v1');
+  }catch{unavailable();}
+}
 function installHelp(){
   sheet('Keep The Forum handy',
+    '<p id="offline-warning" class="notice" role="alert"'+(offlineWarning?'':' hidden')+'>'+esc(offlineWarning)+'</p>'+
     (installEvent?button('install','Install on this device','primary','add'):'')+
     '<p><b>iPhone or iPad</b><br>Open this site in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App if offered.</p>'+
     '<p><b>Android</b><br>Open the browser menu and choose Install app or Add to Home screen.</p>'+
@@ -19646,9 +19706,25 @@ const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
 const day=t=>sameDay(t,Date.now())?'Today':sameDay(t,Date.now()-86400000)?'Yesterday':new Date(t).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
 const sourceLink='<a class="source-link" href="https://github.com/kafka-esq/the-forum/tree/source/'+encodeURIComponent(SOURCE_VERSION)+'" target="_blank" rel="noreferrer noopener" aria-label="Source code and licences on GitHub (opens in a new tab)">Source code and licences on GitHub</a>';
 function welcome(content){
-  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
+  $('client').innerHTML='<div class="welcome"><div class="arrival"><div class="brandhero">'+landscape()+'<div>'+brand+'</div></div><div class="form stack">'+content+'<p id="error" class="notice" role="alert" tabindex="-1" hidden></p><div class="foot">'+button('appearance','Appearance','','paint')+button('install-help','Install','','add')+sourceLink+'</div></div></div></div>';
+}
+let profileIssue='',savedProfileId='';
+function showProfileIssue(){
+  const saved=profileIssue==='saved',unsupported=profileIssue==='unsupported';
+  const title=saved?'Your profile was saved':unsupported?'Open in a browser':'Can’t open your profile';
+  const advice=saved?'The Forum couldn’t read it back. Try opening it again in this browser. Keep your site data.':
+    unsupported?'Open the downloaded file directly in an up-to-date browser, or use the secure HTTPS link for your community.':
+    'Allow storage for The Forum and close other Forum tabs. Keep your site data to protect any saved profile.';
+  welcome('<div class="stack" id="profile-trouble"><h1>'+title+'</h1>'+
+    '<p class="notice" role="alert" tabindex="-1">'+advice+'</p>'+
+    button('retry-profile',saved?'Open saved profile':'Try again','primary','refresh')+
+    button('demo','Show me around','link','help')+'</div>');
+  const panel=$('profile-trouble');
+  panel.querySelector('[role=alert]').focus({preventScroll:true});
+  panel.scrollIntoView({block:'start'});
 }
 function home(){
+  if(profileIssue)return showProfileIssue();
   const invitation=incoming;
   const heading=invitation?
     (invitation.card?'Contact card from ':'Invitation from ')+'<bdi>'+esc(invitation.name)+'</bdi>':'Start a conversation';
@@ -19672,35 +19748,52 @@ function home(){
   welcome('<div class="stack tight"><h1 class="break">'+heading+'</h1><p class="sub">'+description+'</p></div>'+
     '<form class="stack" id="register"><label>Your display name<input id="nickname" name="name" maxlength="32" required autocomplete="off" placeholder="Name or nickname" aria-describedby="local-profile"></label>'+
     '<p class="sub" id="local-profile">This browser keeps your profile and chats. Return here on this device to find them.</p>'+
-    '<button class="primary">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
+    '<button class="primary" aria-live="polite">'+(invitation?(invitation.card?'Review contact card':'Review invitation'):'Continue')+ic('next')+'</button></form>'+
     (invitation?button('decline-invite','Decline','secondary'):
       button('paste-invite','I have an invitation','secondary','arrive')+button('link-peer','Link to my computer','secondary','qr')+
       (DESKTOP?'':button('website-boards','Website boards','link','board'))+button('demo','Show me around','link','help')+button('travel-restore','Restore a profile','link','save')+button('check-record','Check a signed post','link','check')));
+  const alert=$('error');
+  $('register').append(alert);
   $('register').onsubmit=e=>{e.preventDefault();handle(async()=>{
     if(!book)throw Error('Use a browser with storage enabled on HTTPS or localhost.');
     const form=e.target;
     if(!form.isConnected||form.dataset.busy||incoming!==invitation)return;
-    const name=$('nickname').value.trim();if(!name)throw Error('Please enter a name.');
+    alert.hidden=true;
+    const name=$('nickname').value.trim();
+    if(!name||/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name))throw Error('Enter a display name on one line.');
     if(invitation?.expires<=Date.now()){
       incoming=null;home();
       throw Error('This invitation has expired. Ask for a fresh one.');
     }
     form.dataset.busy='1';
+    const submit=form.querySelector('button'),caption=submit.innerHTML;
+    submit.textContent='Saving profile…';
+    const slow=setTimeout(()=>{
+      if(form.isConnected)submit.textContent='Still saving… Keep this tab open.';
+    },4000);
     const controls=[...$('client').querySelectorAll('button,input')];
     controls.forEach(el=>el.disabled=true);
     try{
       try{await book.register(name);}
       catch(error){
+        if(error.savedId){
+          savedProfileId=error.savedId;
+          book.close();book=null;
+          profileIssue='saved';home();return;
+        }
         if(book.self()&&form.isConnected&&incoming===invitation&&mode==='web'&&!profile){
           home();return;
         }
-        throw error;
+        if(error.name==='NotSupportedError')throw Error('This browser can’t create a profile. Update your browser and try again.');
+        throw Error('Couldn’t save your profile. Check free space and allow storage for The Forum, then try again.');
       }
       if(!form.isConnected||incoming!==invitation||mode!=='web')return;
       profile=book.self();
       incoming=null;showBook();
       if(invitation)await inspectCode(invitation.code);
     }finally{
+      clearTimeout(slow);
+      submit.innerHTML=caption;
       delete form.dataset.busy;
       controls.forEach(el=>el.disabled=false);
     }
@@ -19717,7 +19810,9 @@ async function continueProfile(id){
   if(invitation)await inspectCode(invitation.code);
 }
 
+let practiceOwner;
 function previewRoom(){
+  practiceOwner=profile?.id;
   closeSheet();mode='preview';here='chat';inside=true;selection='';reply=null;search='';
   profile={id:'you',name:'You'};members=[profile,{id:'a',name:'Mira'},{id:'b',name:'Jonah'},{id:'c',name:'Sam'}];
   spaces=[{name:'The neighbourhood',id:'chat',format:'chat'},{name:'Weekend plans',id:'board',format:'board'}];
@@ -19736,7 +19831,10 @@ function previewRoom(){
 }
 function endDemo(){
   closeSheet();mode='web';inside=false;search='';selection=here='';preview=null;reply=null;loaded=false;
-  drafts.delete('chat');drafts.delete('board');profile=book?.self();
+  drafts.delete('chat');drafts.delete('board');
+  // A sibling tab may have created a profile while we were in practice.
+  profile=practiceOwner&&book?.self()?.id===practiceOwner?book.self():null;
+  practiceOwner=null;
   if(profile)showBook();else home();
 }
 // Pocket room IDs already include both profiles and the format. Keep only a
@@ -20034,7 +20132,7 @@ function renderPosts(r,focus){
   const changed=lastLog!==html;
   if(changed){$('messages').innerHTML=html;lastLog=html;}
   if(mode==='web'&&r)refreshCopyStates(r);
-  if(focus||(end&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='board'?0:log.scrollHeight;
+  if(focus||(end&&r?.format==='chat'&&(changed||mode!=='web')))log.scrollTop=r?.format==='chat'?log.scrollHeight:0;
 }
 // Browser serialization rewrites SVG and entities. Comparing against innerHTML
 // would recreate buttons during a background refresh and drop keyboard focus.
@@ -22620,6 +22718,7 @@ async function dispatch(action,key,review){
     case 'appearance':return appearance();
     case 'accent':setPref('accent',key);appearance();return;
     case 'reset-appearance':prefs={...defaults};styleNow();storeSet('cr-appearance',null);return appearance();
+    case 'retry-profile':if(profileIssue&&mode==='web'&&!book)return openProfile(true);return;
     case 'continue-profile':return continueProfile(key);
     case 'decline-invite':incoming=null;home();$('nickname')?.focus();return;
     case 'demo':if(pairing)dropPair(pairing);return previewRoom();
@@ -22813,14 +22912,7 @@ let repaintTimer,parts=[];
 async function boot(){
   const fragment=location.hash;
   if(fragment){try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
-  if('serviceWorker'in navigator&&location.protocol!=='file:'){
-    const workers=navigator.serviceWorker;
-    workers.register('./sw.js').then(()=>workers.ready).then(registration=>{
-      // A second tab can begin loading before the worker takes over and
-      // finish after its initial claim. Preserve the invitation and drafts.
-      if(!workers.controller)registration.active?.postMessage('forum-claim-v1');
-    }).catch(()=>toast('Offline installation unavailable. Keep this tab open.'));
-  }
+  setupOffline();
   if(DESKTOP){
     if(!companion&&/^#key=[\w-]{43}$/.test(fragment))lock=fragment.slice(5);
     else try{lock=sessionStorage.getItem(authKey)||'';}catch{}
@@ -22853,6 +22945,27 @@ async function boot(){
       };
     }
   }catch{} // A browser may disable cross-tab messaging while still allowing storage.
+  if(fragment.startsWith('#join='))pendingJoin=fragment.slice(6);
+  window.addEventListener('hashchange',()=>{
+    if(!location.hash.startsWith('#join='))return;
+    const code=location.hash.slice(6);
+    history.replaceState(null,'',location.pathname+location.search);
+    if(!book){
+      if(mode==='web'&&!savedProfileId)pendingJoin=code;
+      return;
+    }
+    handle(()=>followInvitation(code));
+  });
+  await openProfile(false);
+}
+// Keep links in memory across a failed open. A retry never needs a reload.
+let pendingJoin='';
+async function openProfile(retry){
+  const action=$('profile-trouble')?.querySelector('button');
+  if(action){
+    action.textContent='Opening profile…';
+    $('profile-trouble').querySelector('[data-act=demo]').disabled=true;
+  }
   try{
     book=await openPocket({onChange(){
       if(mode!=='web'||repaintTimer)return;
@@ -22863,23 +22976,28 @@ async function boot(){
         else if($('register')&&!$('register').dataset.busy&&!dialog.open)home();
       },120);
     }});
-  }catch(e){home();fail(Error('This browser couldn’t open a local profile. Allow site storage and use a current browser on HTTPS or localhost. You can still try the example.'));return;}
-  if(mode==='preview')return;
-  profile=book.self();
-  if(profile)showBook();else home();
-  async function followInvitation(code){
-    if(mode!=='web'||$('register')?.dataset.busy)return;
-    if(pairing?.together)return;
-    try{await inspectCode(code);}
-    catch(e){
-      if(!profile&&mode==='web'){incoming=null;home();}
-      throw e;
+    if(savedProfileId&&book.self()?.id!==savedProfileId){
+      book.close();book=null;
+      throw Error('This browser profile changed.');
     }
+  }catch(e){
+    profileIssue=savedProfileId?'saved':globalThis.crypto?.subtle?'storage':'unsupported';
+    home();return;
   }
-  window.addEventListener('hashchange',()=>{
-    if(location.hash.startsWith('#join=')){const code=location.hash.slice(6);history.replaceState(null,'',location.pathname);handle(()=>followInvitation(code));}
-  });
-  if(fragment.startsWith('#join='))await followInvitation(fragment.slice(6));
+  savedProfileId=profileIssue='';
+  // A retry can discover a profile created by another tab. Ask before use.
+  profile=retry?null:book.self();
+  if(profile)showBook();else home();
+  const code=pendingJoin;pendingJoin='';
+  if(code)await followInvitation(code);
+}
+async function followInvitation(code){
+  if(mode!=='web'||$('register')?.dataset.busy||pairing?.together)return;
+  try{await inspectCode(code);}
+  catch(e){
+    if(!profile&&mode==='web'){incoming=null;home();}
+    throw e;
+  }
 }
 handle(boot);
 </script></body></html>

@@ -173,7 +173,7 @@ def portable(files, version):
     source = archive_folder(files, f"The-Forum-{version}-portable")
     protocol_kit(files, version)
     kit_files = BOARD | {
-        "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/profile-restore.png", "docs/images/connect-together.png",
+        "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/profile-storage.png", "docs/images/profile-restore.png", "docs/images/connect-together.png",
         "docs/images/group-board.png", "docs/images/group-connect.png", "docs/images/one-post.png",
         "docs/images/contact-link.png", "docs/images/contact-return.png", "docs/images/check-sharing.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
