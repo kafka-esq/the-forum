@@ -40,6 +40,16 @@ The common rows retain their relative order even if one person has extra offers.
 
 See [ordering and collision checks](discovery-check.mjs) and [the simulated comparison](discovery-load.mjs).
 
+## Two volunteers on existing direct links
+
+The [two-helper browser controls](../src/help-together.js) use a separate optional capability. Announce numeric `helpTeam` equal to 1 together with `help` on the first authenticated personal READY of a direct link. Ignore later changes. Site connections, groups and previously helped connections cannot be legs of this extension. Handle TWO-prefixed messages separately from both ordinary posts and the single-volunteer codec.
+
+- Use one offer per approved direct link. The first volunteer chooses one partner and one to four local contacts. Only the partner receives TWOFIND with a fresh lease and starting five-minute period. The local pending request expires after one minute and can be declined. Approval must refer to that request and a local selection of one to four contacts. Both sides keep their lists private.
+- Follow the [matching exchange](paired-helpers.md#finding-a-pair-without-exchanging-the-lists) and [path selection](path-choice.md). Either volunteer can end the route. Losing an unused candidate after a match has no effect on the selected pair.
+- The confirmed inner link uses READY with exactly `type` and `binding`. After both approvals, allow HAVE, WANT, NEXT and EVENT only for the saved pair’s chat and board. The room on a signed event must agree with the frame and be verified by the receiving client. Never forward group controls, introductions or a request to choose another route.
+
+The following table describes the single-volunteer extension.
+
 ## Ordered JSON frames
 
 Every row below has a type and a lease. The lease is the offer label, 16 random bytes encoded as 32 lowercase hex digits. Numbers are JSON safe integers. Each occurrence of a counter starts at one. Unknown HELP-prefixed frames stay separate from the chat engine. Match the exact fields for this extension.

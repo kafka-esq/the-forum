@@ -2,7 +2,7 @@
 
 Ash and Mira have checked each other’s contact cards. Ash has a live connection to River. Mira has one to Jo. River and Jo already have a private connection. Nobody needs to send the other person their list of contacts.
 
-**This is a laboratory experiment.** The [browser trial](volunteers.md) still offers one helper at a time. Here two volunteers can choose a specific pair, or they can let people find each other across two small lists of eligible contacts. The volunteers must already be connected and willing to help together. The test driver supplies the private links, names and decisions.
+**Experimental branch only.** In the [browser trial](volunteers.md#when-there-is-no-common-helper), two volunteers let friends find one another across small lists of eligible contacts. Both volunteers need direct, approved links to one another and the people they choose. Each friend can [try up to three offers](path-choice.md). The separate fixed-pair experiment below still uses decisions supplied by the test driver.
 
 ## Finding a pair without exchanging the lists
 
@@ -26,7 +26,7 @@ The [search controller](pair-window.mjs) takes one request per selected connecti
 
 ## When the two callers see different volunteers
 
-A [separate caller experiment](path-choice.md) tries up to three explicitly reviewed offers together. It checks that both people settle on the same encrypted connection before approval, even if the replies arrive in different orders. It requires the volunteers to have agreed to work together.
+The [caller controller](path-choice.md) tries up to three explicitly reviewed offers together. It checks that both people settle on the same encrypted connection before approval, even if the replies arrive in different orders. It requires the volunteers to have agreed to work together.
 
 ## A fixed path
 
@@ -42,7 +42,7 @@ The fixed pair needs a prior way to agree on who should help. The experiment add
 
 The [two-helper adapter](paired-helpers.mjs) accepts immutable handles supplied by a trusted local client after private channel approval. Each volunteer has one role and one other volunteer. Only one local contact on each side can enter the final route. A trusted adapter must never manufacture those handles from a message or let a channel resume under a different identity. This trial uses a single decision per handle. The private connection survives withdrawal, but another trial requires fresh handles.
 
-For a fixed pair the middle link uses TWOASK, TWOYES and TWOLIVE in order. The outer offers are TWOFFER. TWO1 carries one fragment of an existing [volunteer frame](volunteer-frames.mjs). TWOSTOP ends a route. These frames are confined to the lab. No destination, group synchronization, offline storage, further forwarding request or service address is accepted inside the data stream.
+For a fixed pair the middle link uses TWOASK, TWOYES and TWOLIVE in order. The outer offers are TWOFFER. TWO1 carries one fragment of an existing [volunteer frame](volunteer-frames.mjs). TWOSTOP ends a route. Only the scripted fixed-pair experiment uses TWOASK and TWOFFER. The interactive trial starts with TWOFIND and TWOWINDOW. No destination, group synchronization, offline storage, further forwarding request or service address is accepted inside the data stream.
 
 Callers choose their direction by comparing their own IDs. Those IDs can have a different order from the two neighbours River sees. Each helper fixes the incoming direction on the first valid row. River requires the opposite direction on the other channel and translates only the local bookkeeping bit for the [existing matching gate](volunteer.mjs). The original slot and encrypted data stay intact. No helper has to invent an identity for the far caller.
 

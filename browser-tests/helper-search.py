@@ -108,8 +108,15 @@ def check(river, ash, mira, base):
 
         offer(river, jo, 'River', 'Jo')
         offer(pat, tao, 'Pat', 'Tao')
+        for user in users:
+            expect(user.locator(SEARCH)).to_contain_text('2 offers')
+            first.enter(user, SEARCH)
         offer(sam, lea, 'Sam', 'Lea')
         for user, name in zip(users, ('Sam', 'Jo')):
+            expect(user.locator('#team-new')).to_contain_text('Another offer arrived')
+            expect(user.locator('[name=team-person]')).to_have_count(2)
+            first.enter(user, CLOSE)
+            expect(user.locator(SEARCH)).to_contain_text('3 offers')
             first.enter(user, SEARCH)
             expect(user.locator('[name=team-person]')).to_have_count(3)
             select(user, name)
@@ -128,7 +135,7 @@ def check(river, ash, mira, base):
             first.enter(user, CLOSE)
         assert seeks() == [0, 0]
         separate()
-        print('PASS eight profiles, withdrawal during review, focus, cancellation and no automatic search')
+        print('PASS eight profiles, late offers, withdrawal during review, focus, cancellation and no automatic search')
 
         for user, names in zip(users, (('River', 'Pat'), ('Tao', 'Jo'))):
             first.enter(user, SEARCH)

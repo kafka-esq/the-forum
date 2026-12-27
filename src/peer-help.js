@@ -157,8 +157,9 @@ function liveSupport(link){
 }
 function helperRoute(){
   const offers=helpers.offers();
+  const count=teamOffers().length;
   return (offers.length?button('helper-route','Try a helper','','people'):'')+
-    (teamOffers().length?button('helper-search','Find a connection','','people'):'');
+    (count?button('helper-search','Find a connection · '+count+(count===1?' offer':' offers'),'','people'):'');
 }
 function helperChoice(offer,target){
   const via=person(offer.link.peer);
