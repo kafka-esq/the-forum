@@ -2,10 +2,16 @@
 
 Run CHROMIUM=/path/to/chromium python3 -Bu browser-tests/volunteer.py from
 a checkout with the locked dependencies and Playwright installed. Only local
-files and loopback UDP are used. No discovery, production UI or real users.
+files and loopback UDP are used by default. On a Linux runner with a real
+adapter, --same-host also allows its exact private IPv4 addresses if the
+kernel routes them through lo. No discovery, production UI or real users.
 """
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from contextlib import ExitStack
+from ipaddress import IPv4Address
+import json
+import subprocess
+import sys
 import os
 from pathlib import Path
 
@@ -140,19 +146,45 @@ async name => {
     for (const event of posts) check(inner.link.send({type:'EVENT',room,event}));
     return posts.map(p=>p.id);
   }
-  async function loopback(code) {
+  async function localOnly([code,allowed]) {
     const {sdp} = await directWire.unpack(code);
     const addresses = sdp.split('\r\n').filter(line => line.startsWith('a=candidate:'));
-    return addresses.length>0 && addresses.every(line => line.split(' ')[4]==='127.0.0.1');
+    return addresses.length>0 && addresses.every(line => allowed.includes(line.split(' ')[4]));
   }
-  window.trial = {makeLeg,legs,me,hostStart,audit,received,start,post,loopback,
+  window.trial = {makeLeg,legs,me,hostStart,audit,received,start,post,localOnly,
                   info:()=>gate.info(), get inner(){return inner;}};
   return me;
 }
 """
 
 
-def check(pw):
+def local_addresses():
+    # Query the kernel only. Never dial a candidate to test it. Check the
+    # signed offer and answer independently before either is used with ICE.
+    def routes(*args):
+        return json.loads(subprocess.check_output(
+            ['ip', '-j', '-4', 'route', *args], stderr=subprocess.DEVNULL))
+
+    allowed = ['127.0.0.1']
+    for entry in routes('show', 'table', 'local', 'type', 'local'):
+        if entry.get('type') != 'local' or '/' in entry['dst']:
+            continue
+        addr = IPv4Address(entry['dst'])
+        if not addr.is_private or addr.is_loopback or addr.is_reserved or addr.is_unspecified:
+            continue
+        route = routes('get', str(addr))
+        if len(route) == 1 and route[0].get('type') == 'local' and route[0].get('dev') == 'lo':
+            allowed.append(str(addr))
+    return allowed
+
+
+def check(pw, same_host=False):
+    allowed = local_addresses() if same_host else ['127.0.0.1']
+    options = list(launch_options)
+    if same_host:
+        # Only disposable browsers with all web requests intercepted. A
+        # hostname cannot be compared against the runner's numeric routes.
+        options.append('--disable-features=WebRtcHideLocalIpsWithMdns')
     blocked, errors = [], []
 
     def assets(route):
@@ -168,7 +200,7 @@ def check(pw):
     with ExitStack() as stack:
         pages, cards = [], []
         for name in ('River', 'Robin', 'Volunteer'):
-            browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=launch_options)
+            browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=options)
             stack.callback(browser.close)
             context = browser.new_context(service_workers='block')
             context.route('**/*',assets)
@@ -186,9 +218,9 @@ def check(pw):
             host.evaluate('n=>trial.makeLeg(n,true)',i)
             end.evaluate('trial.makeLeg(0,false)')
             offer = end.evaluate('trial.legs[0].link.offer(trial.me)')
-            assert host.evaluate('s=>trial.loopback(s)',offer)
+            assert host.evaluate('s=>trial.localOnly(s)',[offer,allowed])
             answer = host.evaluate('([n,s])=>trial.legs[n].link.answer(s,trial.me)',[i,offer])
-            assert end.evaluate('s=>trial.loopback(s)',answer)
+            assert end.evaluate('s=>trial.localOnly(s)',[answer,allowed])
             end.evaluate('s=>trial.legs[0].link.accept(s).then(()=>true)',answer)
             pairs = [(end,0,cards[2]),(host,i,cards[i])]
             for page,n,other in pairs:
@@ -202,7 +234,7 @@ def check(pw):
             for page,n,_ in pairs:
                 page.wait_for_function('n=>trial.legs[n].grant.ready()',arg=n)
         host.evaluate('trial.hostStart()')
-        print('PASS two signed loopback WebRTC legs, matching bindings and mutual approvals')
+        print('PASS two signed same-host WebRTC legs, matching bindings and mutual approvals')
         room = urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
         clock = a.evaluate('Date.now()')
         for i,end in enumerate((a,b)):
@@ -260,8 +292,10 @@ if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Assertions are required')
     try:
+        if sys.argv[1:] not in ([], ['--same-host']):
+            raise SystemExit('Usage: volunteer.py [--same-host]')
         with sync_playwright() as playwright:
-            check(playwright)
+            check(playwright, same_host=bool(sys.argv[1:]))
     except Exception as exc:
         # Never echo Playwright arguments, a card, a binding or a signed description.
         tb = exc.__traceback__
