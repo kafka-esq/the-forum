@@ -51,6 +51,8 @@ Run with Python, Playwright, Chromium and Firefox after building the web client 
 node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs
 node research/helper-load.mjs
 node research/match-load.mjs
+# The next check also needs the Python dependencies in interop/live.md.
+node research/match-client.mjs
 python3 -Bu browser-tests/peer-help.py
 python3 -Bu browser-tests/helper-match.py
 python3 -Bu browser-tests/bridge.py
@@ -62,6 +64,7 @@ python3 -Bu browser-tests/bridge.py --mixed
 - [Competing requests](match-load.mjs) simulates 600 independent offers to four contacts each, 3,000 peers in all. Forty offers run at a time using ordered in-memory links. In 150 circles nobody chose each other and no connection formed. In each of the other 450 offers a single pair connected despite other requests, competition between two pairs, or withdrawals and lost links. The pairs received 900 exact test payloads.
 - [Mixed connections](../browser-tests/bridge.py) uses a static installation for Ash and disables WebRTC for Mira. River has a direct link to Ash and an opted-in site link to Mira. The test checks cancellation while one person is waiting, then a fresh offer, two-way chat, a board topic and a reply. Ending the temporary link leaves the two original conversations available. The second run adds Kiran on a third link. Ash uses Chromium on a static site. Mira uses Firefox with direct connections disabled. Kiran asks first, but Ash and Mira choose each other. The test checks that neither the volunteer nor Kiran saved the conversation and that all three original links survived.
 - [Concurrent routes](helper-load.mjs) simulates 3,000 peers in 1,000 isolated trios in a single Node process. The outer links are ordered in-memory queues and start already approved. The two endpoints use the actual encrypted exchange with fresh disposable keys and a fixed clock for the first time window. A quarter of the trios lose one leg after a request arrives but before its match. The other 750 trios exchange one test payload each way, including some large enough to require two fragments. The run checks 1,500 exact deliveries, 250 explicit withdrawals and 500 dropped links after connection. Every stopped route must refuse new sends. This measures isolation and cleanup under the scripted schedule. It does not measure network throughput or the likelihood of connecting in the wild.
+- [Two implementations](match-client.mjs) connects the browser’s JavaScript transport to a [small Python peer](../browser-tests/match-peer.py) using the [terminal exchange](../interop/live_relay.py). The programs use a local pipe and simulated approvals. They check that a third search stays out, both ends see the same session, and each receives a 39,000-byte test payload in a split packet. This is a check of the wire format. A person using the ordinary terminal cannot yet offer or select a volunteer.
 - These tests run on one computer. Separate origins and browser contexts do not establish reach across real carriers, background reliability, battery cost or independent security. [Wire format and limits](helper-wire.md) describes the trial for other implementers.
 
 ## Three different jobs

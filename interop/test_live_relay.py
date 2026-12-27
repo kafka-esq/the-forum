@@ -208,6 +208,38 @@ class RelayChecks(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sent, [(0, [ready])] + ([] if blocked else [(1, [wire(end)])]))
             self.assertFalse(link._queued or link._outgoing)
 
+    async def test_volunteer_hello_across_a_period_boundary(self):
+        ash, mira = temporary('Ash'), temporary('Mira')
+        slots = Slots()
+        origin = 'https://match-' + 'b' * 32 + '.invalid'
+        a, b = [Exchange(origin, local.owner, peer.owner, '', slots.post)
+                for local, peer in ((ash, mira), (mira, ash))]
+        edge = 1710000000000000000
+        period = edge // 300_000_000_000 - 1
+        with patch('live_relay.time.time_ns', side_effect=[edge-1, edge+1]):
+            first, second = await asyncio.wait_for(asyncio.gather(
+                a.start(ash.secret, helper_period=period),
+                b.start(mira.secret, helper_period=period)), 4)
+        self.assertEqual(first, second)
+        self.assertFalse(slots.waiting)
+        self.assertEqual(len(slots.requests), 4)
+
+    async def test_volunteer_period_is_scoped_and_current(self):
+        ash, mira = temporary('Ash'), temporary('Mira')
+        helper = 'https://match-' + 'b' * 32 + '.invalid'
+        period = 5700000
+        with patch('live_relay.time.time_ns', return_value=period * 300_000_000_000):
+            for site, scope, value in [
+                ('https://forum.example', '', period), (helper + '.example', '', period),
+                (helper, ash.owner[1], period), (helper, '', period-2), (helper, '', period+2),
+                (helper, '', str(period)), (helper, '', float(period)), (helper, '', True),
+            ]:
+                send = Mock()
+                exchange = Exchange(site, ash.owner, mira.owner, scope, send)
+                with self.assertRaises(Refuse):
+                    await exchange.start(ash.secret, helper_period=value)
+                send.assert_not_called()
+
     async def test_site_connection_and_batches(self):
         ash, mira = temporary('Ash'), temporary('Mira')
         slots = Slots()

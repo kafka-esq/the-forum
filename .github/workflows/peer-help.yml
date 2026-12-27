@@ -33,6 +33,8 @@ jobs:
           node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs
           node research/helper-load.mjs
           node research/match-load.mjs
+          python -B -m unittest discover -s interop -p 'test_*.py'
+          node research/match-client.mjs
           node --test
       - name: Introduce two people and carry a separate conversation
         run: |

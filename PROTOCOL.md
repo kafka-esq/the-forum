@@ -121,7 +121,7 @@ The optional **Keep public rooms offline** setting writes a separate unencrypted
 
 ## Selective routing
 
-**Browser trial.** An [optional volunteer route](research/helper-wire.md) connects two people through existing private links. The volunteer can choose both people or offer one route to the first mutually requesting pair among three to eight selected contacts. Peers without support continue with their original conversation. The trial has no effect on community membership, voting or custody.
+**Browser trial.** An [optional volunteer route](https://github.com/kafka-esq/the-forum/blob/trial/peer-help/research/helper-wire.md) connects two people through existing private links. The volunteer can choose both people or offer one route to the first mutually requesting pair among three to eight selected contacts. Peers without support continue with their original conversation. The trial has no effect on community membership, voting or custody.
 
 Each peer starts with the same list of participants and addresses. Groups of up to five keep a direct link between every pair, initiated by the smaller ID. Larger groups use two circular orders.
 

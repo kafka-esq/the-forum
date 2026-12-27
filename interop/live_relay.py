@@ -119,10 +119,18 @@ class Exchange:
             return None
         return opened(response, keys[1-self.side])
 
-    async def start(self, secret):
+    async def start(self, secret, *, helper_period=None):
+        # An optional volunteer exchange runs over an existing private
+        # connection. Its origin is just a session label. Never use this
+        # clock input on a real site or in a group.
+        if helper_period is not None:
+            origin, scope = self.context[:2]
+            require(not scope and re.fullmatch(r'https://match-[0-9a-f]{32}\.invalid', origin)
+                    and type(helper_period) is int and helper_period >= 0 and
+                    abs(helper_period - time.time_ns() // 300_000_000_000) <= 1, ENDED)
         pinned = X25519PrivateKey.from_private_bytes(secret).exchange(self.remote)
         for _ in range(3):
-            window = time.time_ns() // 300_000_000_000
+            window = time.time_ns() // 300_000_000_000 if helper_period is None else helper_period
             ephemeral = X25519PrivateKey.generate()
             public = ephemeral.public_key().public_bytes_raw()
             other = await self.round(pinned, ['hello', window], public, retry=True)

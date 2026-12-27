@@ -39,6 +39,12 @@ Each request packet is a compact JSON object containing key and row. Keys increa
 
 The [fragment codec](volunteer-frames.mjs) accepts up to 87,600 characters per compact packet in one or two consecutive fragments of at most 44,000 characters each. A nonfinal fragment has exactly 44,000 characters. Terminate the offer on a missing second fragment after five seconds, invalid ordering or invalid payload. The parent frame ceiling is 49,152 bytes. Keep processing the parent link while a match is pending. A stopped offer cannot satisfy a later one.
 
+## Independent client check
+
+From the source checkout, install the locked Node dependencies and the Python dependencies in the [terminal guide](../interop/live.md). Run `node research/match-client.mjs` with Python 3 on the path. The [JavaScript driver](match-client.mjs) and [Python endpoint](../browser-tests/match-peer.py) use disposable public key pairs, simulated trusted parents and the real encrypted exchange. Neither program loads a saved profile. Python passes the validated offer period to `Exchange.start`. The extra time input is restricted to personal match labels. Ordinary site exchanges continue to use local time.
+
+An ordered channel can batch READY and the first message together when the sender has already received approval. Process every item in order. A receiver must still check the binding and its own consent before accepting the first message. The check uses artificial application frames, not real signed posts, and covers one request at a time on the Python side. It is a wire example for developers. The [terminal client](../interop/live.py) has no user controls for this extension.
+
 ## Limits and failure
 
 | Per offer | Introduce only (meet) | Carry messages (carry) |
