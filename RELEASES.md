@@ -1,5 +1,33 @@
 # Release record
 
+## The Forum 2.17.0 · Private beta · 2026-12-26 Winnipeg
+
+### Choose who gets to meet you
+
+A [terminal user](interop/live.md#start-or-join-a-group) can organize a three-person chat or board with two saved contacts, accept an invitation from a browser, decline after seeing everyone or leave locally. The first decision lets the organizer share your name and public keys with the other guest. The second lets you join once you know who is there. The same person can approve the first step and decline the second.
+
+In the terminal choose **Connect and sync shared groups** for a saved direct contact. Both clients must support the existing [group option](docs/browser-protocol.md#consent-records). The default terminal connection still carries just the pair’s chat and board. An active group can use its own link while the organizer is away. The optional private site can forward an active group’s posts. It cannot deliver membership decisions. Direct terminal sessions still use Chromium for WebRTC.
+
+One terminal can reach one person at a time. Our [sequential trial](browser-tests/live-groups.py) took four approved connections after exchanging cards, two with each guest. An absent guest may still be waiting for the last signature. Reconnect to catch up. During recovery from a snapshot taken before joining, the terminal asks for local approval again and can request a fresh inventory after consent. Departure blocks replays on that profile. Earlier backups and other people’s copies survive. No other device is revoked.
+
+### Evidence
+
+- Tested both organizer directions using the packaged browser and independent Python implementation on local WebRTC with loopback candidates. The guest reopened between consent steps, declined a second same-name offer and reached the other guest without the organizer. Both terminal profiles transferred to a fresh browser with the expected contacts, decisions and histories. [Nine terminal launches](browser-tests/live-group-terminal.py) also exercised creation, early join refusal, approval, offline posting, cancellation, departure and restart.
+- In the source checkout run `python3 -B bench/group-consent.py` to repeat the [consent simulation](bench/group-consent.py). Among 1,000 separate groups with 3,000 disposable profiles, 700 stayed together, 100 declined each of the two steps and 100 left after joining as scheduled. It dropped 7,112 records, repeated 16,555, and reopened committed profile data in memory 6,956 times. All repeated records were ignored. No group needed the reliable fallback window after 48 simulated turns. Each turn allowed one record in each direction. This measures consent transitions under a fixed schedule, without a real network, human users or persistent disk.
+- The extracted portable distribution passed 215 Node and 67 Python checks. The separate protocol kit passed 35 Node and 67 Python checks. The website passed 47 checks, and the compiled Linux suite passed 34. Upgrades from 2.16.1 passed for the Linux executable and browser profile. The 2.17 terminal also handled membership with the 2.16.1 browser. The earlier terminal retained its pair and active-group workflows with the current browser. A clean rebuild reproduced the executable, archive and three ZIPs byte for byte. The standalone HTML remains unchanged.
+- [Hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52053686976) cover [this build revision](https://github.com/kafka-esq/the-forum/commit/b687fde31943c96d12da902087aedb0cf826189d). Browser restart with the host unavailable ran on hosted Windows Server 2025, macOS 15 Intel and Ubuntu using Chromium, plus Firefox and WebKit on Ubuntu. The cross-client group trial ran on Ubuntu.
+- The [protocol kit](packaging/protocol-kit.json) now lists 43 paths. Rights clearance, independent security and privacy review, physical devices, real-network trials, assistive technology and voluntary repeat use remain open. No project licence was granted. Use fictional messages. No public service was deployed.
+
+### Private build checksums (SHA-256)
+
+```text
+e1fd2ea9d250ac4325237782658af559e0436855157d1b87a460a16b27f1ed5d  The-Forum-2.17.0-linux-x64.tar.xz
+6912c1d2e96fbfbbf80c546d06b7f856a1283b160fc9ac9e99ffd731868a991a  The-Forum-2.17.0-portable.zip
+455851b1947c60ec0a1b7b09d03b5bc655f85d63a4774ab533f974ac8cc9f7bc  The-Forum-2.17.0-protocol-kit.zip
+28debdb3ea742bdf411f981a4698a9a3a65cbbeb2b6d9f9e004c57b749eb68ff  The-Forum-2.17.0-website.zip
+f85a162ccdd7085e99d37484d688671da2dde5e52ceef2c73c3aa621424394ee  The-Forum-Device-Check-2.17.0.html
+```
+
 ## The Forum 2.16.1 · Private beta · 2026-12-26 Winnipeg
 
 ### Meet someone using a different program
