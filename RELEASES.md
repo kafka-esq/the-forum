@@ -1,5 +1,50 @@
 # Release record
 
+## The Forum 2.22.3 · Private beta · 2026-12-27
+
+### A first reply across different schedules
+
+After saving someone’s contact card, return your card and choose **Write a message**. Ask your friend to check your code and save your card. In a disconnected chat, **Send** saves your message here. Choose **More ways → Send just this message** to check the recipient and what’s in the file before passing it privately. [Follow the steps](docs/first-conversation.md#send-a-first-reply-on-your-own-schedule).
+
+The browser refuses to make an empty file and offers to return you to your draft. **Send encrypted file** still includes the whole saved chat and shared board. Anyone who sees either kind of message file can see both public IDs. Drafts stay on your device. Both people can use this method without a live Forum connection if they have a separate way to exchange files.
+
+In the [first-reply test](browser-tests/first-reply.py), two fresh Chromium profiles switched offline. One person saved two posts and left a different draft. Their friend tried the file before saving the sender’s card. The app refused it, then accepted it after verification. Importing twice left exactly one post. The return reply kept its quote. The original draft remained in place.
+
+### Helping two friends connect · Separate browser trial
+
+Any participant with two compatible live private connections can choose to help. In the [volunteer build](https://github.com/kafka-esq/the-forum/blob/ab9532e0c04392bfe62449bf88227d55af0d5f03/research/volunteers.md#start-as-the-helper), open **+ → Help two people connect**. The screen shows who is connected here. You can invite someone nearby, open their card or go straight to a saved chat. Both friends still verify one another and approve their own connection.
+
+Choose an introduction if your friends can connect directly. Otherwise you can carry encrypted traffic for up to five minutes and 4 MiB plus overhead. The helper sees the participants, timing and traffic volume. They can stop at any time. A direct chat can continue after the introduction. A carried chat needs a working route. Ordinary use never offers your bandwidth, and the regular 2.22.3 client has no volunteer controls.
+
+The [automated trial](https://github.com/kafka-esq/the-forum/actions/runs/52135371140) used a 320-pixel-wide Chromium window for the helper. Connecting the second friend preserved the first conversation. Selecting a saved chat initiated no connection. The picker offered both people without volunteering or creating a group. When the last friend disconnected, the open checklist returned to zero.
+
+The [discovery simulation](https://github.com/kafka-esq/the-forum/blob/ab9532e0c04392bfe62449bf88227d55af0d5f03/research/discovery-load.mjs) gave 1,500 pairs the same three offers in reverse order. Both people saw the same first choice in every pair. With a different extra offer on each side, only 896 pairs saw the same first choice. Check the helper and offer number together. The list gives no guarantee that the first person shown can reach both friends. The simulation sent no connection requests.
+
+The trial passed 80 routing checks, 114 Python tests and 222 JavaScript tests on the hosted runner. All three trial ZIPs matched a separate local build. The checksums below are for the regular beta.
+
+### Load and recovery
+
+In a [60-peer run](bench/Live.md) on a single Linux host with Node 24.24.0, 15 peers wrote while offline. After reconnection, all 1,593 expected remote copies of 27 chat and board posts were on disk with zero duplicates. Both private messages had receipts, including the one picked up after a mailbox restart. These were separate peer instances in one process using local sockets.
+
+The [local site relay](bench/relay.mjs) handled 1,000 synthetic pairs in batches of ten. Of these, 200 disconnected, wrote offline and reconnected. All 1,000 pairs ended with matching signed post IDs across 3,200 posts. The service had no pending requests. This used a fixed meeting clock and automated approvals. It measures repeated exchanges with ten pairs at a time.
+
+### Release checks
+
+- [Tested source](https://github.com/kafka-esq/the-forum/tree/6e6173cc2ceb57bbb78c01e1bd5000c1809bbd96) · [All seven hosted jobs](https://github.com/kafka-esq/the-forum/actions/runs/52134562115)
+- 222 JavaScript tests, 111 Python tests and eight volunteer checks passed locally. The hosted Linux run passed 34 tests against the packaged executable. The Linux guides now link to the bundled protocol inventory and matching source.
+- A failed upgrade from 2.22.2 kept the installed copy usable offline. After retrying, the draft and its reply target survived. Restoring an encrypted backup to an empty offline profile recovered the original identity, contact and four post IDs. The JavaScript and Python readers agreed on five replies signed by hosted browsers.
+- A clean extraction of the portable ZIP rebuilt all three ZIPs without a checkout or package installation. Their hashes, the standalone client and the device worksheet matched GitHub Actions. The Linux executable archive hash comes from the hosted build.
+- These checks used synthetic profiles and browser automation. Use sample messages. Physical-device trials, independent review and evidence of voluntary use remain open. No public service was deployed.
+
+```text
+d67b960129942791db8f064d1ae53a4d571d4db6c076d6465dff87abb9c451c4  The-Forum-2.22.3-portable.zip
+37b0ad4ecea8b5eaadb4d2a2138f9047507ee990683d817cdc98652843ea9376  The-Forum-2.22.3-protocol-kit.zip
+778616a1ffd88c8f5a5ee0f9f8a23090dd2406baeb83ee57b5dc5511486ffb5e  The-Forum-2.22.3-website.zip
+7efab3f1efc50e1885e4710c6bdd70ef31afd93e39041048e60f5b2b0a442ea4  Common-Room-Client.html
+ff5fd7c8d0d6476dd58341b0044aaa77b317504d62d5dc094e7a359356f59d0c  docs/device-check.html
+8d76e9d37a2d7550b9bdb38d0793f0277d740c7bbe4d458d7961d5a60ae82100  The-Forum-2.22.3-linux-x64.tar.xz
+```
+
 ## The Forum 2.22.2 · Private beta · 2026-12-27
 
 ### A change of plan
