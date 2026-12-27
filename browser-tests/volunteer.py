@@ -169,6 +169,8 @@ async name => {
       Object.assign(path,{exchange:pathTaken.exchange,origin:pathTaken.origin,room:'',
         signal:pathTaken.signal,now:()=>pathTaken.period * 300000});
     }
+    // The approval callback must inspect the same live connection in every mode.
+    let link;
     const onFrame = async frame => {
       if (grant.control(link,frame)) return;
       check(frame.type==='EVENT' && frame.room===room);
@@ -179,14 +181,14 @@ async name => {
     if (offers) {
       const {pathChoice}=await import('/research/path-choice.mjs');
       held=delay;
-      const link=pathChoice({me,peer,room,nacl,secret:keys.secretKey,signal:new AbortController().signal,
+      link=pathChoice({me,peer,room,nacl,secret:keys.secretKey,signal:new AbortController().signal,
         callers:order.map(i=>offers[i]),onFrame});
       const review=link.review();
       check(review.helpers.every((helper,i)=>helper===legs[order[i]].handle.peer));
       inner={link,grant,review};
       return;
     }
-    const link = introduce ? createDirect({sign,onFrame}) : createSiteLink({...path,onFrame});
+    link = introduce ? createDirect({sign,onFrame}) : createSiteLink({...path,onFrame});
     inner = {link,grant};
     if (introduce) {
       async function verify(code) {
@@ -428,7 +430,9 @@ def check(pw, same_host=False, introduce=False, paired=False, discovery=False, r
                   state['bytes'], 'budgeted bytes')
         approve = 'b=>trial.inner.grant.approve(trial.inner.link,b)'
         a.evaluate(approve,binding)
-        b.wait_for_function('trial.inner.grant.remoteReady()')
+        b.wait_for_function("""trial.inner.grant.remoteReady() ||
+            ['closed','failed'].includes(trial.inner.link.info().status)""")
+        assert b.evaluate('trial.inner.grant.remoteReady()')
         for end in a,b:
             assert not end.evaluate("trial.post({text:'Not approved'})")
         b.evaluate(approve,binding)
