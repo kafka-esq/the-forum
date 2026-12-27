@@ -138,6 +138,22 @@ python3 -Bu bench/trials/compare-routes.py ../forum-routes
 
 The two screenshots show a different exercise with two shared routes. The nine-profile check measures the case with one shared route. Both use isolated test profiles. Neither establishes whether friends can do this unaided across the internet.
 
+### Why should we both try at the same time?
+
+The route has to be confirmed within 20 seconds. Starting the second request just before the deadline can still leave too little time. Agree on the number first, then choose **Try selected helpers** together. Take the time you need to compare the separate connection code.
+
+The timing checks below use the same nine profiles. Once the friends have selected a number, the test delays each outgoing text frame on the data channels by 150 milliseconds. The app’s own clock keeps running. These settings add waiting time on each link. They do not model packet loss, sleeping phones or internet conditions generally.
+
+~~~sh
+python3 -Bu bench/trials/compare-routes.py ../forum-routes --timing slow
+python3 -Bu bench/trials/compare-routes.py ../forum-routes --timing late
+~~~
+
+- **Slow.** The second friend waits 12.5 seconds. Both friends reach the code comparison, approve, receive the offline posts and exchange live replies.
+- **Late.** The second friend waits 18.9 seconds. Both screens report that the connection ended. Each still offers an encrypted file and one unrelated route. The test reopens the offer list, verifies nothing is selected and cancels. Neither post has moved. Both drafts remain in place.
+
+These are two deliberately chosen examples. The exact point where confirmation runs out of time varies. In both checks the four unrelated volunteers received zero requests.
+
 ### What to try with people
 
 With consent, give two friends different lists of fictional volunteer names and one shared route. Tell them that they can talk privately on a call. Ask them to arrange a time to meet by exchanging a message in The Forum. Let them decide which volunteer to use. In a separate exercise, have a volunteer withdraw during review.

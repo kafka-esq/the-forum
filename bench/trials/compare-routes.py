@@ -3,18 +3,24 @@
 Run against the trusted volunteer checkout described in README.md. Uses its
 browser fixtures, nine isolated Chromium contexts and fictional names.
 """
+from argparse import ArgumentParser
 from contextlib import ExitStack
 from importlib import import_module
 import os
 from pathlib import Path
 import re
 import sys
+from time import monotonic
 
 from playwright.sync_api import expect
 
-if not __debug__ or len(sys.argv) != 2:
-    raise SystemExit("Run with assertions enabled and a path to a trusted volunteer checkout.")
-root = Path(sys.argv[1]).resolve(strict=True)
+if not __debug__:
+    raise SystemExit("Run with assertions enabled.")
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("checkout", type=Path, help="trusted volunteer checkout")
+parser.add_argument("--timing", choices=("normal", "slow", "late"), default="normal")
+args = parser.parse_args()
+root = args.checkout.resolve(strict=True)
 if not (root / 'dist/web/index.html').is_file() or not (root / 'browser-tests/helper-search.py').is_file():
     raise SystemExit("Run npm run build:web in the volunteer checkout first.")
 sys.path.insert(0, str(root / 'browser-tests'))
@@ -80,6 +86,19 @@ def review(page, count):
         expect(box).to_have_accessible_name(re.compile(re.escape(number)))
         numbers.append(number)
     return numbers
+
+
+# Apply the same delay to every outgoing text frame after selection. This
+# models waiting at each hop, without changing the app's clocks or deadlines.
+DELAY = """() => {
+    const proto = RTCDataChannel.prototype, send = proto.send;
+    proto.send = function(value) {
+        if (typeof value !== 'string') return send.call(this, value);
+        setTimeout(() => {
+            if (this.readyState === 'open') send.call(this, value);
+        }, 150);
+    };
+}"""
 
 
 def check(river, ash, mira, base):
@@ -161,14 +180,48 @@ def check(river, ash, mira, base):
         assert attempts() == [0] * 6
         separate()
         print('PASS unique common number, 320px at 200% text, keyboard selection, zero attempts')
+        if args.timing != 'normal':
+            for page in all_pages:
+                page.evaluate(DELAY)
+        start = monotonic()
+        first.enter(ash, search.OK)
+        if args.timing != 'normal':
+            ash.wait_for_timeout(12500 if args.timing == 'slow' else 18900)
+        first.enter(mira, search.OK)
+        second = monotonic()
+        if args.timing == 'late':
+            # Both people acted inside 20 seconds, but the request and
+            # confirmation still need time to cross all three links.
+            for page in callers:
+                expect(page.locator('#sheet-title')).to_have_text('Connection ended', timeout=25000)
+                expect(page.locator('#matching')).to_be_hidden()
+                expect(page.locator(ui.SHEET % 'pack')).to_be_visible()
+                expect(page.locator(ui.SHEET % 'helper-options')).to_contain_text('1 offer')
+                fits(page)
+            separate()
+            assert attempts() == [1, 1, 0, 0, 0, 0], attempts()
+            for page in callers:
+                first.enter(page, ui.SHEET % 'helper-options')
+                expect(page.locator('[name=team-person]')).to_have_count(1)
+                expect(page.locator(search.OK)).to_be_disabled()
+                first.enter(page, search.CLOSE)
+            assert attempts() == [1, 1, 0, 0, 0, 0]
+            separate()
+            assert not errors and not any(observed), errors
+            print('PASS both attempts ended, private drafts intact, file available, no automatic retry')
+            return
         for page in callers:
-            first.enter(page, search.OK)
+            expect(page.locator('#matching')).to_be_visible(timeout=22000)
+        shown = monotonic()
+        print(f'Both codes visible in {shown-start:.2f}s, {shown-second:.2f}s after the second choice')
         meet.approve(ash, mira, room, None, separate)
+        approved = monotonic()
         for i, page in enumerate(callers):
             expect(page.locator('#messages .bubble')).to_have_count(2, timeout=12000)
             expect(page.locator('#write')).to_have_value(ui.DRAFTS[i])
             expect(page.locator('#audience')).to_contain_text('Via ' + ('River', 'Jo')[i])
         ui.exchange(ash, mira, ui.CARRY)
+        print(f'Catch-up and exchange after approval in {monotonic()-approved:.2f}s')
         assert [v.evaluate('window.forwarded') for v in volunteers] == [1, 0, 0, 0, 0, 0]
         assert attempts() == [1, 1, 0, 0, 0, 0], attempts()
         print('PASS two approvals, offline posts and live replies, two caller attempts plus one forwarded seek')
