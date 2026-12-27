@@ -1,5 +1,40 @@
 # Release record
 
+## The Forum 2.18.0 · Private beta · 2026-12-26 Winnipeg
+
+### Start a group on different schedules
+
+Three people with verified contacts can now [form a group using files](docs/first-conversation.md#invite-people-at-different-times). The [terminal](interop/live.md#use-membership-files) and browser can each organize or join. A guest can agree to share their profile, review everyone later and still decline. Saving the file never supplies either approval. Membership travels separately from posts. Each envelope goes between one saved guest and the organizer. A carrier can see both public IDs and the file size. Use private channels and fictional conversations.
+
+The last guest can see an open group while others are still waiting. Send that decision back. The organizer sends the final agreement to anyone who needs it. A departure prevents replay here, subject to the state of this profile. Earlier backups, other devices and recipients may keep copies. The [new file format](docs/browser-protocol.md#membership-files) does not add a mailbox or a background service. Direct links remain available.
+
+### What we verified
+
+- [Hosted trial](https://github.com/kafka-esq/the-forum/actions/runs/52057241804) against [the build source](https://github.com/kafka-esq/the-forum/commit/585316016866ad8f398a1dbfdc1075396d3329eb). Seven jobs passed. The browser and Python [exchanged offline files](browser-tests/consent-files.py) in both organizer directions with WebRTC and WebSocket creation blocked. Guests exchanged a signed board topic and reply without adding each other as personal contacts while the organizer was away.
+- [Storage checks](browser-tests/consent-storage.py) included two tabs processing concurrent decisions, a dismissal between preview and import, a failed database write and retry, same-name contacts and groups, wrong recipients, invitation limits and restoring an older profile. The browser now requires fresh roster review on that older profile even if a peer has a newer join signature.
+- A [separate terminal run](browser-tests/consent-terminal.py) took 25 process launches and 10 file transfers including a redundant final agreement. No concurrent terminal was needed. This is a fallback for people who cannot meet live. The number of steps remains a usability concern.
+- Browsers restarted without a host on hosted Windows Server 2025, macOS 15 Intel and Ubuntu Chromium, plus Ubuntu Firefox and WebKit. The Ubuntu trial also covered an interrupted upgrade from 2.17.0, offline restoration and the new membership workflows. The source suite passed 215 Node and 72 Python checks. The extracted kit passed 35 Node and 72 Python checks, the website 47 Node checks and the Linux executable 34 checks. These suites overlap.
+- All three ZIPs matched on successive builds. The [browser and desktop shells](https://github.com/kafka-esq/the-forum/actions/runs/52056964923) also reproduced. The [protocol kit](packaging/protocol-kit.json) now lists 45 source paths. No licence grant, independent security assessment, physical-device trial, voluntary adoption finding or public service is included in this milestone.
+
+### When would a file help?
+
+Run `node bench/group-schedules.mjs` for the [scheduling model](bench/group-schedules.mjs). It assumes verified contacts, willing participants, reliable file delivery and two one-hour visits per person each day. A live meeting can finish all available steps in one visit. For files, each person checks the inbox once per visit. The example with matching hours finished immediately live and took 60 hours by file. With entirely separate schedules, a live meeting was impossible and files took 32 hours.
+
+With 1,000 synthetic schedules varying by day, 386 groups finished live within 14 days and 1,000 finished by file. These figures measure scheduling assumptions. They do not predict actual completion, effort or adoption. Separately, the [signed consent simulation](bench/group-consent.py) repeated the 2.17 results for 3,000 profiles. It exercises the underlying records without simulating actual file transfers.
+
+### Reproduce the private builds
+
+From the source checkout with Node 24 and npm, run `npm ci --ignore-scripts`, `node build.mjs` and `python3 -B packaging/build-portable.py`. On Linux x64 with the official Node 26.15.1 distribution, use `NODE=/path/to/node-v26.15.1-linux-x64/bin/node sh packaging/build-linux.sh`. The checksums below are from the hosted runners. Generated packages were verified there and kept out of the public repository.
+
+```text
+11157ece60ed3980ee5878866bed2664d9b3866cf07b71708bd7b71475f41af2  Common-Room-Client.html
+d54aa4aae39dd1222938148bcab710c4c5f454f47ab52fc8ec7a6d93e82d7bf2  docs/device-check.html
+4277cbb5a00002334627bd19d17f88321b1e3dca5c9c75396606046577c7e4da  The-Forum-2.18.0-linux-x64.tar.xz
+4da9b62b5708bbdca572f0bdbf93c50fdc7bf2915e114dd7b9c509a83a9c90d3  The-Forum-2.18.0-portable.zip
+9b89d4055aa9944586be4343fb0348bb273a6a1c2db03d20ddd66e5d7f07725c  The-Forum-2.18.0-protocol-kit.zip
+f096dfe64bd36b33040a4c3f6877462b825b4a952cb4d40b75e337a2f3f11be1  The-Forum-2.18.0-website.zip
+```
+
 ## The Forum 2.17.0 · Private beta · 2026-12-26 Winnipeg
 
 ### Choose who gets to meet you
