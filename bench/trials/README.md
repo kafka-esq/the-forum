@@ -199,13 +199,49 @@ flowchart LR
 
 Ash can ask, “Do you see 372 160?” If Mira does, they can choose River and Jo respectively. Neither has to read out the names in their list. Each person still decides whether to use their local volunteer. The two friends compare a fresh connection code before either approves the conversation.
 
-These screenshots show fictional profiles on the trial build. Both lists start with nothing selected. The numbers have expired.
+These screenshots show fictional profiles in an earlier trial, before the number field appeared above the routes. Both lists start with nothing selected. The numbers have expired.
 
 | Ash’s screen | Mira’s screen |
 | --- | --- |
 | <img src="route-ash.png" width="310" alt="Ash sees 372 160 beside River and 113 743 beside Pat."> | <img src="route-mira.png" width="310" alt="Mira sees 372 160 beside Jo and 113 743 beside Tao."> |
 
 If the same number appears twice on one device, skip it. Numbers can repeat across unrelated routes too. A match never proves identity or tells you whether the other person is online. No route is selected automatically. A volunteer can see attempts on their own connection. A request for a specific route may disclose a relationship if volunteers compare notes.
+
+### What if one person sees an extra offer?
+
+In the [updated browser trial](https://github.com/kafka-esq/the-forum/blob/c8a7e3b08c30da14053ccedfec5ac0802185ca7c/research/volunteers.md#finding-the-same-connection-on-different-lists), both friends start with **Find a connection**. The app used to ask only the friend with both kinds of help which list to search. Their search could report a missing number while the matching route was in the other list. Now the same search checks both kinds.
+
+| What Ash sees | What Mira sees | What they can do |
+| --- | --- | --- |
+| Offer 015 820 from Pat | No matching offer | Leave Pat out. No request has gone to Pat. |
+| Route 372 160 through River | Route 372 160 through Jo | Compare the word and digits on a private call. Each person checks their own helper before asking. |
+
+These are illustrative numbers. An **Offer** uses one helper. A **Route** uses two helper profiles, which one person can run. If a number is repeated or differs, ask for a new offer. Searching stays on the device. Checking a route locks the filter so a hidden choice cannot become part of a request. Uncheck all routes to change the search. To share posts, compare the separate connection code and both approve.
+
+The [eight-profile browser exercise](https://github.com/kafka-esq/the-forum/blob/c8a7e3b08c30da14053ccedfec5ac0802185ca7c/browser-tests/helper-search.py) used different lists in browser windows 320 and 900 pixels wide. An extra single offer arrived while both friends reviewed a route. It stayed out of the open list until Ash reopened it. Ash could then find either kind by number, review Pat’s offer and return to the shared route. After Pat withdrew, the typed digits stayed in the field and no route was selected. Neither friend had asked a volunteer to connect. Both drafts and saved posts stayed separate.
+
+The [hosted Linux job](https://github.com/kafka-esq/the-forum/actions/runs/52172100184/job/161329355734) also exercised several routes, a withdrawal during review, mutual approval, live replies and all ten original links. The [local lookup tests](https://github.com/kafka-esq/the-forum/blob/c8a7e3b08c30da14053ccedfec5ac0802185ca7c/research/discovery-check.mjs) force equal numbers for both kinds and check that a replacement cannot take the place of an expired offer. We still need to see whether people can find a common route unaided.
+
+To repeat the checks, use a new checkout with Node.js 24, Python 3.12, Playwright and Chromium installed.
+
+~~~sh
+git fetch origin trial/peer-help
+git worktree add --detach ../forum-mixed c8a7e3b08c30da14053ccedfec5ac0802185ca7c
+cd ../forum-mixed
+npm ci --ignore-scripts
+npm run build:web
+node --test research/discovery-check.mjs
+python3 -Bu browser-tests/helper-search.py
+python3 -Bu browser-tests/helper-choice.py --unequal
+~~~
+
+The same job built the following experimental archives twice with identical SHA-256 values.
+
+~~~text
+6a98e209c050a434457e033da44a9ae2b186943ecc20d74f4a8695b10a5f25b8  The-Forum-2.22.3-portable.zip
+33b171663a10457c2ccb08e2317a4a7ad6c57f723b52fe9439d8bac64cfd65e7  The-Forum-2.22.3-protocol-kit.zip
+b581082a48544bf498214ad68a9a02666f4300bea27f76747d1213c988e03eb9  The-Forum-2.22.3-website.zip
+~~~
 
 ### What the simulation measures
 

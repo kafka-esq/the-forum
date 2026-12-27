@@ -20,6 +20,8 @@ The [Linux trial job](https://github.com/kafka-esq/the-forum/actions/runs/521507
 
 ### Comparing two-volunteer routes · Separate browser trial
 
+In the [updated trial](bench/trials/README.md#what-if-one-person-sees-an-extra-offer), **Find a connection** looks through one-helper offers and two-helper routes together. A friend with extra offers can now look up the same number without guessing which list to open. Checking a route locks the filter so every selection stays visible. The [hosted browser test](https://github.com/kafka-esq/the-forum/actions/runs/52172100184/job/161329355734) checked withdrawal, late arrivals, different names, unsent drafts and a conversation after both friends approved.
+
 When two friends need different volunteers, each sees a local name and a temporary route number. For example, Ash can choose River while Mira chooses Jo. They can compare one number on a private call before deciding which volunteers to ask. Looking through the offers sends no request. Comparing the full connection code and approving it is still required. [Try the four-person exercise](https://github.com/kafka-esq/the-forum/blob/b56cd93cc7467c44c240cd4f19ed6d634fac121b/research/volunteers.md#when-there-is-no-common-helper).
 
 **Review help request** now opens the request itself. Starting a separate offer takes another choice. An expired request cannot leave a stale decline button on screen even when the volunteer has nobody else connected. The [browser checks](https://github.com/kafka-esq/the-forum/blob/b56cd93cc7467c44c240cd4f19ed6d634fac121b/browser-tests/helper-search.py) cover menu changes, expiry, late offers, withdrawals, keyboard focus and eight profiles choosing among several routes.
