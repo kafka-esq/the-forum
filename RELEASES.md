@@ -44,6 +44,8 @@ For friends using different volunteers, [the same shared routes now appear in a 
 
 The [guest load check](https://github.com/kafka-esq/the-forum/blob/16f12bde895129f2d3e33908bd5d563dabc6e6b3/research/guest-load.mjs) ran 64 pairs across two local sites. The sites carried 128 test payloads, including 32 large ones. After 56 deliberate stops and eight interrupted routes, both queues were empty. Rebuilding the portable archive, website and protocol kit from the extracted archive reproduced all three locally. The portable trial’s SHA-256 is `67a0770f618b4f70f32549b9674275aefac84c1fec87281f6054a22c46c524a7`.
 
+The [five hosted jobs](https://github.com/kafka-esq/the-forum/actions/runs/52164734747) passed for `16f12bd`. Windows 2025 and macOS 15 and 26 ran the volunteer window. Linux exercised the browser and terminal clients, including a separate Firefox and WebKit job. All three archive checksums matched an independent local rebuild. The [long-history check](bench/trials/README.md#how-long-does-it-take-to-open-a-busy-board) identified a remaining delay opening large boards. These tests cover software on test machines. Real device use, unaided setup, voluntary return and independent review still need evidence.
+
 These changes are confined to the 2.22.3 volunteer trial. The 2.22.4 private beta is unchanged.
 
 ### Regular beta verification

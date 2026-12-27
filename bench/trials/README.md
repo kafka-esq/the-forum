@@ -275,6 +275,26 @@ python3 -Bu browser-tests/helper-search.py
 
 The tests exercise decisions on a single machine. A real device might suspend its browser, lose the route or handle a downloaded launcher differently. Never rely on a volunteer to receive messages while you are away.
 
+## How long does it take to open a busy board?
+
+The [volunteer build’s rendering check](https://github.com/kafka-esq/the-forum/blob/16f12bde895129f2d3e33908bd5d563dabc6e6b3/browser-tests/long-history.py) starts each room with the number of fictional posts shown below. A board has one topic for every five posts. The script alternates between the two rooms, adding one post per room on each pass. It checks the room and the new post after each change.
+
+These are median milliseconds from the action to the next animation frame callback, over three passes on one machine. The test used Chromium 143.0.7499.0, a 390 × 844 viewport and the host CPU at normal speed. It runs the renderer in memory, bypassing networking, storage and signature verification. Actual screen presentation may take longer.
+
+| Starting posts per room | Open board | Add board post | Open chat | Add chat message |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 22.2 | 16.8 | 16.7 | 16.8 |
+| 500 | 120.3 | 26.6 | 73.3 | 17.2 |
+| 2,000 | 657.3 | 115.0 | 286.5 | 30.8 |
+
+Opening the full board was the slowest action. The next experiment should reduce how many topics need initial layout while keeping the selected reply, scroll position, search results and keyboard focus intact. Compare on the same machine with the same fixture. The earlier deferred layout experiment below used a different workload.
+
+Run from the guest trial checkout above with Chromium installed. Point `CHROMIUM` to the browser executable if needed.
+
+~~~sh
+python3 -Bu browser-tests/long-history.py --sizes 100 500 2000 --repeat 3
+~~~
+
 ## Can the board open faster without losing your place?
 
 Use the earlier checkout from the steps above to reproduce the original measurements.
