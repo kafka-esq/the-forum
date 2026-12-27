@@ -34,6 +34,14 @@ The [hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52137936
 
 Local Chromium checks switched from the regular build to the volunteer build and back in separate runs on disposable test origins. The [profile test](browser-tests/profile-upgrade.py) checked interrupted installs, drafts, contact identities and encrypted restore. In a separate group exercise, we adapted the group case in [the earlier migration test](browser-tests/web-upgrade.py) for identical icons and existing copy reports. Two guests retained their offline edits, reconnected without their organizer and saw each other’s replies. Keep using separate disposable profiles for these experiments.
 
+### A volunteer arrives while you wait · Separate browser trial
+
+If a contact has already connected with you, leave **More ways** open in the chat you want to reconnect. You can [review an offer](https://github.com/kafka-esq/the-forum/blob/5776bb0ceb9d27d7b1ab8815ff03caddbdb0ee90/research/volunteers.md#waiting-for-someone-to-help) there or after a failed attempt. Looking sends no connection request. Your friend may see a different list. A request to work with another volunteer can also appear while the **+** menu or the helper screen is open.
+
+If you received a [guest invitation](https://github.com/kafka-esq/the-forum/blob/5776bb0ceb9d27d7b1ab8815ff03caddbdb0ee90/research/guest.md#use-the-volunteer-window), choose **+ → Use an invitation**. Paste it or open the text file. Choose the saved friend you want to reach. Check the contact code if two people have the same name. The helper sees who connects, timing and volume. Both friends must still verify one another. Use sample posts on private test sites. The standard 2.22.3 client is unchanged.
+
+The [browser checks](https://github.com/kafka-esq/the-forum/actions/runs/52147541955) cover offers arriving during review, loss of a route, keyboard focus, drafts and two-way delivery. The separate [return and withdrawal checks](bench/trials/README.md) cover upgrading after a failed download, offline recovery, two versions in one conversation and 3,000 simulated callers. All 2,250 stale selections were refused. These are automated results. The voluntary exercise still needs participants.
+
 ### Help two people without typing commands · Portable trial
 
 In the [experimental portable kit](https://github.com/kafka-esq/the-forum/blob/f54ec30d339d9869e48741d0633855afb299d7be/research/guest.md#use-the-volunteer-window), extract the folder and open **Help-Two-People** on a computer with Node.js 24. Choose the launcher for Windows, macOS or Linux. A terminal window may appear. The volunteer makes every choice in a separate local browser window. No Forum profile or group membership is required. The regular 2.22.3 downloads are unchanged.
