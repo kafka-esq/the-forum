@@ -66,21 +66,26 @@ final class FirstVisitTests: XCTestCase {
                           "Cannot reach Save as a file")
             save.tap()
             let filesSave = app.buttons["Save"].firstMatch
-            guard filesSave.waitForExistence(timeout: 45) else {
+            // The first Files extension launch after a fresh simulator boot
+            // can outlive the presenting animation. Its controls have to be
+            // visible together. A stage identifier alone cannot pass this.
+            guard filesSave.waitForExistence(timeout: 105) else {
                 let snapshot = app.debugDescription
                 let stages = ["navigation", "approved", "handoff", "accepted", "destination",
                               "filename", "staging", "writing", "written", "presenting", "presented"]
                 let step = stages.first { snapshot.contains("forum-export-" + $0) } ?? "no navigation"
                 let failure = snapshot.contains("Couldn’t save the file")
                 print("FORUM_CHECK export \(step) alert=\(failure)")
+                pickerState(app)
                 XCTFail("No Save action in Files on attempt \(attempt)")
                 return
             }
             guard let cancel = filesCancel(in: app, web: web) else {
-                print("FORUM_CHECK picker buttons=\(app.buttons.count) bars=\(app.navigationBars.count) toolbars=\(app.toolbars.count)")
+                pickerState(app)
                 XCTFail("No named Files cancel or close control on attempt \(attempt)")
                 return
             }
+            XCTAssertTrue(filesSave.exists, "Save disappeared before dismissal")
             print("FORUM_CHECK picker \(attempt)")
             cancel.tap()
             // The underlying card has its own Close button. Wait for the
@@ -91,6 +96,16 @@ final class FirstVisitTests: XCTestCase {
             let returned = visibleComparison(in: web)
             XCTAssertTrue(!returned.isEmpty && returned == comparison, "Contact card changed after cancelling")
         }
+    }
+
+    // Restrict logs to categories and counts. Never report UI text,
+    // accessibility identifiers, filenames or the selected location.
+    @MainActor
+    private func pickerState(_ app: XCUIApplication) {
+        let buttons = app.buttons
+        print("FORUM_CHECK picker buttons=\(buttons.count) bars=\(app.navigationBars.count) toolbars=\(app.toolbars.count)")
+        print("FORUM_CHECK controls save=\(buttons["Save"].firstMatch.exists) cancel=\(buttons["Cancel"].firstMatch.exists) close=\(buttons["Close"].firstMatch.exists)")
+        print("FORUM_CHECK surfaces alerts=\(app.alerts.count) sheets=\(app.sheets.count) progress=\(app.activityIndicators.count)")
     }
 
     @MainActor
