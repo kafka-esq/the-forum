@@ -23,7 +23,13 @@ def exercise(browser):
     page.on('pageerror', lambda e: errors.append(str(e)))
     ctx.on('request', lambda r: network.append(r.url) if r.url.startswith(('http:', 'https:')) else None)
     page.goto(SHEET.as_uri())
-    assert page.evaluate('!navigator.onLine')
+    # Exercise a connectivity change before starting. Chromium 143 can
+    # retain an initial "online" flag on file URLs until a transition.
+    # The listener above must see no HTTP requests in any of these states.
+    ctx.set_offline(False)
+    page.wait_for_function('navigator.onLine')
+    ctx.set_offline(True)
+    page.wait_for_function('!navigator.onLine')
     fits(page)
     expect(page.locator('#begin')).to_be_disabled()
     expect(page.locator('#load')).to_be_disabled()

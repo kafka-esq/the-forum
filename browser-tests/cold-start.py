@@ -13,9 +13,9 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 
-from playwright.sync_api import Error as BrowserError, expect, sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
-from client import Quiet, WEB, fits, post
+from client import assert_offline_app, Quiet, WEB, fits, post
 from direct import launch_options, loopback_fixture
 
 first = import_module('return')
@@ -72,20 +72,7 @@ def public_ids(page):
 def relaunch(page, url, identity, selected):
     response = page.goto(url)
     assert response and response.ok and response.from_service_worker
-    assert page.evaluate('!!navigator.serviceWorker.controller')
-    # A freshly launched persistent Chromium profile can report onLine even
-    # when networking is disabled. Verify the actual block in another tab.
-    # The worker handles only exact asset URLs, so this query must bypass it.
-    probe = page.context.new_page()
-    try:
-        probe.goto(url + '?offline-probe=1', timeout=5000)
-    except BrowserError as error:
-        if 'net::ERR_INTERNET_DISCONNECTED' not in str(error):
-            raise
-    else:
-        raise AssertionError('The offline context could reach the site.')
-    finally:
-        probe.close()
+    assert_offline_app(page)
     expect(page.locator(first.ROOMS)).to_have_count(2)
     assert first.counts(page) == [1, 1]
     assert public_ids(page) == identity, 'Identity or approved contact changed.'

@@ -8,7 +8,7 @@ import threading
 import tempfile
 
 from direct import launch_options, loopback_fixture
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import Error as BrowserError, sync_playwright, expect
 
 WEB = Path(__file__).resolve().parents[1] / 'dist' / 'web'
 
@@ -16,6 +16,24 @@ WEB = Path(__file__).resolve().parents[1] / 'dist' / 'web'
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):
         pass
+
+
+def assert_offline_app(page):
+    url = page.url.split('#', 1)[0].split('?', 1)[0]
+    assert page.evaluate('!!navigator.serviceWorker.controller')
+    # A freshly launched persistent Chromium profile can report onLine even
+    # when networking is disabled. Verify the actual block in another tab.
+    # The worker handles only exact asset URLs, so this query must bypass it.
+    probe = page.context.new_page()
+    try:
+        probe.goto(url + '?offline-probe=1', timeout=5000)
+    except BrowserError as error:
+        if 'net::ERR_INTERNET_DISCONNECTED' not in str(error):
+            raise
+    else:
+        raise AssertionError('The offline context could reach the site.')
+    finally:
+        probe.close()
 
 
 def click(t,name,scope=''):

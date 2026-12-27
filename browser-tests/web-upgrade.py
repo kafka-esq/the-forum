@@ -13,7 +13,7 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 import groups
-from client import post
+from client import assert_offline_app, post
 from direct import launch_options, loopback_fixture
 from together import first, start, scan, START
 from update import App, UPDATE, shells
@@ -27,8 +27,8 @@ SAVED, REPORTED = 'Saved here', 'Another copy reported'
 def offline_icons(page, files):
     # Resolve the app's actual links and ask the controlling worker for each
     # image. A new cache name alone cannot show which bytes the app serves.
+    assert_offline_app(page)
     icons = page.evaluate("""async () => {
-        if (navigator.onLine || !navigator.serviceWorker.controller) throw Error('Expected offline app');
         const link = rel => document.querySelector('link[rel="'+rel+'"]').href;
         const manifest = await fetch(link('manifest'), {cache:'no-store'});
         const {icons} = await manifest.json();
