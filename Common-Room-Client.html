@@ -18063,7 +18063,9 @@ function pairedHelper({contact, contacts, bridge, role, onClose}) {
     } catch { stop(); }
     return true;
   }
-  return Object.freeze({offer,approve,receive,stop:lost,review:()=>live()?review:undefined,
+  // A retired candidate is no longer a dependency of the live path.
+  // Use the same ownership and interruption rules for pause and abort.
+  return Object.freeze({offer,approve,receive,stop:lost,interrupt:link=>listeners.get(link)?.(),review:()=>live()?review:undefined,
     info() {
       live();
       return {phase,requests,bytes:gate?.info().bytes??bytes,waiting:waiting.size};
@@ -21780,7 +21782,7 @@ function paint(focus=false){
     const pending=book.groups().find(g=>g.creator===r.peer&&(g.status==='offer'||g.status==='review'));
     if(pending)ribbon='Group invitation'+button('group-review','Review','','people',pending.id);
   }
-  if(!DESKTOP&&mode==='web'&&helpers.hosting())ribbon+=button('helper-open','Helping · Manage','','people');
+  if(!DESKTOP&&mode==='web'&&(teamHost||helpers.hosting()))ribbon+=button('helper-open','Helping · Manage','','people');
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
   // Never let keystrokes continue into a different conversation after
@@ -23914,7 +23916,7 @@ function teamReady(target,rows){
 function teamInterrupt(link){
   const row=teamInbox.get(link);
   if(row)row.stop();
-  if(teamHost?.links.includes(link))teamHost.adapter.stop();
+  teamHost?.adapter.interrupt(link);
 }
 function teamReceive(link,frame){
   if(teamHost?.links.includes(link)){
@@ -23971,7 +23973,7 @@ function teamEnded(){
 }
 function refreshTeamSheet(){
   const item=reviews.get(dialog.querySelector('[data-act=helper-team-confirm]'));
-  if(item&&!item.valid())return teamEnded();
+  if(item&&!item.refresh())return teamEnded();
   const stop=dialog.querySelector('[data-act=helper-team-stop]');
   if(stop){
     if(!teamHost||reviews.get(stop)!==teamHost)return teamEnded();
@@ -24005,7 +24007,7 @@ function teamPartners(asked){
     items.map(({link})=>tab('helper-team-pick',person(link.peer),shortKey(link.peer),'people')).join('')+button('close','Cancel','link'));
   dialog.querySelectorAll('[data-act=helper-team-pick]').forEach((el,i)=>reviews.set(el,items[i]));
 }
-function teamPicker({title,lead,items,limit,details,label,valid,submit,request}){
+function teamPicker({title,lead,items,limit,details,label,valid,available,submit,request}){
   if(!valid())return teamEnded();
   sheet(title,lead+(items.length?'<fieldset class="group-picker stack tight"><legend>Choose up to '+limit+'</legend>'+
     items.map(({link})=>'<label class="row"><input type="checkbox" name="team-person"><span class="fill break">'+
@@ -24025,9 +24027,22 @@ function teamPicker({title,lead,items,limit,details,label,valid,submit,request})
   };
   for(const el of inputs)el.onchange=update;
   update();
-  reviews.set(confirm,{valid,apply:()=>{
+  const refresh=()=>{
+    if(!valid())return false;
+    for(const [i,input] of inputs.entries()){
+      if(input.disabled||available(items[i]))continue;
+      // A checked row was part of a decision. Do not silently reduce it.
+      if(input.checked)return false;
+      if(input===document.activeElement)dialog.querySelector('[data-act=close]').focus();
+      input.disabled=true;
+      input.closest('label').querySelector('.sub').textContent='Unavailable';
+      $('team-count').textContent='An option ended. Your choices are unchanged.';
+    }
+    return inputs.some(input=>!input.disabled);
+  };
+  reviews.set(confirm,{refresh,apply:()=>{
     const rows=selected();
-    if(rows.length<1||rows.length>limit||!valid())return teamEnded();
+    if(rows.length<1||rows.length>limit||!refresh()||!rows.every(available))return teamEnded();
     return submit(rows);
   }});
 }
@@ -24038,7 +24053,7 @@ function teamContacts({link:bridge,request}){
     details:'<p>Both helpers can see timing and traffic volume. Each sees their own contacts. Comparing notes could reveal who connected.</p>'+
       '<p class="sub">Carry encrypted traffic for up to five minutes. Allow 4 MiB plus overhead. You can stop at any time. Each link can take part once before reconnecting.</p>',
     label:request?'Agree to help':'Ask to help together',
-    valid:()=>!teamHost&&!helpers.hosting()&&(request?teamCurrent(request):teamFree(bridge))&&items.every(i=>teamFree(i.link)),
+    valid:()=>!teamHost&&!helpers.hosting()&&(request?teamCurrent(request):teamFree(bridge)),available:i=>teamFree(i.link),
     submit:rows=>{
       const contacts=rows.map(r=>r.link);
       const host={bridge,links:[bridge,...contacts]};
@@ -24066,7 +24081,7 @@ function teamSearch(){
     lead:'<p>Ask them to choose <b>Find a connection</b> at the same time. Your lists can be different.</p>',
     details:'<p>Every helper you select sees the attempt and may use up an offer. Each works with another volunteer. They see timing and traffic sizes and may infer who connected.</p>'+
       '<p class="sub">We’ll try for 20 seconds. Compare a fresh code and both approve before your private chat and board sync. Either helper can stop the connection. It lasts up to five minutes.</p>',
-    label:'Try selected helpers',valid:()=>!pairing&&current()?.peer===target&&!links.has(target)&&items.every(teamCurrent),
+    label:'Try selected helpers',valid:()=>!pairing&&current()?.peer===target&&!links.has(target),available:teamCurrent,
     submit:rows=>teamReady(target,rows)?together(target,'',false,false,{team:rows}):teamEnded()});
 }
 function teamAction(action,review){

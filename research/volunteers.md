@@ -98,7 +98,7 @@ Ash knows River. Mira knows Jo. River and Jo have a direct connection. The two f
 4. Compare the new five groups of characters privately. Both friends must approve before the chat and board sync. If the codes differ, cancel. Groups and invitations stay separate.
 5. Either helper can open **+ → Manage help → Stop helping**. They can carry one conversation for up to five minutes. They see their own contacts, timing and traffic volume. Comparing observations can reveal relationships. Stopping preserves the original links and saved conversations.
 
-This trial permits one two-helper offer per direct link, including a declined or unused offer. Reconnect that link to try again. A withdrawn option closes the review rather than moving another name into its place. A dropped route requires a fresh decision. The [paired helpers](paired-helpers.md) and [path selection](path-choice.md) notes describe the limits. There is no global search, automatic forwarding or offline mailbox in this flow.
+This trial permits one two-helper offer per direct link, including a declined or unused offer. Reconnect that link to try again. Losing a selected option closes the review. An unselected option that ends is disabled in place. A dropped route requires a fresh decision. The [paired helpers](paired-helpers.md) and [path selection](path-choice.md) notes describe the limits. There is no global search, automatic forwarding or offline mailbox in this flow.
 
 ## Three different jobs
 

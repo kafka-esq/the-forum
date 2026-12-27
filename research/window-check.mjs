@@ -108,8 +108,11 @@ test('one caller on each side, no request while reviewing and no identity or pay
   assert.ok(!f.frames('TWO1').some(r=>[2,4].includes(r.i)||[2,4].includes(r.j)));
   // A former candidate cannot close the selected connection.
   f.m.receive(f.edges[0][2],{type:'TWOSTOP',lease:f.wire[0].frame.lease});
+  f.m.interrupt(f.edges[0][2]);
+  f.p.interrupt(f.edges[1][4]);
   assert.deepEqual(await Promise.all([seek(left,8,0),seek(right,8,1)]),[data(8,1),data(8,0)]);
-  f.p.stop();
+  f.p.interrupt(f.edges[1][0]);
+  f.m.interrupt(f.edges[0][1]);
   await f.drained();
 });
 

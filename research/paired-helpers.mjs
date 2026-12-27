@@ -293,7 +293,9 @@ export function pairedHelper({contact, contacts, bridge, role, onClose}) {
     } catch { stop(); }
     return true;
   }
-  return Object.freeze({offer,approve,receive,stop:lost,review:()=>live()?review:undefined,
+  // A retired candidate is no longer a dependency of the live path.
+  // Use the same ownership and interruption rules for pause and abort.
+  return Object.freeze({offer,approve,receive,stop:lost,interrupt:link=>listeners.get(link)?.(),review:()=>live()?review:undefined,
     info() {
       live();
       return {phase,requests,bytes:gate?.info().bytes??bytes,waiting:waiting.size};

@@ -109,15 +109,17 @@ def check(river, ash, mira, base):
         offer(river, jo, 'River', 'Jo')
         offer(pat, tao, 'Pat', 'Tao')
         offer(sam, lea, 'Sam', 'Lea')
-        for user, name in zip(users, ('Sam', 'Lea')):
+        for user, name in zip(users, ('Sam', 'Jo')):
             first.enter(user, SEARCH)
             expect(user.locator('[name=team-person]')).to_have_count(3)
             select(user, name)
             fits(user)
         first.enter(sam, STOP)
+        expect(ash.locator('#sheet-title')).to_have_text('Offer ended')
+        expect(ash.locator(CLOSE)).to_be_focused()
+        expect(mira.get_by_role('checkbox', name='Lea')).to_be_disabled()
+        expect(mira.get_by_role('checkbox', name='Jo')).to_be_checked()
         for user in users:
-            expect(user.locator('#sheet-title')).to_have_text('Offer ended')
-            expect(user.locator(CLOSE)).to_be_focused()
             first.enter(user, CLOSE)
             first.enter(user, SEARCH)
             expect(user.locator('[name=team-person]')).to_have_count(2)
@@ -166,6 +168,8 @@ def check(river, ash, mira, base):
             first.open_room(user, room)
         assert baseline == [meet.saved_events(page, room) for page in helpers]
         print('PASS offline and live chat, local drafts, offline board and live reply, unchanged helper journals')
+        first.enter(winner[1], CLOSE)
+        first.enter(winner[1], '#ribbon [data-act=helper-open]')
         first.enter(winner[1], STOP)
         for user in users:
             expect(user.locator(ui.OFF)).to_be_visible(timeout=12000)
