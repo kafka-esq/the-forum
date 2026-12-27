@@ -7,6 +7,25 @@ import {helperLinks, offerLookup} from './helper-links.mjs';
 
 const id = n => Buffer.alloc(32, n).toString('base64url');
 const ref = fields => createHash('sha512').update(JSON.stringify(fields)).digest().readUInt32BE();
+test('a route number uses the shared temporary offer without either volunteer’s identity', t => {
+  const left = helperLinks({digest:nacl.hash}), right = helperLinks({digest:nacl.hash});
+  t.after(() => {left.close();right.close();});
+  const lease = '01'.repeat(16), second = '02'.repeat(16);
+  const expected = String(ref(['forum.two-offer.v1',lease]) % 1000000).padStart(6,'0');
+  assert.equal(left.routeNumber(lease), expected);
+  assert.equal(right.routeNumber(lease), expected);
+  assert.notEqual(left.routeNumber(second), expected);
+  for (const bad of ['', null, [], 'x'.repeat(32), lease.slice(1), lease+'f', [lease]]) {
+    assert.throws(() => left.routeNumber(bad));
+  }
+  // Deliberately repeat a display number. No link or offer is created.
+  const repeated = helperLinks({digest:() => new Uint8Array(64)});
+  assert.equal(repeated.routeNumber(lease), '000000');
+  assert.equal(repeated.routeNumber(second), '000000');
+  assert.deepEqual(repeated.offers(), []);
+  repeated.close();
+});
+
 function caller(t, who, digest = nacl.hash) {
   const local = id(who), sent = [], links = new Map();
   const client = helperLinks({digest});

@@ -176,14 +176,17 @@ function helperEnded(p){
 }
 const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your chat, tap <b>Try a helper</b> and choose the offer from '+
   groupName(p.via)+' ('+offerLabel(p.offerNumber)+'). Keep both screens open.</p>';
-function helpEntry(waiting){
+function helpEntry(waiting,wasWaiting=false){
   return teamHost||helpers.hosting()?['Manage help','Stop at any time']:
     waiting?['Review help request','Someone you know is asking for help']:
+    wasWaiting?['Help request ended','Review other ways to help']:
     ['Help two people connect','Experimental · One temporary route'];
 }
 function helperTab(){
   if(mode!=='web')return '';
-  return '<div id="helper-tab" aria-live="polite">'+tab('helper-open',...helpEntry(teamRequests().length),'people')+'</div>';
+  const waiting=!teamHost&&!helpers.hosting()&&teamRequests().length>0;
+  return '<div id="helper-tab" aria-live="polite"'+(waiting?' data-request':'')+'>'+
+    tab('helper-open',...helpEntry(waiting),'people')+'</div>';
 }
 function helperStatus(hosted){
   if(hosted.matching&&!hosted.pair)return 'Waiting for two people to choose each other. Only the contacts you selected can use this offer.';
@@ -351,7 +354,7 @@ function connectionOptions(target,title,lead,content){
   // cannot move the message preview or a send button under a finger.
   sheet(title,lead+'<div id="helper-options">'+
     '<p id="helper-notice" role="status" tabindex="-1" class="sub">'+
-    '<span>No offers yet. A mutual contact connected to both of you can choose + → Help two people connect.</span>'+
+    '<span>No offers yet. Ask a mutual contact to choose + → Help two people connect. Different helpers can choose Work with another helper.</span>'+
     '<span></span></p><button type="button" data-act="helper-options" class="secondary" disabled>'+
     ic('people')+'<span>Review 1 offer of help</span></button></div>'+content);
   const el=$('helper-options').querySelector('button');
@@ -425,7 +428,11 @@ function helperChoice(offer,target,original=[]){
   focusMeeting();
 }
 function helperAction(action,review){
-  if(action==='helper-open')return helperPanel();
+  if(action==='helper-open'){
+    // If the request went away, keep this shortcut separate from offering.
+    if(dialog.open&&$('helper-tab')?.hasAttribute('data-request')&&!teamHost&&!helpers.hosting())return teamPartners(true);
+    return helperPanel();
+  }
   if(action==='helper-options')return reviewHelperOptions(review);
   if(action==='helper-search')return teamSearch();
   if(action.startsWith('helper-team-'))return teamAction(action,review);

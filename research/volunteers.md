@@ -112,6 +112,7 @@ node research/helper-load.mjs
 node research/match-load.mjs
 node research/discovery-load.mjs
 node research/offer-overlap.mjs
+node research/team-overlap.mjs
 # Both checks need the Python dependencies in interop/live.md.
 node research/match-client.mjs
 node research/match-client.mjs --named
@@ -163,10 +164,13 @@ Reading from the shorter list gives fewer unrelated offers to try. The first two
 Ash knows River. Mira knows Jo. River and Jo have a direct connection. The two friends have already checked and saved each other’s contact cards. These four people can try the following flow in the **browser trial**. Each of the three existing links must be a live, approved, direct connection in this version. Site relays and routes through other helpers do not qualify.
 
 1. River opens **+ → Help two people connect → Work with another helper**, chooses Jo, selects Ash and chooses **Ask to help together**.
-2. Jo opens **+ → Review help request → Review help requests**, chooses River, selects Mira and chooses **Agree to help**. Requests expire in one minute. Each helper can choose up to four local contacts. Neither sends their contact list.
-3. Ash opens the saved conversation with Mira, chooses **Find a connection**, selects River and chooses **Try selected helpers**. Mira does the same with Jo. If there are several offers, either friend can choose up to three. Every selected helper can see the attempt. The friends have 20 seconds to find a shared route.
-4. Compare the new five groups of characters privately. Both friends must approve before the chat and board sync. If the codes differ, cancel. Groups and invitations stay separate.
-5. Either helper can open **+ → Manage help → Stop helping**. They can carry one conversation for up to five minutes. They see their own contacts, timing and traffic volume. Comparing observations can reveal relationships. Stopping preserves the original links and saved conversations.
+2. Jo opens **+ → Review help request**, chooses River, selects Mira and chooses **Agree to help**. Requests expire in one minute. If Jo is already choosing whom to help, **Review help requests** appears without changing those choices. Each volunteer can choose up to four contacts. Neither sends their contact list.
+3. Ash and Mira each open their saved chat and choose **Find a connection**. Ash sees River. Mira sees Jo. Both see the same six digits for that route. Compare the numbers on your existing private call. With several options, try a number from the shorter list first.
+4. If you both trust your local helper, select the row with that number and choose **Try selected helpers** at the same time. You have about 20 seconds to find one another. Looking at the numbers sends no request. Each volunteer you select can see your attempt, so start with one if you can. You can choose up to three.
+5. Compare the new five groups of characters privately. Both friends must approve before the chat and board sync. If the codes differ, cancel. Groups and invitations stay separate.
+6. Either helper can open **+ → Manage help → Stop helping**. They can carry one conversation for up to five minutes. They see their own contacts, timing and traffic volume. Comparing observations can reveal relationships. Stopping preserves the original links and saved conversations.
+
+**Route numbers can repeat.** They come from the temporary offer and do not identify anyone. If two rows show the same digits or no number matches, ask for another offer or use an encrypted file. You never need to read out your list of contacts. A number by itself cannot open the conversation.
 
 This trial permits one two-helper offer per direct link, including a declined or unused offer. Reconnect that link to try again. Losing a selected option closes the review. An unselected option that ends is disabled in place. A dropped route requires a fresh decision. The [paired helpers](paired-helpers.md) and [path selection](path-choice.md) notes describe the limits. There is no global search, automatic forwarding or offline mailbox in this flow.
 

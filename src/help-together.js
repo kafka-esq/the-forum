@@ -58,6 +58,7 @@ function teamReceive(link,frame){
     row.caller.receive(link,frame);
     row.view=row.caller.review();
     if(!row.view?.matching)return row.stop();
+    row.number=helpers.routeNumber(frame.lease);
   }
   teamInbox.set(link,row);
   helperChanged();
@@ -65,14 +66,16 @@ function teamReceive(link,frame){
 function teamMenu(){
   return '<div id="helper-requests" class="stack tight" aria-live="polite">'+
     button('helper-team-requests','Review help requests','secondary','people')+
-    button('helper-team-partner','Work with another helper','secondary','people')+'</div>';
+    button('helper-team-partner','Work with another helper','secondary','people')+
+    '<p class="sub" id="team-needs-direct" hidden>To work with another helper, connect directly to that helper and a friend. Site links can’t do this. Reconnect after each two-helper offer, even if declined.</p></div>';
 }
 function refreshHelpMenu(){
   const entry=$('helper-tab'),panel=$('helper-requests');
   if(!entry&&!panel)return;
   const waiting=teamRequests().length>0;
   if(entry){
-    const [label,hint]=helpEntry(waiting);
+    if(waiting&&!teamHost&&!helpers.hosting())entry.setAttribute('data-request','');
+    const [label,hint]=helpEntry(waiting,entry.hasAttribute('data-request'));
     const [title,sub]=entry.querySelectorAll('.cut');
     if(title.textContent!==label)title.textContent=label;
     if(sub.textContent!==hint)sub.textContent=hint;
@@ -83,13 +86,17 @@ function refreshHelpMenu(){
   if((!waiting&&document.activeElement===ask)||(!eligible&&document.activeElement===partner))focusMeeting();
   ask.hidden=!waiting;
   partner.hidden=!eligible;
-  panel.hidden=!waiting&&!eligible;
+  const explain=!waiting&&!eligible&&availableHelpers().length>=2;
+  $('team-needs-direct').hidden=!explain;
+  panel.hidden=!waiting&&!eligible&&!explain;
 }
 function teamEnded(){
   sheet('Offer ended','<p role="status">A connection changed. Review the available choices again.</p>'+button('close','Done','primary'));
   dialog.querySelector('[data-act=close]').focus();
 }
 function refreshTeamSheet(){
+  const request=reviews.get(dialog.querySelector('[data-act=helper-team-decline]'));
+  if(request&&!teamCurrent(request))return teamEnded();
   if($('team-new')&&teamOffers(current()?.peer).some(row=>!reviews.get($('team-new'))?.includes(row)))
     $('team-new').textContent='Another offer arrived. Cancel and reopen to see all offers.';
   const item=reviews.get(dialog.querySelector('[data-act=helper-team-confirm]'));
@@ -121,16 +128,20 @@ function manageTeam(){
 }
 function teamPartners(asked){
   const items=asked?teamRequests().map(request=>({link:request.link,request})):teamLinks().map(link=>({link}));
-  if(!items.length)return teamEnded();
+  if(!items.length&&!asked)return teamEnded();
   sheet(asked?'Review help requests':'Choose another helper',
-    '<p>You each choose who can use your side of a temporary connection. Both helpers must agree.</p>'+
-    items.map(({link})=>tab('helper-team-pick',person(link.peer),shortKey(link.peer),'people')).join('')+button('close','Cancel','link'));
+    (items.length?'<p>You each choose who can use your side of a temporary connection. Both helpers must agree.</p>':
+      '<p role="status">The request ended. No offer was made.</p>')+
+    items.map(({link})=>tab('helper-team-pick',person(link.peer),shortKey(link.peer),'people')).join('')+
+    (asked?button('helper-open','Make a separate offer','secondary','people'):'')+button('close','Cancel','link'));
   dialog.querySelectorAll('[data-act=helper-team-pick]').forEach((el,i)=>reviews.set(el,items[i]));
+  focusMeeting();
 }
 function teamPicker({title,lead,items,limit,details,label,valid,available,submit,request}){
   if(!valid())return teamEnded();
   sheet(title,lead+(items.length?'<fieldset class="group-picker stack tight"><legend>Choose up to '+limit+'</legend>'+
-    items.map(({link})=>'<label class="row"><input type="checkbox" name="team-person"><span class="fill break">'+
+    items.map(({link,number})=>'<label class="row"><input type="checkbox" name="team-person"><span class="fill break">'+
+      (number?'<bdi class="team-route" dir="ltr">Route '+esc(number.slice(0,3))+' '+esc(number.slice(3))+'</bdi>':'')+
       groupName(person(link.peer))+'<span class="sub" dir="ltr">'+esc(shortKey(link.peer))+'</span></span></label>').join('')+'</fieldset>'+
     '<p class="sub" id="team-count" role="status"></p>'+details+button('helper-team-confirm',label,'primary','people'):
     '<p>You need a fresh direct connection with at least one other person first.</p>')+
@@ -155,7 +166,10 @@ function teamPicker({title,lead,items,limit,details,label,valid,available,submit
       if(input.checked)return false;
       if(input===document.activeElement)dialog.querySelector('[data-act=close]').focus();
       input.disabled=true;
-      input.closest('label').querySelector('.sub').textContent='Unavailable';
+      const label=input.closest('label');
+      label.querySelector('.sub').textContent='Unavailable';
+      const route=label.querySelector('.team-route');
+      if(route)route.hidden=true;
       $('team-count').textContent='An option ended. Your choices are unchanged.';
     }
     return inputs.some(input=>!input.disabled);
@@ -198,7 +212,9 @@ function teamSearch(){
   const target=current()?.peer,items=teamOffers(target);
   if(!target||!items.length||pairing)return;
   teamPicker({title:'Find a connection with '+person(target)+'?',items,limit:3,
-    lead:'<p>Ask them to choose <b>Find a connection</b> at the same time. Your lists can be different.</p><span id="team-new" role="status" class="sub"></span>',
+    lead:'<p>Compare route numbers on your call. You may see different helper names for the same route. Choose together, then try at the same time.</p>'+
+      '<p class="sub">Numbers can repeat. They don’t verify anyone. If you’re unsure, ask for a new offer.</p>'+
+      '<span id="team-new" role="status" class="sub"></span>',
     details:'<p>Every helper you select sees the attempt and may use up an offer. Each works with another volunteer. They see timing and traffic sizes and may infer who connected.</p>'+
       '<p class="sub">We’ll try for 20 seconds. Compare a fresh code and both approve before your private chat and board sync. Either helper can stop the connection. It lasts up to five minutes.</p>',
     label:'Try selected helpers',valid:()=>!pairing&&current()?.peer===target&&!links.has(target),available:teamCurrent,

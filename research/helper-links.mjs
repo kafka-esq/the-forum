@@ -101,6 +101,12 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
     const number = value(['forum.offer.v1', id, lease, mode, matching]) % 1000000;
     return {number:String(number).padStart(6, '0')};
   }
+  // The friends see different local volunteers. Only the temporary lease
+  // is common to both sides. This label has no authority over a selection.
+  function routeNumber(lease) {
+    require(digest && typeof lease === 'string' && /^[0-9a-f]{32}$/.test(lease));
+    return String(value(['forum.two-offer.v1', lease]) % 1000000).padStart(6,'0');
+  }
   function snapshot(target) {
     refresh();
     const all = Array.from(offers.values()).filter(item => !target || !item.target || target === item.target);
@@ -538,6 +544,6 @@ export function helperLinks({onChange = () => {}, digest} = {}) {
   }
   return Object.freeze({attach, offer, available, repeat, use:choose, receive, interrupt, close, refresh,
     hosting() { refresh(); return host?.view ?? null; },
-    offers:snapshot
+    offers:snapshot, routeNumber
   });
 }

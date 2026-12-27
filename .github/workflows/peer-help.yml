@@ -64,6 +64,10 @@ jobs:
           python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
           python -m playwright install --with-deps chromium firefox webkit
           python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
+      - name: Review help requests, compare temporary routes and verify expiry
+        run: |
+          git diff --exit-code --stat
+          python -Bu browser-tests/helper-search.py
       - name: Set up the first two connections and check the offline fallback
         run: |
           node --test research/guest-check.mjs research/help-window-check.mjs
@@ -83,6 +87,7 @@ jobs:
           node research/match-load.mjs
           node research/discovery-load.mjs
           node research/offer-overlap.mjs
+          node research/team-overlap.mjs
           python -B -m unittest discover -s interop -p 'test_*.py'
           node research/match-client.mjs
           node research/match-client.mjs --named
@@ -91,7 +96,6 @@ jobs:
         run: |
           python -Bu browser-tests/helper-wake.py
           python -Bu browser-tests/helper-return.py
-          python -Bu browser-tests/helper-search.py
           python -Bu browser-tests/peer-help.py
           python -Bu browser-tests/helper-match.py
           python -Bu browser-tests/helper-choice.py

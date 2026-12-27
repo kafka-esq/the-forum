@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 from importlib import import_module
 import os
+import re
 
 from playwright.sync_api import expect
 
@@ -58,8 +59,16 @@ def offer(left, right, left_name, right_name):
         expect(right.locator(ENTRY)).to_contain_text('Review help request')
         expect(right.locator(ENTRY)).to_be_focused()
         first.enter(right, ENTRY)
+        expect(right.locator('#sheet-title')).to_have_text('Review help requests')
+        expect(right.locator(PICK)).to_have_count(1)
+        expect(right.locator('[name=helper-person]')).to_have_count(0)
+        expect(right.locator(ui.SHEET % 'helper-carry')).to_have_count(0)
+        if right_name == 'Tao':
+            first.enter(right, ui.SHEET % 'helper-open')
+            expect(right.locator(REQUESTS)).to_be_visible()
     expect(left.locator('#team-phase')).to_contain_text('Waiting for the other helper')
-    first.enter(right, REQUESTS)
+    if right_name in ('Jo', 'Tao'):
+        first.enter(right, REQUESTS)
     right.locator(PICK).filter(has_text=left_name).press('Enter')
     expect(right.locator(OK)).to_be_disabled()
     select(right, 'Mira')
@@ -69,7 +78,7 @@ def offer(left, right, left_name, right_name):
         fits(helper)
 
 
-def expiry(host, ash, mira, base):
+def expiry(host, ash, mira, base, view='setup'):
     observed = [meet.observe(page, base) for page in (host, ash, mira)]
     legs = groups.setup(host, ash, mira, base)
     ui.manage(ash)
@@ -77,16 +86,38 @@ def expiry(host, ash, mira, base):
     expect(ash.locator(REQUESTS)).to_be_hidden()
     ask(host, 'Ash', 'Mira')
     expect(ash.locator(REQUESTS)).to_be_visible()
-    ash.locator(REQUESTS).focus()
+    if view == 'shortcut':
+        first.enter(ash, CLOSE)
+        ui.plus(ash)
+        expect(ash.locator(ENTRY)).to_contain_text('Review help request')
+        ash.locator(ENTRY).focus()
+    elif view == 'request':
+        first.enter(ash, REQUESTS)
+        first.enter(ash, PICK)
+        expect(ash.locator(OK)).to_have_count(0)
+        ash.locator(ui.SHEET % 'helper-team-decline').focus()
+    else:
+        ash.locator(REQUESTS).focus()
     import_module('helper-wake').back_from_sleep(ash, 61000)
-    expect(ash.locator(REQUESTS)).to_be_hidden()
-    expect(ash.locator('#sheet-title')).to_be_focused()
+    if view == 'shortcut':
+        expect(ash.locator(ENTRY)).to_be_focused()
+        expect(ash.locator(ENTRY)).to_contain_text('Help request ended')
+        first.enter(ash, ENTRY)
+        expect(ash.locator('#sheet')).to_contain_text('No offer was made')
+        expect(ash.locator(PICK)).to_have_count(0)
+        expect(ash.locator('#helper-setup')).to_have_count(0)
+    elif view == 'request':
+        expect(ash.locator('#sheet-title')).to_have_text('Offer ended')
+        expect(ash.locator(CLOSE)).to_be_focused()
+    else:
+        expect(ash.locator(REQUESTS)).to_be_hidden()
+        expect(ash.locator('#sheet-title')).to_be_focused()
     expect(host.locator('#sheet-title')).to_have_text('Offer ended')
     first.enter(ash, CLOSE)
     first.open_room(ash, legs[0])
     expect(ash.locator('#write')).to_have_value(groups.DRAFT)
     assert not any(observed)
-    print('PASS a request appeared in setup, expired without approval and preserved the draft')
+    print('PASS request expired in', view, 'without approval and preserved the draft')
 
 
 def board_keys(page):
@@ -149,39 +180,72 @@ def check(river, ash, mira, base):
         def seeks():
             return [user.evaluate('window.seeks') for user in users]
 
+        # Opposite ends of one route see different volunteers. Compare by
+        # the pairs, never by treating six digits as a unique identifier.
+        neighbours = (('River', 'Pat', 'Sam'), ('Jo', 'Tao', 'Lea'))
+
+        def routes(user, names):
+            expect(user.locator('#sheet label .team-route')).to_have_count(len(names))
+            expect(user.locator('[name=team-person]:checked')).to_have_count(0)
+            expect(user.locator(OK)).to_be_disabled()
+            numbers = []
+            for name in names:
+                box = user.get_by_role('checkbox', name=name)
+                hint = user.locator('#sheet label').filter(has=box).locator('.team-route')
+                expect(hint).to_be_visible()
+                expect(hint).to_have_text(re.compile(r'^Route [0-9]{3} [0-9]{3}$'))
+                number = hint.text_content()
+                expect(box).to_have_accessible_name(re.compile(re.escape(number)))
+                numbers.append(number)
+            return numbers
+
         offer(river, jo, 'River', 'Jo')
         first.enter(ash, '#ribbon [data-act=more-ways]')
         expect(ash.locator(ui.SHEET % 'helper-options')).to_have_text('Review 1 offer of help')
         first.enter(ash, ui.SHEET % 'helper-options')
         expect(ash.locator('[name=team-person]')).to_have_count(1)
-        expect(ash.locator(OK)).to_be_disabled()
+        first_route = routes(ash, ('River',))
+        first.enter(mira, SEARCH)
+        assert routes(mira, ('Jo',)) == first_route
+        assert seeks() == [0, 0]
+        first.enter(mira, CLOSE)
         first.enter(ash, CLOSE)
         offer(pat, tao, 'Pat', 'Tao')
         print('PASS pending requests in both open menus and review of an available team from More ways')
         for user in users:
             expect(user.locator(SEARCH)).to_contain_text('2 offers')
             first.enter(user, SEARCH)
+        shared = routes(ash, neighbours[0][:2])
+        assert shared[:1] == first_route and routes(mira, neighbours[1][:2]) == shared
         offer(sam, lea, 'Sam', 'Lea')
-        for user, name in zip(users, ('Sam', 'Jo')):
+        refreshed = []
+        for user, local, name in zip(users, neighbours, ('Sam', 'Jo')):
             expect(user.locator('#team-new')).to_contain_text('Another offer arrived')
             expect(user.locator('[name=team-person]')).to_have_count(2)
+            assert routes(user, local[:2]) == shared
             first.enter(user, CLOSE)
             expect(user.locator(SEARCH)).to_contain_text('3 offers')
             first.enter(user, SEARCH)
             expect(user.locator('[name=team-person]')).to_have_count(3)
+            refreshed.append(routes(user, local))
             select(user, name)
+            expect(user.get_by_role('checkbox', name=name)).to_be_focused()
             fits(user)
+        assert refreshed[0] == refreshed[1] and refreshed[0][:2] == shared
+        assert seeks() == [0, 0]
+        print('PASS same route numbers beside different names, no automatic selection or requests')
         first.enter(sam, STOP)
         expect(ash.locator('#sheet-title')).to_have_text('Offer ended')
         expect(ash.locator(CLOSE)).to_be_focused()
         expect(mira.get_by_role('checkbox', name='Lea')).to_be_disabled()
         expect(mira.get_by_role('checkbox', name='Jo')).to_be_checked()
-        for user in users:
+        for user, local in zip(users, neighbours):
             first.enter(user, CLOSE)
             first.enter(user, SEARCH)
             expect(user.locator('[name=team-person]')).to_have_count(2)
-            expect(user.locator(OK)).to_be_disabled()
+            assert routes(user, local[:2]) == shared
             user.locator('[name=team-person]').first.press('Space')
+            expect(user.locator(OK)).to_be_enabled()
             first.enter(user, CLOSE)
         assert seeks() == [0, 0]
         separate()
@@ -255,4 +319,6 @@ if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable assertions.')
     groups.run(expiry)
+    groups.run(lambda *args: expiry(*args, view='request'))
+    groups.run(lambda *args: expiry(*args, view='shortcut'))
     groups.run(check)
