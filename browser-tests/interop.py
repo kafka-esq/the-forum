@@ -79,7 +79,7 @@ def exchange(page, folder):
     expect(page.locator("#sheet-title")).to_have_text("Add Mira?")
     assert page.locator("#sheet .pair-code").inner_text() in comparison
     click(page, "add-card")
-    expect(page.locator("#sheet-title")).to_contain_text("Connected with")
+    expect(page.locator("#sheet-title")).to_contain_text("Contact saved")
     click(page, "close", "#sheet")
     print("PASS offline PWA and Python pair using signed cards, matching codes and explicit pinning")
 

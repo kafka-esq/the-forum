@@ -33,7 +33,7 @@ def add_second_browser(host, guest):
     for page, code in ((guest, host_code), (host, guest_code)):
         expect(page.locator('#sheet .pair-code')).to_have_text(code)
         first.enter(page, '#sheet [data-act=add-card]')
-        expect(page.locator('#sheet-title')).to_contain_text('Connected with')
+        expect(page.locator('#sheet-title')).to_contain_text('Contact saved')
         dismiss(page)
 
 

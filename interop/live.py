@@ -1,6 +1,7 @@
 """A separate Python client for browser conversations. See interop/live.md."""
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import sys
@@ -217,15 +218,27 @@ def pick(store):
     return choose('Choose a conversation', options)
 
 
-def review_card(store, text):
-    """Review the same signed card as the browser without writing a pin."""
-    require(type(text) is str and text.isascii() and 5 < len(text) < 4000,
-            'Paste a complete contact card.')
+def review_card(store, text, *, include_saved=False):
+    """Check a signed card locally. The link is never opened or used as a relay."""
+    invalid = 'Paste a complete contact card or HTTPS card link.'
+    require(type(text) is str and text.isascii() and 5 < len(text) < 4000, invalid)
+    if text.startswith('https://'):
+        from live_relay import site_origin
+        page, marker, text = text.partition('#join=')
+        host, _, path = page.removeprefix('https://').partition('/')
+        require(marker and re.fullmatch(r'[\w.~/-]*', path) and '//' not in '/' + path
+                and not any(part in ('.', '..') for part in path.split('/')), invalid)
+        try:
+            site_origin('https://' + host)
+        except Refuse:
+            raise Refuse(invalid) from None
+    require(re.fullmatch(r'CRC2\.[\w-]+', text), invalid)
     card, signature = unpack(text.encode(), b'CRC2.', CARD)
     verify(card, card[1], signature)
     remote = dict(zip(('id', 'name', 'box', 'proof'), card[1:]))
-    # Reuse the full identity proof, key agreement and contact limit checks.
-    contact = store.contact(remote)
+    # A matching ID alone never selects an existing conversation.
+    expected = card[1] if include_saved and card[1] in store.people else None
+    contact = store.contact(remote, expected=expected)
     return contact, remote
 
 
@@ -234,10 +247,17 @@ def exchange_cards(store):
     print('Send this signed contact card privately. It includes your name and public keys.')
     print(signed_code(b'CRC2.', store.owner, store.signer).decode('ascii'))
     print('Your comparison code', label(store.owner))
-    text = input('Paste their contact card, or Enter to finish > ').strip()
+    print('You can paste a card code or an HTTPS contact link. Both are checked offline.')
+    text = input('Paste their contact card, or Enter to finish > ').strip(' ')
     if not text:
         return None
-    contact, remote = review_card(store, text)
+    contact, remote = review_card(store, text, include_saved=True)
+    if contact.other in store.people:
+        print('This matches your saved contact', label(contact.peer))
+        if input('Type open to choose how to continue, or Enter to cancel > ').strip(' ') != 'open':
+            return None
+        store.verify_current()
+        return contact
     if any(p.peer[2].casefold() == remote['name'].casefold() for p in store.people.values()):
         print('Same name, different identity. Existing conversations will stay separate.')
     print('Check directly with', label(contact.peer))

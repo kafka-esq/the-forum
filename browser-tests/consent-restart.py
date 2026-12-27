@@ -64,7 +64,7 @@ def test(engine, root):
                 first.enter(page, '#paste button')
                 expect(page.locator('#sheet .pair-code')).to_have_text(code)
                 first.enter(page, '#sheet [data-act=add-card]')
-                expect(page.locator('#sheet-title')).to_contain_text('Connected with')
+                expect(page.locator('#sheet-title')).to_contain_text('Contact saved')
                 dismiss(page)
             add_second_browser(host, mira)
             post(host, groups.OTHER)

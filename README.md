@@ -12,7 +12,7 @@ The [protocol](PROTOCOL.md) describes how different programs exchange and verify
 
 [Tour the working client](docs/visual-guide.md) · [See the phone screens](docs/visual-guide.md#on-a-phone) · [See how delivery works](docs/visual-guide.md#when-jules-is-offline)
 
-## Start with The Forum 2.19.1
+## Start with The Forum 2.20.0
 
 **[Start a chat and make a plan with a friend](docs/first-conversation.md)** · [How we’ll test whether people come back](docs/adoption.md)
 
@@ -21,6 +21,7 @@ Keep the same browser origin and profile or desktop data directory to keep your 
 | I want to… | Start here | Where it lives |
 | --- | --- | --- |
 | Talk with one person | Open `Common-Room-Client.html` or install the [browser client](CLI.md#install-the-web-client) from a trusted HTTPS site | Each browser keeps its own identity, chat and board |
+| Help a friend find our chat again | [Make a contact link](docs/first-conversation.md#share-a-contact-link) on your trusted HTTPS site | A match opens a choice to return to the last shared chat or board on that device |
 | Invite a third friend | [Start a separate chat or board](docs/first-conversation.md#bring-one-more-person) with two saved contacts | Three browser profiles. Earlier private messages stay separate |
 | Use my group on another screen | [Link a phone or browser](docs/linked-devices.md) with a one-time QR code | The original peer stays online and signs for the same member |
 | Bring a group together | Launch the [desktop app](CLI.md#separate-computers-on-a-trusted-private-lan) on each computer | Members’ computers share signed posts on a private network |

@@ -59,8 +59,10 @@ Use the same trusted private HTTPS site as the other person. The operator must e
 python3 -B interop/live.py open "$HOME/forum-trial"
 ```
 
-1. If you’re new to each other, choose **Exchange contact cards**. Share only the line starting with `CRC2.` privately. Never send the profile or recovery key. Have the other person send their own card. In the browser use **Exchange contact cards → Share my card**.
-2. Paste their card. Call each other or meet in person. Ask them to read their own comparison code. Check their name and enter the five groups. Both people should save the other person’s card. Enter alone leaves the new contact unsaved. Saving a card establishes no group membership.
+Card exchange works offline. The terminal checks the signed `CRC2.` card inside an HTTPS [contact link](../docs/browser-protocol.md#contact-links) without visiting the site. The signature covers the card only. Choose a trusted site separately if you want to connect.
+
+1. Choose **Exchange contact cards**. Send only the `CRC2.` line privately. Never send your profile or recovery key. In the browser, **Share my card → Make a contact link** also shares the site address.
+2. Paste their card or link. For a new contact, check the name and enter all five groups they read to you in person or on a trusted call. Each person saves the other’s card. For an exact match with a saved contact, type `open` to see your options. Press Enter to cancel. Neither action starts a connection or joins a group.
 3. Choose **Connect via this site**. Existing contacts can select their chat and board or one current group and member. In the browser start from **Connect together** in that conversation. In the terminal type only the private site origin, for example `https://forum.example.test`. HTTP is limited to local testing on one computer. Do not paste a link from an invitation.
 4. Check the site. It sees both network addresses, timing and traffic volume. It can retain packets and serve modified browser code. Type `connect` only if you accept that. This starts a request even if the other person never turns up. Prefer direct or offline exchange if you do not want forwarding.
 5. Compare the **new session code** on both screens, independently of the site. Enter all five groups read by the other person. In the browser choose **The codes match**. If anything differs, cancel. Both people must approve before posts can sync. Keep both programs open.

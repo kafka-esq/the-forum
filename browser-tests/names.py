@@ -8,6 +8,30 @@ from playwright.sync_api import sync_playwright, expect
 from client import Quiet, WEB, click, fits, post
 
 
+def saved_contacts(page, *, rename=False):
+    """Change just the first disposable contact on disk, leaving the review open."""
+    return page.evaluate("""rename => new Promise((resolve, reject) => {
+        const req = indexedDB.open('common-room-pocket-v2');
+        req.onupgradeneeded = () => req.transaction.abort();
+        req.onerror = () => reject(Error('Missing test profile'));
+        req.onsuccess = () => {
+            const db = req.result;
+            const tx = db.transaction('contacts', rename ? 'readwrite' : 'readonly');
+            const store = tx.objectStore('contacts');
+            const read = store.getAll();
+            read.onsuccess = () => {
+                if (!rename) return;
+                const first = read.result.find(c => c.name === 'Taylor');
+                if (!first) return tx.abort();
+                first.name = 'Updated Taylor';
+                store.put(first);
+            };
+            tx.oncomplete = () => { db.close(); resolve(read.result); };
+            tx.onabort = () => { db.close(); reject(Error('Could not inspect test contacts')); };
+        };
+    })""", rename)
+
+
 def trial():
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(WEB))) as web, sync_playwright() as pw:
         Thread(target=web.serve_forever, daemon=True).start()
@@ -33,17 +57,20 @@ def trial():
             contacts.append((code, label))
         first, other = contacts
 
-        def review(card, warning):
+        def review(card, warning, *, known=False):
             click(viewer, 'new')
             click(viewer, 'receive', '#sheet')
             viewer.fill('#input-code', card[0])
             viewer.click('#paste button')
-            expect(viewer.locator('[data-act=add-card]')).to_be_visible()
+            expect(viewer.locator('[data-act=open-contact]' if known else '[data-act=add-card]')).to_be_visible()
+            if known:
+                expect(viewer.locator('[data-act=add-card]')).to_have_count(0)
+                expect(viewer.locator('#sheet')).to_contain_text(card[1])
             expect(viewer.get_by_text('Same name, different identity.')).to_have_count(int(warning))
 
         def accept():
             click(viewer, 'add-card')
-            expect(viewer.locator('#sheet-title')).to_contain_text('Connected with')
+            expect(viewer.locator('#sheet-title')).to_contain_text('Contact saved')
             click(viewer, 'close', '#sheet')
 
         review(first, False)
@@ -59,8 +86,20 @@ def trial():
         post(viewer, 'Only for the second Taylor.')
         viewer.reload()
         viewer.wait_for_selector('#list [data-act=open]')
-        review(first, False)
+        review(first, False, known=True)
         click(viewer, 'close', '#sheet')
+        expect(viewer.locator('#conversation-name')).to_have_text(other[1])
+        viewer.fill('#write', 'Unsent note for the second person')
+        review(first, False, known=True)
+        click(viewer, 'open-contact', '#sheet')
+        expect(viewer.locator('#conversation-name')).to_have_text(first[1])
+        expect(viewer.locator('#write')).to_have_value('')
+        review(other, False, known=True)
+        click(viewer, 'open-contact', '#sheet')
+        expect(viewer.locator('#conversation-name')).to_have_text(other[1])
+        expect(viewer.locator('#write')).to_have_value('Unsent note for the second person')
+        expect(viewer.locator('#list [data-act=open]')).to_have_count(4)
+        print('PASS cancelling a known card kept the old destination and switching preserved both drafts')
         click(viewer, 'new', '#list')
         click(viewer, 'exchange', '#sheet')
         for _, label in contacts:
@@ -76,6 +115,25 @@ def trial():
             expect(viewer.locator('#messages')).not_to_contain_text(['second Taylor', 'first Taylor'][i])
             fits(viewer)
         print('PASS same-name warning, cancellation, existing card, distinct labels on reload, separate histories and file destinations')
+
+        # A card that matched at preview time is no longer current at confirmation.
+        viewer.set_viewport_size({'width': 1100, 'height': 870})
+        active = viewer.locator('#list [data-act=open][aria-current=true]')
+        selected = active.get_attribute('data-key')
+        assert selected
+        review(first, False, known=True)
+        changed = saved_contacts(viewer, rename=True)
+        assert sorted(c['name'] for c in changed) == ['TAYLOR', 'Updated Taylor']
+        click(viewer, 'open-contact', '#sheet')
+        expect(viewer.locator('#problem')).to_contain_text('This saved contact changed')
+        expect(viewer.locator('[data-act=add-card]')).to_have_count(0)
+        click(viewer, 'close', '#sheet')
+        expect(active).to_have_attribute('data-key', selected)
+        expect(viewer.locator('#conversation-name')).to_have_text(other[1])
+        expect(viewer.locator('#write')).to_have_value('Unsent note for the second person')
+        assert viewer.evaluate("JSON.parse(localStorage.getItem('cr-pocket-last-room'))") == selected
+        assert saved_contacts(viewer) == changed
+        print('PASS late contact change refused without replacing a contact, room selection or draft')
         browser.close()
 
 

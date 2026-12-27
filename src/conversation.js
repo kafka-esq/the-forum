@@ -92,8 +92,12 @@ function openShell(){
 }
 function emptyInvite(){
   const site=mode==='web'&&relayAvailable();
-  const intro=site?'Invite someone on your Wi-Fi, or exchange contact cards to talk via this site.':'Start with one person on your Wi-Fi.';
-  return '<div class="empty"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2><p>'+intro+' You’ll each have a chat and a shared board.</p>'+button('invite','Invite someone','primary','share')+button('paste-invite','Use an invitation','secondary','arrive')+button('exchange',site?'Exchange contact cards':'Connect without Wi-Fi','link','folder')+'</div>';
+  const links=mode==='web'&&offersCardLink();
+  const intro=links?'Invite someone on your Wi-Fi, or exchange contact links from anywhere.':
+    site?'Invite someone on your Wi-Fi, or exchange contact cards to talk via this site.':'Start with one person on your Wi-Fi.';
+  return '<div class="empty"><span class="pic">'+ic('people')+'</span><h2>Hi, '+esc(profile.name)+'.</h2><p>'+intro+' You’ll each have a chat and a shared board.</p>'+button('invite','Invite someone','primary','share')+
+    (links?button('card-link','Make a contact link','secondary','share'):'')+
+    button('paste-invite','Use an invitation','secondary','arrive')+button('exchange',links?'Other ways to connect':site?'Exchange contact cards':'Connect without Wi-Fi','link','folder')+'</div>';
 }
 function blurb(r){
   if(mode==='preview')return 'Practice room · Only on this device';

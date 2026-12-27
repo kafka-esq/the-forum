@@ -3,12 +3,23 @@ let incoming=null,pairing=null,channel=null;
 const reviews=new WeakMap();
 function reviewSheet(state,title,html){
   sheet(title,html);
-  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card],[data-act=group-import],[data-act=consent-import]');
+  const action=dialog.querySelector('[data-act=accept-direct],[data-act=import],[data-act=add-card],[data-act=open-contact],[data-act=group-import],[data-act=consent-import]');
   reviews.set(action,state);
 }
 function extract(input){
   let s=String(input).trim();
-  if(s.includes('#join='))s=s.split('#join=').at(-1);
+  if(s.includes('#join=CRC2.')){
+    // A pasted site is never contacted. Only unwrap a single, unambiguous
+    // HTTPS card link, with the same syntax as the terminal client.
+    let u;
+    try{u=new URL(s);}catch{}
+    if(!u||s.length>=4000||u.protocol!=='https:'||u.origin.length>300||u.port==='0'||
+       ![u.origin+u.pathname+u.hash,u.origin+u.hash].includes(s)||
+       !/^\/[\w.~/-]*$/.test(u.pathname)||u.pathname.includes('//')||
+       !/^#join=CRC2\.[\w-]+$/.test(u.hash)||!cardHost(u.hostname))
+      throw Error('Paste a complete HTTPS contact link or the card code.');
+    s=u.hash.slice(6);
+  }else if(s.includes('#join='))s=s.split('#join=').at(-1);
   if(s.length>2097152||!/^CR(?:P|C|G|J)?2\.[\w.-]+$/.test(s))throw Error('Paste a complete Forum link, code or update.');
   return s;
 }
@@ -48,18 +59,61 @@ function inspectScan(text){
     await inspectCode(code);
   });
 }
-function shareBlock(code,title){
-  const webLink=location.protocol==='https:'&&code.startsWith('CR2.')&&!DESKTOP;
+// A card is reusable. Let the owner decide separately whether to disclose
+// the site as well. Do not put the path of a downloaded file into a link.
+function cardHost(host){
+  return host.startsWith('[')||host.length<=253&&host.split('.').every(
+    part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part));
+}
+function offersCardLink(){
+  return !DESKTOP&&mode==='web'&&location.protocol==='https:'&&location.origin.length<=300&&
+    location.port!=='0'&&cardHost(location.hostname)&&['/','/index.html'].includes(location.pathname);
+}
+function shareBlock(code,title,asLink=false){
+  const webLink=location.protocol==='https:'&&!DESKTOP&&
+    (code.startsWith('CR2.')||asLink&&title==='card'&&code.startsWith('CRC2.')&&offersCardLink());
   const transfer=webLink?location.origin+location.pathname+'#join='+code:code;
   // Distinguish several downloads without putting names or public IDs on disk.
   const ticket=title==='membership'?String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0'):'';
   const useFile=title==='update'||title==='group update'||title==='membership',pairCode=isPairCode(code,title);
-  return '<div class="stack tight">'+(navigator.share?button('share','Share '+title,'primary','share'):'')+
-    button('copy',webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
+  return '<div class="stack tight">'+(navigator.share?button('share',asLink?'Share contact link':'Share '+title,'primary','share'):'')+
+    button('copy',asLink?'Copy contact link':webLink?'Copy private link':'Copy '+title,navigator.share?'secondary':'primary','copy')+
     (pairCode?button('show-qr','Show QR code','secondary','qr')+
-      button('email','Email '+title,'link','envelope'):'')+
+      button('email',asLink?'Email contact link':'Email '+title,'link','envelope'):'')+
     button('download',ticket?'Save as a file · '+ticket:'Save as a file',useFile?'secondary':'link','folder')+
-    '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+esc(title)+' text</summary><textarea class="code" rows="4" id="outgoing" data-ticket="'+ticket+'" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
+    '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+(asLink?'contact link':esc(title)+' text')+'</summary><textarea class="code" rows="4" id="outgoing" data-ticket="'+ticket+'" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
+}
+async function myCard(asLink){
+  if(mode!=='web'||!profile||asLink&&!offersCardLink())return;
+  const owner=book,me=profile,fromSheet=dialog.open;
+  const source=fromSheet?$('sheet-body').firstElementChild:$('layout');
+  const code=await owner.makeCard();
+  if(book!==owner||profile!==me||mode!=='web'||dialog.open!==fromSheet||!source?.isConnected)return;
+  const intro=asLink?
+    '<p>This link opens <bdi class="break">'+esc(location.host)+'</bdi> with your card. A friend who saved it can return to your conversation on their device.</p>'+
+    '<p class="sub">Anyone with the link can see your name, public keys and this site. The card can be reused. Share it privately. No messages are included.</p>':
+    '<p>Send your name and public keys privately. The card can be reused. You’ll need the other person’s card too.</p>';
+  sheet(asLink?'My contact link':'My contact card',
+    '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi></p>'+intro+
+    '<p class="sub">Read this code to your friend over a trusted call or in person.</p><div class="pair-code">'+shortKey(me.id)+'</div>'+
+    (!asLink&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
+    shareBlock(code,'card',asLink)+
+    (asLink?'<p class="sub">QR and file share just the card.</p>'+button('card','Card without the site address','link'):'')+
+    button('receive','Open their card','link','arrive'));
+  focusMeeting();
+}
+async function openContact(review){
+  const valid=()=>review&&review.owner===book&&mode==='web'&&dialog.open&&
+    reviews.get(dialog.querySelector('[data-act=open-contact]'))===review;
+  if(!valid())return;
+  // The original link is never a permission to add a contact, replace
+  // a pin or start a live connection. Recheck the saved profile on disk.
+  const peer=await book.checkSaved(review.peer.id,review.peer);
+  if(!valid())return;
+  showBook();
+  showThread(savedRoom(peer.id));
+  $('conversation-name').tabIndex=-1;
+  $('conversation-name').focus({preventScroll:true});
 }
 // The file belongs to its visible sheet. Replacing or closing the sheet
 // retires its actions, including a delayed clipboard completion.
@@ -96,6 +150,7 @@ function pasteSheet(){
 function exchange(){
   const site=mode==='web'&&relayAvailable();
   sheet(site?'Exchange contact cards':'Exchange without Wi-Fi','<p>Share your contact card once in each direction. '+(site?'Compare each card’s code directly. Then open your chat and choose <b>Connect together → Connect via this site</b>. You can also share encrypted files.':'After that you can send encrypted files, even when you’re never online at the same time.')+'</p>'+
+   (offersCardLink()?tab('card-link','Make a contact link','Include this site address','share'):'')+
    tab('card','Share my card','Name and public keys','share')+tab('receive','Open a card or update','From a person you know','folder')+
    withContactLabels(book.contacts()).map(c=>tab('pack','Send to '+c.name,'Their chat and board','lock',c.id)).join(''));
 }
@@ -129,6 +184,8 @@ function connections(){
 }
 async function inspectCode(input,fromTab=false){
   const pending=pairing,initial=profile;
+  const wasOpen=dialog.open,source=$('sheet-body').firstElementChild;
+  const leftCard=()=>outdated()||wasOpen!==dialog.open||source!==$('sheet-body').firstElementChild;
   const outdated=()=>mode!=='web'||pending!==pairing||profile!==initial||pending?.together;
   if(outdated())return;
   if(String(input).trim().startsWith('R2.')||String(input).includes('\nR2.')){
@@ -154,7 +211,7 @@ async function inspectCode(input,fromTab=false){
       }
     }
     if(code.startsWith('CRC2.')){
-      const card=await book.readCard(code);
+      const card=await book.readCard(code);if(leftCard())return;
       invitation={code,name:card.name,card:true};
     }
     if(!invitation||profile||mode!=='web'||$('register')?.dataset.busy)return;
@@ -200,8 +257,20 @@ async function inspectCode(input,fromTab=false){
     return;
   }
   if(code.startsWith('CRC2.')){
-    const peer=await book.readCard(code);if(outdated())return;
-    reviewSheet({peer,code},'Add '+peer.name+'?',describeCard(peer)+'<p>Ask '+esc(peer.name)+' to read the code on their contact card to you. If it matches, save this contact.</p><div class="pair-code">'+shortKey(peer.id)+'</div>'+button('add-card','The codes match','primary','check')+button('close','Cancel','link'));
+    const peer=await book.readCard(code);if(leftCard())return;
+    if(book.contacts().some(c=>c.id===peer.id)){
+      await book.checkSaved(peer.id,peer);
+      if(leftCard())return;
+      const name=withContactLabels(book.contacts()).find(c=>c.id===peer.id).name;
+      reviewSheet({owner:book,peer},'Open your conversation?',
+        '<p class="break">This card matches your saved contact <bdi>'+esc(name)+'</bdi>.</p>'+
+        '<div class="pair-code">'+shortKey(peer.id)+'</div>'+
+        '<p class="sub">Return to the chat or board you last used with them on this device. Opening it won’t start a connection.</p>'+
+        button('open-contact','Open conversation','primary','next')+button('close','Cancel','link'));
+      focusMeeting();
+      return;
+    }
+    reviewSheet({owner:book,peer,code},'Add '+peer.name+'?',describeCard(peer)+'<p>Ask '+esc(peer.name)+' to read the code on their contact card to you. If it matches, save this contact.</p><div class="pair-code">'+shortKey(peer.id)+'</div>'+button('add-card','The codes match','primary','check')+button('close','Cancel','link'));
     return;
   }
   const {type,profile:other}=await readDirect(code);

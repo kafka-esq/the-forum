@@ -92,6 +92,14 @@ card = "CRC2." + B(J([payload, S(payload)]))
 
 The maximum input is 4,096 characters. The contact comparison code is the first 10 decoded bytes of the signing ID, rendered in uppercase hexadecimal and split into five groups of four characters. Compare all five groups with the other person. Underlying storage and signature checks always use the full signing ID. Verify the proof and the outer signature before showing the card for approval. A card contains public identity information. It has no network address, conversation history or expiration time. Pin each other’s cards once. An approved live pairing can also establish a contact.
 
+#### Contact links
+
+**Make a contact link** appends `#join=` and the unchanged `CRC2.` card to the browser’s HTTPS address at `/` or `/index.html`. It omits the query. QR codes and files still carry just the card. Share links privately. They also reveal the site, which the card signature does not authenticate.
+
+For pasted links, accept a canonical HTTPS origin with an optional path of ASCII letters, digits and `-._~/`. Reject credentials, queries, control characters, repeated slashes in the path and `.` or `..` path segments. Verify the card offline without fetching the URL. Opening the link in a browser can load the site, so use a trusted installation.
+
+Ask before saving a new contact. If the full saved profile matches, offer **Open conversation** or cancel. Never replace a saved identity or start a connection from the link.
+
 ### Encrypted message file
 
 ```js
@@ -434,6 +442,8 @@ python3 -B browser-tests/relay-pages.py
 # New Python relay clients need aiohttp, cryptography and libsodium on POSIX.
 python3 -B browser-tests/relay-terminal.py
 python3 -B browser-tests/relay-interop.py
+# These local HTTPS checks use OpenSSL.
+python3 -B browser-tests/contact-link.py
 python3 -B browser-tests/relay-cards.py
 # Linux, with a disposable local certificate from OpenSSL.
 python3 -B browser-tests/relay-https.py

@@ -37,7 +37,7 @@ jobs:
       - name: Build the previous private beta for an offline upgrade
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 78ac48686b3590b047c0fe5e889546954efebaf4 # 2.19.0
+          ref: c1472b55c6a716313b616e35ed7a148d8e6315e7 # 2.19.1
           persist-credentials: false
           path: .previous-beta
       - name: Check an offline upgrade and a complete browser restart
@@ -47,6 +47,7 @@ jobs:
           python -Bu browser-tests/profile-upgrade.py .previous-beta/dist/web dist/web
           python -Bu browser-tests/cold-start.py
           python -Bu browser-tests/welcome-race.py
+          python -Bu browser-tests/names.py
       - name: Exercise the installed website and Python kits on loopback
         run: |
           python -B packaging/build-portable.py
@@ -70,6 +71,7 @@ jobs:
           (cd "$kit" && node --test && python -B -m unittest discover -s interop -p 'test_*.py')
           (cd "$site" && node --test)
           sha256sum Common-Room-Client.html docs/device-check.html
+          python -Bu browser-tests/contact-link.py "$site/web"
           python -Bu browser-tests/relay-cards.py "$site/web" "$kit"
           python -Bu browser-tests/relay-https.py "$kit" "$site"
           python -Bu browser-tests/relay-terminal.py "$kit" "$site"

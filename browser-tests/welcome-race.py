@@ -51,7 +51,7 @@ def check(friend, main, unused, base):
     invited.bring_to_front()
     assert first.counts(main) == [1, 0]
     first.enter(invited, APPROVE)
-    expect(invited.locator('#sheet-title')).to_contain_text('Connected with')
+    expect(invited.locator('#sheet-title')).to_contain_text('Contact saved')
     first.enter(invited, '#sheet [data-act=close]')
     for page in main, invited:
         page.bring_to_front()

@@ -78,7 +78,7 @@ def start(a, b, seen, base):
         assert page.locator('#sheet .pair-code').inner_text() == key
         assert first.counts(page) == [1, 0]
         first.enter(page, '#sheet [data-act=add-card]')
-        expect(page.locator('#sheet-title')).to_contain_text('Connected with')
+        expect(page.locator('#sheet-title')).to_contain_text('Contact saved')
         click(page, 'close', '#sheet')
         expect(page.locator(first.ROOMS)).to_have_count(2)
         assert first.counts(page) == [1, 1]

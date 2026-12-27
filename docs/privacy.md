@@ -1,6 +1,6 @@
 # Who can read what in The Forum?
 
-**2.19.1 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
+**2.20.0 private beta. Use test messages with people you know on a trusted network.** Nobody has independently audited the complete system. The result depends on which kind of conversation you open, which keys you approve and who controls each device.
 
 | Where you write | Who can read the content | What other parties can see |
 | --- | --- | --- |
@@ -23,6 +23,12 @@ In an end-to-end encrypted conversation the intended participants still see the 
 2. Check the audience above the composer. Open conversation details to see how files, relays and group members are involved. Keep local control links, invitations and profile folders private.
 3. Use a trusted device and a dedicated origin for the browser app. A full profile contains keys alongside encrypted records. Anyone controlling it or the code running on that origin may read messages or impersonate you. Desktop group history and optional browser copies of group posts and drafts can be readable on disk. An export of your posts is readable JSON.
 4. Keep [encrypted desktop backups](backup.md) separate from their passphrases. A browser identity has no recovery service. Replacing a device or restoring a snapshot cannot revoke an older copy of its keys.
+
+## Contact links in 2.20
+
+A [contact link](first-conversation.md#share-a-contact-link) is a reusable signed card with the address of an HTTPS installation. It reveals a stable public identity. Anyone who receives it can forward it. The card does not vouch for the site or prove who sent the link. Compare codes directly. Saving a contact grants no group membership.
+
+Opening a link can contact the host. The card sits after `#join=` and the app clears it from the address bar. The site's code, browser history or extensions, clipboard, preview tools and delivery service may still see the link. Pasting into your chosen client checks the card locally without visiting the pasted address. Sharing a plain card by QR or file omits the address. Reopening a matching card offers a choice to view the last shared conversation locally. It starts no new live link. Other tabs may already be connected.
 
 ## Optional live forwarding in 2.16
 

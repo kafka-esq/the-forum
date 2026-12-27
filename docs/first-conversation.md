@@ -1,6 +1,6 @@
 # Plan something together
 
-**The Forum 2.19.1 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
+**The Forum 2.20.0 · Private beta.** Start with one friend on the same private Wi-Fi. You can invite a third person into a new conversation later. Use sample messages. You can make a plan in a chat and keep the details together on a shared board. You can leave and come back without joining again.
 
 <img src="images/first-invite.png" width="330" alt="An invitation from River shows the local profile notice, a nickname field and a choice to review or decline.">
 
@@ -13,6 +13,19 @@
 3. The other person opens the link, or chooses **I have an invitation** and scans, pastes or opens the file. Check who sent it. The name shown is the name they chose. If you were expecting them, enter a nickname, choose **Review invitation** and prepare your reply. **Decline** leaves a new browser without a profile. An invitation includes local connection information. Keep it private.
 4. Send the reply back. The person who started selects **I have their reply** and opens it. Compare all five groups of the code in person or by a trusted call. If any differ, cancel. If they agree, both choose **The codes match**. An invitation expires in 15 minutes.
 5. Try a chat message like “Are you still coming on Thursday?” Open the other conversation marked **Board** and post “Thursday agenda” on the first line. Put the plan below it. The other person can reply under that topic.
+
+## Share a contact link
+
+Already use the same trusted HTTPS site? If your friend is elsewhere, you can exchange cards without having to be online together.
+
+1. Choose **Make a contact link** after entering a nickname. In an existing conversation, look under **More ways**. Send it privately. Anyone who gets the link can see the site, your chosen name and public keys. It contains no messages.
+2. Your friend opens the link in their usual browser, or pastes it into **Use an invitation** in the app they trust. On a first visit they choose a nickname and **Review contact card**. Compare all five groups of your code in person or over a trusted call before they choose **The codes match**.
+3. Ask them to send their own link back and check their code the same way. **Contact saved** means this device knows who to look for. To exchange posts, use **Connect together** on both devices or pass encrypted files. A live connection across different networks needs a route such as [forwarding via your site](meet.md#optional-live-relay).
+4. Keep their link if it helps. Next time you use it on this profile, choose **Open conversation** to return to your last chat or board with them. If it asks to add them again, check the site and browser profile before going any further.
+
+<img src="images/contact-link.png" width="275" alt="The first screen offers Make a contact link between Invite someone and Use an invitation."> <img src="images/contact-return.png" width="275" alt="A matching saved card offers Open conversation or Cancel.">
+
+*The running browser client with fictional names at phone width.* The link is reusable. It cannot admit anyone to a group or recover a lost account. If you prefer to leave the site address out, share a plain contact card by QR code or file.
 
 ## If the connection drops
 

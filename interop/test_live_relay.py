@@ -4,11 +4,11 @@ No browser, HTTP access, operator, external keys or message files.
 """
 import asyncio
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from live import Session, exchange_cards, review_card
 from live_relay import Exchange, Refuse, Relay, site_origin, unpack
-from mail import wire
+from mail import encode, wire
 from pocket import signed_code
 from direct_wire import comparison
 from test_live_store import attach, temporary
@@ -30,6 +30,86 @@ class Slots:
         response = asyncio.get_running_loop().create_future()
         self.waiting[slot] = row, response
         return await response
+
+
+class ContactLinks(unittest.TestCase):
+    def setUp(self):
+        self.ash, self.mira = temporary('Ash'), temporary('Mira')
+        self.card = signed_code(b'CRC2.', self.mira.owner, self.mira.signer).decode()
+        self.link = 'https://forum.example/club/#join=' + self.card
+        self.ash.commit = Mock()
+        for name in ('socket.getaddrinfo', 'socket.socket', 'live_relay.Relay.start', 'live.launch'):
+            blocked = patch(name, side_effect=AssertionError('Unexpected network or browser use'))
+            call = blocked.start()
+            self.addCleanup(blocked.stop)
+            self.addCleanup(call.assert_not_called)
+
+    def exchange(self, *answers):
+        with patch('builtins.input', side_effect=answers), patch('builtins.print'):
+            return exchange_cards(self.ash)
+
+    def test_code_and_https_links_review_the_same_profile(self):
+        for prefix in ('', 'https://forum.example/#join=', 'https://forum.example/index.html#join=',
+                       'https://forum.example:8443/club/quiet-hours#join=', 'https://[::1]/club/#join='):
+            with self.subTest(prefix=prefix):
+                contact, profile = review_card(self.ash, prefix + self.card)
+                self.assertEqual(contact.peer, self.mira.owner)
+                self.assertEqual(profile, self.mira.profile)
+        self.assertFalse(self.ash.people)
+        self.ash.commit.assert_not_called()
+
+    def test_explicit_comparison_then_reopen_or_decline_without_replacing(self):
+        for answer in ('', 'wrong'):
+            with self.assertRaises(Refuse):
+                self.exchange(self.link, answer)
+        self.ash.commit.assert_not_called()
+        saved = self.exchange(self.link, comparison(self.mira.owner[1]))
+        for text in (self.card, self.link):
+            with self.assertRaises(Refuse):
+                review_card(self.ash, text)
+            self.assertIsNone(self.exchange(text, ''))
+            self.assertIsNone(self.exchange(text, 'opne'))
+            self.assertIs(self.exchange(text, 'open'), saved)
+        self.assertEqual(self.ash.people, {self.mira.owner[1]: saved})
+        self.ash.commit.assert_called_once()
+
+    def test_signed_change_to_known_profile_cannot_open_saved_conversation(self):
+        saved = attach(self.ash, self.mira)
+        renamed = list(self.mira.owner)
+        renamed[2] = 'Changed name'
+        rekeyed = list(self.mira.owner)
+        rekeyed[3] = temporary('Other').owner[3]
+        rekeyed[4] = encode(self.mira.signer.sign(wire(['common-room.box.v1', rekeyed[1], rekeyed[3]])))
+        for profile in renamed, rekeyed:
+            changed = signed_code(b'CRC2.', profile, self.mira.signer).decode()
+            with self.assertRaises(Refuse):
+                self.exchange('https://forum.example/#join=' + changed)
+        self.assertIs(self.ash.people[self.mira.owner[1]], saved)
+        self.assertEqual(saved.peer, self.mira.owner)
+        self.ash.commit.assert_called_once()
+
+    def test_malformed_links_controls_and_wrong_signature(self):
+        from cryptography.exceptions import InvalidSignature
+        for prefix in ('http://forum.example/', 'https://user@forum.example/', 'https://forum.example/?a=1',
+                       'https:///forum.example/', 'https://forum.example/#other', 'https://forum.example/#join=',
+                       'https://forum.example/../', 'https://forum.example/club//', 'https://forum.example/\t',
+                       'https://forum.example\\',
+                       'https://forum.example/ bad/', 'https://forum.example/\x1b', 'text https://forum.example/'):
+            with self.subTest(prefix=prefix), self.assertRaises(Refuse):
+                self.exchange(prefix + '#join=' + self.card)
+        for text in (self.link + '\r', '\t' + self.card, self.link + '#', self.link + '&extra=1',
+                     self.link.replace('CRC2.', 'CR2.'), self.link.replace('#join=', '#JOIN=')):
+            with self.assertRaises(Refuse):
+                self.exchange(text)
+        changed = list(self.mira.owner)
+        changed[2] = 'Mira\x1b'
+        with self.assertRaises(Refuse):
+            self.exchange('https://forum.example/#join=' + signed_code(b'CRC2.', changed, self.mira.signer).decode())
+        wrong = signed_code(b'CRC2.', self.mira.owner, self.ash.signer).decode()
+        with self.assertRaises(InvalidSignature):
+            self.exchange('https://forum.example/#join=' + wrong)
+        self.ash.commit.assert_not_called()
+        self.assertFalse(self.ash.people)
 
 
 class RelayChecks(unittest.IsolatedAsyncioTestCase):

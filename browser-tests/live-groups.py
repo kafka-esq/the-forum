@@ -38,7 +38,7 @@ def cards(web, store):
     expect(web.locator('#sheet [data-act=add-card]')).to_be_visible()
     assert web.locator('#sheet .pair-code').inner_text() == live.comparison(store.owner[1])
     first.enter(web, '#sheet [data-act=add-card]')
-    expect(web.locator('#sheet-title')).to_contain_text('Connected with')
+    expect(web.locator('#sheet-title')).to_contain_text('Contact saved')
     click(web, 'close', '#sheet')
     store.attach(contact, profile)
     assert trial.cold.public_ids(web) == [contact.other, store.owner[1]]

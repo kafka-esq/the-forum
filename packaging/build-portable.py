@@ -142,6 +142,7 @@ https://github.com/kafka-esq/the-forum
     kit_files = BOARD | {
         "docs/first-conversation.md", "docs/images/first-invite.png", "docs/images/profile-restore.png", "docs/images/connect-together.png",
         "docs/images/group-board.png", "docs/images/group-connect.png", "docs/images/one-post.png",
+        "docs/images/contact-link.png", "docs/images/contact-return.png",
         "docs/board-protocol.md", "docs/reader.md", "docs/personal-controls.md",
         "docs/website-boards.md", "docs/images/website-boards.png", "docs/device-check.html",
         "src/follow.mjs", "test/follow.test.mjs",

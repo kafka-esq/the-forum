@@ -142,13 +142,21 @@ async function dispatch(action,key,review){
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
     }
     case 'exchange':return exchange();
-    case 'card':{
-      const code=await book.makeCard();
-      return sheet('My contact card','<p>Sharing as <b>'+esc(profile.name)+'</b>. Send this name and public keys privately. Ask the other person to compare the code below, then send you their card.</p><div class="pair-code">'+shortKey(profile.id)+'</div>'+shareBlock(code,'card')+button('receive','Open their card','link','arrive'));
-    }
+    case 'card':return myCard(false);
+    case 'card-link':return myCard(true);
+    case 'open-contact':return openContact(review);
     case 'add-card':{
-      const c=await book.add(review.peer);showBook();showThread(book.room(c.id,'chat').id);
-      sheet('Connected with '+person(c.id),'<p>They’ll need your card too. '+(relayAvailable()?'Once you both have cards, open the chat and choose <b>Connect together</b>. You can talk via this site or exchange encrypted files.':'After that, share an encrypted update whenever you want to send your messages.')+'</p>'+button('card','Share my card','primary','share')+button('close','Done','link'));return;
+      const valid=()=>review&&review.owner===book&&mode==='web'&&dialog.open&&
+        reviews.get(dialog.querySelector('[data-act=add-card]'))===review;
+      if(!valid())return;
+      const c=await book.add(review.peer);
+      if(!valid())return;
+      showBook();showThread(book.room(c.id,'chat').id);
+      sheet('Contact saved','<p class="break"><bdi>'+esc(person(c.id))+'</bdi> is saved on this device. Make sure they have your card too.</p>'+
+        '<p class="sub">To sync, both choose <b>Connect together</b> in the chat. At different times, exchange encrypted files.</p>'+
+        (offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
+        button('card','Share my card',offersCardLink()?'secondary':'primary','share')+button('close','Done','link'));
+      focusMeeting();return;
     }
     case 'pack':{
       let code;

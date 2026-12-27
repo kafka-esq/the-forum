@@ -7,6 +7,8 @@ function moreWays(){
   sheet('More ways to connect','<p class="break">With '+esc(person(id))+' on the same Wi-Fi, one of you can send an invitation.</p>'+
     button('reconnect','Send an invitation','secondary','share')+
     button('receive','Open an invitation','secondary','arrive')+
+    (offersCardLink()?'<p>Help them find this conversation again on their device.</p>'+
+      button('card-link','Make a contact link','secondary','share'):'')+
     '<p class="break">At different times or without Wi-Fi, pass a file privately. Each file updates one device.</p>'+
     button('pack','Send encrypted file','secondary','lock',id)+button('receive','Open their file','secondary','folder'));
 }
