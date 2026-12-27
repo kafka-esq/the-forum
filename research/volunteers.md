@@ -79,6 +79,12 @@ You and your friend may see different offers. On your existing call, one person 
 2. If the number is missing, choose **Clear** and try another. **Show new offers** updates the list when someone has made a new offer. A replacement cannot take over an earlier choice.
 3. Open the row and compare the helper’s contact code and type of help with your friend. The same display name can refer to different people. Only continue if the helper intended to help both of you. Choose **Connect via** that person when you’re ready for the helper to see your request.
 
+| Before looking up the number | After entering 052 000 |
+| --- | --- |
+| <img src="../docs/images/offer-list.png" width="275" alt="Ash sees River and Jo, two possible helpers. The orange outline shows keyboard focus on the dialog heading."> | <img src="../docs/images/offer-lookup.png" width="275" alt="The digits 052 000 leave River’s offer visible. Clear returns to the list. No offer has been accepted."> |
+
+*Two screenshots from the browser trial with fictional contacts. The example number belonged to a temporary offer and has expired.*
+
 If there is no common offer, ask a mutual contact to volunteer or use another way to exchange posts. There is no automatic handoff to a different helper.
 
 The app puts common offers in the same relative order on both devices. It does this locally, even when offers arrive in a different order. The first row has no special standing. Browsing sends no requests for a connection. The app cannot tell who else saw the offer or whether a friend is online.

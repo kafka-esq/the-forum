@@ -111,6 +111,20 @@ def unequal(river, ash, mira, jo, room):
         ash.keyboard.type(digits if retry else digits.replace(' ', ''))
         field.press('Enter')
         expect(visible).to_have_count(matches)
+        # A fitting page can still hide the first digits inside the field
+        # when the Clear button appears. Measure the full number with a space.
+        if retry:
+            for size in (150, 200, 240):
+                ash.evaluate("n => document.documentElement.style.fontSize = n + '%'", size)
+                fits(ash)
+                widths = field.evaluate("el => [el.clientWidth, el.scrollWidth, el.scrollLeft]")
+                assert widths[0] > 0 and widths[1] <= widths[0] + 1 and abs(widths[2]) <= 1, (size, widths)
+            first.enter(ash, '#offer-clear')
+            expect(field).to_be_focused()
+            expect(visible).to_have_count(2)
+            ash.evaluate("document.documentElement.style.removeProperty('font-size')")
+            field.fill(digits)
+            expect(visible).to_have_count(matches)
         expect(ash.locator(USE)).to_have_count(0)
         fits(ash)
         visible.filter(has_text='River').press('Enter')

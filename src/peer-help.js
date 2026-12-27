@@ -70,7 +70,7 @@ function helperList(target){
   if(offers.length===1)return helperChoice(offers[0],target);
   sheet('Choose a helper','<p>Compare offers with '+groupName(person(target))+'. If one of you has a shorter list, start with a number from that list.</p>'+
     '<div class="stack tight"><label for="offer-number">Find an offer by number</label>'+
-    '<div class="row"><input id="offer-number" class="fill" dir="ltr" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="help-choices" placeholder="123 456">'+
+    '<div class="row offer-filter"><input id="offer-number" class="fill" dir="ltr" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="help-choices" placeholder="123 456">'+
     '<button type="button" id="offer-clear" class="link" hidden>Clear</button></div>'+
     '<p id="help-choices" class="sub" role="status">Choose the same helper and offer number. Checking a number stays on this device.</p></div>'+
     offers.map(offerRow).join('')+refreshOffers+button('close','Cancel','link'));
