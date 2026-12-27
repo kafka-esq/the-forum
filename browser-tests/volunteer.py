@@ -1,4 +1,4 @@
-"""Research only. Three or four Chromium processes on one computer.
+"""Research only. Three to five Chromium processes on one computer.
 
 Run CHROMIUM=/path/to/chromium python3 -Bu browser-tests/volunteer.py from
 a checkout with the locked dependencies and Playwright installed. Only local
@@ -22,7 +22,7 @@ from direct import launch_options, loopback_fixture
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = 'http://127.0.0.1'
 MODULES = ('src/meet.mjs','src/core.mjs', 'src/site-link.mjs', 'research/volunteer.mjs',
-           'research/volunteer-frames.mjs','research/helper-links.mjs','research/paired-helpers.mjs')
+           'research/volunteer-frames.mjs','research/helper-links.mjs','research/paired-helpers.mjs','research/pair-window.mjs')
 
 # Each process creates and keeps its own private signing and box keys.
 BOOT = r"""
@@ -41,7 +41,7 @@ async name => {
   const check = ok => { if (!ok) throw Error('Unconfirmed connection'); };
   const legs = [], audit = [], received = [];
   let gate, inner, room, paired, pathTaken;
-  async function prepare(role) {
+  async function prepare([role,discovery]) {
     const {pairedHelper,pairedCaller} = await import('/research/paired-helpers.mjs');
     const handles = legs.map((leg,n) => {
       const {remote,status} = leg.link.info();
@@ -52,8 +52,9 @@ async name => {
           return leg.link.send(frame);
         }});
     });
+    const choices=discovery ? {contacts:handles.filter((_,n)=>n!==1)} : {contact:handles[0]};
     paired = role==='caller' ? pairedCaller(handles[0]) :
-      pairedHelper({contact:handles[0],bridge:handles[1],role});
+      pairedHelper({...choices,bridge:handles[1],role});
   }
   // Test decisions stand in for people comparing the full binding and opting
   // in at both ends. No data frames before local approval AND remote READY.
@@ -222,7 +223,7 @@ def local_addresses():
     return allowed
 
 
-def check(pw, same_host=False, introduce=False, paired=False):
+def check(pw, same_host=False, introduce=False, paired=False, discovery=False):
     allowed = local_addresses() if same_host else ['127.0.0.1']
     options = list(launch_options)
     if same_host:
@@ -244,6 +245,9 @@ def check(pw, same_host=False, introduce=False, paired=False):
     with ExitStack() as stack:
         pages, cards = [], []
         names = ('Ash Sample', 'Mira Sample', 'River', 'Jo') if paired else ('River', 'Robin', 'Volunteer')
+        if discovery:
+            assert paired and not introduce
+            names += ('Kiran Sample',)
         for name in names:
             browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=options)
             stack.callback(browser.close)
@@ -260,6 +264,9 @@ def check(pw, same_host=False, introduce=False, paired=False):
             pages.append(page)
         a,b,host = pages[:3]
         connections = [(0,0,2,0),(1,0,3,0),(2,1,3,1)] if paired else [(0,0,2,0),(1,0,2,1)]
+        if discovery:
+            # Kiran, the nonwinner, is Jo's first contact. Mira is the last.
+            connections = [(0,0,2,0),(4,0,3,0),(2,1,3,1),(1,0,3,2)]
         for x,i,y,j in connections:
             left, right = pages[x], pages[y]
             left.evaluate('([n,h])=>trial.makeLeg(n,h)',[i,None if paired else False])
@@ -282,26 +289,55 @@ def check(pw, same_host=False, introduce=False, paired=False):
                 page.wait_for_function('n=>trial.legs[n].grant.ready()',arg=n)
         if paired:
             other = pages[3]
-            for page, role in zip(pages, ('caller','caller','match','pass')):
-                page.evaluate('s=>trial.prepare(s)',role)
+            callers = (a,b,pages[4]) if discovery else (a,b)
+            for page, role in zip(pages, ('caller','caller','match','pass','caller')):
+                page.evaluate('s=>trial.prepare(s)',[role,discovery])
             host.evaluate('trial.paired.offer()')
             other.wait_for_function('!!trial.paired.review()')
-            for end in a,b:
+            for end in callers:
                 assert end.evaluate('!trial.paired.review() && !trial.audit.length')
             other.evaluate('trial.paired.approve(trial.paired.review())')
-            for end in a,b:
+            kind = 'TWOWINDOW' if discovery else 'TWOFFER'
+            for end in callers:
                 end.wait_for_function('!!trial.paired.review()')
-                assert end.evaluate('trial.audit.length===1 && trial.audit[0].frame.type==="TWOFFER"')
-            print('PASS four Chromium processes, exactly three signed WebRTC links and separate volunteer decisions')
+                assert end.evaluate('kind=>trial.audit.length===1 && trial.audit[0].frame.type===kind',kind)
+            if discovery:
+                print('PASS five Chromium processes, four private links, volunteers offered help without naming the pair')
+            else:
+                print('PASS four Chromium processes, exactly three signed WebRTC links and separate volunteer decisions')
         else:
             host.evaluate('x=>trial.hostStart(x)',introduce)
             print('PASS two signed same-host WebRTC legs, matching bindings and mutual approvals')
         room = urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
         clock = a.evaluate('Date.now()')
+        if discovery:
+            kiran = pages[4]
+            # A genuine third caller has Ash's signed card and a different local conversation.
+            own_room = urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
+            kiran.evaluate('p=>trial.start(p)',dict(profile=cards[0],scope=own_room,clock=clock,introduce=False))
+            host.wait_for_function("""trial.audit.some(r=>r.n===1 && !r.out && r.frame.type==='TWOSEEK')""")
         for i,end in enumerate((a,b)):
+            if discovery and i==1:
+                host.wait_for_function("""trial.audit.some(r=>r.n===0 && !r.out && r.frame.type==='TWOSEEK')""")
+                assert host.evaluate("""() => {
+                    const searches=trial.audit.filter(r=>r.frame.type==='TWOSEEK');
+                    return searches.length===2 && searches[0].frame.slot!==searches[1].frame.slot;
+                }""")
+                for page in pages:
+                    assert page.evaluate("""trial.audit.every(r=>!['TWO1','TWOMATCH'].includes(r.frame.type))
+                        && (!trial.inner || !trial.inner.link.info().binding) && !trial.received.length""")
+                print('PASS unrelated caller asked first, no encrypted hello or message before a mutual request')
             end.evaluate('p=>trial.start(p)',dict(profile=cards[1-i],scope=room,clock=clock,introduce=introduce,allowed=allowed))
         for end in a,b:
             end.wait_for_function("trial.inner.link.info().status==='connected'")
+        if discovery:
+            kiran.wait_for_function('trial.stopped()')
+            assert kiran.evaluate("""!trial.inner.link.info().binding && !trial.inner.grant.ready() &&
+                !trial.received.length && trial.audit.map(r=>r.frame.type).join() === 'TWOWINDOW,TWOSEEK,TWOSTOP'""")
+            assert not kiran.evaluate("trial.post({text:'Unmatched'})")
+            assert other.evaluate("""trial.audit.every(r=>r.n!==0 || r.frame.type!=='TWO1') &&
+                trial.audit.some(r=>r.n===2 && r.out && r.frame.type==='TWOMATCH')""")
+            print('PASS only the reciprocal pair reached comparison, the first requester left with no delivery')
         binding = a.evaluate('trial.inner.link.info().binding')
         assert binding and b.evaluate('b=>trial.inner.link.info().binding===b',binding)
         if introduce:
@@ -356,7 +392,16 @@ def check(pw, same_host=False, introduce=False, paired=False):
                 for r in audit:
                     frame = r['frame']
                     if frame['type'] != 'TWO1':
-                        assert set(frame) <= {'type','lease','period'}
+                        expected = {'type','lease'}
+                        if frame['type'] in ('TWOFIND','TWOWINDOW','TWOASK','TWOFFER'):
+                            expected.add('period')
+                        elif frame['type'] in ('TWOSEEK','TWOPICK','TWOPICKED','TWOCOMMIT','TWODROP'):
+                            expected.add('slot')
+                        else:
+                            assert frame['type'] in ('TWOMATCH','TWOSTOP','TWOLIVE','TWOYES')
+                        assert set(frame)==expected
+                        for card in cards[:2]+cards[4:]:
+                            assert not set(card.values()).intersection(frame.values())
                         continue
                     assert set(frame)=={'type','lease','i','last','n','data'}
                     k = r['n'],r['out'],frame['n']
@@ -372,10 +417,10 @@ def check(pw, same_host=False, introduce=False, paired=False):
                     if data:
                         raw = urlsafe_b64decode(data+'===')
                         for value in (note,reply,room,binding,first,second,*bulk,
-                                      *(v for card in cards[:2] for v in card.values())):
+                                      *(v for card in cards[:2]+cards[4:] for v in card.values())):
                             assert value not in packet and value.encode() not in raw
             print('PASS two helpers, 22 signed posts including a reply and split batch, no sample content in either trace')
-            other.evaluate('trial.paired.stop()')
+            (host if discovery else other).evaluate('trial.paired.stop()')
             for helper in host,other:
                 helper.wait_for_function("trial.info().phase==='closed' && trial.info().waiting===0")
             for end in a,b:
@@ -387,7 +432,11 @@ def check(pw, same_host=False, introduce=False, paired=False):
             for page in pages:
                 page.wait_for_function('trial.legs.every(l=>l.tested)')
             assert not blocked and not errors
-            print('PASS second volunteer stop reached both callers and all three private links still worked both ways')
+            if discovery:
+                assert kiran.evaluate('!trial.received.length && !trial.inner.grant.ready()')
+                print('PASS first volunteer stopped, four original private links survived, unmatched caller remained separate')
+            else:
+                print('PASS second volunteer stop reached both callers and all three private links still worked both ways')
             return
         rows = host.evaluate('trial.audit')
         assert any(len(r['data'])>44000 for r in rows)
@@ -421,6 +470,7 @@ if __name__ == '__main__':
             check(playwright, same_host=bool(sys.argv[1:]), introduce=True)
             check(playwright, same_host=bool(sys.argv[1:]))
             check(playwright, same_host=bool(sys.argv[1:]), paired=True)
+            check(playwright, same_host=bool(sys.argv[1:]), paired=True, discovery=True)
     except Exception as exc:
         # Never echo Playwright arguments, a card, a binding or a signed description.
         tb = exc.__traceback__

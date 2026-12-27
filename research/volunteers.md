@@ -90,7 +90,7 @@ For the compatibility check, put the `research/` directory from [the previous tr
 
 ## When there is no common helper
 
-A [separate four-person experiment](paired-helpers.md) tests two willing volunteers who already know each other. Each friend has an existing link to one of them. It needs three private connections and independent decisions. It cannot discover strangers or use another person’s device without their involvement. The ordinary browser controls still support only a single volunteer.
+A [separate experiment](paired-helpers.md) tests two willing volunteers who already know each other. Each friend has an existing link to one of them. The helpers can choose a specific pair or [let their contacts find each other](paired-helpers.md#finding-a-pair-without-exchanging-the-lists) without exchanging lists. It cannot discover strangers or use another person’s device without their involvement. The ordinary browser controls still support only a single volunteer.
 
 ## Three different jobs
 

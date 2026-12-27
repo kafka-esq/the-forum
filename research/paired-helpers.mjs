@@ -1,8 +1,9 @@
-// Four-party lab only. End — matcher — forwarder — end. No lookup,
+// Research only. End — matcher — forwarder — end. No public lookup,
 // chaining of offers, directory, automatic dialing or fallback.
 // A trusted local client supplies its already approved, ordered, direct
 // channels. The lab permits one trial per handle, even after a refusal.
 import {relayDecode} from '../src/core.mjs';
+import {pairWindow} from './pair-window.mjs';
 import {helperLinks} from './helper-links.mjs';
 import {openVolunteer} from './volunteer.mjs';
 import {volunteerFrames} from './volunteer-frames.mjs';
@@ -47,9 +48,10 @@ function packet(data) {
 export function pairedCaller(parent) {
   claim(parent);
   const client = helperLinks();
-  let lease, ended = false;
-  const link = Object.freeze({...parent, timed:true, matching:false, send(frame) {
+  let lease, finding=false, ended = false;
+  const link = Object.freeze({...parent, timed:true, matching:true, send(frame) {
     if (ended || frame.lease!==lease) return false;
+    if (finding && frame.type==='HELPSEEK') return write(parent,{type:'TWOSEEK',lease,slot:frame.slot});
     if (frame.type==='HELP1') return write(parent, {...frame,type:'TWO1'});
     if (frame.type==='HELPCANCEL' || frame.type==='HELPSTOP') {
       stop();
@@ -72,12 +74,15 @@ export function pairedCaller(parent) {
     if (source!==parent || !matches(frame)) return false;
     if (ended) return true;
     if (!lease) {
-      if (frame.type!=='TWOFFER' || !exact(frame,'type','lease','period') ||
+      if ((frame.type!=='TWOFFER' && frame.type!=='TWOWINDOW') || !exact(frame,'type','lease','period') ||
           !label(frame.lease) || !fresh(frame.period)) return true;
       lease = frame.lease;
-      client.receive(link,{...frame,type:'HELPOFFER',sequence:1,mode:'carry'});
+      finding=frame.type==='TWOWINDOW';
+      client.receive(link,{...frame,type:finding?'HELPWINDOW':'HELPOFFER',sequence:1,mode:'carry'});
     } else if (frame.lease===lease) {
       if (frame.type==='TWOSTOP') finish(false);
+      else if (finding && frame.type==='TWOMATCH' && exact(frame,'type','lease'))
+        client.receive(link,{type:'HELPMATCH',lease});
       else if (frame.type==='TWO1') client.receive(link,{...frame,type:'HELP1'});
       else stop();
     }
@@ -86,21 +91,35 @@ export function pairedCaller(parent) {
   function accept(review) {
     const path = client.use(review);
     // Separate exchange context. The .invalid label is never contacted.
-    return Object.freeze({...path,origin:'https://two-'+lease+'.invalid'});
+    return Object.freeze({...path,origin:(finding?'https://two-match-':'https://two-')+lease+'.invalid'});
   }
   return Object.freeze({receive, review:()=>client.offers()[0], accept, stop});
 }
 
-export function pairedHelper({contact, bridge, role}) {
+export function pairedHelper({contact, contacts, bridge, role}) {
   check(role==='match' || role==='pass');
-  claim(contact,bridge);
-  const matcher = role==='match', links = [contact,bridge];
+  const matcher=role==='match', finding=contacts!==undefined;
+  if (finding) check(contact===undefined && Array.isArray(contacts) && contacts.length>=1 && contacts.length<=4);
+  const candidates=Object.freeze(finding?[...contacts]:[contact]);
+  let links=[...candidates,bridge];
+  claim(...links);
   const life = new AbortController(), codecs = new Map(), waiting = new Map();
-  const counters = new Map([[contact,0],[bridge,0]]);
-  let phase='idle', lease, started, review, expires, timer, gate, firstSide;
+  const counters = new Map(), listeners = new Map();
+  let phase='idle', lease, started, review, expires, timer, gate, firstSide, search, slotChosen;
   let bytes=0, requests=0, offered=false;
   const lost = () => stop();
-  for (const link of links) link.signal.addEventListener('abort',lost,{once:true});
+  for (const link of links) {
+    const abort=()=>{
+      if (phase==='search' && link!==bridge) search.remove(link,false);
+      else stop(link);
+    };
+    listeners.set(link,abort);
+    link.signal.addEventListener('abort',abort,{once:true});
+  }
+  function detach(link) {
+    link.signal.removeEventListener('abort',listeners.get(link));
+    listeners.delete(link);
+  }
   function begin() {
     const wall=Date.now()+300000, mono=performance.now()+300000;
     expires = () => Date.now()>=wall || performance.now()>=mono;
@@ -111,16 +130,18 @@ export function pairedHelper({contact, bridge, role}) {
     phase='closed';
     review=undefined;
     clearTimeout(timer);
+    search?.clear();
     gate?.close();
     for (const pending of waiting.values()) clearTimeout(pending.timer);
     waiting.clear();
     life.abort();
     for (const link of links) {
-      link.signal.removeEventListener('abort',lost);
+      detach(link);
       if (link!==skip && lease && (link===bridge || offered)) write(link,{type:'TWOSTOP',lease});
     }
   }
   function live() {
+    search?.refresh();
     if (expires?.() || gate?.info().closed ||
         [...waiting.values()].some(w=>w.expired()) || links.some(l=>l.signal.aborted)) stop();
     return phase!=='closed';
@@ -135,7 +156,7 @@ export function pairedHelper({contact, bridge, role}) {
     started=period();
     begin();
     phase='asking';
-    check(send(bridge,'TWOASK',{period:started}));
+    check(send(bridge,finding?'TWOFIND':'TWOASK',{period:started}));
   }
   function approve(item) {
     check(!matcher && phase==='review' && item===review && live() && fresh(started));
@@ -177,7 +198,7 @@ export function pairedHelper({contact, bridge, role}) {
     check(typeof slot==='string' && slot.length===43 && (side===0 || side===1));
     relayDecode(slot,32);
     packet(data);
-    if (key===1) check(data.length===96);
+    if (key===1) check(data.length===96 && (!finding || slot===slotChosen));
     // The wire sides refer to the two callers. Bind each incoming channel
     // once, and require the other channel to use the opposite side.
     const direction = link===contact ? side : 1-side;
@@ -199,33 +220,66 @@ export function pairedHelper({contact, bridge, role}) {
   }
   function activate() {
     check(fresh(started));
+    if (finding) {
+      search=pairWindow({matcher,bridge,candidates,lease,stop:lost,
+        write:(link,frame)=>write(link,frame),
+        retire(link) {
+          links=links.filter(item=>item!==link);
+          detach(link);
+        },
+        select(link,slot) {
+          contact=link;
+          slotChosen=slot;
+          search=undefined;
+          connect();
+        }});
+      phase='search';
+      if (matcher && !send(bridge,'TWOLIVE')) return;
+      offered=true;
+      for (const link of candidates) {
+        if (phase==='search' && links.includes(link)) send(link,'TWOWINDOW',{period:started});
+      }
+      return;
+    }
+    connect();
+  }
+  function connect() {
+    check(fresh(started) && links.length===2 && links.includes(contact) && links.includes(bridge));
+    for (const link of links) counters.set(link,0);
     if (matcher) gate=openVolunteer({approved:true,links});
     for (const link of links) codecs.set(link,volunteerFrames({
       signal:life.signal,stop:lost,deliver:msg=>deliver(link,msg),
       send:frame=>send(link,'TWO1',frame)
     }));
     phase='active';
-    if (matcher && !send(bridge,'TWOLIVE')) return;
-    offered=true;
-    send(contact,'TWOFFER',{period:started});
+    if (finding) {
+      if (matcher && !send(bridge,'TWOCOMMIT',{slot:slotChosen})) return;
+      send(contact,'TWOMATCH');
+    } else {
+      if (matcher && !send(bridge,'TWOLIVE')) return;
+      offered=true;
+      send(contact,'TWOFFER',{period:started});
+    }
   }
   function receive(source,frame) {
-    if (!links.includes(source) || !matches(frame)) return false;
-    if (!live()) return true;
+    if ((!candidates.includes(source) && source!==bridge) || !matches(frame)) return false;
+    if (!links.includes(source)) return true;
+    if (!live() || !links.includes(source)) return true;
     if (phase==='idle') {
-      if (!matcher && source===bridge && frame.type==='TWOASK' &&
+      if (!matcher && source===bridge && frame.type===(finding?'TWOFIND':'TWOASK') &&
           exact(frame,'type','lease','period') && label(frame.lease) && fresh(frame.period)) {
         lease=frame.lease;
         started=frame.period;
         begin();
         phase='review';
-        review=Object.freeze({contact,bridge});
+        review=Object.freeze(finding?{contacts:candidates,bridge}:{contact,bridge});
       }
       return true;
     }
     if (frame.lease!==lease || (source===contact && !offered)) return true;
     try {
-      if (frame.type==='TWOSTOP') stop(source);
+      if (phase==='search' && (source!==bridge || frame.type!=='TWOSTOP')) search.receive(source,frame);
+      else if (frame.type==='TWOSTOP') stop(source);
       else if (source===bridge && exact(frame,'type','lease') &&
         ((phase==='asking' && frame.type==='TWOYES') ||
          (phase==='accepted' && frame.type==='TWOLIVE'))) activate();
