@@ -2,7 +2,17 @@
 
 Ash can reach River on a local network. Mira can reach River through a site. Ash and Mira cannot reach one another directly. River can offer to carry their conversation.
 
-**Browser experiment on the trial/peer-help branch.** This is a private test using fictional names and sample messages. The regular 2.22.2 downloads, the desktop peer and the Python terminal do not provide this option. Use a separate browser profile for each test person. Keep this version away from real conversations.
+**Browser experiment on the trial/peer-help branch.** This is a private test using fictional names and sample messages. The regular 2.22.3 downloads, the desktop peer and the Python terminal do not provide this option. Use a separate browser profile for each test person. Keep this version away from real conversations.
+
+## Start as the helper
+
+Open **+ → Help two people connect**. The first screen counts the private connections you can use in this tab. A saved card lets you open the right chat. Connecting takes an additional choice and approval by both people.
+
+- For someone nearby, choose **Invite someone nearby** or **Open an invitation or card**. Leave the tab open after checking your codes.
+- For a saved contact, open their chat from the list. Both choose **Connect together**. If you’re on different networks, you can use **Connect via this site** when your trusted site offers forwarding.
+- Return to **+ → Help two people connect** after each connection. A reconnecting chat, a group link, an older client or another volunteer’s temporary route cannot count toward the two.
+
+Your friends still need to exchange and verify each other’s cards. You decide whether to offer help. Looking at the list or opening a chat makes no offer.
 
 ## Try it
 
@@ -81,6 +91,7 @@ node research/discovery-load.mjs
 # Both checks need the Python dependencies in interop/live.md.
 node research/match-client.mjs
 node research/match-client.mjs --named
+python3 -Bu browser-tests/helper-setup.py
 python3 -Bu browser-tests/peer-help.py
 python3 -Bu browser-tests/helper-return.py
 python3 -Bu browser-tests/helper-wake.py

@@ -27,6 +27,8 @@ jobs:
           python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
           python -m playwright install chromium
           python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
+      - name: Exchange a first encrypted reply with no live connection
+        run: python -Bu browser-tests/first-reply.py
       - name: Exercise a volunteer introduction and a relayed conversation on this runner
         run: python -Bu browser-tests/volunteer.py --same-host
       - name: Verify Python and JavaScript clients
@@ -41,7 +43,7 @@ jobs:
       - name: Build the previous private beta for an offline upgrade
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 45b728f5c15a0bcbd6c05efdca9412563d0bcd67 # 2.22.1
+          ref: c63f6072e48eb0c074d36f027355988ab9cde961 # 2.22.3
           persist-credentials: false
           path: .previous-beta
       - name: Check an offline upgrade and a complete browser restart

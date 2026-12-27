@@ -94,6 +94,12 @@ if (kind === 'protocol') {
     ok(client.includes(target(file).trim()), 'Missing browser notice for ' + file);
   }
   if (kind === 'linux') {
+    for (const guide of ['rights', 'review', 'precedents']) {
+      const content = target('docs/' + guide + '.md');
+      for (const [, file] of content.matchAll(/\]\(\.\.\/([^#)]+)/g)) {
+        ok(checked.has(file), 'Missing offline target in ' + guide + ': ' + file);
+      }
+    }
     copy('NODE-LICENSE.txt', readFileSync(resolve(process.execPath, '../../LICENSE'), 'utf8'));
   }
 }

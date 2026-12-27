@@ -2950,8 +2950,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script><script type="module">const DESKTOP = true;
-const SOURCE_VERSION = "2.22.2";
-/* Source code and licences for The Forum 2.22.2
+const SOURCE_VERSION = "2.22.3";
+/* Source code and licences for The Forum 2.22.3
 https://github.com/kafka-esq/the-forum/tree/trial/peer-help
 
 The Forum software licences
@@ -5103,6 +5103,7 @@ function paint(focus=false){
   if(!DESKTOP&&mode==='web'&&(teamHost||helpers.hosting()))ribbon+=button('helper-open','Helping · Manage','','people');
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
+  if(mode==='web'&&!DESKTOP&&dialog.open)refreshHelperSetup();
   // Never let keystrokes continue into a different conversation after
   // navigation or removal of a room. A fresh selection is required.
   const composer=$('composer');
@@ -6245,23 +6246,37 @@ function shareBlock(code,title,asLink=false){
     button('download',ticket?'Save as a file · '+ticket:'Save as a file',useFile?'secondary':'link','folder')+
     '<span id="share-status" class="sub" role="status" hidden></span><details id="manual"><summary>Show '+(asLink?'contact link':esc(title)+' text')+'</summary><textarea class="code" rows="4" id="outgoing" data-ticket="'+ticket+'" data-share-name="'+esc(title)+'" aria-label="Share text" readonly>'+esc(transfer)+'</textarea></details></div>';
 }
-async function myCard(asLink){
-  if(mode!=='web'||!profile||asLink&&!offersCardLink())return;
+// Keep a way back to the same conversation without putting its identity
+// in a contact card. The device never sends the card automatically.
+function bindWriter(peer){
+  if(mode!=='web'||current()?.peer!==peer)return;
+  const state={owner:book,peer,room:here};
+  for(const el of dialog.querySelectorAll('[data-act=card],[data-act=card-link],[data-act=write-first]'))
+    reviews.set(el,state);
+}
+function sameWriter(state){
+  return state&&mode==='web'&&dialog.open&&state.owner===book&&state.room===here&&current()?.peer===state.peer;
+}
+async function myCard(asLink,writer){
+  if(mode!=='web'||!profile||asLink&&!offersCardLink()||writer&&!sameWriter(writer))return;
   const owner=book,me=profile,fromSheet=dialog.open;
   const source=fromSheet?$('sheet-body').firstElementChild:$('layout');
   const code=await owner.makeCard();
   if(book!==owner||profile!==me||mode!=='web'||dialog.open!==fromSheet||!source?.isConnected)return;
+  if(writer&&!sameWriter(writer))return;
   const intro=asLink?
     '<p>This link opens <bdi class="break">'+esc(location.host)+'</bdi> with your card. A friend who saved it can return to your conversation on their device.</p>'+
     '<p class="sub">Anyone with the link can see your name, public keys and this site. The card can be reused. Share it privately. No messages are included.</p>':
-    '<p>Send your name and public keys privately. The card can be reused. You’ll need the other person’s card too.</p>';
+    '<p>Send your name and public keys privately. The card can be reused.'+(writer?'':' You’ll need the other person’s card too.')+'</p>';
   sheet(asLink?'My contact link':'My contact card',
     '<p class="break">Sharing as <bdi>'+esc(me.name)+'</bdi></p>'+intro+
     '<p class="sub">Read this code to your friend over a trusted call or in person.</p><div class="pair-code">'+shortKey(me.id)+'</div>'+
     (!asLink&&offersCardLink()?button('card-link','Make a contact link','secondary','share'):'')+
     shareBlock(code,'card',asLink)+
     (asLink?'<p class="sub">QR and file share just the card.</p>'+button('card','Card without the site address','link'):'')+
-    button('receive','Open their card','link','arrive'));
+    (writer?'<p class="break">Ask <bdi>'+esc(person(writer.peer))+'</bdi> to check and save your card before opening your file.</p>'+
+      button('write-first','Write a message','secondary'):button('receive','Open their card','link','arrive')));
+  if(writer)bindWriter(writer.peer);
   focusMeeting();
 }
 async function openContact(review){
@@ -6874,7 +6889,12 @@ async function dispatch(action,key,review){
     case 'decline-invite':incoming=null;home();$('nickname')?.focus();return;
     case 'demo':if(pairing)dropPair(pairing);return previewRoom();
     case 'end-demo':return endDemo();
-    case 'open':return showThread(key);
+    case 'open':{
+      const setup=mode==='web'&&!DESKTOP&&dialog.open&&$('helper-setup');
+      showThread(key);
+      if(setup&&here===key)$('ribbon').querySelector('[data-act=together]')?.focus();
+      return;
+    }
     case 'jump':{const m=all.find(e=>e.id===key);if(m)showThread(m.room,m.id);return;}
     case 'back':return returnToList();
     case 'new':
@@ -6999,8 +7019,11 @@ async function dispatch(action,key,review){
       try{await attachPair(p);}catch(e){dropPair(p);throw e;}return;
     }
     case 'exchange':return exchange();
-    case 'card':return myCard(false);
-    case 'card-link':return myCard(true);
+    case 'card':return myCard(false,review);
+    case 'card-link':return myCard(true,review);
+    case 'write-first':
+      if(!sameWriter(review)||reviews.get(dialog.querySelector('[data-act=write-first]'))!==review)return;
+      closeSheet();$('write').focus();return;
     case 'open-contact':return openContact(review);
     case 'add-card':{
       const valid=()=>review&&review.owner===book&&mode==='web'&&dialog.open&&
@@ -7009,22 +7032,35 @@ async function dispatch(action,key,review){
       const c=await book.add(review.peer);
       if(!valid())return;
       showBook();showThread(book.room(c.id,'chat').id);
-      sheet('Contact saved','<p class="break"><bdi>'+esc(person(c.id))+'</bdi> is saved on this device. Make sure they have your card too.</p>'+
-        (relayAvailable()?'<p class="sub">Far away? Both choose <b>Connect together → Connect via this site</b> in the chat. For different schedules, exchange encrypted files.</p>':
-          '<p class="sub">On the same Wi-Fi, both choose <b>Connect together</b>. Far away? Open <b>More ways → Send encrypted file</b> in the chat.</p>')+
+      sheet('Contact saved','<p class="break">You saved <bdi>'+esc(person(c.id))+'</bdi>. Send your card back so they can check your code and save you too.</p>'+
         (offersCardLink()?button('card-link','Make a contact link','primary','share'):'')+
-        button('card','Share my card',offersCardLink()?'secondary':'primary','share')+button('close','Done','link'));
+        button('card','Share my card',offersCardLink()?'secondary':'primary','share')+
+        '<p class="sub">For a live chat, both choose <b>Connect together</b> on the same Wi-Fi.'+
+        (relayAvailable()?' Far away? Both choose <b>Connect together → Connect via this site</b>.':'')+'</p>'+
+        '<p class="sub">At different times, write a message, press <b>Send</b> to save it here, then open <b>More ways</b> to share it privately.</p>'+
+        button('close','Done','link'));
+      bindWriter(c.id);
       focusMeeting();return;
     }
     case 'pack':{
-      const visible=watchStep();
+      const visible=watchStep(),room=here,owner=book;
+      const active=()=>visible()&&mode==='web'&&book===owner&&room===here&&current()?.peer===key;
+      if(!active())return;
       let code;
-      try{code=await book.pack(key);}catch(e){
-        if(!visible())return;
+      try{code=await owner.pack(key);}catch(e){
+        if(!active())return;
+        if(e.code==='EMPTY_UPDATE'){
+          const draft=!!$('write').value.trim();
+          sheet('Write a message first','<p>Your chat and board are empty. Drafts stay here.</p>'+
+            '<p>Press <b>Send</b> to save your message. Then choose <b>More ways</b> to share it in an encrypted file.</p>'+
+            button('write-first',draft?'Back to my draft':'Write a message','primary')+button('close','Cancel','link'));
+          bindWriter(key);focusMeeting();return;
+        }
         sheet('Smaller update','<p>'+esc(e.message)+'</p>'+narrowOptions(key,true));return;
       }
-      if(!visible())return;
-      return sheet('Send to '+person(key),' <p>Includes your whole chat and shared board with '+esc(person(key))+'. The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
+      if(!active())return;
+      return sheet('Send to '+person(key),'<p class="break">Includes your whole chat and shared board with <bdi>'+esc(person(key))+'</bdi>. Drafts stay here.</p>'+
+        '<p class="sub">The file is encrypted between your two profiles. Anyone with it can see both public IDs.</p>'+shareBlock(code,'update')+narrowOptions(key));
     }
     case 'consent-import':{
       if(mode!=='web'||!review||book!==review.owner)throw Error('Reopen the membership file.');

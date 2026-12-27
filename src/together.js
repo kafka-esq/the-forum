@@ -2,15 +2,23 @@
 // Compare canonical, case-sensitive public IDs using the same order everywhere.
 // The order has no effect on permissions or message direction.
 function moreWays(){
-  const id=current()?.peer;
+  const room=current(),id=room?.peer;
   if(!id||mode!=='web')return;
-  sheet('More ways to connect','<p class="break">With '+esc(person(id))+' on the same Wi-Fi, one of you can send an invitation.</p>'+
+  // Pin the choice to the message shown here. A later post from another
+  // tab must never change what gets shared after someone reads the preview.
+  const last=room.format==='chat'&&all.findLast(e=>e.room===room.id&&e.author===profile.id&&e.signature);
+  sheet('More ways to connect','<p class="break">With <bdi>'+esc(person(id))+'</bdi> at different times, pass an encrypted file privately. Drafts stay here.</p>'+
+    (last?'<div class="stack tight"><p class="sub">Your last saved chat message</p>'+
+      '<p class="break" dir="auto" data-message-room="'+esc(room.id)+'" data-message-preview="'+esc(last.id)+'">'+
+      esc(last.content.length>140?last.content.slice(0,140)+'…':last.content)+'</p>'+
+      button('share-post','Send just this message','primary','lock',last.id)+'</div>':'')+
+    '<p class="sub">To include your whole chat and shared board</p>'+
+    button('pack','Send encrypted file','secondary','lock',id)+button('receive','Open their file','secondary','folder')+
+    '<p>On the same Wi-Fi, one of you can send an invitation.</p>'+
     button('reconnect','Send an invitation','secondary','share')+
     button('receive','Open an invitation','secondary','arrive')+
     (offersCardLink()?'<p>Help them find this conversation again on their device.</p>'+
-      button('card-link','Make a contact link','secondary','share'):'')+
-    '<p class="break">At different times or without Wi-Fi, pass a file privately. Each file updates one device.</p>'+
-    button('pack','Send encrypted file','secondary','lock',id)+button('receive','Open their file','secondary','folder'));
+      button('card-link','Make a contact link','secondary','share'):''));
 }
 function activeMeeting(p){
   return p?.together&&p===pairing&&!p.cancelled&&dialog.open&&mode==='web'&&

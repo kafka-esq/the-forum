@@ -128,6 +128,50 @@ function helperStatus(hosted){
   return hosted.matching?a+' and '+b+' requested the same connection. Their offer ends when you stop.':
     'Offer sent to '+a+' and '+b+'.';
 }
+const availableHelpers=()=>[...links.values()]
+  .filter(p=>p.support&&activeLink(p)&&!p.paused).map(p=>p.support);
+// Keep actions in place through a disconnect. Opening a chat never starts
+// a handshake or volunteers this device. Both decisions still need consent.
+function refreshHelperSetup(){
+  const panel=$('helper-setup');
+  if(!panel||!dialog.open)return;
+  const ready=availableHelpers(),eligible=new Set(ready);
+  const progress=ready.length>=2?'Ready to choose two people.':
+    ready.length?'1 of 2 connected here · '+person(ready[0].peer):'0 of 2 connected here';
+  if($('helper-progress').textContent!==progress)$('helper-progress').textContent=progress;
+  if(ready.length<2&&$('helper-choose').contains(document.activeElement))focusMeeting();
+  $('helper-choose').hidden=ready.length<2;
+  for(const row of panel.querySelectorAll('[data-act=open]')){
+    const p=links.get(row.dataset.peer),hint=row.querySelector('.sub');
+    const text=!p?'Open chat to connect':p.paused?'Reconnecting…':
+      eligible.has(p.support)?'Connected here':'This connection can’t carry an offer';
+    if(hint.textContent!==text)hint.textContent=text;
+  }
+}
+function helperSetup(extra){
+  const contacts=withContactLabels(book.contacts());
+  const chats=contacts.map(c=>{
+    const room=book.room(c.id,'chat');
+    return '<button type="button" class="tab" data-act="open" data-key="'+esc(room.id)+'" data-peer="'+esc(c.id)+'">'+
+      '<span class="pic">'+ic('chat')+'</span><span class="fill break">'+groupName(c.name)+
+      '<span class="sub"></span></span>'+ic('next')+'</button>';
+  }).join('');
+  const list=contacts.length>3?'<details><summary>Saved chats</summary>'+chats+'</details>':chats;
+  sheet('Help two people connect',extra+'<div id="helper-setup" class="stack">'+
+    '<p id="helper-progress" class="break" role="status"></p>'+
+    '<div id="helper-choose" hidden>'+button('helper-open','Choose two people','primary','people')+'</div>'+
+    '<p>Connect privately with each person in this tab. All three of you need the trial app. Keep the first chat connected while you start the second.</p>'+
+    (pairing?button('resume','Resume current invitation','secondary','refresh'):'')+
+    (list?'<p class="sub">Open a saved chat and both choose <b>Connect together</b>.'+
+      (relayAvailable()?' On different networks, choose <b>Connect via this site</b> together.':' Use the same Wi-Fi for a live connection here.')+'</p>'+list:'')+
+    tab('invite','Invite someone nearby','On the same Wi-Fi','share')+
+    tab('receive','Open an invitation or card','Scan, paste or open a file','arrive')+
+    tab('exchange','Exchange contact cards',relayAvailable()?'Then connect via this site':'Save a contact for later','people')+
+    '<p class="sub">Come back to <b>+ → Help two people connect</b> to make your offer. Ask both first. They’ll also need each other’s cards.</p>'+
+    button('close','Done','link')+'</div>');
+  refreshHelperSetup();
+  focusMeeting();
+}
 function helperPanel(){
   if(teamHost)return manageTeam();
   const hosted=helpers.hosting();
@@ -141,13 +185,9 @@ function helperPanel(){
     reviews.set(dialog.querySelector('[data-act=helper-stop]'),hosted);
     return;
   }
-  const available=[...links.values()].filter(p=>p.support&&activeLink(p)&&!p.paused).map(p=>p.support);
+  const available=availableHelpers();
   const extra=teamMenu();
-  if(available.length<2){
-    sheet('Help two people connect',extra+'<p>Connect privately with each person first. All three of you need this trial version.</p>'+
-      '<p>They also need each other’s saved contact cards. Check with both before offering to help.</p>'+button('close','Done','primary'));
-    return;
-  }
+  if(available.length<2)return helperSetup(extra);
   const matchable=available.filter(link=>link.matching).length>=3;
   sheet('Help two people connect',
     extra+(matchable?'<p>Pick two people, or choose up to eight and help the first two who ask for each other.</p>':

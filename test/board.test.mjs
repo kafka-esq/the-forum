@@ -124,7 +124,7 @@ test('the board offers matching source without a board code or referrer', async 
   const footer = html.slice(html.lastIndexOf('</section>'),html.indexOf('</main>'));
   const link = footer.match(/<a\b[^>]*>Source code and licences<\/a>/)?.[0];
   assert(link);
-  assert.equal(link.match(/href="([^"]+)"/)?.[1], 'https://github.com/kafka-esq/the-forum/tree/source/2.22.2');
+  assert.equal(link.match(/href="([^"]+)"/)?.[1], 'https://github.com/kafka-esq/the-forum/tree/trial/peer-help');
   assert.match(link, /target="_blank"/);
   assert.match(link, /rel="noopener noreferrer"/);
   assert.match(link, /referrerpolicy="no-referrer"/);

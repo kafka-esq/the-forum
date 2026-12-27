@@ -495,6 +495,7 @@ function paint(focus=false){
   if(!DESKTOP&&mode==='web'&&(teamHost||helpers.hosting()))ribbon+=button('helper-open','Helping · Manage','','people');
   $('ribbon').hidden=!ribbon;
   replaceIfChanged('ribbon',ribbon);
+  if(mode==='web'&&!DESKTOP&&dialog.open)refreshHelperSetup();
   // Never let keystrokes continue into a different conversation after
   // navigation or removal of a room. A fresh selection is required.
   const composer=$('composer');

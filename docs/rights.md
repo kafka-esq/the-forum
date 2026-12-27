@@ -12,7 +12,7 @@ The rights holder confirmed authority and approved the following grants for The 
 
 ## Get the matching code
 
-[2.22.2 source](https://github.com/kafka-esq/the-forum/tree/source/2.22.2) · [Build record and checksums](https://github.com/kafka-esq/the-forum/blob/main/RELEASES.md) · [Contribution policy](../CONTRIBUTING.md)
+[2.22.3 volunteer trial source](https://github.com/kafka-esq/the-forum/tree/trial/peer-help) · [Build record and checksums](https://github.com/kafka-esq/the-forum/blob/main/RELEASES.md) · [Contribution policy](../CONTRIBUTING.md)
 
 Choose **Source code and licences** on the welcome screen, in Settings or on the website board. Following the link opens GitHub and contacts that service. The offline app does not need GitHub to run. The standalone client carries licence texts in its HTML source. The website and Linux archives include a clean portable source ZIP in `source/`. The portable kit itself contains source, locked JavaScript dependencies, tests and build scripts.
 

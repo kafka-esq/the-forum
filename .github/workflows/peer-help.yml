@@ -34,6 +34,10 @@ jobs:
           python -m pip install 'cryptography>=40' 'aiohttp>=3.12,<4' playwright
           python -m playwright install --with-deps chromium firefox webkit
           python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
+      - name: Set up the first two connections and check the offline fallback
+        run: |
+          python -Bu browser-tests/helper-setup.py
+          python -Bu browser-tests/first-reply.py
       - name: Check reproducibility and the forwarding budget
         run: |
           git diff --exit-code

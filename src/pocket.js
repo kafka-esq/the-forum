@@ -595,6 +595,8 @@ async function openPocket({onChange=()=>{}}={}) {
       events=events.filter(event=>event.author===own.id).slice(-latest);
       if(!events.length)throw Error('Write a message in this chat or board before sending a small update.');
     }
+    // A draft stays local. Older files with no events are still readable.
+    if(!events.length)throw Object.assign(Error('Write a message first.'),{code:'EMPTY_UPDATE'});
     return sealPair(id,profile,events);
   }
   async function sealPair(id,profile,events){
