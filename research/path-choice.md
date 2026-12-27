@@ -4,6 +4,10 @@
 
 Each person chooses a saved contact and reviews up to three offers. Both must be present. Only the selected volunteers receive a request. If a connection is found, the friends still compare their fresh code and both approve before exchanging posts.
 
+## One local list
+
+The browser shows [one list](volunteers.md#finding-the-same-connection-on-different-lists) even when the friend sees fewer choices. It compares both types of six-digit label against the same input. The one-helper buttons still open a separate review. Only the explicitly checked two-helper routes enter path selection. Checking a route locks the filter until all checks are cleared. Ending a checked route invalidates the review.
+
 ## What a caller agrees to
 
 Every selected volunteer can tell that the caller asked for help. Even a path that loses the race can briefly reserve a pair of volunteers and exchange encrypted setup traffic. Trying three paths can consume three offers. A helper sees its own connections, timing and traffic sizes. Helpers who compare observations may infer relationships. The caller does not transmit a list of the other paths.

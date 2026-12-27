@@ -56,6 +56,7 @@ def unequal(river, ash, mira, jo, room):
     offer_jo()
     for retry in (False, True):
         # Ash alone has Jo's offer. Keep its review open as River arrives.
+        expect(ash.locator(ui.ROUTE)).to_have_text('Find a connection · 1 offer')
         first.enter(ash, ui.ROUTE)
         expect(ash.locator(USE)).to_have_text('Connect via Jo')
         expect(mira.locator(ui.ROUTE)).to_have_count(0)

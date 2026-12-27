@@ -149,10 +149,15 @@ def check(river, ash, mira, base):
         for user in users:
             user.add_init_script("""{
                 window.seeks = 0;
+                window.singleRequests = 0;
                 const send = RTCDataChannel.prototype.send;
                 RTCDataChannel.prototype.send = function(data) {
                     if (typeof data === 'string') {
-                        try { if (JSON.parse(data).type === 'TWOSEEK') window.seeks++; } catch {}
+                        try {
+                            const kind = JSON.parse(data).type;
+                            if (kind === 'TWOSEEK') window.seeks++;
+                            if (kind === 'HELPSEEK' || kind === 'HELP1') window.singleRequests++;
+                        } catch {}
                     }
                     return send.apply(this, arguments);
                 };
@@ -210,8 +215,68 @@ def check(river, ash, mira, base):
         first.enter(mira, SEARCH)
         assert routes(mira, ('Jo',)) == first_route
         assert seeks() == [0, 0]
+        # Pat already has two independent links, to Ash and Tao. Only
+        # Ash receives this unrelated single while both review the route.
+        ui.manage(pat)
+        first.enter(pat, ui.SHEET % 'helper-carry')
+        single = ui.SHEET % 'helper-pick'
+        expect(ash.locator('#team-new')).to_contain_text('Another offer arrived')
+        expect(ash.locator(single)).to_have_count(0)
+        expect(ash.locator('#sheet .team-route')).to_have_text(first_route[0])
+        expect(mira.locator('#team-new')).to_be_empty()
+        first.enter(ash, CLOSE)
+        expect(ash.locator(SEARCH)).to_have_text('Find a connection · 2 offers')
+        first.enter(ash, '#ribbon [data-act=more-ways]')
+        expect(ash.locator(ui.SHEET % 'helper-options')).to_have_text('Review 2 offers of help')
+        first.enter(ash, ui.SHEET % 'helper-options')
+        expect(ash.locator(single)).to_contain_text('Pat')
+        expect(ash.locator('#sheet .team-route')).to_have_text(first_route[0])
+        field = ash.locator('#offer-number')
+        digits = first_route[0].removeprefix('Route ')
+        other = ash.locator(single+' .offer-no').inner_text().removeprefix('Offer ')
+        missing = next(f'000 00{i}' for i in range(3) if f'000 00{i}' not in (digits, other))
+        field.fill(missing)
+        field.press('Enter')
+        expect(ash.locator('#help-choices')).to_contain_text('No offer here')
+        expect(ash.locator(single)).to_be_hidden()
+        expect(ash.locator(OK)).to_be_hidden()
+        field.fill(digits.replace(' ', ''))
+        field.press('Enter')
+        expect(ash.locator(OK)).to_be_disabled()
+        expect(ash.locator('#sheet .team-route')).to_be_visible()
+        if digits != other:
+            expect(ash.locator(single)).to_be_hidden()
+        select(ash, 'River')
+        expect(field).to_be_disabled()
+        expect(ash.locator('#offer-clear')).to_be_disabled()
+        expect(ash.locator(OK)).to_be_enabled()
+        expect(ash.get_by_role('checkbox', name='River')).to_be_checked()
+        select_river = ash.get_by_role('checkbox', name='River')
+        select_river.press('Space')
+        expect(field).to_be_enabled()
+        first.enter(ash, '#offer-clear')
+        field.fill(other)
+        expect(ash.locator(single)).to_be_visible()
+        if digits != other:
+            expect(ash.locator(OK)).to_be_hidden()
+        fits(ash)
+        first.enter(ash, single)
+        expect(ash.locator(ui.SHEET % 'helper-use')).to_have_text('Connect via Pat')
+        first.enter(ash, '#offer-refresh')
+        expect(ash.locator(single)).to_have_count(1)
+        field.fill(digits)
+        first.enter(pat, ui.SHEET % 'helper-stop')
+        expect(ash.locator(single)).to_be_disabled()
+        expect(field).to_have_value(digits)
+        expect(ash.locator('#sheet .team-route')).to_be_visible()
+        expect(ash.locator('[name=team-person]:checked')).to_have_count(0)
+        expect(ash.locator(OK)).to_be_disabled()
+        assert seeks() == [0, 0]
+        assert not any(u.evaluate('window.singleRequests') for u in users)
+        separate()
         first.enter(mira, CLOSE)
         first.enter(ash, CLOSE)
+        print('PASS mixed and unequal lists, local lookup, no hidden selections or connection requests')
         offer(pat, tao, 'Pat', 'Tao')
         print('PASS pending requests in both open menus and review of an available team from More ways')
         for user in users:
@@ -221,6 +286,15 @@ def check(river, ash, mira, base):
         assert shared[:1] == first_route and routes(mira, neighbours[1][:2]) == shared
         order = ash.locator('#sheet .team-route').all_text_contents()
         assert order == mira.locator('#sheet .team-route').all_text_contents()
+        for user in users:
+            field = user.locator('#offer-number')
+            field.fill(first_route[0].removeprefix('Route '))
+            field.press('Enter')
+            visible = user.locator('#sheet label .team-route:visible')
+            expect(visible).to_have_count(shared.count(first_route[0]))
+            expect(user.locator(OK)).to_be_disabled()
+            first.enter(user, '#offer-clear')
+        assert seeks() == [0, 0]
         offer(sam, lea, 'Sam', 'Lea')
         refreshed = []
         for user, local, name in zip(users, neighbours, ('Sam', 'Jo')):

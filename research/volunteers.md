@@ -33,7 +33,7 @@ Open the local address printed by the server in each test profile. A static inst
 1. **River** opens **+ → Nearby** to connect separately with Ash and Mira. Each pair exchanges an invitation and reply, compares the five code groups and approves. Leave both private conversations connected.
 2. **Ash and Mira** use **+ → Far away** to exchange contact cards privately. Each opens the other’s card, checks the code with its owner and saves it. They open their chat with each other. Existing saved contacts can skip this step.
 3. **River** asks both, then chooses **+ → Help two people connect**. Check the two names. Choose **Introduce only** if both people can talk directly on the same Wi-Fi. Otherwise choose **Carry messages**. Keep the app open.
-4. **Ash and Mira** each choose **Try a helper** in their conversation with each other. Check with River that this offer is for them. It can appear in any disconnected personal chat because it contains no other contact’s name. Choose **Connect via River** within a few seconds of each other. Compare all five groups of the fresh code directly over a trusted call or in person. Both must approve before chat or board posts sync. If a code differs, cancel.
+4. **Ash and Mira** each choose **Find a connection** in their conversation with each other. Check with River that this offer is for them. It can appear in any disconnected personal chat because it contains no other contact’s name. Choose **Connect via River** within a few seconds of each other. Compare all five groups of the fresh code directly over a trusted call or in person. Both must approve before chat or board posts sync. If a code differs, cancel.
 5. **River** can choose **Helping · Manage → Stop helping**. If the introduction already finished the new direct link can stay up. A carried conversation needs River to stay connected. Either endpoint can also disconnect. The saved posts stay on their devices. A new offer needs a new decision.
 
 | What River chooses | What Ash sees |
@@ -48,7 +48,7 @@ If all three browsers support it, the volunteer can choose **Allow one return** 
 
 1. Both friends choose the offer, compare their code and approve. They can exchange messages as usual.
 2. To save a second turn for later, both open the current conversation’s details and choose **Finish and ask to return** within 20 seconds of each other. The volunteer sees these requests. A single request ends the connection after 20 seconds without another offer. Ordinary **Disconnect**, **Stop helping**, loss of a parent link or leaving the page ends the permission.
-3. After both requests, the first connection closes. Use **Try a helper** in that same conversation when ready. Compare the new code and approve again. Until then messages stay local.
+3. After both requests, the first connection closes. Use **Find a connection** in that same conversation when ready. Compare the new code and approve again. Until then messages stay local.
 
 The two turns share **five minutes from the original offer**, 512 exchanges and 4 MiB of accounted traffic plus overhead. There is no second five-minute period. The first offer can use the entire allowance. The volunteer can stop either turn through **Helping · Manage**. Nothing is saved for a future browser session.
 
@@ -56,7 +56,7 @@ The two turns share **five minutes from the original offer**, 512 exchanges and 
 
 A private connection can recover on the same channel. Its temporary offer ends when that link is interrupted. If only one device notices, the others may still show the offer until that channel recovers or the offer expires. When it recovers the app withdraws the old offer. A new offer needs a new decision.
 
-Keep writing in the saved conversation. The connection status and available choices in conversation details update while the panel is open. **Try a helper** or **Find a connection** opens a review if someone has volunteered. Neither action by itself sends a request. Compare a fresh code before sharing.
+Keep writing in the saved conversation. The connection status and available choices in conversation details update while the panel is open. **Find a connection** opens a review if someone has volunteered. Neither action by itself sends a request. Compare a fresh code before sharing.
 
 ### Waiting for someone to help
 
@@ -73,7 +73,7 @@ The [wake and interruption exercise](../browser-tests/helper-wake.py) changes a 
 Suppose River is also connected privately to Kiran. River has time to help one pair, but doesn't know who needs it. The other three can ask independently without handing River their address books.
 
 1. **River** chooses **+ → Help two people connect** and selects three to eight contacts. Each needs a live, approved personal connection to River. Leave out anyone marked **Pair only**. Check the names under **Review offer** and choose **Offer help for five minutes**.
-2. **Ash** opens the saved chat with Mira and chooses **Try a helper → Connect via River**. **Mira** does the same in the chat with Ash. They have about 20 seconds to choose the same helper. An offer in a chat says only that River volunteered. It gives no indication that the other person is available.
+2. **Ash** opens the saved chat with Mira and chooses **Find a connection → Connect via River**. **Mira** does the same in the chat with Ash. They have about 20 seconds to choose the same helper. An offer in a chat says only that River volunteered. It gives no indication that the other person is available.
 3. If **Kiran** asked for Ash first, Kiran still waits until someone chooses Kiran back. The first mutual request gets the only route. Everyone else loses that offer. Ash and Mira compare and approve the fresh code as before. Their time and traffic allowance comes from River’s original offer.
 4. Anyone can stop. Before a match, cancelling or timing out uses up just that person’s chance. If two or more people remain, they can still match. After a match, closing either link to River ends the route. A new pair needs a new offer.
 
@@ -83,12 +83,29 @@ Suppose River is also connected privately to Kiran. River has time to help one p
 
 Each contact sees River’s offer without a list of recipients. River can tell who asks, when and which pair matches. The request leaves out the target’s name. People may still infer relationships from timing or a small circle. A match consumes the offer even if the pair then cancels. Use this with people you trust.
 
+## Finding the same connection on different lists
+
+You can both start with **Find a connection** in your chat, even when your screens show different helpers. If **More ways** is open, **Review offers of help** takes you to the same choices. A number only helps you find a row on your device. It does not mean your friend is online.
+
+Say the word beside the six digits as well as the digits. Start with the shorter list.
+
+| What one person reads | What to check on the other screen |
+| --- | --- |
+| **Offer** and six digits | One volunteer. Check the same volunteer’s contact code and type of help. Open that row to review before connecting. |
+| **Route** and six digits | Two volunteer profiles. You can see different names. Check the matching route, then both choose **Try selected helpers**. |
+
+For example, Ash sees a separate offer from Pat and a route through River. Mira sees only a route through Jo. Mira can read out **Route 123 456**. Ash enters **123456** on the same screen. If the route matches, Ash can choose River while Mira chooses Jo. There is no need to tell Mira about Pat. If the digits appear twice or anything is uncertain, ask for a fresh offer. A volunteer can see an attempt once you request help. Compare all five groups of the separate connection code with your friend before approving.
+
+The filter stays local. Enter never sends a request. To prevent a hidden selection, checking a route locks the search and pauses the one-helper buttons until you uncheck all routes. An offer that arrives while you are deciding cannot replace a row. Follow the notice to refresh or reopen the list. If a checked route ends, review the remaining choices again.
+
+The [browser exercise](../browser-tests/helper-search.py) opens a shared route, adds a separate offer visible to only one friend, reviews it and withdraws it again. The test counts connection requests and checks both unsent drafts and saved posts.
+
 ## When more than one person can help
 
 You and your friend may see different offers. On your existing call, one person can read the six digits beside a helper they are comfortable using. If one person has a shorter list, try their number first. Each person can keep the rest of their list to themselves. For example, if Ash sees River and Jo but Mira sees only River, Mira can read River’s offer number to Ash.
 
-1. Open **Try a helper** in your chat with each other. If you see several offers, type the six digits into **Find an offer by number**. The space in the middle is optional. Only the rows on this device change. Nothing is submitted when you press Enter.
-2. If the number is missing, choose **Clear** and try another. **Show new offers** updates the list when someone has made a new offer. A replacement cannot take over an earlier choice.
+1. Open **Find a connection** in your chat with each other. If you see several offers, type the six digits into **Find an offer by number**. The space in the middle is optional. Only the rows on this device change. Nothing is submitted when you press Enter.
+2. If the number is missing, choose **Clear** and try another. If you see **Show new offers**, use it to refresh. On a screen with routes, cancel and reopen to include new offers. A replacement cannot take over an earlier choice.
 3. Open the row and compare the helper’s contact code and type of help with your friend. The same display name can refer to different people. Only continue if the helper intended to help both of you. Choose **Connect via** that person when you’re ready for the helper to see your request.
 
 | Before looking up the number | After entering 052 000 |

@@ -13,40 +13,63 @@ function offerRow(o){
 // Never reorder, replace or activate a volunteer under a finger. Refreshing
 // explicitly snapshots a new list. The filter only hides or shows old rows.
 const refreshOffers='<button id="offer-refresh" data-act="helper-refresh" type="button" class="secondary" hidden>Show new offers</button>';
-function watchOffers(target,offers){
-  const el=$('offer-refresh');
-  const picks=[...dialog.querySelectorAll('[data-act=helper-pick]')];
-  const input=$('offer-number'),clear=$('offer-clear');
-  const status=$('help-choices');
-  const initial=status?.textContent;
-  const repeat=$('offer-duplicate');
+function numberPanel(routes=false){
+  return '<div class="stack tight"><label for="offer-number">Find an offer by number</label>'+
+    '<div class="row offer-filter"><input id="offer-number" class="fill" dir="ltr" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="help-choices" placeholder="123 456">'+
+    '<button type="button" id="offer-clear" class="link" hidden>Clear</button></div>'+
+    '<p id="help-choices" class="sub" role="status">'+
+      (routes?'Compare the word and the six digits. Helpers on a Route can have different names.':'Choose the same helper and offer number.')+
+      ' Checking a number stays on this device.</p></div>';
+}
+// Compare the original objects. Equal numbers never select a connection.
+// Lock the filter while a route is checked so no request can be hidden.
+function numberFilter(offers,rows,hasRoutes=false){
+  const input=$('offer-number'),clear=$('offer-clear'),status=$('help-choices');
+  if(!input)return ()=>{};
+  const initial=status.textContent;
   const messages={
     partial:'Enter all six digits.',
     invalid:'Use six digits, like 123 456.',
     missing:'No offer here with that number. Try a different one or ask a mutual contact for help.',
     ended:'That offer ended. Clear the number to see other choices.',
-    multiple:'More than one offer used this number. Check the helper’s code before connecting.',
-    one:'One offer here. Check the helper and the type of help with your friend.'
+    multiple:'More than one offer used this number. Check the type of help and the helper before continuing.',
+    one:hasRoutes?'One match. Check the word and number with your friend.':'One offer here. Check the helper and the type of help with your friend.'
   };
-  let active=new Set(offers);
+  let active=new Set(offers),late=false,locked=false;
   function filter(){
-    if(!input)return;
+    if(locked)return;
     const {state,visible}=offerLookup(input.value,offers,active);
-    picks.forEach((row,i)=>row.hidden=!visible[i]);
+    rows.forEach((row,i)=>row.hidden=!visible[i]);
+    const group=$('team-choices');
+    if(group)group.hidden=!group.querySelector('label:not([hidden])');
     clear.hidden=!input.value;
     const full=active.size<offers.length?'An offer ended. Choose another helper or cancel.':initial;
-    const text=(messages[state]||full)+(el.hidden?'':' New offers are available.');
+    const text=(messages[state]||full)+(late?' New offers are available.':'');
     if(status.textContent!==text)status.textContent=text;
   }
-  if(input){
-    input.oninput=filter;
-    input.onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};
-    clear.onclick=()=>{input.value='';input.focus();filter();};
-  }
+  input.oninput=filter;
+  input.onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};
+  clear.onclick=()=>{if(!locked){input.value='';input.focus();filter();}};
+  filter();
+  return (live,fresh,checked=false)=>{
+    active=live;
+    late=fresh;
+    locked=checked;
+    input.disabled=clear.disabled=locked;
+    if(!locked)return filter();
+    const hint='Uncheck your routes to change the search or choose a different offer.';
+    if(status.textContent!==hint)status.textContent=hint;
+  };
+}
+function watchOffers(target,offers){
+  const el=$('offer-refresh');
+  const picks=[...dialog.querySelectorAll('[data-act=helper-pick]')];
+  const repeat=$('offer-duplicate');
+  const filter=numberFilter(offers,picks);
   const snapshot=new Set(offers);
   reviews.set(el,{target,update(){
     const live=current()?.peer===target&&!links.has(target)?helpers.offers(target):[];
-    active=new Set(live.filter(o=>snapshot.has(o)));
+    const active=new Set(live.filter(o=>snapshot.has(o)));
     if(!active.size)return false;
     const cancel=dialog.querySelector('[data-act=close]');
     for(const [i,pick] of picks.entries()){
@@ -55,30 +78,29 @@ function watchOffers(target,offers){
       pick.disabled=true;
       pick.querySelector('.sub').textContent='Offer ended';
     }
-    if(repeat&&live.some(o=>o!==offers[0]&&o.number===offers[0].number))repeat.hidden=false;
-    const fresh=live.some(o=>!snapshot.has(o));
+    const routes=teamOffers(target);
+    if(repeat&&[...live,...routes].some(o=>o!==offers[0]&&o.number===offers[0].number))repeat.hidden=false;
+    const fresh=routes.length>0||live.some(o=>!snapshot.has(o));
     if(!fresh&&el===document.activeElement)cancel.focus();
     el.hidden=!fresh;
-    filter();
+    filter(active,fresh);
     return true;
   }});
 }
 function helperList(target){
   if(!target||target!==current()?.peer||links.has(target))return;
   const offers=helpers.offers(target);
+  if(teamOffers(target).length)return teamSearch(offers);
   if(!offers.length)return teamEnded();
   if(offers.length===1)return helperChoice(offers[0],target);
   sheet('Choose a helper','<p>Compare offers with '+groupName(person(target))+'. If one of you has a shorter list, start with a number from that list.</p>'+
-    '<div class="stack tight"><label for="offer-number">Find an offer by number</label>'+
-    '<div class="row offer-filter"><input id="offer-number" class="fill" dir="ltr" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="help-choices" placeholder="123 456">'+
-    '<button type="button" id="offer-clear" class="link" hidden>Clear</button></div>'+
-    '<p id="help-choices" class="sub" role="status">Choose the same helper and offer number. Checking a number stays on this device.</p></div>'+
+    numberPanel()+
     offers.map(offerRow).join('')+refreshOffers+button('close','Cancel','link'));
   dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target,offers}));
   watchOffers(target,offers);focusMeeting();
 }
 dialog.addEventListener('close',()=>{
-  if(!dialog.open&&$('offer-refresh'))$('sheet-body').replaceChildren();
+  if(!dialog.open&&($('offer-refresh')||$('team-new')))$('sheet-body').replaceChildren();
 });
 let helpDirty=false;
 function helperChanged(){
@@ -175,7 +197,7 @@ function helperEnded(p){
   if(waiting)meetingFailed(p);
   else toast('Temporary route ended. Your messages stay here.');
 }
-const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your chat, tap <b>Try a helper</b> and choose the offer from '+
+const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your chat, tap <b>Find a connection</b> and choose the offer from '+
   groupName(p.via)+' ('+offerLabel(p.offerNumber)+'). Keep both screens open.</p>';
 function helpEntry(waiting,wasWaiting=false){
   return teamHost||helpers.hosting()?['Manage help','Stop at any time']:
@@ -356,9 +378,9 @@ function helpAgainButton(p){
 function helperRoute(){
   const id=current()?.peer;
   const offers=helpers.offers(id);
-  const count=teamOffers(id).length;
-  return (offers.length?button('helper-route','Try a helper','','people'):'')+
-    (count?button('helper-search','Find a connection · '+count+(count===1?' offer':' offers'),'','people'):'');
+  const routes=teamOffers(id).length,count=routes+offers.length;
+  if(!count)return '';
+  return button(routes?'helper-search':'helper-route','Find a connection · '+count+(count===1?' offer':' offers'),'','people');
 }
 function refreshHelperRibbon(){
   const region=$('helper-ribbon');
@@ -366,7 +388,7 @@ function refreshHelperRibbon(){
   replaceIfChanged('helper-ribbon',helperRoute());
   if(before&&!region.contains(document.activeElement)){
     const same=[...region.querySelectorAll('button')].find(b=>b.dataset.act===before);
-    (same||$('ribbon').querySelector('[data-act=more-ways]')).focus();
+    (same||region.querySelector('button')||$('ribbon').querySelector('[data-act=more-ways]'))?.focus();
   }
 }
 // Only count offers the device has already received. This view cannot
@@ -411,21 +433,12 @@ function reviewHelperOptions(review){
   if(!dialog.open||!review||!btn||reviews.get(btn)!==review||btn.disabled||!review.valid())return;
   const id=review.target;
   if(pairing||links.has(id)||current()?.peer!==id)return;
-  const single=helpers.offers(id).length,teams=teamOffers(id).length;
-  if(single&&teams){
-    sheet('Review offers','<p>Choose the same option as '+groupName(person(id))+'.</p>'+
-      tab('helper-route','Try a helper','If you both know the same volunteer','people')+
-      tab('helper-search','Find a connection','If two volunteers are working together','people')+
-      button('close','Cancel','link'));
-    focusMeeting();
-  }else if(single)helperList(id);
-  else if(teams)teamSearch();
-  else refreshHelperOptions();
+  helperList(id);
 }
 function helperChoice(offer,target,original=[]){
   const via=person(offer.link.peer);
   const carry=offer.mode==='carry';
-  const currentOffers=helpers.offers(target);
+  const currentOffers=[...helpers.offers(target),...teamOffers(target)];
   const sameNumber=o=>o!==offer&&o.number===offer.number;
   const duplicate=original.some(sameNumber)||currentOffers.some(sameNumber);
   sheet('Connect with '+person(target)+'?',
@@ -464,10 +477,9 @@ function helperAction(action,review){
     return helperPanel();
   }
   if(action==='helper-options')return reviewHelperOptions(review);
-  if(action==='helper-search')return teamSearch();
   if(action.startsWith('helper-team-'))return teamAction(action,review);
   const target=current()?.peer;
-  if(action==='helper-route')return helperList(target);
+  if(action==='helper-route'||action==='helper-search')return helperList(target);
   if(action==='helper-refresh'){
     const el=$('offer-refresh');
     if(dialog.open&&el&&!el.hidden&&review&&reviews.get(el)===review&&target===review.target)return helperList(target);

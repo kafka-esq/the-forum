@@ -164,3 +164,22 @@ test('collisions, withdrawal and replacement never transfer a choice or contact 
   assert.throws(() => a.client.use(first.view));
   assert.deepEqual(a.sent,[]);
 });
+
+test('a one-helper offer and a two-helper route can have the same displayed number', t => {
+  const a = caller(t,1,() => new Uint8Array(64));
+  const single = a.offer(3);
+  const route = Object.freeze({number:a.client.routeNumber('45'.repeat(16))});
+  const shown = Object.freeze([single.view,route]);
+  const live = new Set(shown);
+  const find = () => offerLookup('000 000',shown,live);
+  assert.deepEqual(find(),{state:'multiple',visible:[true,true]});
+  single.end();
+  live.delete(single.view);
+  assert.deepEqual(find(),{state:'multiple',visible:[true,true]});
+  // A new announcement cannot stand in for either object on the open screen.
+  live.add(a.offer(3,'window',2).view);
+  live.delete(route);
+  assert.deepEqual(find(),{state:'ended',visible:[true,true]});
+  assert.throws(() => a.client.use(single.view));
+  assert.deepEqual(a.sent,[]);
+});
