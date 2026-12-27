@@ -162,7 +162,14 @@ def check(river, ash, mira, base):
         for page, name in zip(users, names):
             expect(page.locator('#audience')).to_contain_text('Via '+name)
         for helper in helpers:
-            expect(helper.locator(STOP)).to_have_count(int(helper in winner))
+            # Closing a native dialog hides its controls but leaves them in the DOM.
+            # Check the persistent management action as well as the open panel.
+            expect(helper.locator('#ribbon [data-act=helper-open]')).to_have_count(int(helper in winner))
+            if helper in winner:
+                expect(helper.locator(STOP)).to_be_visible()
+                expect(helper.locator('#team-phase')).to_contain_text('Two people found each other')
+            else:
+                expect(helper.locator(STOP)).to_be_hidden()
         print('PASS two independent searches, one shared comparison, no sync before both approvals')
         ui.exchange(ash, mira, ui.CARRY)
         for user in users:
