@@ -50,11 +50,11 @@ final class FirstVisitTests: XCTestCase {
         // Check the on-screen fingerprint without printing either value.
         XCTAssertTrue(!before.isEmpty && before == after, "The saved contact comparison changed")
         print("FORUM_CHECK recovered")
-        tryExportTwice(app)
+        tryExportTwice(app, comparison: after)
     }
 
     @MainActor
-    private func tryExportTwice(_ app: XCUIApplication) {
+    private func tryExportTwice(_ app: XCUIApplication, comparison: String) {
         // The contact card is already open. Never choose a folder or save
         // to a sync provider. The picker must be reusable after cancelling.
         for attempt in 1...2 {
@@ -65,23 +65,50 @@ final class FirstVisitTests: XCTestCase {
             XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 12),
                           "Cannot reach Save as a file")
             save.tap()
-            let cancel = app.buttons["Cancel"].firstMatch
-            guard cancel.waitForExistence(timeout: 45) else {
+            let filesSave = app.buttons["Save"].firstMatch
+            guard filesSave.waitForExistence(timeout: 45) else {
                 let snapshot = app.debugDescription
                 let stages = ["navigation", "approved", "handoff", "accepted", "destination",
                               "filename", "staging", "writing", "written", "presenting", "presented"]
                 let step = stages.first { snapshot.contains("forum-export-" + $0) } ?? "no navigation"
                 let failure = snapshot.contains("Couldn’t save the file")
-                let saveVisible = app.buttons["Save"].firstMatch.exists
-                print("FORUM_CHECK export \(step) alert=\(failure) save=\(saveVisible)")
-                XCTFail("No Files cancel control on attempt \(attempt)")
+                print("FORUM_CHECK export \(step) alert=\(failure)")
+                XCTFail("No Save action in Files on attempt \(attempt)")
                 return
             }
-            XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10),
-                          "No Save action in Files")
+            guard let cancel = filesCancel(in: app, web: web) else {
+                print("FORUM_CHECK picker buttons=\(app.buttons.count) bars=\(app.navigationBars.count) toolbars=\(app.toolbars.count)")
+                XCTFail("No named Files cancel or close control on attempt \(attempt)")
+                return
+            }
             print("FORUM_CHECK picker \(attempt)")
             cancel.tap()
-            XCTAssertTrue(cancel.waitForNonExistence(timeout: 15), "Files did not dismiss")
+            // The underlying card has its own Close button. Wait for the
+            // native Save action to leave, then check the same card again.
+            XCTAssertTrue(filesSave.waitForNonExistence(timeout: 15), "Files did not dismiss")
+            XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 15),
+                          "Contact card did not return")
+            let returned = visibleComparison(in: web)
+            XCTAssertTrue(!returned.isEmpty && returned == comparison, "Contact card changed after cancelling")
+        }
+    }
+
+    @MainActor
+    private func filesCancel(in app: XCUIApplication, web: XCUIElement) -> XCUIElement? {
+        // Files may expose an X as Close. Never choose Save, a button by
+        // position, or the web sheet's identically named dismissal control.
+        let name = #"(Cancel|Close)( Button)?"#
+        let named = NSPredicate(format: "label MATCHES[c] %@ OR (label == '' AND identifier MATCHES[c] %@)",
+                                name, name)
+        for bar in [app.navigationBars, app.toolbars] {
+            let action = bar.buttons.matching(named).firstMatch
+            if action.exists && action.isHittable { return action }
+        }
+        let actions = app.buttons.matching(named)
+        guard actions.firstMatch.waitForExistence(timeout: 8) else { return nil }
+        let excluded = web.exists ? web.buttons.matching(named).allElementsBoundByIndex.map { $0.frame } : []
+        return actions.allElementsBoundByAccessibilityElement.first { action in
+            action.isHittable && !excluded.contains { $0.intersects(action.frame) }
         }
     }
 
@@ -95,6 +122,11 @@ final class FirstVisitTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 10), "Missing contact card action")
         if !card.isHittable { web.swipeUp() }
         card.tap()
+        return visibleComparison(in: web)
+    }
+
+    @MainActor
+    private func visibleComparison(in web: XCUIElement) -> String {
         let comparison = web.descendants(matching: .any).matching(NSPredicate(
             format: "label MATCHES %@", "[0-9A-F]{4}( [0-9A-F]{4}){4}"
         )).firstMatch
@@ -102,6 +134,8 @@ final class FirstVisitTests: XCTestCase {
             XCTFail("No comparison code was shown")
             return ""
         }
+        if !web.frame.intersects(comparison.frame) { web.swipeDown() }
+        XCTAssertTrue(web.frame.intersects(comparison.frame), "Comparison code is offscreen")
         return comparison.label
     }
 

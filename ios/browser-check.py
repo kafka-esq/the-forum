@@ -33,11 +33,22 @@ def open_page(context):
     return page
 
 
-def contact_card(page):
+def contact_card(page, *, try_export=False):
     page.click('#me [aria-label=Settings]')
     page.click('#sheet [data-act=card]')
     value = page.locator('#outgoing').input_value()
     assert value.startswith('CRC2.')
+    if try_export:
+        # Test the same button and the same blob as the simulator. Discard
+        # the first copy, then compare the second locally without printing it.
+        for attempt in range(2):
+            with page.expect_download() as request:
+                page.get_by_role('button', name='Save as a file', exact=True).click()
+            file = request.value
+            assert file.url.startswith('blob:') and file.suggested_filename == 'Common-Room-card.txt'
+            if attempt:
+                assert file.path().read_text(encoding='utf-8') == value
+            file.delete()
     page.click('#dismiss')
     return value
 
@@ -106,9 +117,9 @@ def move(sender, receiver, folder):
         assert contact_card(page) == signed
     with open_profile(receiver, folder / 'new', 320) as browser:
         page = open_page(browser)
-        assert contact_card(page) == signed
+        assert contact_card(page, try_export=True) == signed
     print('PASS', sender.name, 'to', receiver.name,
-          'offline backup retry, verification, consent, restore and signed card after restart')
+          'offline backup retry, verification, consent, restore and signed card export after restart')
 
 
 if __name__ == '__main__':
