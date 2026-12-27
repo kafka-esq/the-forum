@@ -1,5 +1,31 @@
 # Release record
 
+## The Forum 2.16.1 · Private beta · 2026-12-26 Winnipeg
+
+### Meet someone using a different program
+
+A new [Python terminal](interop/live.md) user and a browser user can now exchange signed contact cards, check each other’s codes and hold a conversation through a [trusted private site](docs/meet.md#optional-live-relay). Two terminal users can do the same without installing a browser. The site route needs both clients open and both people to approve each session. Forwarding stays off by default. A declined connection makes no forwarding request. The operator can observe addresses, timing and traffic volume and supplies the browser code. Use fictional messages.
+
+A private link carries the pair’s chat and board. Two members can also choose to synchronize just one existing group while its organizer is away. Creating, joining and leaving groups still require the browser. The terminal requires a POSIX environment and separate dependencies. The standalone browser file and linked desktop lack site forwarding. Keep one active copy of a profile. A restored backup cannot revoke the earlier copy.
+
+### What survived a restart
+
+- [Hosted run](https://github.com/kafka-esq/the-forum/actions/runs/52052556476) on [the tested source](https://github.com/kafka-esq/the-forum/commit/d70027cf81198374289151a443ddfc2c5ec9928c). Two browser profiles lost the host, quit completely, reopened while it was still down and wrote independently. When the host returned, a fresh comparison and both approvals delivered the missing posts. Chromium ran on Windows Server 2025, macOS 15 Intel and Ubuntu. Firefox and WebKit ran on Ubuntu. An [earlier iteration](https://github.com/kafka-esq/the-forum/actions/runs/52050570213) also exercised the restart on hosted macOS 15 Arm.
+- Local Linux Chromium recovered the cached app, selected rooms, signed history and an explicitly saved board draft with its reply target. The test also required an uncached request to fail offline. A simulated interrupted upgrade from 2.15 left the old installation usable. A successful upgrade preserved the profile and a separate empty browser restored the backup. Same-profile recovery needs the original site data to survive.
+- A fresh browser and terminal met without WebRTC. A longer exchange synchronized 129 earlier posts over two pages, then independent offline changes without duplicates. Selecting one group kept a second group of the same name and private contacts separate. Two terminals exchanged chat and replies over loopback and a local HTTPS proxy. The default trust store rejected the temporary certificate before HTTP. Only the test process received the temporary trust root.
+- The extracted portable distribution passed 215 JavaScript and 50 Python tests. The executable suite passed 34 checks. A clean rebuild reproduced all three ZIPs, the Linux executable and archive byte for byte. The standalone HTML is unchanged from 2.16.0.
+- [Device worksheet](docs/device-check.html) checks covered keyboard traversal, enlarged text, narrow layout, consent, simulated export and discard offline. These are automated trials. Physical devices, real network transitions, assistive technology, independent groups and repeat use still need evidence. [External security and privacy review](docs/review.md) and [rights clearance](docs/rights.md) remain open. The protocol kit contains the 38 listed paths plus its instructions and checksums. No project licence was granted and no public service was deployed.
+
+### Private build checksums (SHA-256)
+
+```text
+adb6a7a900b5b3fe287d88dcc0371d9c28271f87d4cd155024bcd58c572e5115  The-Forum-2.16.1-linux-x64.tar.xz
+5f303efe011b110538707679a0fb469aa71503ea99b60bcd7ddf3a46d956cdc5  The-Forum-2.16.1-portable.zip
+f27c9f356c718c9b9a4af02a82b89a37dca7fc8aaf2db9f9f9827a53b26f0566  The-Forum-2.16.1-protocol-kit.zip
+2aed3cb09ab44d7a12e4874852ebca3523ba2e3c90d7689f5f8b4ab925d367bd  The-Forum-2.16.1-website.zip
+a3edf908dcfa78d0cce7a8e86224ea2b724bf37cc38f88decce83ccdd2da5d94  The-Forum-Device-Check-2.16.1.html
+```
+
 ## The Forum 2.16.0 · Private beta · 2026-12-26 Winnipeg
 
 ### When a direct connection fails
