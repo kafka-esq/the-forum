@@ -34,7 +34,19 @@ The [hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52137936
 
 Local Chromium checks switched from the regular build to the volunteer build and back in separate runs on disposable test origins. The [profile test](browser-tests/profile-upgrade.py) checked interrupted installs, drafts, contact identities and encrypted restore. In a separate group exercise, we adapted the group case in [the earlier migration test](browser-tests/web-upgrade.py) for identical icons and existing copy reports. Two guests retained their offline edits, reconnected without their organizer and saw each other’s replies. Keep using separate disposable profiles for these experiments.
 
-### A volunteer outside your contacts · Separate trial
+### Help two people without typing commands · Portable trial
+
+In the [experimental portable kit](https://github.com/kafka-esq/the-forum/blob/f54ec30d339d9869e48741d0633855afb299d7be/research/guest.md#use-the-volunteer-window), extract the folder and open **Help-Two-People** on a computer with Node.js 24. Choose the launcher for Windows, macOS or Linux. A terminal window may appear. The volunteer makes every choice in a separate local browser window. No Forum profile or group membership is required. The regular 2.22.3 downloads are unchanged.
+
+The two friends still need verified contact cards, separate trusted HTTPS sites running this trial with relay service, and a private way to exchange invitations. The volunteer must be able to reach both sites. [Each site has its own invitation and reply](https://github.com/kafka-esq/the-forum/blob/f54ec30d339d9869e48741d0633855afb299d7be/docs/images/guest-window.png). A misplaced reply stays local. The volunteer checks a separate code with each person. The friends then check a third code directly before syncing their chat and board. Each site sees network addresses. The volunteer can see timing and traffic volume.
+
+The [hosted run](https://github.com/kafka-esq/the-forum/actions/runs/52145084028) exercised the [three-browser flow](https://github.com/kafka-esq/the-forum/blob/f54ec30d339d9869e48741d0633855afb299d7be/browser-tests/help-window.py) in Chromium on Linux, macOS and Windows runners. The tests started the local service directly and used software to make approval decisions. The extracted Linux launcher passed a [separate check](https://github.com/kafka-esq/the-forum/blob/f54ec30d339d9869e48741d0633855afb299d7be/browser-tests/launch-helper.py) using a substitute browser opener. Finder, Explorer and Linux desktop handling of downloaded scripts still need physical trials. All three trial archives matched local rebuilds.
+
+In a separate local test we used two HTTPS proxies on loopback. An untrusted certificate failed before HTTP. We then trusted the test authority only in the disposable environment and repeated the conversation with the normal HTTPS setting. In another run, pausing the helper page’s timers during an approved connection left both friends disconnected with six posts intact after about 14 seconds. The control process stops after 15 seconds without a status check. Actual detection times depend on the devices and networks.
+
+**Next voluntary exercise.** With three willing people, two prepared private sites and fictional posts, ask “Can you help these two friends agree on a time, then leave them to find that time again?” Explain what each site and person can see, the need to compare codes over a trusted channel and the right to stop. Give no button names. Record only where someone needed assistance, whether both friends found the same plan and whether the volunteer could tell when their computer stopped helping. A later unprompted return is a separate observation.
+
+### A volunteer outside your contacts · Earlier terminal trial
 
 Two friends on different trusted sites can try [guest invitations](https://github.com/kafka-esq/the-forum/blob/167fe75807037eb7753e0c04266d2f4824f5a921/research/guest.md). The friends must already have verified each other’s cards. Each site must offer relay service. A volunteer who can reach both sites starts a terminal program and privately gives each friend a different ticket. Neither friend needs to save the volunteer or share a chat with them.
 
@@ -46,7 +58,7 @@ We also tried three separate local runs with a delay around each browser’s rel
 
 In a separate local Chromium run we killed the volunteer process without sending a stop notice. Both browsers showed the loss within 20.1 seconds. After quitting and reopening offline, then online, both profiles retained six posts and only the original contact. Neither retried the old guest connection. Detection time will vary by connection.
 
-The regular 2.22.3 downloads are unchanged. This experiment still needs a private way to exchange invitations, an operator comfortable with a terminal and two reachable services. It has no public directory or automatic route through strangers. Real networks, physical phones, independent review and unaided use still need testing.
+The regular 2.22.3 downloads are unchanged. The terminal version of the experiment needs a private way to exchange invitations, an operator comfortable with a terminal and two reachable services. It has no public directory or automatic route through strangers. Real networks, physical phones, independent review and unaided use still need testing.
 
 ### Measuring long boards · Local experiment only
 
