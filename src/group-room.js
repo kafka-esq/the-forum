@@ -290,7 +290,10 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
       if(prior&&!prior.state)return false;
       const sender=personal(from);
       if(!same(sender,participant(incoming,from)))return false;
-      const result=changed=>({id,changed,profile:{...sender},name:incoming.name,format:incoming.format});
+      // The file itself can contain all three decisions. A merged local
+      // state cannot tell us which decisions the sender already saw.
+      const result=changed=>({id,changed,profile:{...sender},name:incoming.name,format:incoming.format,
+        includesAllJoins:active(incoming)});
       if(!prior){
         if(from!==creator||!guest||incoming.introductions.length!==1||incoming.nonce)return false;
         // Bound unattended requests per approved contact, including on restart.

@@ -17217,7 +17217,10 @@ function createGroupRooms({localDrafts,run,transact,refresh,me,identity,archive,
       if(prior&&!prior.state)return false;
       const sender=personal(from);
       if(!same(sender,participant(incoming,from)))return false;
-      const result=changed=>({id,changed,profile:{...sender},name:incoming.name,format:incoming.format});
+      // The file itself can contain all three decisions. A merged local
+      // state cannot tell us which decisions the sender already saw.
+      const result=changed=>({id,changed,profile:{...sender},name:incoming.name,format:incoming.format,
+        includesAllJoins:active(incoming)});
       if(!prior){
         if(from!==creator||!guest||incoming.introductions.length!==1||incoming.nonce)return false;
         // Bound unattended requests per approved contact, including on restart.
@@ -20707,26 +20710,43 @@ function groupStage(g){
 }
 // The membership file has one recipient and no posts. Never offer it to
 // another guest, even if the guests have a separate private connection.
-function membershipOptions(g,highlight=false){
-  const mine=g.creator===profile.id,complete=g.introduced.length===3;
-  if(!mine&&(!g.introduced.includes(profile.id)||(complete&&!g.joined.includes(profile.id))))return '';
-  const recipients=groupProfiles(g).filter(p=>p.id!==profile.id&&
-    (mine?(complete||!g.introduced.includes(p.id)):p.id===g.creator));
-  const step=mine?(g.status==='active'?'Final agreement':complete?'Member list':'Invitation'):
+// Use the last file only while this review is on screen. A prepared file
+// is never a receipt. Reopening Members always allows another copy.
+function membershipRecipients(g,completeFrom){
+  const mine=g.creator===profile.id,ready=g.introduced.length===3;
+  return groupProfiles(g).filter(p=>{
+    if(p.id===profile.id)return false;
+    if(!mine)return p.id===g.creator&&g.introduced.includes(profile.id)&&(!ready||g.joined.includes(profile.id));
+    if(g.status==='active')return p.id!==completeFrom;
+    return !(ready?g.joined:g.introduced).includes(p.id);
+  });
+}
+function membershipOptions(g,highlight=false,completeFrom=null){
+  const recipients=membershipRecipients(g,completeFrom);
+  if(!recipients.length)return '';
+  const mine=g.creator===profile.id,complete=g.introduced.length===3,active=g.status==='active';
+  const step=mine?(active?'Final agreement':complete?'Member list':'Invitation'):
     complete?'My decision to join':'My introduction';
-  const active=g.status==='active';
-  const help=active?(mine?'The group is open here. Send the agreement to each guest still waiting.':
-    'The group is open here. The organizer may still need your decision.'):
-    mine?(complete?'Send the member list to each guest for review.':'Send a separate invitation to each guest.'):
+  const send=p=>button('group-consent',step+' for '+p.name,'secondary break','lock',p.id);
+  const known=mine&&active&&groupProfiles(g).find(p=>p.id===completeFrom&&p.id!==profile.id);
+  let help;
+  if(!mine)help=active?'The group is open here. Send your decision so the others can finish.':
     'Send your decision to the organizer. Open their next file here.';
+  else if(known)help=groupName(known.name)+'’s file already included all three decisions. Send the agreement to '+groupName(recipients[0].name)+'.';
+  else if(active)help='The group is open here. Send the agreement to each guest still waiting.';
+  else if(complete)help=recipients.length===2?
+    'Send the list to both now, or wait for one reply before preparing the other list to save a step.':
+    'Send the updated list to the remaining guest. Ask them to send their decision back.';
+  else help=recipients.length===2?'Send each guest their own invitation.':'One introduction received. Open the other reply or send that invitation again.';
   const choices='<div class="stack tight"><p class="sub">'+help+' No posts are included.</p>'+
-    recipients.map(p=>button('group-consent',step+' for '+p.name,'secondary break','lock',p.id)).join('')+
+    recipients.map(send).join('')+
+    (known?'<details id="group-resend"><summary>Need another copy?</summary>'+send(known)+'</details>':'')+
     (active?'':button('receive','Open membership file','link','folder'))+'</div>';
   return active?'<details id="group-files"'+(highlight?' open':'')+'><summary>'+
     (mine?'Send the final agreement':'Send your decision to the organizer')+'</summary>'+choices+'</details>':
     '<div><b>Using files?</b>'+choices+'</div>';
 }
-function groupReview(id,handoff=false){
+function groupReview(id,handoff=false,completeFrom=null){
   const g=groupById(id);
   if(!g)throw Error('This group is no longer available.');
   const starter=groupName(groupPerson(g,g.creator)),mine=profile.id===g.creator;
@@ -20742,7 +20762,7 @@ function groupReview(id,handoff=false){
       '<p class="sub">Joining shares your decision with this group. When all three join, posts sync over live connections and members can pass them on. Your private chats stay separate.</p>'+
       button('group-join','Join group','primary','check',id);
   }else if(active){
-    html+=membershipOptions(g,handoff)+(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
+    html+=membershipOptions(g,handoff,completeFrom)+(here!==id||!inside&&narrow.matches?button('open','Open group','primary',g.format,id):'')+
       '<p>All three members can read and share posts. Connect directly in this group or through a private chat you both approve.</p>'+
       groupRoster(g)+'<div id="group-live" class="stack tight"></div>'+
       (here===id?button('group-connect','Connect together','secondary','qr',id):'')+'<p><b>Share a group update</b></p><p class="sub">Send the group history in an encrypted file. Anyone with the file can see both public IDs.</p>'+
@@ -20759,7 +20779,7 @@ function groupReview(id,handoff=false){
     button('group-leave',active?'Leave group':mine?'Stop waiting':'Decline invitation','danger','',id);
   sheet(g.name,'<div id="group-panel" class="stack">'+html+'</div>');
   if(active)replaceIfChanged('group-live',groupChoices(g,false));
-  groupPanels.set($('group-panel'),{id,stage:groupStage(g),me:profile.id});
+  groupPanels.set($('group-panel'),{id,stage:groupStage(g),me:profile.id,completeFrom});
   groupFocus();
 }
 function refreshGroupReview(){
@@ -20817,7 +20837,12 @@ async function groupAction(action,key){
     if(state.connect)groupConnect(id);else groupReview(id);
     return;
   }
-  if(action==='group-consent'){
+  if(action==='group-members')return groupReview(id,true,state.completeFrom);
+  if(action==='group-consent'||action==='group-next'){
+    const advance=action==='group-next';
+    if(advance?(!state.sharing||key!==state.next):state.sharing)return;
+    const recipients=membershipRecipients(g,state.completeFrom);
+    const next=!advance&&recipients.length===2&&recipients.find(p=>p.id!==key);
     const code=await book.packConsent(id,key);
     if(!panel.isConnected||!dialog.open||!groupById(id)||groupStage(groupById(id))!==state.stage)return;
     const recipient=groupPerson(g,key);
@@ -20827,9 +20852,11 @@ async function groupAction(action,key){
       '<p>'+info+' for <b>'+groupName(g.name)+'</b> is encrypted for '+groupName(recipient)+' only. No posts are included.</p>'+
       '<p class="sub">Check their code · '+shortKey(key)+'</p>'+
       '<p class="sub">Share privately. The file shows both public IDs. They can open it with <b>Use an invitation</b>.</p>'+
-      shareBlock(code,'membership')+button('group-review','Back to members','secondary','people',id)+
+      shareBlock(code,'membership')+
+      (next?button('group-next','Prepare for '+next.name,'secondary break','lock',next.id):'')+
+      button('group-members','Back to members','secondary','people',id)+
       button('close','Done','link')+'</div>');
-    groupPanels.set($('group-panel'),{...state,sharing:true});
+    groupPanels.set($('group-panel'),{...state,sharing:true,next:next?.id});
     groupFocus();
     return;
   }
@@ -21497,7 +21524,8 @@ async function dispatch(action,key,review){
       if(book!==review.owner)return;
       showBook();
       if(dialog.open&&reviews.get(dialog.querySelector('[data-act=consent-import]'))===review)
-        groupReview(result.id,groupById(result.id)?.creator===profile.id);
+        groupReview(result.id,groupById(result.id)?.creator===profile.id,
+          result.includesAllJoins?result.profile.id:null);
       return;
     }
     case 'group-import':{

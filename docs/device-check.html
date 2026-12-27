@@ -52,7 +52,7 @@ nav [aria-current=step]{color:var(--accent);background:var(--tint)}
 </head>
 <body>
 <main class="stack">
-<header><span><svg aria-hidden="true" viewBox="0 0 48 32" fill="currentColor"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</span><small>2.18.0 · Private beta</small></header>
+<header><span><svg aria-hidden="true" viewBox="0 0 48 32" fill="currentColor"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</span><small>2.19.0 · Private beta</small></header>
 <h1 id="title" tabindex="-1">Try it on two devices</h1>
 <noscript>This local worksheet needs JavaScript. Open the saved HTML file in a trusted browser.</noscript>
 <p id="error" role="alert" hidden></p>
@@ -198,7 +198,7 @@ function exact(o,fields){
 // Reconstruct the data in a fixed order before reading it into the UI.
 function clean(r){
   exact(r,['format','build','mode','devices','checks','elapsed','returning']);
-  require(r.format==='forum.device-check.v1'&&r.build==='2.18.0'&&['physical','simulated'].includes(r.mode));
+  require(r.format==='forum.device-check.v1'&&r.build==='2.19.0'&&['physical','simulated'].includes(r.mode));
   require(Array.isArray(r.devices)&&r.devices.length===2);
   const devices=r.devices.map(d=>{
     exact(d,['os','version','browser']);
@@ -319,7 +319,7 @@ $('begin').onclick=()=>{
   const devices=[0,1].map(i=>({os:$('os'+i).value,version:$('version'+i).value,browser:$('browser'+i).value}));
   if(!$('mode').value||devices.some(d=>!d.os))return fail('Choose a test type and both platforms.');
   const checks=Object.fromEntries(tests.map(t=>[t[0],Array(lone(t)?1:2).fill('untested')]));
-  begin({format:'forum.device-check.v1',build:'2.18.0',mode:$('mode').value,devices,checks,elapsed:times[0],returning:'unknown'},false);
+  begin({format:'forum.device-check.v1',build:'2.19.0',mode:$('mode').value,devices,checks,elapsed:times[0],returning:'unknown'},false);
 };
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{

@@ -162,7 +162,8 @@ async function dispatch(action,key,review){
       if(book!==review.owner)return;
       showBook();
       if(dialog.open&&reviews.get(dialog.querySelector('[data-act=consent-import]'))===review)
-        groupReview(result.id,groupById(result.id)?.creator===profile.id);
+        groupReview(result.id,groupById(result.id)?.creator===profile.id,
+          result.includesAllJoins?result.profile.id:null);
       return;
     }
     case 'group-import':{
