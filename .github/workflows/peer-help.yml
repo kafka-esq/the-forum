@@ -31,6 +31,7 @@ jobs:
         run: |
           git diff --exit-code
           node --test research/helper-check.mjs research/volunteer-check.mjs
+          node research/helper-load.mjs
           node --test
       - name: Introduce two people and carry a separate conversation
         run: |
