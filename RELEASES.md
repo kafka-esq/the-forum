@@ -1,5 +1,37 @@
 # Release record
 
+## The Forum 2.21.2 · Private beta · 2026-12-27
+
+### Keep the right recipient
+
+**Upgrade before continuing trials.** In a three-profile rehearsal on 2.21.1, someone approved a direct invitation, dismissed the waiting screen and began replying in another chat. A late approval changed the recipient while they typed. Text entered after the switch reached the wrong peer when sent. Delayed file imports and desktop space creation could also switch conversations. These were local tests with fictional accounts. We do not know whether anyone else was affected. An upgrade cannot recall a sent post.
+
+Approved work can finish in the background. The client keeps the newer conversation and a pending reply in place. Changing or removing the parent of a nonempty reply now requires a choice. Escape returns to the original message after a live update. Blank names get an explanation beside the field.
+
+Drafts stay in the tab by default. To save unfinished messages, use **Settings → Keep unfinished messages** on a private browser profile. Check for **Draft saved here**. Backups exclude drafts. Keep the same origin or file path and [back up the profile](docs/first-conversation.md#move-your-browser-profile) before moving.
+
+A first [terminal save](interop/live.md) publishes a complete profile directory in a private parent. Interruption before the switch may leave a hidden staging directory and an empty reservation. Keep the key and original backup. See the guide before retrying.
+
+### Evidence
+
+[Source revision](https://github.com/kafka-esq/the-forum/tree/3219818a9cfab4b6dbec559d7c74d3be765a9da9) · [Hosted checks](https://github.com/kafka-esq/the-forum/actions/runs/52076632735) · [Simulated trial](docs/claude-trial.md) · [Review scope](docs/review.md)
+
+- Seven jobs passed. The source suites ran 216 JavaScript and 99 Python tests. Targeted and packaged runs overlap. The five desktop jobs exercised keyboard navigation at 320 pixels with enlarged text and dismissal during live sync. WebKit missed Settings twice in a narrow keyboard trial on the previous candidate. Back now explicitly returns focus to the selected conversation. The revised test checks that focus before using Tab to reach Settings. Both the website and Linux client upgraded from 2.21.1. Rebuilding from portable source reproduced all four archives byte for byte.
+- [Late completion cases](browser-tests/late-contact.py) checked the intended recipient, original reply, cursor, another open dialog, dismissed file review, private and group imports, and creation of a space during private composition.
+- A browser agent rehearsing the first candidate needed a fallback after a direct invitation failed. One fictional organizer and two guests formed a group using nine file transfers. A fresh simulation after those changes confirmed optional resends, temporary drafts clearing on quit, and saved drafts reopening with the right parent. Private chats connected via the site still cannot transfer group invitations. On this host, unmodified Chromium and Firefox produced no UDP host candidates during a separate five-second check. The automated direct tests use a loopback helper. This does not verify LAN behavior on physical devices.
+- Local stress runs of the unchanged peer and relay engines recovered all 60 peers after 15 disconnected. All 1,593 expected remote copies arrived without duplicate stores. In a separate test 2,000 relay pairs converged in batches of ten, including 400 reconnections.
+
+Use sample data. One agent rehearsal printed public comparison codes for disposable profiles to a local test log. Keep real profiles out of agent trials. Separate hardware and networks, assistive technology with users, independent security and privacy review, wider interoperability and voluntary return are still open. No public deployment.
+
+```text
+a480f77f5d4b13f549b1cc562c3009ab64d7bc2822654c25f17e06295aeae338  Common-Room-Client.html
+6f6d95a8aa27967af7ba60b68e66d5e1d992bf0905028a7319828f72a6edd35c  docs/device-check.html
+458fd9f4cb479d1853603c480c2e2b10f488e24bd0cdd17c059531466102d266  The-Forum-2.21.2-linux-x64.tar.xz
+ebc411d86c2037cf00f4d1f5b7cb38b1e898de78458f96fceb261737be59f837  The-Forum-2.21.2-portable.zip
+f2549ea96e0c14b5a683b0195f1a8e4fa654dce44d43425f85f0b7ab5a507643  The-Forum-2.21.2-protocol-kit.zip
+e054bba7129fe0ce33c22577ef0e8775a3c919f3570a61771972712abf0beb08  The-Forum-2.21.2-website.zip
+```
+
 ## The Forum 2.21.1 · Private beta · 2026-12-27
 
 ### First use and recovery
