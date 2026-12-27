@@ -28,7 +28,8 @@ advanced.html index.html app.webmanifest
 apple-touch-icon.png icon-192.png icon-512.png build.mjs peer.mjs carrier.mjs sw.js
 package-lock.json package.json CONTRIBUTING.md bench/group-consent.py
 """.split())
-LAUNCHERS = {"Start-Common-Room." + suffix for suffix in ("sh", "command", "cmd")}
+LAUNCHERS = {f"{name}.{suffix}" for name in ("Start-Common-Room", "Help-Two-People")
+             for suffix in ("sh", "command", "cmd")}
 BOARD = {"board/" + name for name in
          "README.md reader.py server.mjs board.js board.css index.html example.html".split()}
 CLIENT = {"src/" + name for name in
@@ -142,6 +143,21 @@ the original stopped when restoring. See docs/backup.md for pictures.
 See docs/personal-controls.md to mute someone in one space, pause
 incoming private mail or check a signed post file. To restore an
 expired post or reply, see Saved posts, Missing posts and docs/find-post.md.
+
+HELP TWO PEOPLE ON DIFFERENT SITES  /  PRIVATE TRIAL
+
+You can help two friends connect without creating a Forum profile or
+joining a group. Install Node.js 24 or newer, then double-click the file
+for your computer.
+
+    Windows     Help-Two-People.cmd
+    macOS       Help-Two-People.command
+    Linux       Help-Two-People.sh
+
+Use only test sites you trust. Both sites can see your network address.
+Follow the steps in your browser. A terminal window may also appear.
+Leave both windows open while helping. Press Stop in the browser before
+closing either window. See research/guest.md for the full trial.
 
 MORE OPTIONS
 

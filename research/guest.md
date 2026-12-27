@@ -2,7 +2,7 @@
 
 Ash and Mira have checked each other’s Forum cards. They can reach different private Forum sites. River can reach both. River can carry one conversation without becoming a saved contact, joining a group or opening a chat with either person.
 
-**Private experiment on the trial/peer-help branch.** Use fictional names, private test sites and sample messages. Keep these profiles separate from real conversations. This option needs the experimental browser build, two reachable sites with relay support enabled, and a volunteer running Node 24. It has no public directory. Ordinary clients do not volunteer automatically.
+**Private experiment on the trial/peer-help branch.** Use fictional names, private test sites and sample messages. Keep these profiles separate from real conversations. This option needs the experimental browser build, two reachable sites with relay support enabled, and a volunteer with Node.js 24 on a computer. It has no public directory. Ordinary clients do not volunteer automatically.
 
 ## Decide if you need this
 
@@ -11,7 +11,28 @@ Ash and Mira have checked each other’s Forum cards. They can reach different p
 - With two existing connections to one volunteer, try [the browser helper](volunteers.md).
 - With no live route, pass an encrypted message file privately. If no communication channel exists, keep writing offline until one returns.
 
-## Try it with a volunteer
+## Use the volunteer window
+
+The experimental portable kit has a separate launcher. You can help without opening your own Forum account or typing a command. Extract the entire kit first. Use a computer with Node.js 24 installed. If a terminal window appears, leave it open.
+
+| System | Open this file |
+| --- | --- |
+| Windows | `Help-Two-People.cmd` |
+| macOS | `Help-Two-People.command` |
+| Linux | `Help-Two-People.sh` |
+
+1. **River** enters the two trusted HTTPS site addresses. Use only sites you know. Check which one belongs to each friend. Choose **Make invitations**. No request goes to either site yet.
+2. Under each site choose **Copy invitation** and send it privately to that person. If copying is blocked, choose **Show invitation text**. A ticket goes to one person only. The two tickets expire after five minutes.
+3. **Ash and Mira** each open their verified chat with the other person. Choose **More ways → Use a guest invitation**. Paste the invitation and choose **Prepare reply**. Check the friend and site, then privately send the reply to River.
+4. **River** pastes each reply under the matching site. Each friend chooses **Connect to helper** when River chooses **Connect** for them. River compares all five groups privately with each friend over a trusted call. **Stop** if anything differs. Check the two boxes and choose **Carry messages** only after both people agree.
+5. **Ash and Mira** confirm that they see the same offer number, choose **Connect together** and compare their new code directly with each other. Both must approve before the chat and board sync.
+6. **River** can press **Stop** at any point. Closing the volunteer window ends the offer too. Keep it open and awake while helping. If it stops responding to local checks for 15 seconds, the process shuts down. Start again with new invitations if you need another connection.
+
+![Two invitation panels, each with the person’s site, a copy button, a reply field and a Connect button](../docs/images/guest-window.png)
+
+The page runs on this computer alone. One window can claim the launch link. It never opens a Forum profile, and it cannot change the two destinations once the invitations are made. Avoid giving anyone the private local link. The clipboard and operating system may retain information. A suspended computer can take longer to close a connection. The website client can join as a guest. Running this volunteer window on a phone is outside this trial.
+
+## Use the terminal instead
 
 1. **Ash and Mira** open their verified chat with one another. Each privately tells River the address of their own trusted test site. River must decide independently whether to use those sites. Never enter a site address just because a stranger supplied it.
 2. **River** uses the trial checkout with its locked dependencies. Run `node research/guest-host.mjs ORIGIN_A ORIGIN_B` with the two exact, trusted HTTPS origins. Omit paths and trailing slashes. Only local testing allows HTTP on loopback. Keep the terminal open. Send each person only the invitation beginning with `FG1.` from their own line. The two tickets are different. They expire after five minutes.
@@ -39,11 +60,14 @@ From this trial checkout with Node 24, Python 3 and the browser test dependencie
 ~~~sh
 npm ci --ignore-scripts
 npm run build:web
-node --test research/guest-check.mjs
+node --test research/guest-check.mjs research/help-window-check.mjs
+python3 -Bu browser-tests/help-window.py
 node research/guest-load.mjs
 python3 -Bu browser-tests/guest.py
 python3 -Bu browser-tests/guest.py --mixed
 ~~~
+
+The [volunteer window check](../browser-tests/help-window.py) uses a third Chromium profile at 320 pixels and 200% text. It checks a reply pasted into the wrong field, keyboard focus, separate approval by both friends, storage isolation and shutdown. The [launcher check](../browser-tests/launch-helper.py) runs in an extracted Linux portable kit with a substitute for the operating system’s browser opener.
 
 The [load check](guest-load.mjs) runs eight pairs at a time on two local relay servers for eight waves. Software makes the approval decisions. The 64 pairs send two payloads each, with 32 payloads large enough to need multiple forwarding frames. The first 56 routes close at the request of a participant. The last eight lose a site while connected. All participants must stop and both sites must clear their pending slots before the next wave.
 

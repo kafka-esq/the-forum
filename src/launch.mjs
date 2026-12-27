@@ -31,12 +31,12 @@ export function browserCommand(uri, platform=process.platform) {
   return ['xdg-open',[uri]];
 }
 
-export function desktop(home,{manual=false,run=spawn,print=console.log}={}) {
+export function desktop(home,{manual=false,run=spawn,print=console.log,retry='app --no-browser'}={}) {
   let url,watcher,closed=false;
   const cleanups=new Set();
   function fallback() {
     if (manual||process.stdout.isTTY) print('Open this private link on this computer. Keep it to yourself.\n'+url);
-    else print('Could not open a browser. Run the app from a terminal with app --no-browser.');
+    else print('Could not open a browser. Run the app from a terminal with '+retry+'.');
   }
   function show() {
     if (!url || closed) return;
@@ -83,7 +83,7 @@ export function desktop(home,{manual=false,run=spawn,print=console.log}={}) {
     const first=!url;
     url=link;
     if (first) {
-      if (!manual) {
+      if (!manual && home) {
         try {
           watcher=watch(home,{persistent:false},(_event,name)=>{
             if (!isSignal.test(name)) return;

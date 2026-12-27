@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Help two people · The Forum</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+:root{color-scheme:light dark;--page:#f3f5f2;--card:#fff;--ink:#182f2b;--muted:#4f6964;--accent:#10644e;--light:#e4f1eb;--button:#fff;--edge:#d4dfd9;--field:#71827e;--alert:#9a3524;--mark:#265895}
+@media(prefers-color-scheme:dark){
+:root{--page:#101918;--card:#172320;--ink:#f3f8f4;--muted:#b3c3bd;--accent:#85debc;--light:#223a32;--button:#112820;--edge:#384942;--field:#879d94;--alert:#ffb7ab;--mark:#a6cafa}}
+body{margin:0;background:var(--page);color:var(--ink);font:1rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
+header,main{width:min(100%,52rem);margin:auto;padding:0 clamp(12px,4vw,2rem)}
+header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding-block:1.1rem;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:.55rem;font-weight:720;font-size:1.15rem;letter-spacing:-.04em}
+svg{color:var(--mark);flex:none;width:2rem;height:1.4rem}
+h1,h2,p{margin:0}
+h1{font-size:clamp(1.45rem,4vw,2.1rem);line-height:1.18;letter-spacing:-.035em}
+h2{font-size:1.1rem;line-height:1.3}
+h1:focus,h2:focus{outline:none}
+main{padding-block:clamp(12px,5vw,3.25rem) 2rem}
+.stack{display:grid;align-content:start;gap:1rem}
+.intro{max-width:39rem;gap:.65rem}
+.kicker{font-size:.82rem;letter-spacing:.07em;font-weight:740;text-transform:uppercase;color:var(--accent)}
+.muted,.note{color:var(--muted)}
+.note{font-size:.9rem}
+.panel{background:var(--card);border:1px solid var(--edge);border-radius:1rem;padding:clamp(12px,3.6vw,1.6rem)}
+#done,#ready{max-width:38rem}
+.copied:empty{display:none}
+summary{width:fit-content;cursor:pointer;color:var(--accent);font-weight:600;padding:.45rem 0}
+.site{font-weight:550}
+#addresses,#seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:1rem}
+button,input,textarea{font:inherit;border-radius:.62rem;color:var(--ink);max-width:100%}
+button{background:var(--card);border:1px solid var(--field);padding:.58rem 1rem;cursor:pointer;font-size:.95rem;font-weight:640;min-height:44px;line-height:1.35}
+button:enabled:hover{background:var(--light)}
+button:disabled{opacity:.58;cursor:default}
+#stop{color:var(--alert);border-color:currentColor;background:var(--card)}
+#stop:enabled:hover{background:var(--alert);color:var(--card)}
+.primary{color:var(--button);background:var(--accent);border-color:transparent}
+.primary:enabled:hover{background:var(--accent);box-shadow:inset 0 0 0 2px var(--button)}
+input:not([type=checkbox]),textarea{background:var(--card);border:1px solid var(--field);padding:.62rem .75rem;width:100%;line-height:1.4}
+textarea{vertical-align:top;resize:vertical;font-family:ui-monospace,monospace;font-size:.91rem}
+textarea[readonly]{border:1px solid var(--edge);background:var(--page);color:var(--muted)}
+input::placeholder,textarea::placeholder{opacity:1;color:var(--muted)}
+:focus-visible{outline:3px solid var(--mark);outline-offset:3px}
+.field{display:grid;gap:.38rem}
+label{font-weight:630}
+.action{display:flex;align-items:center;flex-wrap:wrap;gap:.8rem 1rem}
+.action p{flex:1 1 16rem}
+.check{display:flex;align-items:flex-start;gap:.6rem;cursor:pointer}
+input[type=checkbox]{width:1.3rem;height:1.3rem;flex:none;accent-color:var(--accent);margin:.1rem 0}
+.code{color:var(--accent);background:var(--light);border-radius:.7rem;font:650 1.25rem/1.6 ui-monospace,monospace;text-align:center;padding:.75rem .35rem;white-space:normal}
+#offer-number{letter-spacing:.06em;font-size:1.7rem}
+#problem{color:var(--alert);font-weight:600}
+.detail{border-top:1px solid var(--edge);padding-top:1rem;font-size:.94rem}
+@media(min-width:40rem) and (min-height:32rem){
+header{position:sticky;top:0;background:var(--page);z-index:1}
+:root{scroll-padding-top:6rem}}
+@media(max-width:28rem){.brand{font-size:1rem}header{gap:.45rem}svg{width:1.5rem}button{padding:.55rem .7rem}}
+@media(forced-colors:active){button:disabled{opacity:1;color:GrayText}.code{border:1px solid}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 48 32" fill="currentColor" aria-hidden="true"><path d="M0 4H48V7H0ZM1 9H47V27H43V18a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9h-4v-9a5 5 0 0 0-10 0v9H1Z"/></svg>The Forum</div>
+  <button id="stop" type="button" hidden>Stop</button>
+</header>
+<main class="stack">
+  <div class="stack intro">
+    <p class="kicker">Volunteer trial</p>
+    <h1 id="title" tabindex="-1">Help two people connect</h1>
+    <p class="muted" id="intro" role="status">Opening a private window…</p>
+  </div>
+  <p id="problem" hidden role="alert" tabindex="-1"></p>
+  <div id="setup" class="panel stack" hidden>
+    <p>Ask each friend which Forum site they use. Enter only test sites you trust. Your friends should already have verified each other’s contact cards.</p>
+    <div id="addresses">
+      <div class="field">
+        <label for="first-site">First person’s site</label>
+        <input id="first-site" type="url" dir="ltr" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="301" placeholder="https://one.example">
+      </div>
+      <div class="field">
+        <label for="second-site">Second person’s site</label>
+        <input id="second-site" type="url" dir="ltr" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="301" placeholder="https://two.example">
+      </div>
+    </div>
+    <p class="note" id="private">Invitations are made on this computer. Neither site is contacted until you choose Connect. Both sites can see your network address, timing and traffic volume.</p>
+    <div class="action"><button id="make-tickets" class="primary" aria-describedby="private">Make invitations</button></div>
+  </div>
+  <div id="waiting" class="stack" hidden>
+    <div id="seats"></div>
+    <div class="action panel">
+      <p id="guard">Check both codes first. Only help if both people agree.</p>
+      <button id="carry" class="primary" disabled aria-describedby="guard">Carry messages</button>
+    </div>
+    <p class="note">One pair for up to five minutes. The 4 MiB forwarding limit excludes some network overhead. Either person can disconnect. Choose Stop to end both connections.</p>
+  </div>
+  <div class="panel stack" id="ready" hidden>
+    <h2>Offer number</h2>
+    <div class="code" id="offer-number" dir="ltr"></div>
+    <p>Ask your friends to check this number and choose <strong>Connect together</strong>. They still need to compare a new code with each other before messages sync.</p>
+    <p class="note detail">Keep this window open. Helping ends after five minutes at most, or sooner if a connection drops or reaches its limit.</p>
+  </div>
+  <div id="done" hidden><p id="finished"></p></div>
+</main>
+<template id="seat">
+  <section class="panel stack">
+    <div><h2></h2><p class="muted site" dir="ltr"></p></div>
+    <div class="exchange stack">
+      <div class="field">
+        <button type="button" class="copy">Copy invitation</button>
+        <div class="note copied" role="status"></div>
+        <details class="note">
+          <summary>Show invitation text</summary>
+          <textarea readonly rows="4" spellcheck="false" dir="ltr" aria-label="Private invitation"></textarea>
+        </details>
+      </div>
+      <div class="field">
+        <label class="answer">Their reply</label>
+        <textarea rows="2" dir="ltr" spellcheck="false" autocomplete="off" autocapitalize="none" maxlength="142" placeholder="Paste the reply they sent you"></textarea>
+      </div>
+      <button type="button" class="connect">Connect</button>
+    </div>
+    <p class="state" role="status" hidden></p>
+    <div class="review stack" hidden>
+      <div class="code" dir="ltr"></div>
+      <label class="check"><input type="checkbox" autocomplete="off"><span>I checked all five groups and they match.</span></label>
+    </div>
+  </section>
+</template>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const start=location.hash.match(/^#setup=([\w-]{43})$/);
+history.replaceState(null,'',location.pathname);
+let key=start?.[1],revision=-1,phase='',ended=false,pending=false,heartbeat;
+const rows=[];
+const codes=()=>rows.map(r=>r.code.textContent);
+const request=(body,keepalive=false)=>fetch('/control',{
+  method:'POST',mode:'same-origin',cache:'no-store',credentials:'omit',redirect:'error',
+  referrerPolicy:'no-referrer',keepalive,signal:AbortSignal.timeout(4500),
+  headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(body)
+});
+function hideError(){
+  $('problem').hidden=true;
+  $('problem').textContent='';
+}
+function problem(message,target){
+  $('problem').textContent=message;
+  $('problem').hidden=false;
+  if(target){
+    target.setAttribute('aria-invalid','true');
+    target.setAttribute('aria-describedby','problem');
+    target.focus();
+  }else $('problem').focus();
+}
+function heading(title,description){
+  $('title').textContent=title;
+  $('intro').textContent=description;
+  $('title').focus();
+}
+function removeFields(){
+  for(const field of document.querySelectorAll('textarea,input'))field.value='';
+  $('setup').remove();
+  $('waiting').remove();
+  rows.length=0;
+}
+function finish(lost=false){
+  if(ended)return;
+  ended=true;
+  clearTimeout(heartbeat);
+  key=null;
+  hideError();
+  if($('waiting'))removeFields();
+  $('ready').remove();
+  $('stop').hidden=true;
+  $('done').hidden=false;
+  const early=phase==='waiting'||phase==='approved';
+  heading(lost?'Window unavailable':early?'Connection ended':'Finished helping',lost?
+    'If you were helping, the connection will end when the local session times out.':
+    early?'The offer ended before both people were ready. Check their site addresses and try fresh invitations.':'This offer is closed.');
+  $('finished').textContent='You can close this window. To help again, open Help-Two-People on this computer.';
+}
+function leave(){
+  if(!ended&&key)request({action:'stop'},true).catch(()=>{});
+  finish(true);
+}
+window.addEventListener('pagehide',leave);
+window.addEventListener('offline',leave);
+$('stop').onclick=async()=>{
+  if(ended)return;
+  $('stop').disabled=true;
+  try{
+    const res=await request({action:'stop'},true);
+    if(res.ok)phase='stopped';
+    finish(!res.ok);
+  }catch{finish(true);}
+};
+async function call(body){
+  const response=await request(body);
+  const result=await response.json();
+  if(ended)return;
+  if(!response.ok){
+    if(response.status===400||response.status===409)return problem(result.error);
+    throw Error();
+  }
+  return result;
+}
+async function act(body){
+  if(ended||pending)return;
+  pending=true;
+  hideError();
+  try{
+    const state=await call(body);
+    if(state)show(state);
+  }catch{leave();}
+  finally{pending=false;enable();}
+}
+function enable(){
+  if(ended||phase!=='waiting')return;
+  $('carry').disabled=rows.length!==2||!rows.every(r=>r.code.textContent&&r.match.checked);
+}
+function seat(i,state){
+  const n=i+1, node=$('seat').content.firstElementChild.cloneNode(true);
+  const find=selector=>node.querySelector(selector);
+  const title=i?'Second person':'First person';
+  node.setAttribute('aria-labelledby','name-'+n);
+  find('h2').id='name-'+n;
+  find('h2').textContent=title;
+  find('.site').textContent=state.sites[i];
+  const ticket=find('[readonly]'),reply=find('textarea:not([readonly])'),connect=find('.connect');
+  ticket.id='ticket-'+n;
+  const who=title.toLowerCase()+' at '+state.sites[i];
+  find('.copy').setAttribute('aria-label','Copy invitation for '+who);
+  connect.setAttribute('aria-label','Connect to '+who);
+  reply.id=find('.answer').htmlFor='reply-'+n;
+  connect.id='connect-'+n;
+  const match=find('input'),code=find('.code');
+  code.id='code-'+n;
+  match.id='match-'+n;
+  match.setAttribute('aria-describedby',code.id);
+  match.onchange=enable;
+  ticket.value=state.tickets[i];
+  find('.copy').onclick=async()=>{
+    const status=find('.copied');
+    try{
+      await navigator.clipboard.writeText(ticket.value);
+      status.textContent='Invitation copied.';
+    }catch{
+      if(!ticket.isConnected||ended)return;
+      find('details').open=true;
+      ticket.focus();ticket.select();
+      status.textContent='Copy the selected invitation.';
+    }
+  };
+  connect.onclick=()=>{
+    const value=reply.value.trim(),parts=value.split('.');
+    if(parts.length!==3||parts[0]!=='FGR1'||parts[1]!==state.tickets[i].split('.')[3]||
+      !/^[\w-]{42}[AEIMQUYcgkosw048]$/.test(parts[2])||parts[1]===parts[2])
+      return problem('Use the reply for the '+who+'.',reply);
+    act({action:'connect',index:i,reply:value});
+  };
+  $('seats').append(node);
+  return {node,match,code,reply,ticket};
+}
+function show(state){
+  if(ended||state.revision<=revision)return;
+  revision=state.revision;
+  if(state.phase==='ended')return finish();
+  const changed=phase!==state.phase;
+  phase=state.phase;
+  if(phase==='setup'){
+    $('stop').hidden=false;
+    $('setup').hidden=false;
+    heading('Help two people connect','Carry an encrypted conversation between two sites. You won’t need a profile or join either person’s chat.');
+    return;
+  }
+  if(phase==='waiting'&&changed){
+    $('setup').hidden=true;
+    $('waiting').hidden=false;
+    heading('Invite each person privately','Send each person their own invitation. Ask them to open their chat and choose More ways → Use a guest invitation. You have five minutes to set up.');
+    for(let i=0;i<2;i++)rows.push(seat(i,state));
+  }
+  if(phase==='waiting'){
+    rows.forEach(({node,ticket,reply,code,match},i)=>{
+      if(!state.started[i])return;
+      const out=node.querySelector('.exchange'),status=node.querySelector('.state');
+      const inside=out.contains(document.activeElement);
+      if(!out.hidden){
+        ticket.value=reply.value='';
+        out.hidden=true;
+        status.hidden=false;
+        status.tabIndex=-1;
+        status.textContent='Waiting for a connection…';
+        if(inside)status.focus();
+      }
+      if(state.codes[i]&&!code.textContent){
+        code.textContent=state.codes[i];
+        match.checked=false;
+        node.querySelector('.review').hidden=false;
+        status.textContent='Compare this code in a call you trust. Stop if any group differs.';
+      }
+    });
+    enable();
+  }
+  if(phase==='approved'){
+    $('waiting').hidden=true;
+    heading('Waiting for both people','Keep this window open while they finish checking their codes.');
+  }
+  if(phase==='active'){
+    removeFields();
+    $('ready').hidden=false;
+    $('offer-number').textContent=state.number;
+    heading('Helping two people','Your computer is available to carry their encrypted conversation. You can stop at any time.');
+  }
+}
+document.addEventListener('input',e=>{
+  e.target.removeAttribute('aria-invalid');
+  if(e.target.getAttribute('aria-describedby')==='problem')e.target.removeAttribute('aria-describedby');
+  hideError();
+});
+$('make-tickets').onclick=()=>{
+  const fields=[$('first-site'),$('second-site')];
+  const empty=fields.find(el=>!el.value.trim());
+  if(empty)return problem('Enter the Forum site each person uses.',empty);
+  act({action:'create',sites:fields.map(el=>el.value.trim())});
+};
+$('carry').onclick=()=>{
+  enable();
+  if(!$('carry').disabled)act({action:'approve',codes:codes()});
+};
+async function poll(){
+  if(ended)return;
+  try{
+    const state=await call({action:'status'});
+    if(state)show(state);
+    if(!ended)heartbeat=setTimeout(poll,phase==='waiting'||phase==='approved'?650:2300);
+  }catch{leave();}
+}
+async function boot(){
+  if(!key)return finish(true);
+  try{
+    const claim=await call({action:'claim'});
+    if(ended)return;
+    if(!claim?.token)return finish(true);
+    key=claim.token;
+    await poll();
+  }catch{finish(true);}
+}
+boot();
+</script>
+</body>
+</html>

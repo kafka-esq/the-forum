@@ -6,6 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
+  volunteer-window:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Prepare local sites and Chromium
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run build:web
+          python -m pip install playwright
+          python -m playwright install chromium
+      - name: Compare codes on both sites and stop from the local window
+        run: |
+          node --test research/help-window-check.mjs
+          python -Bu browser-tests/help-window.py
   trial:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -36,7 +66,8 @@ jobs:
           python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
       - name: Set up the first two connections and check the offline fallback
         run: |
-          node --test research/guest-check.mjs
+          node --test research/guest-check.mjs research/help-window-check.mjs
+          python -Bu browser-tests/help-window.py
           python -Bu browser-tests/guest.py
           python -Bu browser-tests/guest.py --mixed
           python -Bu browser-tests/helper-choice.py --unequal
@@ -92,4 +123,4 @@ jobs:
             (cd "$kit" && sha256sum --quiet --check SHA256SUMS)
             node packaging/check-notices.mjs "${kind%-kit}" "$kit"
           done
-          (cd "$kitdir"/*-portable && node research/match-client.mjs --named)
+          (cd "$kitdir"/*-portable && node research/match-client.mjs --named && python -Bu browser-tests/launch-helper.py)
