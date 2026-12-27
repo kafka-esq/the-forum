@@ -1,4 +1,4 @@
-"""Research only. Three isolated Chromium processes, two private WebRTC legs.
+"""Research only. Three Chromium processes test both introduction and forwarding.
 
 Run CHROMIUM=/path/to/chromium python3 -Bu browser-tests/volunteer.py from
 a checkout with the locked dependencies and Playwright installed. Only local
@@ -21,12 +21,13 @@ from direct import launch_options, loopback_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = 'http://127.0.0.1'
-MODULES = ('src/core.mjs', 'src/site-link.mjs', 'research/volunteer.mjs',
+MODULES = ('src/meet.mjs','src/core.mjs', 'src/site-link.mjs', 'research/volunteer.mjs',
            'research/volunteer-frames.mjs')
 
 # Each process creates and keeps its own private signing and box keys.
 BOOT = r"""
 async name => {
+  const {exchangeMeeting} = await import('/src/meet.mjs');
   const {newIdentity, relayEncode, relayDecode, signPost, verifyPost} = await import('/src/core.mjs');
   const {createSiteLink} = await import('/src/site-link.mjs');
   const {openVolunteer} = await import('/research/volunteer.mjs');
@@ -109,32 +110,50 @@ async name => {
     legs[n] = {link, grant, signal, exchange, pending};
   }
 
-  function hostStart() {
+  function hostStart(introduce = false) {
     const links = legs.map(leg => {
       const {remote,status} = leg.link.info();
       check(leg.grant.ready() && status==='connected');
       return leg.handle = Object.freeze({local:id,peer:remote.id,private:true,
                                          authenticated:true,signal:leg.signal});
     });
-    gate = openVolunteer({links,approved:true});
+    // The meeting exchange has three pairwise rounds. Only allow
+    // their six requests. If one is lost, start a fresh introduction.
+    gate = openVolunteer({links,approved:true,...(introduce ? {
+      maxRequests:6, lifetimeMs:60000, maxWaiting:1, maxBytes:180000
+    } : {})});
   }
 
-  async function start({profile,scope,clock}) {
+  async function start({profile,scope,clock,introduce,allowed}) {
     // Pin the already known contact, independently of the volunteer.
     const {profile:peer} = await directWire.checkProfile(profile);
     check(peer.id!==id && peer.id!==legs[0].link.info().remote.id);
     room = scope;
     const grant = approval(room);
-    const link = createSiteLink({me,peer,room,nacl,secret:keys.secretKey,origin:location.origin,
-      now:() => clock, exchange:legs[0].exchange, signal:legs[0].signal,
-      async onFrame(frame) {
-        if (grant.control(link,frame)) return;
-        check(frame.type==='EVENT' && frame.room===room);
-        const event = await verifyPost(frame.event);
-        check(event.author===peer.id && event.room===room);
-        received.push(event);
-      }});
+    const path = {me,peer,room,nacl,secret:keys.secretKey,origin:location.origin,
+      now:() => clock, exchange:legs[0].exchange, signal:legs[0].signal};
+    const onFrame = async frame => {
+      if (grant.control(link,frame)) return;
+      check(frame.type==='EVENT' && frame.room===room);
+      const event = await verifyPost(frame.event);
+      check(event.author===peer.id && event.room===room);
+      received.push(event);
+    };
+    const link = introduce ? createDirect({sign,onFrame}) : createSiteLink({...path,onFrame});
     inner = {link,grant};
+    if (introduce) {
+      async function verify(code) {
+        const {profile:p} = await directWire.unpack(code);
+        check(p.id===peer.id && p.box===peer.box && p.proof===peer.proof);
+        check(await localOnly([code,allowed]));
+      }
+      exchangeMeeting({...path,
+        offer:()=>link.offer(me),
+        async answer(code){ await verify(code); return link.answer(code,me); },
+        async accept(code){ await verify(code); return link.accept(code); }
+      }).then(()=>inner.introduced=true,()=>{inner.failed=true;link.close();});
+      return;
+    }
     link.start().catch(() => {}); // The driver checks both terminal states.
   }
 
@@ -178,7 +197,7 @@ def local_addresses():
     return allowed
 
 
-def check(pw, same_host=False):
+def check(pw, same_host=False, introduce=False):
     allowed = local_addresses() if same_host else ['127.0.0.1']
     options = list(launch_options)
     if same_host:
@@ -233,16 +252,30 @@ def check(pw, same_host=False):
                 page.evaluate('([n,b])=>{const l=trial.legs[n];l.grant.approve(l.link,b)}',[n,binding])
             for page,n,_ in pairs:
                 page.wait_for_function('n=>trial.legs[n].grant.ready()',arg=n)
-        host.evaluate('trial.hostStart()')
+        host.evaluate('x=>trial.hostStart(x)',introduce)
         print('PASS two signed same-host WebRTC legs, matching bindings and mutual approvals')
         room = urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
         clock = a.evaluate('Date.now()')
         for i,end in enumerate((a,b)):
-            end.evaluate('p=>trial.start(p)',dict(profile=cards[1-i],scope=room,clock=clock))
+            end.evaluate('p=>trial.start(p)',dict(profile=cards[1-i],scope=room,clock=clock,introduce=introduce,allowed=allowed))
         for end in a,b:
             end.wait_for_function("trial.inner.link.info().status==='connected'")
         binding = a.evaluate('trial.inner.link.info().binding')
         assert binding and b.evaluate('b=>trial.inner.link.info().binding===b',binding)
+        if introduce:
+            for end in a,b:
+                end.wait_for_function('trial.inner.introduced || trial.inner.failed')
+                assert end.evaluate('trial.inner.introduced && trial.legs[0].pending.size===0')
+            state = host.evaluate('trial.info()')
+            assert state['requests']==6 and state['waiting']==0 and state['bytes']<=180000
+            assert host.evaluate('trial.audit.length===6 && !trial.inner && !trial.received.length')
+            # Stop the entire third browser before anybody approves or posts.
+            host.context.browser.close()
+            for end in a,b:
+                end.wait_for_function('trial.legs[0].signal.aborted',timeout=45000)
+                assert end.evaluate("trial.inner.link.info().status==='connected'")
+            print('PASS six setup requests matched. Helper exited before approval and messages.',
+                  state['bytes'], 'budgeted bytes')
         approve = 'b=>trial.inner.grant.approve(trial.inner.link,b)'
         a.evaluate(approve,binding)
         b.wait_for_function('trial.inner.grant.remoteReady()')
@@ -262,6 +295,10 @@ def check(pw, same_host=False):
         a.wait_for_function('trial.received.length===1')
         assert a.evaluate('''([id,text,parent])=>{const e=trial.received[0];
             return e.id===id && e.content===text && e.parent===parent}''',[second,reply,first])
+        if introduce:
+            assert not blocked and not errors
+            print('PASS original contacts exchanged a signed post and reply over the independent direct link')
+            return
         bulk = a.evaluate('x=>trial.post(x)',dict(text=note+'x'*1800,count=20))
         b.wait_for_function('trial.received.length===21')
         assert b.evaluate('ids=>trial.received.slice(1).every((e,i)=>e.id===ids[i])',bulk)
@@ -295,6 +332,7 @@ if __name__ == '__main__':
         if sys.argv[1:] not in ([], ['--same-host']):
             raise SystemExit('Usage: volunteer.py [--same-host]')
         with sync_playwright() as playwright:
+            check(playwright, same_host=bool(sys.argv[1:]), introduce=True)
             check(playwright, same_host=bool(sys.argv[1:]))
     except Exception as exc:
         # Never echo Playwright arguments, a card, a binding or a signed description.
