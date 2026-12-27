@@ -43,20 +43,30 @@ Suppose River is also connected privately to Kiran. River has time to help one p
 
 Each contact sees River’s offer without a list of recipients. River can tell who asks, when and which pair matches. The request leaves out the target’s name. People may still infer relationships from timing or a small circle. A match consumes the offer even if the pair then cancels. Use this with people you trust.
 
+## When more than one person can help
+
+You and your friend might see different offers. Over your existing call, agree on a helper and the short **offer number** beside their name. It also appears on the volunteer’s screen. If you cannot find it, back out and check with that person. A new offer may have arrived while you were deciding. Reopen the list to see it.
+
+The app puts common offers in the same relative order on both devices. It does this locally, even when offers arrive in a different order. The first row has no special standing. Browsing sends no requests for a connection. The app cannot tell who else saw the offer or whether a friend is online.
+
+An offer number can repeat. It only helps you find the same row. If two offers share a number, check the helper’s contact card or ask for a fresh offer. After connecting, compare all five groups of the **separate connection code** with your friend before approving.
+
 ## What we tested in the interface
 
 Run with Python, Playwright, Chromium, Firefox and WebKit after building the web client above. Set CHROMIUM to the executable path when needed.
 
 ~~~sh
-node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs
+node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs research/discovery-check.mjs
 node research/helper-load.mjs
 node research/match-load.mjs
+node research/discovery-load.mjs
 # Both checks need the Python dependencies in interop/live.md.
 node research/match-client.mjs
 node research/match-client.mjs --named
 python3 -Bu browser-tests/peer-help.py
 python3 -Bu browser-tests/helper-match.py
 python3 -Bu browser-tests/helper-choice.py
+python3 -Bu browser-tests/helper-choice.py --same-name
 python3 -Bu browser-tests/helper-restart.py
 python3 -Bu browser-tests/helper-restart.py --silent
 python3 -Bu browser-tests/bridge.py
@@ -69,7 +79,8 @@ For the compatibility check, put the `research/` directory from [the previous tr
 - [Three profiles](../browser-tests/peer-help.py) uses two real WebRTC channels with loopback candidates. For both a direct introduction and a carried chat it starts the first caller just before a five-minute boundary and the second just after it. It checks withdrawal before use, the point at which offline posts sync, unsent drafts, traffic observed by River and a direct chat after River closes the browser context. Looking for sample text is a regression check. Independent security review is still needed.
 - [Four profiles](../browser-tests/helper-match.py) uses three approved WebRTC links on one machine. An earlier unmatched request does not capture the route. Two people with clocks just either side of a five-minute boundary connect, compare, approve and exchange posts. The test also checks withdrawal and that the original links still work.
 - [Competing requests](match-load.mjs) simulates 600 independent offers to four contacts each, 3,000 peers in all. Forty offers run at a time using ordered in-memory links. In 150 circles nobody chose each other and no connection formed. In each of the other 450 offers a single pair connected despite other requests, competition between two pairs, or withdrawals and lost links. The pairs received 900 exact test payloads.
-- [Two helpers](../browser-tests/helper-choice.py) lets River and Jo offer separate routes to Ash and Mira. River withdraws while Ash reviews and Mira chooses. Ash sees the offer end. Mira’s list marks River’s offer as ended and moves focus to Cancel if River’s offer had focus. Both must choose Jo themselves and compare a fresh code.
+- [Two helpers](../browser-tests/helper-choice.py) lets River and Jo offer separate routes to Ash and Mira. River withdraws while Ash reviews and Mira chooses. Ash sees the offer end. Mira’s list marks River’s offer as ended and moves focus to Cancel if River’s offer had focus. Both must choose Jo themselves and compare a fresh code. A second run uses two volunteers named River and checks the offer numbers at 320 pixels with enlarged text.
+- The [local ordering experiment](discovery-load.mjs) gives 1,500 pairs the same three offers in opposite order and then adds one different offer on each side. It measures how often the first row agrees. A shared first row cannot predict whether someone will volunteer, which row a person will choose or whether a connection will succeed.
 - [Return after losing a helper](../browser-tests/helper-restart.py) closes River’s browser during a conversation. Both people quit. The static website stops and stays down. Ash and Mira reopen offline, each adds a message and both quit again. On the local network, they each establish a new direct connection to Jo, who also has a cached copy of the app. The check requires fresh consent and compares all eight post IDs after another offline restart. Closing a browser can send a departure notice. This scenario does not simulate a power failure or a carrier outage.
 - **Silent interruption** repeats the restart test with the volunteer still open. The fixture discards all outbound data on the volunteer’s WebRTC channels. Each person posts while the app still shows a connection. The test requires a timeout and **Saved here** on each post. Only after both people approve the replacement route should **Another copy reported** appear. This checks stalled forwarding on one machine. It does not measure how quickly a suspended phone can detect an outage.
 - [Mixed connections](../browser-tests/bridge.py) uses a static installation for Ash and disables WebRTC for Mira. River has a direct link to Ash and an opted-in site link to Mira. The test checks cancellation while one person is waiting, then a fresh offer, two-way chat, a board topic and a reply. Ending the temporary link leaves the two original conversations available. The mixed runs add Kiran on a third link. Ash uses Chromium on a static site. Mira uses Firefox or a 375-pixel-wide WebKit window with direct connections disabled. Desktop WebKit cannot verify Safari on a physical iPhone. Kiran asks first, but Ash and Mira choose each other. The test checks that neither the volunteer nor Kiran saved the conversation and that all three original links survived.

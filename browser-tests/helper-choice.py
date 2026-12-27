@@ -5,6 +5,8 @@ Four fictional profiles, four ordered direct links and one local app.
 """
 from importlib import import_module
 import os
+import re
+import sys
 
 from playwright.sync_api import expect
 
@@ -18,6 +20,19 @@ ui = import_module('peer-help')
 PICK = ui.SHEET % 'helper-pick'
 USE = ui.SHEET % 'helper-use'
 STOP = ui.SHEET % 'helper-stop'
+SAME = '--same-name' in sys.argv[1:]
+NUMBER = re.compile(r'^Offer [0-9]{3} [0-9]{3}$')
+
+
+def number(page):
+    item = page.locator('#sheet .offer-no')
+    expect(item).to_have_text(NUMBER)
+    return item.text_content()
+
+
+def no_request(page):
+    assert page.evaluate('window.helperRequests === 0')
+    expect(page.locator('#matching')).to_have_count(0)
 
 
 def check(river, ash, mira, base):
@@ -29,13 +44,31 @@ def check(river, ash, mira, base):
         jo.on('pageerror', lambda exc: errors.append(type(exc).__name__))
         jo.set_default_timeout(12000)
         observed = [meet.observe(page, base) for page in (river, ash, mira, jo)]
+        for user in (ash, mira):
+            user.add_init_script("""{
+                window.helperRequests = 0;
+                const send = RTCDataChannel.prototype.send;
+                RTCDataChannel.prototype.send = function(data) {
+                    if (typeof data === 'string') {
+                        try {
+                            const kind = JSON.parse(data).type;
+                            if (kind === 'HELPSEEK' || kind === 'HELP1') window.helperRequests++;
+                        } catch {}
+                    }
+                    return send.apply(this, arguments);
+                };
+            }""")
         _, room = ui.setup(river, ash, mira, base)
         jo.goto(base)
         jo.wait_for_function('navigator.serviceWorker.controller !== null')
-        first.register(jo, 'Jo')
+        first.register(jo, 'River' if SAME else 'Jo')
         for user in (ash, mira):
             groups.pair(jo, user, base)
             first.open_room(user, room)
+        ash.set_viewport_size({'width': 320, 'height': 640})
+        if SAME:
+            ash.evaluate("document.documentElement.style.fontSize = '150%'")
+
         def open_offers():
             for helper in (river, jo):
                 ui.manage(helper)
@@ -49,9 +82,23 @@ def check(river, ash, mira, base):
                         break
                     first.enter(user, ui.SHEET % 'close')
                 expect(user.locator(PICK)).to_have_count(2)
-                for name in ('River', 'Jo'):
-                    expect(user.locator(PICK).filter(has_text=name)).to_be_enabled()
+                expect(user.locator('#help-choices')).to_contain_text('same helper and offer number')
+                rows = user.locator(PICK)
+                for row in rows.all():
+                    expect(row).to_be_enabled()
+                    expect(row.locator('.offer-no')).to_have_text(NUMBER)
+                    expect(row).to_have_accessible_name(re.compile(r'Offer [0-9]{3} [0-9]{3}'))
+                    assert row.evaluate("el => el.scrollWidth <= el.clientWidth+1")
+                assert sorted(rows.locator('.offer-no').all_text_contents()) == sorted(map(number, (river, jo)))
+                if SAME:
+                    expect(rows.filter(has_text='River')).to_have_count(2)
+                    assert len(set(rows.all_inner_texts())) == 2
+                else:
+                    for name in ('River', 'Jo'):
+                        expect(rows.filter(has_text=name)).to_have_count(1)
+                no_request(user)
                 fits(user)
+            assert ash.locator(PICK+' .offer-no').all_text_contents() == mira.locator(PICK+' .offer-no').all_text_contents()
 
         open_offers()
         for helper in (river, jo):
@@ -62,12 +109,20 @@ def check(river, ash, mira, base):
             first.enter(user, ui.SHEET % 'close')
             expect(user.locator(ui.ROUTE)).to_have_count(0)
         print('PASS withdrawing both offers left no usable choices')
+        if SAME:
+            for user in (ash, mira):
+                no_request(user)
+            assert not errors and not any(observed)
+            print('PASS same-name helpers, matching order and accessible offer numbers at 320px with larger text')
+            return
 
         open_offers()
         print('PASS two helpers offered the same pair a route')
 
         ash.locator(PICK).filter(has_text='River').press('Enter')
         expect(ash.locator(USE)).to_have_text('Connect via River')
+        assert number(ash) == number(river)
+        no_request(ash)
         old = mira.locator(PICK).filter(has_text='River')
         other = mira.locator(PICK).filter(has_text='Jo')
         old.focus()
@@ -88,6 +143,8 @@ def check(river, ash, mira, base):
         ash.wait_for_function('Date.now() % 300000 < 294000')
         for user in (ash, mira):
             expect(user.locator(USE)).to_have_text('Connect via Jo')
+            assert number(user) == number(jo)
+            no_request(user)
             expect(user.locator('#matching')).to_have_count(0)
         for user in (ash, mira):
             first.enter(user, USE)
@@ -100,6 +157,8 @@ def check(river, ash, mira, base):
             expect(user.locator('#audience')).to_contain_text('Via Jo')
         ui.exchange(ash, mira, ui.CARRY)
         assert not errors and not any(observed)
+        for user in (ash, mira):
+            assert user.evaluate('window.helperRequests > 0')
         print('PASS explicit second choice, new comparison and two-way delivery')
 
 

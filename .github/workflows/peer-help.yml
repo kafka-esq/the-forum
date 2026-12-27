@@ -37,9 +37,10 @@ jobs:
       - name: Check reproducibility and the forwarding budget
         run: |
           git diff --exit-code
-          FORUM_TEST_OLD_HELPER=1 node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs
+          FORUM_TEST_OLD_HELPER=1 node --test research/helper-check.mjs research/volunteer-check.mjs research/match-check.mjs research/discovery-check.mjs
           node research/helper-load.mjs
           node research/match-load.mjs
+          node research/discovery-load.mjs
           python -B -m unittest discover -s interop -p 'test_*.py'
           node research/match-client.mjs
           node research/match-client.mjs --named
@@ -49,6 +50,7 @@ jobs:
           python -Bu browser-tests/peer-help.py
           python -Bu browser-tests/helper-match.py
           python -Bu browser-tests/helper-choice.py
+          python -Bu browser-tests/helper-choice.py --same-name
           python -Bu browser-tests/helper-restart.py
           python -Bu browser-tests/helper-restart.py --silent
           python -Bu browser-tests/bridge.py

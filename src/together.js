@@ -65,6 +65,7 @@ async function together(expected,scope='',manual=false,viaSite=false,helper=null
     if(helper){
       p.pinned=pinned;
       p.via=person(helper.link.peer);
+      p.offerNumber=helper.number;
       p.path=helpers.use(helper);
       p.path.signal.addEventListener('abort',()=>helperEnded(p),{once:true});
       return helper.mode==='carry'?startRelay(p):startMeeting(p);

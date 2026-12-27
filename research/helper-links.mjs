@@ -4,7 +4,7 @@
 import {openVolunteer} from './volunteer.mjs';
 import {volunteerFrames} from './volunteer-frames.mjs';
 
-export function helperLinks({onChange = () => {}} = {}) {
+export function helperLinks({onChange = () => {}, digest} = {}) {
   const attached = new Map(), offers = new Map();
   let host = null, use = null, closing = false;
   const invalid = () => Error('This helper connection is unavailable.');
@@ -66,6 +66,32 @@ export function helperLinks({onChange = () => {}} = {}) {
     attached.set(link, {local, peer, signal, send, detach, sent:0, seen:0, arrivals:[]});
     signal.addEventListener('abort', detach, {once:true});
   }
+  // Local presentation only. Never use these values to select a link,
+  // authenticate anyone, or decide that another person has an offer.
+  const utf8 = digest && new TextEncoder();
+  function value(fields) {
+    const bytes = digest(utf8.encode(JSON.stringify(fields)));
+    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+  }
+  function ticket(id, lease, mode, matching) {
+    if (!digest) return {};
+    const number = value(['forum.offer.v1', id, lease, mode, matching]) % 1000000;
+    return {number:String(number).padStart(6, '0')};
+  }
+  function snapshot(target) {
+    refresh();
+    const all = Array.from(offers.values());
+    if (!digest || !idOK(target) || all.length < 2) return all.map(item => item.view);
+    // Rendezvous ordering. The same two contacts give a shared offer the
+    // same position relative to other shared offers, even on different sites.
+    const pair = [all[0].link.local, target].sort();
+    const ranked = all.map(({view, lease, link, mode}) => ({
+      view, score:value(['forum.choice.v1', ...pair, link.peer, lease, mode, !!view.matching])
+    }));
+    ranked.sort((a,b) => b.score - a.score ||
+      (a.view.link.peer < b.view.link.peer ? -1 : a.view.link.peer > b.view.link.peer ? 1 : 0));
+    return ranked.map(row => row.view);
+  }
   const stopFrame = lease => ({type:'HELPSTOP', lease});
   // Only site-link batch padding or the meeting exchange's smaller code
   // packets. The switch also checks canonical encoding and channel role.
@@ -105,7 +131,7 @@ export function helperLinks({onChange = () => {}} = {}) {
       {lifetimeMs:60000, maxRequests:6, maxWaiting:1, maxBytes:180000} : {};
     const life = new AbortController(), arms = new Map();
     let selected = null, selectedSlot = null, advertised = false, replies = 0;
-    const offerView = {links, mode, stop:() => stop()};
+    const offerView = {links, mode, stop:() => stop(), ...ticket(links[0].local, lease, mode, matching)};
     const view = Object.freeze(matching ?
       {...offerView, matching:true, get pair() { return selected; }} : offerView);
     let gate = matching ? null : openVolunteer({links, approved:true, ...limits});
@@ -235,7 +261,8 @@ export function helperLinks({onChange = () => {}} = {}) {
     arm.arrivals = arm.arrivals.filter(t => now - t < 60000);
     if (arm.arrivals.length >= 6 || arm.arrivals.filter(t => now - t < 5000).length >= 3) return;
     arm.arrivals.push(now);
-    const view = Object.freeze(matching ? {link, mode, matching:true} : {link, mode});
+    const view = Object.freeze({link, mode, ...(matching ? {matching:true} : {}),
+      ...ticket(link.peer, lease, mode, matching)});
     const item = {view, link, mode, lease, stop, period:timed ? frame.period : undefined, clock:expires(mode, () => item.stop())};
     function stop(notify = true) {
       if (offers.get(link) !== item) return;
@@ -389,6 +416,6 @@ export function helperLinks({onChange = () => {}} = {}) {
   }
   return Object.freeze({attach, offer, available, use:choose, receive, interrupt, close,
     hosting() { refresh(); return host?.view ?? null; },
-    offers() { refresh(); return Array.from(offers.values(), item => item.view); }
+    offers:snapshot
   });
 }

@@ -1,7 +1,14 @@
 // Browser trial. The volunteer sees both contacts. An offer tells each
 // recipient only who volunteered and what kind of route is available.
 // There is no query for the helper's contacts or the target's presence.
-const helpers=helperLinks({onChange:helperChanged});
+const helpers=helperLinks({onChange:helperChanged,digest:nacl.hash});
+const offerLabel=n=>'<bdi class="offer-no" dir="ltr">Offer '+esc(n.slice(0,3))+' '+esc(n.slice(3))+'</bdi>';
+function offerRow(o){
+  const hint=o.matching?'Help the first pair':o.mode==='carry'?'Carry messages':'Introduce only';
+  return '<button type="button" class="tab" data-act="helper-pick">'+
+    '<span class="pic">'+ic('people')+'</span><span class="fill break">'+groupName(person(o.link.peer))+
+    '<span class="sub">'+offerLabel(o.number)+' · '+hint+'</span></span>'+ic('next')+'</button>';
+}
 let helpDirty=false;
 function helperChanged(){
   if(helpDirty)return;
@@ -64,7 +71,7 @@ function helperEnded(p){
   else toast('Temporary route ended. Your messages stay here.');
 }
 const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your chat, tap <b>Try a helper</b> and choose the offer from '+
-  groupName(p.via)+'. Keep both screens open.</p>';
+  groupName(p.via)+' ('+offerLabel(p.offerNumber)+'). Keep both screens open.</p>';
 function helperTab(){
   if(mode!=='web')return '';
   return helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
@@ -78,7 +85,7 @@ function helperStatus(hosted){
 function helperPanel(){
   const hosted=helpers.hosting();
   if(hosted){
-    sheet('Helping two people','<p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
+    sheet('Helping two people','<p>'+offerLabel(hosted.number)+'</p><p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
       '<p>'+(hosted.mode==='carry'?'You can carry encrypted traffic for up to five minutes. Stopping ends their temporary route.':
         'The introduction ends when the connection details pass through or after one minute. They can stay connected directly.')+'</p>'+
       '<p class="sub">Keep this screen or the app open. Your own conversations stay connected if you stop helping.</p>'+
@@ -151,7 +158,11 @@ function helperRoute(){
 function helperChoice(offer,target){
   const via=person(offer.link.peer);
   const carry=offer.mode==='carry';
+  const duplicate=helpers.offers().some(o=>o!==offer&&o.number===offer.number);
   sheet('Connect with '+person(target)+'?',
+    '<p>'+offerLabel(offer.number)+' · '+groupName(via)+'</p>'+
+    (duplicate?'<p role="status">Two offers share this number. Check the helper’s contact card or ask for a fresh offer.</p>'+
+      '<p class="break">Helper fingerprint · <bdi dir="ltr">'+shortKey(offer.link.peer)+'</bdi></p>':'')+
     (offer.matching?
       '<p>'+groupName(via)+' can help one pair. Ask '+groupName(person(target))+' to choose the same helper now.</p>'+
       '<p>We’ll wait 20 seconds for a match. Your helper sees that you asked. The request leaves out your contact’s name. A match reveals the pair.</p>'+
@@ -159,7 +170,7 @@ function helperChoice(offer,target){
       '<p>'+groupName(via)+' offered to help. Check with them that you and '+groupName(person(target))+' are the intended pair.</p>'+
       '<p>'+(carry?'For up to five minutes, your helper can pass encrypted messages. The connection ends when they stop.':
         'Your helper can pass encrypted connection details for one minute. A direct connection shares your local network address with your contact and can continue without the helper.')+'</p>')+
-    '<p class="sub">The helper sees who connects, when and how much data moves. You both compare a code and approve before your chat and board sync.</p>'+
+    '<p class="sub">The helper sees who connects, when and how much data moves. Compare a separate code and both approve before your chat and board sync.</p>'+
     button('helper-use','Connect via '+via,'primary','lock')+button('close','Cancel','link'));
   reviews.set(dialog.querySelector('[data-act=helper-use]'),{offer,target});
 }
@@ -168,10 +179,11 @@ function helperAction(action,review){
   const target=current()?.peer;
   if(action==='helper-route'){
     if(!target||links.has(target))return;
-    const offers=helpers.offers();
+    const offers=helpers.offers(target);
+    if(!offers.length)return;
     if(offers.length===1)return helperChoice(offers[0],target);
-    sheet('Choose a helper','<p id="help-choices" role="status">Confirm the offer with your helper first.</p>'+offers.map(o=>
-      tab('helper-pick',person(o.link.peer),o.matching?'Help the first pair':o.mode==='carry'?'Carry messages':'Introduce only','people')).join('')+
+    sheet('Choose a helper','<p id="help-choices" role="status">Choose the same helper and offer number as '+
+      groupName(person(target))+'. You may see different offers.</p>'+offers.map(offerRow).join('')+
       button('close','Cancel','link'));
     dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target}));
     return;

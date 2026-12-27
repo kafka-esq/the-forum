@@ -27,6 +27,19 @@ This optional extension adds numeric helpMatch equal to 1 alongside help in the 
 
 The helper observes individual requests and the winning pair. A shared label can reveal a common offer to colluding recipients. A participant can ask about a contact and learn whether they reciprocate. No destination name, contact list or general presence query is required. One winning pair can use up the offer. The volunteer may stop or decline to offer again.
 
+## Finding the same offer
+
+This optional local display rule needs no new fields or exchanges. It adapts [rendezvous hashing](https://github.com/dgryski/go-rendezvous/blob/master/rdv.go) to a conversation and the offers its participants have already received. Do not send either the ordered list or the contact being considered to a helper. A helper sees an actual request only after a caller chooses to connect.
+
+Use compact JSON arrays encoded in UTF-8. Read the first four bytes of SHA-512 as an unsigned big-endian integer. IDs are canonical base64url strings. The lease is the existing lowercase hex string. Mode is `meet` or `carry`. The last value is a boolean, true for HELPWINDOW only.
+
+- For the offer number, use `["forum.offer.v1",helperID,lease,mode,matching]`. Take the remainder modulo one million. Pad to six decimal digits and display in two groups of three. The volunteer and each recipient use the same inputs.
+- For the order, sort the two callers’ IDs by ASCII value. Score each offer with `["forum.choice.v1",lowerID,higherID,helperID,lease,mode,matching]`. Sort descending by score and then ascending by helper ID. One live offer per helper is permitted. Never use display names, local arrival order or per-link sequence numbers as inputs.
+
+The common rows retain their relative order even if one person has extra offers. A helper controls the lease and can influence the order and number. Neither is evidence of trust, identity, reachability or consent. Different volunteers can have the same number. Bind controls to the original live offer, link and local target. Never select a row by its number, index or name. Keep the open list still, disable expired choices and require a new decision after withdrawal. Preserve the full connection comparison and both approvals.
+
+See [ordering and collision checks](discovery-check.mjs) and [the simulated comparison](discovery-load.mjs).
+
 ## Ordered JSON frames
 
 Every row below has a type and a lease. The lease is the offer label, 16 random bytes encoded as 32 lowercase hex digits. Numbers are JSON safe integers. Each occurrence of a counter starts at one. Unknown HELP-prefixed frames stay separate from the chat engine. Match the exact fields for this extension.

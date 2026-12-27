@@ -17232,7 +17232,7 @@ const helperLinks=(()=>{
 
 
 
-function helperLinks({onChange = () => {}} = {}) {
+function helperLinks({onChange = () => {}, digest} = {}) {
   const attached = new Map(), offers = new Map();
   let host = null, use = null, closing = false;
   const invalid = () => Error('This helper connection is unavailable.');
@@ -17294,6 +17294,32 @@ function helperLinks({onChange = () => {}} = {}) {
     attached.set(link, {local, peer, signal, send, detach, sent:0, seen:0, arrivals:[]});
     signal.addEventListener('abort', detach, {once:true});
   }
+  // Local presentation only. Never use these values to select a link,
+  // authenticate anyone, or decide that another person has an offer.
+  const utf8 = digest && new TextEncoder();
+  function value(fields) {
+    const bytes = digest(utf8.encode(JSON.stringify(fields)));
+    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
+  }
+  function ticket(id, lease, mode, matching) {
+    if (!digest) return {};
+    const number = value(['forum.offer.v1', id, lease, mode, matching]) % 1000000;
+    return {number:String(number).padStart(6, '0')};
+  }
+  function snapshot(target) {
+    refresh();
+    const all = Array.from(offers.values());
+    if (!digest || !idOK(target) || all.length < 2) return all.map(item => item.view);
+    // Rendezvous ordering. The same two contacts give a shared offer the
+    // same position relative to other shared offers, even on different sites.
+    const pair = [all[0].link.local, target].sort();
+    const ranked = all.map(({view, lease, link, mode}) => ({
+      view, score:value(['forum.choice.v1', ...pair, link.peer, lease, mode, !!view.matching])
+    }));
+    ranked.sort((a,b) => b.score - a.score ||
+      (a.view.link.peer < b.view.link.peer ? -1 : a.view.link.peer > b.view.link.peer ? 1 : 0));
+    return ranked.map(row => row.view);
+  }
   const stopFrame = lease => ({type:'HELPSTOP', lease});
   // Only site-link batch padding or the meeting exchange's smaller code
   // packets. The switch also checks canonical encoding and channel role.
@@ -17333,7 +17359,7 @@ function helperLinks({onChange = () => {}} = {}) {
       {lifetimeMs:60000, maxRequests:6, maxWaiting:1, maxBytes:180000} : {};
     const life = new AbortController(), arms = new Map();
     let selected = null, selectedSlot = null, advertised = false, replies = 0;
-    const offerView = {links, mode, stop:() => stop()};
+    const offerView = {links, mode, stop:() => stop(), ...ticket(links[0].local, lease, mode, matching)};
     const view = Object.freeze(matching ?
       {...offerView, matching:true, get pair() { return selected; }} : offerView);
     let gate = matching ? null : openVolunteer({links, approved:true, ...limits});
@@ -17463,7 +17489,8 @@ function helperLinks({onChange = () => {}} = {}) {
     arm.arrivals = arm.arrivals.filter(t => now - t < 60000);
     if (arm.arrivals.length >= 6 || arm.arrivals.filter(t => now - t < 5000).length >= 3) return;
     arm.arrivals.push(now);
-    const view = Object.freeze(matching ? {link, mode, matching:true} : {link, mode});
+    const view = Object.freeze({link, mode, ...(matching ? {matching:true} : {}),
+      ...ticket(link.peer, lease, mode, matching)});
     const item = {view, link, mode, lease, stop, period:timed ? frame.period : undefined, clock:expires(mode, () => item.stop())};
     function stop(notify = true) {
       if (offers.get(link) !== item) return;
@@ -17617,7 +17644,7 @@ function helperLinks({onChange = () => {}} = {}) {
   }
   return Object.freeze({attach, offer, available, use:choose, receive, interrupt, close,
     hosting() { refresh(); return host?.view ?? null; },
-    offers() { refresh(); return Array.from(offers.values(), item => item.view); }
+    offers:snapshot
   });
 }
 
@@ -22779,6 +22806,7 @@ async function together(expected,scope='',manual=false,viaSite=false,helper=null
     if(helper){
       p.pinned=pinned;
       p.via=person(helper.link.peer);
+      p.offerNumber=helper.number;
       p.path=helpers.use(helper);
       p.path.signal.addEventListener('abort',()=>helperEnded(p),{once:true});
       return helper.mode==='carry'?startRelay(p):startMeeting(p);
@@ -23032,7 +23060,14 @@ async function meetingInput(p,input){
 // Browser trial. The volunteer sees both contacts. An offer tells each
 // recipient only who volunteered and what kind of route is available.
 // There is no query for the helper's contacts or the target's presence.
-const helpers=helperLinks({onChange:helperChanged});
+const helpers=helperLinks({onChange:helperChanged,digest:nacl.hash});
+const offerLabel=n=>'<bdi class="offer-no" dir="ltr">Offer '+esc(n.slice(0,3))+' '+esc(n.slice(3))+'</bdi>';
+function offerRow(o){
+  const hint=o.matching?'Help the first pair':o.mode==='carry'?'Carry messages':'Introduce only';
+  return '<button type="button" class="tab" data-act="helper-pick">'+
+    '<span class="pic">'+ic('people')+'</span><span class="fill break">'+groupName(person(o.link.peer))+
+    '<span class="sub">'+offerLabel(o.number)+' · '+hint+'</span></span>'+ic('next')+'</button>';
+}
 let helpDirty=false;
 function helperChanged(){
   if(helpDirty)return;
@@ -23095,7 +23130,7 @@ function helperEnded(p){
   else toast('Temporary route ended. Your messages stay here.');
 }
 const helperWait=p=>'<p role="status">Ask '+groupName(p.member)+' to open your chat, tap <b>Try a helper</b> and choose the offer from '+
-  groupName(p.via)+'. Keep both screens open.</p>';
+  groupName(p.via)+' ('+offerLabel(p.offerNumber)+'). Keep both screens open.</p>';
 function helperTab(){
   if(mode!=='web')return '';
   return helpers.hosting()?tab('helper-open','Manage help','Stop at any time','people'):
@@ -23109,7 +23144,7 @@ function helperStatus(hosted){
 function helperPanel(){
   const hosted=helpers.hosting();
   if(hosted){
-    sheet('Helping two people','<p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
+    sheet('Helping two people','<p>'+offerLabel(hosted.number)+'</p><p id="help-waiting" role="status">'+helperStatus(hosted)+'</p>'+
       '<p>'+(hosted.mode==='carry'?'You can carry encrypted traffic for up to five minutes. Stopping ends their temporary route.':
         'The introduction ends when the connection details pass through or after one minute. They can stay connected directly.')+'</p>'+
       '<p class="sub">Keep this screen or the app open. Your own conversations stay connected if you stop helping.</p>'+
@@ -23182,7 +23217,11 @@ function helperRoute(){
 function helperChoice(offer,target){
   const via=person(offer.link.peer);
   const carry=offer.mode==='carry';
+  const duplicate=helpers.offers().some(o=>o!==offer&&o.number===offer.number);
   sheet('Connect with '+person(target)+'?',
+    '<p>'+offerLabel(offer.number)+' · '+groupName(via)+'</p>'+
+    (duplicate?'<p role="status">Two offers share this number. Check the helper’s contact card or ask for a fresh offer.</p>'+
+      '<p class="break">Helper fingerprint · <bdi dir="ltr">'+shortKey(offer.link.peer)+'</bdi></p>':'')+
     (offer.matching?
       '<p>'+groupName(via)+' can help one pair. Ask '+groupName(person(target))+' to choose the same helper now.</p>'+
       '<p>We’ll wait 20 seconds for a match. Your helper sees that you asked. The request leaves out your contact’s name. A match reveals the pair.</p>'+
@@ -23190,7 +23229,7 @@ function helperChoice(offer,target){
       '<p>'+groupName(via)+' offered to help. Check with them that you and '+groupName(person(target))+' are the intended pair.</p>'+
       '<p>'+(carry?'For up to five minutes, your helper can pass encrypted messages. The connection ends when they stop.':
         'Your helper can pass encrypted connection details for one minute. A direct connection shares your local network address with your contact and can continue without the helper.')+'</p>')+
-    '<p class="sub">The helper sees who connects, when and how much data moves. You both compare a code and approve before your chat and board sync.</p>'+
+    '<p class="sub">The helper sees who connects, when and how much data moves. Compare a separate code and both approve before your chat and board sync.</p>'+
     button('helper-use','Connect via '+via,'primary','lock')+button('close','Cancel','link'));
   reviews.set(dialog.querySelector('[data-act=helper-use]'),{offer,target});
 }
@@ -23199,10 +23238,11 @@ function helperAction(action,review){
   const target=current()?.peer;
   if(action==='helper-route'){
     if(!target||links.has(target))return;
-    const offers=helpers.offers();
+    const offers=helpers.offers(target);
+    if(!offers.length)return;
     if(offers.length===1)return helperChoice(offers[0],target);
-    sheet('Choose a helper','<p id="help-choices" role="status">Confirm the offer with your helper first.</p>'+offers.map(o=>
-      tab('helper-pick',person(o.link.peer),o.matching?'Help the first pair':o.mode==='carry'?'Carry messages':'Introduce only','people')).join('')+
+    sheet('Choose a helper','<p id="help-choices" role="status">Choose the same helper and offer number as '+
+      groupName(person(target))+'. You may see different offers.</p>'+offers.map(offerRow).join('')+
       button('close','Cancel','link'));
     dialog.querySelectorAll('[data-act=helper-pick]').forEach((el,i)=>reviews.set(el,{offer:offers[i],target}));
     return;
