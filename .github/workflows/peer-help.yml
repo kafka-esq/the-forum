@@ -36,6 +36,9 @@ jobs:
           python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print('CHROMIUM=' + p.chromium.executable_path); p.stop()" >> "$GITHUB_ENV"
       - name: Set up the first two connections and check the offline fallback
         run: |
+          node --test research/guest-check.mjs
+          python -Bu browser-tests/guest.py
+          python -Bu browser-tests/guest.py --mixed
           python -Bu browser-tests/helper-choice.py --unequal
           python -Bu browser-tests/helper-setup.py
           python -Bu browser-tests/first-reply.py

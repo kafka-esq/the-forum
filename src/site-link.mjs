@@ -34,7 +34,7 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
   const fail=()=>finish('failed');
 
   // Only the application can authorize this optional final message, after
-  // both READYs. Local teardown is immediate. The one writer owns its next
+  // mutual approval. Local teardown is immediate. The one writer owns its next
   // counter even when a batch was in flight. A cancelled session stays silent.
   function end(){
     if(ending)return;
@@ -136,7 +136,8 @@ export function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,sign
     if(size>maxFrame)return false;
     if(merge){queue.pop();queued-=last.size;}
     if(queue.length>=256||queued+size>maxQueued){fail();return false;}
-    queue.push({text,size,live:live?item:null,ready:item.type==='READY'&&item.binding===binding&&
+    queue.push({text,size,live:live?item:null,ready:(item.type==='READY'||
+      (item.type==='GUEST1'&&!!room))&&item.binding===binding&&
       item.end===1&&item.room===(room||undefined)});queued+=size;
     wake?.();
     return true;

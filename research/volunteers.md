@@ -4,6 +4,8 @@ Ash can reach River on a local network. Mira can reach River through a site. Ash
 
 **Browser experiment on the trial/peer-help branch.** This is a private test using fictional names and sample messages. The regular 2.22.3 downloads, the desktop peer and the Python terminal do not provide this option. Use a separate browser profile for each test person. Keep this version away from real conversations.
 
+**If neither person has a connection to the volunteer**, try [guest invitations between two private sites](guest.md). Each person stays on their own trusted site. The volunteer needs a terminal for that experiment. The browser-only steps below use existing conversations.
+
 ## Start as the helper
 
 Open **+ → Help two people connect**. The first screen counts the private connections you can use in this tab. A saved card lets you open the right chat. Connecting takes an additional choice and approval by both people.

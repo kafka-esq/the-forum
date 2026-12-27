@@ -17899,6 +17899,228 @@ function pairWindow({matcher,bridge,candidates,lease,write,retire,select,stop}) 
 
 return pairWindow;
 })();
+const {guestCaller,guestCode}=(()=>{
+// Trial only. Two separate one-use private channels with no author identity,
+// contact book, post receiver or arbitrary destination in the invitation.
+// The volunteer and each guest compare their binding independently. The
+// friends still authenticate their ordinary inner session before sharing.
+
+
+
+
+const invalid = () => Error('This guest invitation is unavailable. Ask for a new one.');
+const check = ok => { if (!ok) throw invalid(); };
+const LIMIT = 300000;
+function parse(code, prefix, count) {
+  check(typeof code === 'string' && code.length < 256);
+  const [tag, ...fields] = code.split('.');
+  check(tag === prefix && fields.length === count);
+  return fields;
+}
+function publicKey(value) {
+  relayDecode(value, 32);
+  return value;
+}
+function guestCode(binding) {
+  return Array.from(relayDecode(binding, 32).subarray(0,10),
+    x => x.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join(' ');
+}
+
+// The two arms use separate, fresh keys. The random room is a public
+// per-offer label shared by the two tickets, never a personal identifier.
+function session({nacl, room, expires, host, onClose, onCompare, onActive}) {
+  const count = host ? 2 : 1;
+  const links = helperLinks({digest:nacl.hash, onChange:changed});
+  const life = new AbortController();
+  let closing = false, ready = false, using = false, approved = false;
+  let wall, mono, timer, offer, path;
+  const arms = Array.from({length:count}, () => {
+    const keys = nacl.box.keyPair();
+    return {box:relayEncode(keys.publicKey), secret:keys.secretKey, controller:new AbortController()};
+  });
+  function deadline(ms) {
+    clearTimeout(timer);
+    wall = Date.now() + ms;
+    mono = performance.now() + ms;
+    timer = setTimeout(stop, ms);
+  }
+  deadline(Math.min(LIMIT, expires - Date.now()));
+  function live() {
+    if (!closing && (Date.now() >= wall || performance.now() >= mono)) stop();
+    return !closing;
+  }
+  function stop() {
+    if (closing) return;
+    closing = true;
+    clearTimeout(timer);
+    for (const a of arms) {
+      a.secret.fill(0);
+      // Drop queued traffic. Only a mutually approved channel can send END.
+      if (a.allowed && approved) a.transport.end();
+      else a.controller.abort();
+    }
+    life.abort();
+    links.close();
+    onClose?.();
+  }
+  function changed() {
+    if (!live() || !ready || using) return;
+    if (host) {
+      if (!links.hosting()) stop();
+    } else {
+      const [view] = links.offers();
+      if (offer && view !== offer) return stop();
+      if (view && !offer) {
+        offer = view;
+        onActive(view.number);
+      }
+    }
+  }
+  function activate() {
+    if (!approved || ready || !arms.every(a => a.allowed)) return;
+    for (const a of arms) {
+      const caller = host ? a.peer : a.box;
+      a.link = Object.freeze({private:true, authenticated:true, timed:true,
+        local:host ? room : caller, peer:host ? caller : room,
+        signal:life.signal, send(frame) {
+          if (!live()) return false;
+          if (host && frame.type === 'HELPOFFER') a.lease = frame.lease;
+          return a.transport.send(frame);
+        }});
+      links.attach(a.link);
+    }
+    ready = true;
+    deadline(LIMIT);
+    if (host) {
+      const view = links.offer(arms.map(a => a.link), 'carry');
+      if (live()) onActive(view.number);
+    }
+  }
+  function approve(bindings) {
+    try {
+      check(live() && !approved && Array.isArray(bindings) && bindings.length === count &&
+        arms.every((a,i) => a.binding && a.binding === bindings[i]));
+      approved = true;
+      for (const a of arms) {
+        const frame = {type:'GUEST1', binding:a.binding, room, end:1, role:host ? 'helper' : 'guest'};
+        // Each guest's outer slot direction is unrelated to the two friends'
+        // signing IDs. Preserve openVolunteer's exact per-link side checks.
+        if (host) frame.side = Number(a.peer > arms.find(b => b !== a).peer);
+        check(a.transport.send(frame));
+      }
+      activate();
+    } catch { stop(); throw invalid(); }
+  }
+  function incoming(a, frame) {
+    check(live() && a.binding && ++a.frames <= 2400);
+    if (frame.type === 'GUEST1') {
+      check(!a.allowed && frame.binding === a.binding && frame.room === room && frame.end === 1 &&
+        frame.role === (host ? 'guest' : 'helper') && Object.keys(frame).length === (host ? 5 : 6));
+      if (!host) {
+        check(frame.side === 0 || frame.side === 1);
+        a.side = frame.side;
+      }
+      a.allowed = true;
+      activate();
+      return;
+    }
+    if (frame.type === 'END') {
+      check(a.allowed && frame.binding === a.binding && frame.room === room && Object.keys(frame).length === 3);
+      return stop();
+    }
+    check(ready);
+    if (!host && frame.type === 'HELPOFFER') {
+      a.lease = frame.lease;
+      check(!offer && frame.mode === 'carry' && frame.sequence === 1 && Number.isSafeInteger(frame.period));
+    } else {
+      check((frame.type === 'HELPSTOP' || frame.type === 'HELP1' || (host && frame.type === 'HELPCANCEL')) &&
+        a.lease && frame.lease === a.lease && (host || offer));
+    }
+    check(links.receive(a.link, frame));
+    if (frame.type === 'HELPOFFER') check(offer);
+  }
+  async function connect(index, peer, {origin, exchange}) {
+    try {
+      const a = arms[index];
+      check(live() && Number.isInteger(index) && a && !a.transport && peer !== room &&
+        arms.every(b => b.box !== peer && b.peer !== peer));
+      a.peer = publicKey(peer);
+      a.frames = 0;
+      const card = box => ({id:box, box});
+      // The offer fixes one hello window across clock boundaries. All
+      // authorization deadlines still use both real clocks. Independently
+      // bound outer traffic including padding, receipts and empty batches.
+      let rows = 0, bytes = 0;
+      const charge = data => {
+        bytes += data?.length ?? 0;
+        check(bytes <= (ready ? 6*1024*1024 : 192*1024));
+      };
+      a.transport = createSiteLink({me:card(a.box), peer:card(peer), room,
+        secret:a.secret, nacl, origin, signal:a.controller.signal, now:() => expires - LIMIT,
+        async exchange(row, signal) {
+          if (!closing) check(live());
+          check(++rows <= (ready ? 4096 : 128));
+          charge(row.data);
+          const data = await exchange(row, signal);
+          charge(data);
+          return data;
+        },
+        onStatus(status) {
+          if (status === 'connected') {
+            if (!live()) return;
+            a.binding = a.transport.info().binding;
+            a.secret.fill(0);
+            onCompare(index, a.binding);
+          } else if (status === 'failed' || status === 'closed') stop();
+        },
+        onFrame:frame => incoming(a, frame)
+      });
+      await a.transport.start();
+      check(live());
+    } catch { stop(); throw invalid(); }
+  }
+  function use(number) {
+    check(live() && !host && ready && offer && offer.number === number && !using);
+    using = true;
+    try {
+      path = links.use(offer);
+      path.signal.addEventListener('abort', stop, {once:true});
+      const side = arms[0].side;
+      return Object.freeze({origin:path.origin, period:path.period, signal:path.signal, stop,
+        exchange(row, signal) {
+          check(live());
+          return path.exchange({...row, side}, signal);
+        }});
+    } catch { stop(); throw invalid(); }
+  }
+  return {arms, connect, approve, use, stop, refresh() { if (live()) links.refresh(); }};
+}
+
+function guestHost({nacl, onCompare, onActive, onClose}) {
+  const room = relayEncode(nacl.randomBytes(32)), expires = Date.now() + LIMIT;
+  const s = session({nacl, room, expires, host:true, onCompare, onActive, onClose});
+  return Object.freeze({tickets:Object.freeze(s.arms.map(a => ['FG1', expires, room, a.box].join('.'))),
+    async connect(index, reply, site) {
+      try {
+        const [to, peer] = parse(reply, 'FGR1', 2);
+        check(s.arms[index]?.box === to);
+        await s.connect(index, peer, site);
+      } catch { s.stop(); throw invalid(); }
+    },
+    approve:s.approve, stop:s.stop, refresh:s.refresh});
+}
+function guestCaller({nacl, ticket, onCompare, onActive, onClose}) {
+  const [until, room, peer] = parse(ticket, 'FG1', 3), expires = Number(until);
+  check(/^[0-9]{13}$/.test(until) && expires > Date.now() && expires <= Date.now() + LIMIT + 60000 &&
+    publicKey(room) !== publicKey(peer));
+  const s = session({nacl, room, expires, host:false, onCompare:(_,b) => onCompare(b), onActive, onClose});
+  return Object.freeze({reply:['FGR1', peer, s.arms[0].box].join('.'),
+    start:site => s.connect(0, peer, site), approve:b => s.approve([b]),
+    use:s.use, stop:s.stop, refresh:s.refresh});
+}
+
+return {guestCaller,guestCode};
+})();
 const {pairedCaller,pairedHelper}=(()=>{
 // Research only. End — matcher — forwarder — end. No public lookup,
 // chaining of offers, directory, automatic dialing or fallback.
@@ -18676,7 +18898,7 @@ function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,signal,
   const fail=()=>finish('failed');
 
   // Only the application can authorize this optional final message, after
-  // both READYs. Local teardown is immediate. The one writer owns its next
+  // mutual approval. Local teardown is immediate. The one writer owns its next
   // counter even when a batch was in flight. A cancelled session stays silent.
   function end(){
     if(ending)return;
@@ -18778,7 +19000,8 @@ function createSiteLink({me,peer,room='',secret,nacl,origin,exchange,signal,
     if(size>maxFrame)return false;
     if(merge){queue.pop();queued-=last.size;}
     if(queue.length>=256||queued+size>maxQueued){fail();return false;}
-    queue.push({text,size,live:live?item:null,ready:item.type==='READY'&&item.binding===binding&&
+    queue.push({text,size,live:live?item:null,ready:(item.type==='READY'||
+      (item.type==='GUEST1'&&!!room))&&item.binding===binding&&
       item.end===1&&item.room===(room||undefined)});queued+=size;
     wake?.();
     return true;
@@ -23566,6 +23789,7 @@ function moreWays(){
       button('share-post','Send just this message','primary','lock',last.id)+'</div>':'')+
     '<p class="sub">To include your whole chat and shared board</p>'+
     button('pack','Send encrypted file','secondary','lock',id)+button('receive','Open their file','secondary','folder')+
+    (relayAvailable()&&!pairing&&!links.has(id)?button('guest-open','Use a guest invitation','secondary','people',id):'')+
     '<p>On the same Wi-Fi, one of you can send an invitation.</p>'+
     button('reconnect','Send an invitation','secondary','share')+
     button('receive','Open an invitation','secondary','arrive')+
@@ -23627,6 +23851,15 @@ async function together(expected,scope='',manual=false,viaSite=false,helper=null
       if(helper.team){
         p.team=helper.team;
         p.via='Two helpers';
+        return startRelay(p);
+      }
+      if(helper.guest){
+        p.via='a guest helper';
+        p.guest=helper.guest;
+        p.offerNumber=helper.number;
+        p.path=helper.path;
+        if(p.path.signal.aborted)throw Error('The guest connection ended.');
+        p.path.signal.addEventListener('abort',()=>helperEnded(p),{once:true});
         return startRelay(p);
       }
       p.via=person(helper.link.peer);
@@ -23721,6 +23954,7 @@ async function startRelay(p){
   p.meetDeadline=setTimeout(stop,85000);
   sheet('Connect with '+p.member,
     (p.team?'<p role="status">Looking for a connection for up to 20 seconds. Ask them to choose <b>Find a connection</b> now.</p>':
+      p.guest?'<p role="status">Waiting for '+groupName(p.member)+' to choose Connect together for '+offerLabel(p.offerNumber)+'. Keep this open.</p>':
       p.via?helperWait(p):'<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>')+
     '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
   focusMeeting();
@@ -24019,6 +24253,9 @@ function helperFrame(p,frame,team){
   else helpers.receive(p.support,frame);
 }
 function refreshHelpers(){
+  pendingGuest?.caller?.refresh();
+  pairing?.guest?.refresh();
+  for(const p of links.values())p.guest?.refresh();
   helpers.refresh();
   teamHost?.adapter.info();
   for(const row of teamInbox.values()){
@@ -24489,6 +24726,103 @@ function teamAction(action,review){
   if(action==='helper-team-stop'&&review===teamHost)review.adapter.stop();
   if(action==='helper-team-decline'&&teamCurrent(review))review.stop();
   closeSheet();
+}
+
+// One invitation in the foreground. The temporary link belongs to the
+// selected conversation, never the general offer list or the address book.
+let pendingGuest=null;
+function closeGuest(){
+  const g=pendingGuest;
+  pendingGuest=null;
+  g?.caller?.stop();
+}
+dialog.addEventListener('close',()=>{if(!dialog.open)closeGuest();});
+// Keep the unsent input usable. Once a reply exists, retire it visibly.
+window.addEventListener('offline',()=>pendingGuest?.caller?.stop());
+window.addEventListener('pagehide',()=>{
+  if(pendingGuest?.step&&dialog.open&&pendingGuest.step===$('guest-step'))closeSheet();
+  closeGuest();
+});
+function guestOpen(id){
+  if(!dialog.open||!relayAvailable()||!id||id!==current()?.peer||links.has(id)||pairing)return;
+  closeGuest();
+  const g=pendingGuest={id};
+  const name=groupName(person(id));
+  function currentStep(){
+    return pendingGuest===g&&dialog.open&&g.step&&g.step===$('guest-step')&&
+      !pairing&&current()?.peer===id&&!links.has(id);
+  }
+  function draw(title,content,action,fn){
+    sheet(title,'<div id="guest-step" class="stack">'+content+button('close','Cancel','link')+'</div>');
+    g.step=$('guest-step');
+    if(action){
+      const btn=g.step.querySelector('[data-act='+action+']');
+      reviews.set(btn,()=>{
+        if(!currentStep()||btn.disabled||!btn.isConnected||!relayAvailable())return;
+        return fn();
+      });
+    }
+    focusMeeting();
+  }
+  function ended(){
+    if(g!==pendingGuest)return;
+    const show=currentStep();
+    pendingGuest=null;
+    if(show){
+      sheet('Guest connection ended','<p role="alert">Ask for a new invitation or pass an encrypted file to '+name+'.</p>'+
+        button('pack','Send an encrypted file','secondary','folder',id)+button('close','Done','link'));
+      focusMeeting();
+    }
+  }
+  function compare(binding){
+    if(!currentStep())return closeGuestIfCurrent();
+    draw('Check with the helper','<p>Compare all five groups with the helper in a call you trust. If any differ, cancel.</p>'+
+      '<div class="pair-code" id="guest-code">'+guestCode(binding)+'</div>'+
+      '<p class="sub">You’ll check a separate code with '+name+' before sharing any messages.</p>'+
+      button('guest-approve','My code matches the helper’s','primary','check'),'guest-approve',()=>{
+        draw('Waiting for everyone','<p role="status">Keep this open while the helper and the other person finish checking their codes.</p>');
+        g.caller.approve(binding);
+      });
+  }
+  function closeGuestIfCurrent(){if(g===pendingGuest)closeGuest();}
+  function offered(number){
+    if(!currentStep())return closeGuestIfCurrent();
+    draw('Ready to connect','<p>Check that '+name+' sees the same offer number. Choose Connect together at the same time.</p>'+
+      '<div id="guest-number" class="pair-code">'+number.slice(0,3)+' '+number.slice(3)+'</div>'+
+      '<p class="sub">You’ll compare a fresh code with '+name+'. Only after you both agree will your chat and board sync, including offline posts.</p>'+
+      button('guest-use','Connect together','primary','lock'),'guest-use',async()=>{
+        const path=g.caller.use(number);
+        pendingGuest=null;
+        try{await together(id,'',false,false,{guest:g.caller,path,number});}
+        finally{
+          if(pairing?.path!==path&&links.get(id)?.path!==path)path.stop();
+        }
+      });
+  }
+  draw('Use a guest invitation','<p>For a chat with '+name+' through a volunteer you haven’t added as a contact. Both of you need a separate invitation from the same helper.</p>'+
+    '<label for="guest-ticket">Invitation from the helper</label>'+
+    '<textarea rows="3" maxlength="255" spellcheck="false" autocomplete="off" autocapitalize="off" id="guest-ticket"></textarea>'+
+    '<p class="sub">Preparing a reply stays on this device.</p>'+button('guest-prepare','Prepare reply','primary'),'guest-prepare',()=>{
+      try{g.caller=guestCaller({nacl,ticket:$('guest-ticket').value.trim(),onCompare:compare,onActive:offered,onClose:ended});}
+      catch{throw Error('Paste the full guest invitation or ask the helper for a new one.');}
+      draw('Reply to the helper','<label for="guest-reply">Send this reply privately to the helper, then start the connection together.</label>'+
+        '<textarea id="guest-reply" spellcheck="false" rows="3" readonly>'+esc(g.caller.reply)+'</textarea>'+
+        '<button type="button" id="guest-copy" class="secondary">Copy reply</button><span id="guest-copied" class="sub" role="status"></span>'+
+        '<p class="break">For your chat with '+name+', <bdi>'+esc(location.origin)+'</bdi> sees your address and the helper’s. The helper knows who asked. Both see timing and traffic volume.</p>'+
+        '<p class="sub">Up to five minutes to set up, then up to five minutes to talk. No helper contact or chat is saved. You can cancel at any time.</p>'+
+        button('guest-start','Connect to helper','primary','lock'),'guest-start',async()=>{
+          draw('Contacting the helper','<p role="status">Keep this open. Check that the helper received your reply.</p>');
+          try{await g.caller.start({origin:location.origin,exchange:(row,s)=>meetingRequest(row,s,true)});}
+          catch{ended();}
+        });
+      const field=$('guest-reply');
+      $('guest-copy').onclick=async()=>{
+        if(!currentStep())return;
+        try{await navigator.clipboard.writeText(field.value);
+          if(field.isConnected&&currentStep())$('guest-copied').textContent='Reply copied.';}
+        catch{if(field.isConnected&&currentStep()){field.focus();field.select();$('guest-copied').textContent='Copy the selected reply.';}}
+      };
+    });
 }
 
 // An introduction is a separate decision from joining. Keep group profiles
@@ -25377,6 +25711,12 @@ function narrowOptions(id,open=false){
 }
 async function dispatch(action,key,review){
   if(action.startsWith('group-')&&action!=='group-import'&&mode==='web')return groupAction(action,key);
+  if(!DESKTOP&&mode==='web'&&action.startsWith('guest-')){
+    if(action==='guest-open')return guestOpen(key);
+    if(dialog.open&&typeof review==='function'&&
+      reviews.get(dialog.querySelector('[data-act="'+action+'"]'))===review)return review();
+    return;
+  }
   if(!DESKTOP&&mode==='web'&&action.startsWith('helper-'))return helperAction(action,review);
   switch(action){
     case 'close':return closeSheet();

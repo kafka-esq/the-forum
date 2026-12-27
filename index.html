@@ -6849,6 +6849,12 @@ function narrowOptions(id,open=false){
 }
 async function dispatch(action,key,review){
   if(action.startsWith('group-')&&action!=='group-import'&&mode==='web')return groupAction(action,key);
+  if(!DESKTOP&&mode==='web'&&action.startsWith('guest-')){
+    if(action==='guest-open')return guestOpen(key);
+    if(dialog.open&&typeof review==='function'&&
+      reviews.get(dialog.querySelector('[data-act="'+action+'"]'))===review)return review();
+    return;
+  }
   if(!DESKTOP&&mode==='web'&&action.startsWith('helper-'))return helperAction(action,review);
   switch(action){
     case 'close':return closeSheet();

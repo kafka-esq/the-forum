@@ -1,0 +1,96 @@
+// One invitation in the foreground. The temporary link belongs to the
+// selected conversation, never the general offer list or the address book.
+let pendingGuest=null;
+function closeGuest(){
+  const g=pendingGuest;
+  pendingGuest=null;
+  g?.caller?.stop();
+}
+dialog.addEventListener('close',()=>{if(!dialog.open)closeGuest();});
+// Keep the unsent input usable. Once a reply exists, retire it visibly.
+window.addEventListener('offline',()=>pendingGuest?.caller?.stop());
+window.addEventListener('pagehide',()=>{
+  if(pendingGuest?.step&&dialog.open&&pendingGuest.step===$('guest-step'))closeSheet();
+  closeGuest();
+});
+function guestOpen(id){
+  if(!dialog.open||!relayAvailable()||!id||id!==current()?.peer||links.has(id)||pairing)return;
+  closeGuest();
+  const g=pendingGuest={id};
+  const name=groupName(person(id));
+  function currentStep(){
+    return pendingGuest===g&&dialog.open&&g.step&&g.step===$('guest-step')&&
+      !pairing&&current()?.peer===id&&!links.has(id);
+  }
+  function draw(title,content,action,fn){
+    sheet(title,'<div id="guest-step" class="stack">'+content+button('close','Cancel','link')+'</div>');
+    g.step=$('guest-step');
+    if(action){
+      const btn=g.step.querySelector('[data-act='+action+']');
+      reviews.set(btn,()=>{
+        if(!currentStep()||btn.disabled||!btn.isConnected||!relayAvailable())return;
+        return fn();
+      });
+    }
+    focusMeeting();
+  }
+  function ended(){
+    if(g!==pendingGuest)return;
+    const show=currentStep();
+    pendingGuest=null;
+    if(show){
+      sheet('Guest connection ended','<p role="alert">Ask for a new invitation or pass an encrypted file to '+name+'.</p>'+
+        button('pack','Send an encrypted file','secondary','folder',id)+button('close','Done','link'));
+      focusMeeting();
+    }
+  }
+  function compare(binding){
+    if(!currentStep())return closeGuestIfCurrent();
+    draw('Check with the helper','<p>Compare all five groups with the helper in a call you trust. If any differ, cancel.</p>'+
+      '<div class="pair-code" id="guest-code">'+guestCode(binding)+'</div>'+
+      '<p class="sub">You’ll check a separate code with '+name+' before sharing any messages.</p>'+
+      button('guest-approve','My code matches the helper’s','primary','check'),'guest-approve',()=>{
+        draw('Waiting for everyone','<p role="status">Keep this open while the helper and the other person finish checking their codes.</p>');
+        g.caller.approve(binding);
+      });
+  }
+  function closeGuestIfCurrent(){if(g===pendingGuest)closeGuest();}
+  function offered(number){
+    if(!currentStep())return closeGuestIfCurrent();
+    draw('Ready to connect','<p>Check that '+name+' sees the same offer number. Choose Connect together at the same time.</p>'+
+      '<div id="guest-number" class="pair-code">'+number.slice(0,3)+' '+number.slice(3)+'</div>'+
+      '<p class="sub">You’ll compare a fresh code with '+name+'. Only after you both agree will your chat and board sync, including offline posts.</p>'+
+      button('guest-use','Connect together','primary','lock'),'guest-use',async()=>{
+        const path=g.caller.use(number);
+        pendingGuest=null;
+        try{await together(id,'',false,false,{guest:g.caller,path,number});}
+        finally{
+          if(pairing?.path!==path&&links.get(id)?.path!==path)path.stop();
+        }
+      });
+  }
+  draw('Use a guest invitation','<p>For a chat with '+name+' through a volunteer you haven’t added as a contact. Both of you need a separate invitation from the same helper.</p>'+
+    '<label for="guest-ticket">Invitation from the helper</label>'+
+    '<textarea rows="3" maxlength="255" spellcheck="false" autocomplete="off" autocapitalize="off" id="guest-ticket"></textarea>'+
+    '<p class="sub">Preparing a reply stays on this device.</p>'+button('guest-prepare','Prepare reply','primary'),'guest-prepare',()=>{
+      try{g.caller=guestCaller({nacl,ticket:$('guest-ticket').value.trim(),onCompare:compare,onActive:offered,onClose:ended});}
+      catch{throw Error('Paste the full guest invitation or ask the helper for a new one.');}
+      draw('Reply to the helper','<label for="guest-reply">Send this reply privately to the helper, then start the connection together.</label>'+
+        '<textarea id="guest-reply" spellcheck="false" rows="3" readonly>'+esc(g.caller.reply)+'</textarea>'+
+        '<button type="button" id="guest-copy" class="secondary">Copy reply</button><span id="guest-copied" class="sub" role="status"></span>'+
+        '<p class="break">For your chat with '+name+', <bdi>'+esc(location.origin)+'</bdi> sees your address and the helper’s. The helper knows who asked. Both see timing and traffic volume.</p>'+
+        '<p class="sub">Up to five minutes to set up, then up to five minutes to talk. No helper contact or chat is saved. You can cancel at any time.</p>'+
+        button('guest-start','Connect to helper','primary','lock'),'guest-start',async()=>{
+          draw('Contacting the helper','<p role="status">Keep this open. Check that the helper received your reply.</p>');
+          try{await g.caller.start({origin:location.origin,exchange:(row,s)=>meetingRequest(row,s,true)});}
+          catch{ended();}
+        });
+      const field=$('guest-reply');
+      $('guest-copy').onclick=async()=>{
+        if(!currentStep())return;
+        try{await navigator.clipboard.writeText(field.value);
+          if(field.isConnected&&currentStep())$('guest-copied').textContent='Reply copied.';}
+        catch{if(field.isConnected&&currentStep()){field.focus();field.select();$('guest-copied').textContent='Copy the selected reply.';}}
+      };
+    });
+}

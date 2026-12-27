@@ -14,6 +14,7 @@ function moreWays(){
       button('share-post','Send just this message','primary','lock',last.id)+'</div>':'')+
     '<p class="sub">To include your whole chat and shared board</p>'+
     button('pack','Send encrypted file','secondary','lock',id)+button('receive','Open their file','secondary','folder')+
+    (relayAvailable()&&!pairing&&!links.has(id)?button('guest-open','Use a guest invitation','secondary','people',id):'')+
     '<p>On the same Wi-Fi, one of you can send an invitation.</p>'+
     button('reconnect','Send an invitation','secondary','share')+
     button('receive','Open an invitation','secondary','arrive')+
@@ -75,6 +76,15 @@ async function together(expected,scope='',manual=false,viaSite=false,helper=null
       if(helper.team){
         p.team=helper.team;
         p.via='Two helpers';
+        return startRelay(p);
+      }
+      if(helper.guest){
+        p.via='a guest helper';
+        p.guest=helper.guest;
+        p.offerNumber=helper.number;
+        p.path=helper.path;
+        if(p.path.signal.aborted)throw Error('The guest connection ended.');
+        p.path.signal.addEventListener('abort',()=>helperEnded(p),{once:true});
         return startRelay(p);
       }
       p.via=person(helper.link.peer);
@@ -169,6 +179,7 @@ async function startRelay(p){
   p.meetDeadline=setTimeout(stop,85000);
   sheet('Connect with '+p.member,
     (p.team?'<p role="status">Looking for a connection for up to 20 seconds. Ask them to choose <b>Find a connection</b> now.</p>':
+      p.guest?'<p role="status">Waiting for '+groupName(p.member)+' to choose Connect together for '+offerLabel(p.offerNumber)+'. Keep this open.</p>':
       p.via?helperWait(p):'<p id="relay-wait" role="status">Ask them to choose <b>Connect via this site</b> now. Keep both screens open. Waiting here won’t alert them.</p>')+
     '<p class="sub">Nothing syncs until you both compare and approve.</p>'+meetingStop());
   focusMeeting();

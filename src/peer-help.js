@@ -128,6 +128,9 @@ function helperFrame(p,frame,team){
   else helpers.receive(p.support,frame);
 }
 function refreshHelpers(){
+  pendingGuest?.caller?.refresh();
+  pairing?.guest?.refresh();
+  for(const p of links.values())p.guest?.refresh();
   helpers.refresh();
   teamHost?.adapter.info();
   for(const row of teamInbox.values()){
